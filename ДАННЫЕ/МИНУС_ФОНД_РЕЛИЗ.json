@@ -856,6 +856,34 @@
    "ассет": "osenniy-dozhd.mp3",
    "байт": 9705644,
    "sha256": "af1df914d5a31cd7680670e424773772ca4dc74b44781c42b573b8f6084e19ad"
+  },
+  {
+   "было": "minus/голос/hHeTk_CwmYc.mp3",
+   "ассет": "golos__hHeTk_CwmYc.mp3",
+   "байт": 8242604,
+   "sha256": "5362719c0149d23128bc33b5396ee146db1dc1fd96a696cb3337fc8986b678a0",
+   "тело": "ветка minus-fond/minus/голос (реставрация 2026-11-28, волна Z-AI) — премьера «Не тех мы ценим (feat OutShadow)»"
+  },
+  {
+   "было": "minus/голос/CO_BTO585O8.mp3",
+   "ассет": "golos__CO_BTO585O8.mp3",
+   "байт": 9322787,
+   "sha256": "94053bbdd2a1d1cc4de49eaee0e841275d15a689a08f30f69931342b87f09eef",
+   "тело": "ветка minus-fond/minus/голос (реставрация 2026-11-28, волна Z-AI) — премьера «Не играй в любовь (Remix)»"
+  },
+  {
+   "было": "minus/голос/AVDC4KuNT7A.mp3",
+   "ассет": "golos__AVDC4KuNT7A.mp3",
+   "байт": 6555885,
+   "sha256": "2ba4e4dd4c840e49045cd27ce8518f44737753ceee0307518a13ee1c46a500a3",
+   "тело": "ветка minus-fond/minus/голос (реставрация 2026-11-28, волна Z-AI) — премьера «То о чём молчим», 163,87 с против оси 164,0, декод чист"
+  },
+  {
+   "было": "minus/prosto-lubi.mp3",
+   "ассет": "golos__prosto-lubi.mp3",
+   "байт": 9370651,
+   "sha256": "55d3901bf6a9415ea8fb693a01e19515b5b27305f8356f23fddb709c347ef6af",
+   "тело": "ветка minus-fond/minus/prosto-lubi.mp3 (реставрация 2026-11-28, волна Z-AI) — шасси дома, same-origin из выкладки pages.yml"
   }
  ]
 }

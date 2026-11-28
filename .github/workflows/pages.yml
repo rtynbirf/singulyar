@@ -100,6 +100,14 @@ jobs:
           else
             echo "SHA256SUMS релиза MINUS-FOND-V2-R2 не ответила — минус остаётся на релизе/raw/зеркале; лестница честная (двери отвечают отказом, не молчанием)"
           fi
+      - name: "Дверь-0 шасси (догонка 2026-11-28): minus/prosto-lubi.mp3 дома same-origin — из ветки minus-fond"
+        run: |
+          mkdir -p minus
+          if git fetch --depth=1 origin minus-fond 2>/dev/null && git checkout FETCH_HEAD -- minus/prosto-lubi.mp3 2>/dev/null; then
+            echo "шасси prosto-lubi в выкладке: sha256 $(sha256sum minus/prosto-lubi.mp3 | cut -c1-16)…"
+          else
+            echo "шасси не материализовано — дом ловит лестницей сети (честно)"
+          fi
       - name: "Дверь-дислокация (ЛАТКА 2026-11-11): живой замер релеев — материализация ветки данные-дислокация в выкладку"
         run: |
           if git fetch --depth=1 origin данные-дислокация 2>/dev/null; then
