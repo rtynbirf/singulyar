@@ -100,6 +100,25 @@ jobs:
           else
             echo "SHA256SUMS релиза MINUS-FOND-V2-R2 не ответила — минус остаётся на релизе/raw/зеркале; лестница честная (двери отвечают отказом, не молчанием)"
           fi
+      - name: "Дверь-0 минуса премьер (переиздание 2026-11-28, слово владельца «переиздать премьерные минуса релизом»): 7 минусов премьер RUVSON same-origin — релиз MINUS-PREMIER-V1 (труд коллеги Z-AI байт-в-байт: ДОБОР ×4 55162c63 + безголосый фолбэк ×3 fbe38397; П-ЛИМИТ: +64 МБ, артефакт в лимите 1 GB; шаг «минуса v2» премьер пропускал — их id живут в minus/голос)"
+        run: |
+          mkdir -p minus/чистый-минус
+          TAGP="MINUS-PREMIER-V1"
+          if curl -fsSL -o /tmp/premier-sha.txt "https://github.com/rtynbirf/singulyar/releases/download/$TAGP/__SHA256SUMS.txt"; then
+            grep -v '__SHA256SUMS' /tmp/premier-sha.txt | while read -r sum name; do
+              f=$(basename "$name")
+              curl -fsSL -o "minus/чистый-минус/$f" "https://github.com/rtynbirf/singulyar/releases/download/$TAGP/$f" \
+                || curl -fsSL -o "minus/чистый-минус/$f" "https://github.com/rtynbirf/singulyar/releases/download/$TAGP/$f" || continue
+              exp=$(grep " $f\$" /tmp/premier-sha.txt | head -1 | awk '{print $1}')
+              act=$(sha256sum "minus/чистый-минус/$f" 2>/dev/null | awk '{print $1}')
+              if [ -n "$exp" ] && [ "$exp" != "$act" ]; then echo "sha256 не сошёлся: $f — файл снят, лестница честно уведёт дальше"; rm -f "minus/чистый-минус/$f"; fi
+            done
+            echo "дверь-0 минуса премьер: $(find minus/чистый-минус -name '*.mp3' | wc -l) mp3 премьер same-origin (совет 11: лестница зала уже стучится в ./minus/чистый-минус/)"
+          elif git fetch --depth=1 origin minus-fond 2>/dev/null && git checkout FETCH_HEAD -- minus/чистый-минус 2>/dev/null; then
+            echo "премьерные минуса из ветки minus-fond (фолбэк): $(find minus/чистый-минус -name '*.mp3' | wc -l) mp3"
+          else
+            echo "премьерные минуса недоступны: релиз и ветка не ответили — лестница честно уведёт на raw/зеркало (двери отвечают отказом, не молчанием)"
+          fi
       - name: "Дверь-0 шасси (догонка 2026-11-28): minus/prosto-lubi.mp3 дома same-origin — из ветки minus-fond"
         run: |
           mkdir -p minus
