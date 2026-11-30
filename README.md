@@ -1,9 +1,3 @@
-<div align="center">
-
-<a href="https://github.com/rtynbirf/singulyar"><img src="banner.png" width="100%" alt="singulyar — штандарт мастерской в каноне ORNAMENTAL MYTHO-REALISM"></a>
-
-</div>
-
 <!--ФОРЖ:МУЗА:НАЧАЛО-->
 <div align="center">
   <img src="https://cdn.jsdelivr.net/gh/rtynbirf/singulyar@main/repo-muse.svg" width="100%" alt="Муза singulyar: мастерская КАНДИНСКИЙ · КОМПОЗИЦИЯ, кузня ПОЛИМАТ, раунд 12 · REVE=РЕВО" />
@@ -19,8 +13,20 @@
 
 | ФАЙЛОВ | ПАПОК | КОММИТОВ | ОБНОВЛЕНО | РЕЛИЗОВ |
 |---:|---:|---:|---|---:|
-| 2661 | 287 | 331 | 2026-11-28 | 6 |
+| 2749 | 292 | 348 | 2026-11-30 | 7 |
 <!--ФОРЖ:ПАСПОРТ:КОНЕЦ-->
+
+# singulyar
+
+<div align="center">
+
+<a href="https://github.com/rtynbirf/singulyar"><img src="banner.png" width="100%" alt="singulyar — штандарт мастерской в каноне ORNAMENTAL MYTHO-REALISM"></a>
+
+</div>
+
+
+
+
 
 # singulyar
 
