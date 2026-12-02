@@ -6,7 +6,7 @@ on:
   push:
     branches: ["rumu"]
   schedule:
-    - cron: '43 3 * * 6'  # еженедельно, суббота
+    - cron: '53 5 * * 6'  # еженедельно, суббота
   workflow_dispatch:
 
 permissions: read-all

@@ -60,10 +60,10 @@ jobs:
     name: палата · ${{ matrix.browser }} · ${{ matrix.viewport }}
     steps:
       # Ступень 1. Код репо — без него проверять нечего.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # был v4 — канон М-28
 
       # Ступень 2. Node 20 — среда для Playwright, http-server и palata.js.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # был v4 — канон М-28
         with:
           node-version: '20'
 
@@ -108,7 +108,7 @@ jobs:
       # if: always() — артефакт нужен и при провале, чтобы разбирать без перегона.
       - name: собрать артефакты (отчёт + скриншоты)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # был v4 — канон М-28
         with:
           name: palata-${{ matrix.browser }}-${{ matrix.viewport }}
           path: playwright-report/
@@ -120,9 +120,9 @@ jobs:
     timeout-minutes: 15
     name: палата · lighthouse (калибровка)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # был v4 — канон М-28
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # был v4 — канон М-28
         with:
           node-version: '20'
 
@@ -167,7 +167,7 @@ jobs:
       # настоящих порогов в следующей волне.
       - name: собрать артефакт lhci
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # был v4 — канон М-28
         with:
           name: lhci
           path: lhci/
