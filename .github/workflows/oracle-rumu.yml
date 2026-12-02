@@ -5,6 +5,8 @@ name: Оракулы дома зелёные (sovereign check)
 #  Зуб 2 — «тревога однажды»: issue с меткой alarm:oracle-pin открывается один раз,
 #  повторные красные молчат; при зелёном такте страж закрывает issue сам.
 on:
+  repository_dispatch:
+    types: [cell-pushed]
   push:
     branches: [rumu]
   pull_request:
