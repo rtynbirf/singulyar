@@ -35,3 +35,19 @@ jobs:
           else
             echo "мир не изменился — автомат стоит"
           fi
+
+  notify-genome:
+    needs: pentad
+    if: success()
+    runs-on: ubuntu-latest
+    steps:
+      - name: cell-pushed -> организм (М-15)
+        run: |
+          set -e
+          code="$(curl -s -o /dev/null -w '%{{http_code}}' -X POST \
+            -H "Authorization: Bearer ${{{{ secrets.ACCOUNT_TOKEN }}}}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/rtynbirf/singulyar/dispatches \
+            -d "{{\"event_type\":\"cell-pushed\",\"client_payload\":{{\"repo\":\"${{GITHUB_REPOSITORY}}\",\"sha\":\"${{GITHUB_SHA}}\"}}}}")"
+          [ "$code" = "204" ] || {{ echo "::error::dispatch HTTP $code"; exit 1; }}
+          echo "cell-pushed dispatched: ${{GITHUB_REPOSITORY}}@${{GITHUB_SHA}}"
