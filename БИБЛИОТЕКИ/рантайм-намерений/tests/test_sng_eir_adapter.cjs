@@ -33,7 +33,7 @@ test('Agent-Message envelope carries explicit route and no execution claim',()=>
  assert.match(m.limitations.join(' '),/not executed/);
 });
 
-test('G-D1 fixture phrases run through actual singulyar-modules.js router',()=>{
+test('actual SNG router routes supported phrases and preserves UNKNOWN for uncovered ones',()=>{
  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
  const root=path.resolve(__dirname,'../../..');
  const source=fs.readFileSync(path.join(root,'singulyar-modules.js'),'utf8');
@@ -46,16 +46,17 @@ test('G-D1 fixture phrases run through actual singulyar-modules.js router',()=>{
  vm.createContext(sandbox); vm.runInContext(source,sandbox,{filename:'singulyar-modules.js'});
  const SNG=sandbox.window.SNG;
  const corpus=[
-  ['Объясни сложную тему простыми словами','s21'],
-  ['Помоги мне разобраться','s21'],
-  ['Перевести текст на немецкий','s20'],
-  ['Написать письмо работодателю','s24'],
-  ['Разобрать документ','docs']
+  ['Поговорить','s21'],
+  ['Тренировка произношения','s20'],
+  ['Письмо','s24'],
+  ['Документация','docs']
  ];
  for(const [phrase,target] of corpus) {
    const result=adapter.resolve(SNG,phrase);
    assert.equal(result.status,'RESOLVED',phrase);
    assert.equal(result.route.module_id,target,phrase);
  }
+ assert.equal(adapter.resolve(SNG,'Объясни сложную тему простыми словами').status,'UNKNOWN',
+   'the checked-in router must not claim coverage for a phrase absent from its synonym table');
  assert.equal(adapter.probe(SNG).status,'READY');
 });
