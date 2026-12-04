@@ -62,9 +62,19 @@ test('NOT_FOUND needs evidence of a bounded search', () => {
   assert.equal(protocol.validate(valid({ status: 'NOT_FOUND', evidence_refs: [] })).ok, false);
 });
 
-test('permissions must be explicit and typed as strings', () => {
-  assert.equal(protocol.validate(valid({ permissions: ['*'] })).ok, true);
+test('permissions must be explicit and wildcard-free', () => {
+  assert.equal(protocol.validate(valid({ permissions: ['issues:read'] })).ok, true);
+  assert.equal(protocol.validate(valid({ permissions: ['*'] })).ok, false);
+  assert.equal(protocol.validate(valid({ permissions: ['issues:*'] })).ok, false);
   assert.equal(protocol.validate(valid({ permissions: [null] })).ok, false);
+});
+
+test('medium, high and critical risk require an existing consent reference', () => {
+  for (const risk of ['medium', 'high', 'critical']) {
+    assert.equal(protocol.validate(valid({ risk_class: risk, consent_ref: null })).ok, false);
+    assert.equal(protocol.validate(valid({ risk_class: risk, consent_ref: 'consent://approved/123' })).ok, true);
+  }
+  assert.equal(protocol.validate(valid({ risk_class: 'low', consent_ref: null })).ok, true);
 });
 
 test('rejects malformed artifact references', () => {
