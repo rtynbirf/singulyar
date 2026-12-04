@@ -11,15 +11,16 @@ function nonEmpty(value, field) {
 }
 
 function safeDisplayText(value, field, limit) {
-  return nonEmpty(String(value || ''), field)
+  const escaped = nonEmpty(String(value || ''), field)
     .replace(/@/g, '＠')
     .replace(/</g, '＜')
     .replace(/>/g, '＞')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
-    .slice(0, limit)
-    .replace(/([\\`*_{}\[\]()#+!|<>])/g, '\\$1')
-    .trim();
+    .trim()
+    .replace(/([\\`*_{}\[\]()#+!|<>])/g, '\\$1');
+  const bounded = escaped.slice(0, limit);
+  return bounded.endsWith('\\') ? bounded.slice(0, -1) : bounded;
 }
 
 function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId, runAttempt, now }) {
