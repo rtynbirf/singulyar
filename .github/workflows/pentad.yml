@@ -10,6 +10,9 @@ permissions:
   contents: write
 jobs:
   pentad:
+    # The append-only repository ledger is canonical on rumu only.
+    # PR branches remain immutable review snapshots; the merge records the result on rumu.
+    if: github.ref == 'refs/heads/rumu'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # был v4 — канон М-28
