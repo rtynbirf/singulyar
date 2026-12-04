@@ -9,7 +9,7 @@ Design rules enforced here (each has a test):
   * After a process restart, in-flight tasks become UNKNOWN and are recovered by readback.
 """
 from __future__ import annotations
-import hashlib, hmac, json, os, time
+import hashlib, hmac, json, os, time, threading
 from dataclasses import dataclass, asdict, field
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -131,32 +131,37 @@ class EvidenceLedger:
     def __init__(self):
         self._events: List[Dict[str, Any]] = []
         self.head = ZERO_HASH
+        self._lock = threading.RLock()
 
     @property
     def events(self):
-        return self._events
+        with self._lock:
+            return list(self._events)
 
     def append(self, event_type: str, payload: Dict[str, Any]):
-        payload = json.loads(_canonical(payload))
-        body = {"seq": len(self._events), "prev_hash": self.head, "type": event_type,
-                "payload": payload, "time_ns": time.time_ns()}
-        event = dict(body, hash=_hash_event(body))
-        self._events.append(event)
-        self.head = event["hash"]
-        return event
+        with self._lock:
+            payload = json.loads(_canonical(payload))
+            body = {"seq": len(self._events), "prev_hash": self.head, "type": event_type,
+                    "payload": payload, "time_ns": time.time_ns()}
+            event = dict(body, hash=_hash_event(body))
+            self._events.append(event)
+            self.head = event["hash"]
+            return event
 
     def verify(self) -> bool:
-        prev = ZERO_HASH
-        for idx, e in enumerate(self._events):
-            body = {k: e[k] for k in ("seq", "prev_hash", "type", "payload", "time_ns")}
-            if e["seq"] != idx or e["prev_hash"] != prev or _hash_event(body) != e["hash"]:
-                return False
-            prev = e["hash"]
-        return prev == self.head
+        with self._lock:
+            prev = ZERO_HASH
+            for idx, e in enumerate(self._events):
+                body = {k: e[k] for k in ("seq", "prev_hash", "type", "payload", "time_ns")}
+                if e["seq"] != idx or e["prev_hash"] != prev or _hash_event(body) != e["hash"]:
+                    return False
+                prev = e["hash"]
+            return prev == self.head
 
     def checkpoint(self) -> Dict[str, Any]:
-        n = len(self.events)
-        return {"count": n, "hash": self.events[-1]["hash"] if n else ZERO_HASH}
+        with self._lock:
+            n = len(self._events)
+            return {"count": n, "hash": self._events[-1]["hash"] if n else ZERO_HASH}
 
     def verify_against(self, cp: Dict[str, Any]) -> bool:
         """Detects truncation/rewrite of history up to a trusted, separately stored checkpoint."""
@@ -234,24 +239,36 @@ class SimulatedRemoteAdapter(MemoryAdapter):
 
 
 class SQLiteEffectAdapter(_EffectAdapter):
-    """Simulated 'remote world' that survives process death (used by restart tests)."""
+    """SQLite effect store; serialized access permits a shared local HTTP worker."""
     adapter_id = "sqlite-remote"
     def __init__(self, path, **kw):
         import sqlite3
         super().__init__(**kw)
-        self.db = sqlite3.connect(str(path), isolation_level=None)
-        self.db.execute("CREATE TABLE IF NOT EXISTS effects (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                        "k TEXT NOT NULL, v TEXT NOT NULL)")
+        self._db_lock = threading.RLock()
+        self.db = sqlite3.connect(str(path), isolation_level=None, check_same_thread=False)
+        with self._db_lock:
+            self.db.execute("CREATE TABLE IF NOT EXISTS effects (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                            "k TEXT NOT NULL, v TEXT NOT NULL)")
+    def execute(self, intent, idempotency_key):
+        with self._db_lock:
+            return super().execute(intent, idempotency_key)
+    def read_state(self, intent, idempotency_key):
+        with self._db_lock:
+            return super().read_state(intent, idempotency_key)
     def _get(self, key):
-        return [json.loads(r[0]) for r in self.db.execute("SELECT v FROM effects WHERE k=? ORDER BY id", (key,))]
+        with self._db_lock:
+            return [json.loads(r[0]) for r in self.db.execute("SELECT v FROM effects WHERE k=? ORDER BY id", (key,))]
     def _add(self, key, value):
-        self.db.execute("INSERT INTO effects(k, v) VALUES (?, ?)", (key, _canonical(value)))
+        with self._db_lock:
+            self.db.execute("INSERT INTO effects(k, v) VALUES (?, ?)", (key, _canonical(value)))
     def effect_count(self, key=None):
-        if key is None:
-            return self.db.execute("SELECT COUNT(*) FROM effects").fetchone()[0]
-        return self.db.execute("SELECT COUNT(*) FROM effects WHERE k=?", (key,)).fetchone()[0]
+        with self._db_lock:
+            if key is None:
+                return self.db.execute("SELECT COUNT(*) FROM effects").fetchone()[0]
+            return self.db.execute("SELECT COUNT(*) FROM effects WHERE k=?", (key,)).fetchone()[0]
     def close(self):
-        self.db.close()
+        with self._db_lock:
+            self.db.close()
 
 
 # ---------------------------------------------------------------- policy / verifier
