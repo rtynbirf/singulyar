@@ -43,6 +43,12 @@ class AgentMessageBridgeTests(unittest.TestCase):
         self.assertEqual(remote.effect_count(), 0)
         self.assertEqual(local.effect_count(), 1)
 
+    def test_message_permission_claim_must_name_operation_but_is_not_a_grant(self):
+        rt, remote, local = make_runtime()
+        result = dispatch(rt, message(permissions=["save"]))
+        self.assertEqual(result.status, "BLOCKED")
+        self.assertEqual(remote.effect_count() + local.effect_count(), 0)
+
     def test_medium_requires_live_policy_consent_not_just_reference(self):
         rt, remote, local = make_runtime()
         result = dispatch(rt, message(risk_class="medium", consent_ref="consent://existing/1"))
