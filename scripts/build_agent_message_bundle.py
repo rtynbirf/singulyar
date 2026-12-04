@@ -35,6 +35,8 @@ SINGULAR_FILES = [
     "js/agent-message.js",
     "docs/agent-message-0.1.schema.json",
     "docs/agent-message-0.1.md",
+    "docs/ТЗ-agent-message-eir.md",
+    "docs/roadmap-agent-message-eir.md",
     "ДОКУМЕНТЫ/ТРАНСПОРТ/ADR-001-agent-message-eir-bridge.md",
     "БИБЛИОТЕКИ/рантайм-намерений/README.md",
     "БИБЛИОТЕКИ/рантайм-намерений/schemas/intent.schema.json",
