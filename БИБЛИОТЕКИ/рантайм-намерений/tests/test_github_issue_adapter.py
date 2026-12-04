@@ -41,7 +41,7 @@ class MemoryGitHubIssueAdapter(GitHubIssueAdapter):
 
 def make_intent(labels=None):
     task_id = "publish:issue:rtynbirf/polymat-hive#7:triage"
-    marker = f"<!-- singulyar-agent-message:{task_id}:fp:0123456789abcdef -->"
+    marker = f"<!-- singulyar-agent-message:{task_id}:fp:{'0123456789abcdef' * 4} -->"
     labels = labels or ["question", "documentation"]
     body = "Validated triage result\n\n" + marker
     return Intent(
@@ -109,8 +109,8 @@ class GitHubIssueAdapterTests(unittest.TestCase):
         original = make_intent()
         adapter.execute(original, original.intent_id)
         changed = make_intent()
-        changed.payload["comment_marker"] = changed.payload["comment_marker"].replace("0123456789abcdef", "fedcba9876543210")
-        changed.payload["comment_body"] = changed.payload["comment_body"].replace("0123456789abcdef", "fedcba9876543210")
+        changed.payload["comment_marker"] = changed.payload["comment_marker"].replace("0123456789abcdef" * 4, "fedcba9876543210" * 4)
+        changed.payload["comment_body"] = changed.payload["comment_body"].replace("0123456789abcdef" * 4, "fedcba9876543210" * 4)
         with self.assertRaises(ValueError):
             adapter.execute(changed, changed.intent_id)
         self.assertEqual(len(adapter.comments), 1)
