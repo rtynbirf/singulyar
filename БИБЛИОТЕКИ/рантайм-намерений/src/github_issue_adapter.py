@@ -123,7 +123,7 @@ class GitHubIssueAdapter(Adapter):
         marker_prefix = f"<!-- singulyar-agent-message:{idempotency_key}:fp:"
         fingerprint = marker[len(marker_prefix):-4] if marker.startswith(marker_prefix) and marker.endswith(" -->") else ""
         if len(fingerprint) != 64 or any(ch not in "0123456789abcdef" for ch in fingerprint):
-            raise ValueError("comment marker must bind the EIR task ID to a 16-character result fingerprint")
+            raise ValueError("comment marker must bind the EIR task ID to a full SHA-256 result fingerprint")
         self._ensure_labels(base, issue_number, labels)
         comments = self._comments(base, issue_number)
         prefix = f"<!-- singulyar-agent-message:{idempotency_key}:fp:"
@@ -143,8 +143,9 @@ class GitHubIssueAdapter(Adapter):
     def read_state(self, intent, idempotency_key: str) -> Observation:
         try:
             base, issue_number, labels, marker, _ = self._target(intent.payload)
-            expected_marker = f"<!-- singulyar-agent-message:{idempotency_key} -->"
-            if marker != expected_marker:
+            marker_prefix = f"<!-- singulyar-agent-message:{idempotency_key}:fp:"
+            fingerprint = marker[len(marker_prefix):-4] if marker.startswith(marker_prefix) and marker.endswith(" -->") else ""
+            if len(fingerprint) != 64 or any(ch not in "0123456789abcdef" for ch in fingerprint):
                 return Observation(UNAVAILABLE)
             issue = self._request("GET", f"{base}/issues/{issue_number}")
             comments = self._comments(base, issue_number)
