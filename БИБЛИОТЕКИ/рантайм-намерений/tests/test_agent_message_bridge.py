@@ -28,6 +28,16 @@ class AgentMessageBridgeTests(unittest.TestCase):
         self.assertIn("AGENT_MESSAGE_ACCEPTED", kinds)
         self.assertIn("AGENT_MESSAGE_RESULT", kinds)
 
+    def test_duplicate_delivery_does_not_repeat_side_effect(self):
+        rt, remote, local = make_runtime()
+        first = dispatch(rt, message())
+        second = dispatch(rt, message())
+        self.assertEqual(first.runtime_state, "CONFIRMED")
+        self.assertEqual(second.status, "PARTIAL")
+        self.assertEqual(remote.effect_count(), 1)
+        self.assertEqual(local.effect_count(), 0)
+        self.assertIn("duplicate task_id", second.unknowns[0])
+
     def test_unknown_capability_is_not_found_only_in_this_registry(self):
         rt, remote, local = make_runtime()
         result = dispatch(rt, message(capability_id="missing"))
