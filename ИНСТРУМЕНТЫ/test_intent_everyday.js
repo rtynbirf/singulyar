@@ -67,3 +67,17 @@ test('assistant responses expose a user-initiated copy action', () => {
   assert.match(brain, /добавитьКопирование\(пузырь, полный\.slice\(0, 2000\)\)/);
   assert.match(brain, /копировать ответ/);
 });
+
+test('inline JavaScript in the edited pages parses without syntax errors', () => {
+  for (const relative of ['index.html', 'СИНГУЛЯР_21_ОБЩЕНИЕ.html']) {
+    const html = fs.readFileSync(path.join(ROOT, relative), 'utf8');
+    const scripts = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)];
+    for (let i = 0; i < scripts.length; i++) {
+      const attrs = scripts[i][1] || '';
+      const code = scripts[i][2] || '';
+      if (/\\bsrc\\s*=/.test(attrs) || /application\\/(?:ld\\+)?json/i.test(attrs)) continue;
+      if (!code.trim()) continue;
+      assert.doesNotThrow(() => new vm.Script(code, { filename: relative + '#inline-' + i }), relative + ' inline script ' + i);
+    }
+  }
+});
