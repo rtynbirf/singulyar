@@ -1,0 +1,85 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const protocol = require('../../../js/agent-message.js');
+
+const ALLOWED_LABELS = new Set(['bug', 'enhancement', 'question', 'documentation', 'good first issue', 'help wanted']);
+
+function nonEmpty(value, field) {
+  if (typeof value !== 'string' || !value.trim()) throw new Error(field + ' must be a non-empty string');
+  return value.trim();
+}
+
+function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId, runAttempt, now }) {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('triage result must be an object');
+  repository = nonEmpty(repository, 'repository');
+  issueNumber = nonEmpty(String(issueNumber), 'issueNumber');
+  issueUrl = nonEmpty(issueUrl, 'issueUrl');
+  runUrl = nonEmpty(runUrl, 'runUrl');
+
+  const rawLabels = Array.isArray(result.labels) ? result.labels : String(result.labels || '').split(',');
+  const labels = rawLabels.map(x => String(x).trim().toLowerCase()).filter(Boolean);
+  if (!labels.length || labels.some(x => !ALLOWED_LABELS.has(x))) {
+    throw new Error('triage labels must contain only approved labels');
+  }
+  const rawPlan = Array.isArray(result.plan) ? result.plan : String(result.plan || '').split(/\\r?\\n/);
+  const plan = rawPlan.map(x => String(x).replace(/^\\s*\\d+[.)]\\s*/, '').trim()).filter(Boolean).slice(0, 5);
+  const summary = nonEmpty(String(result.summary || ''), 'summary');
+  const timestamp = (now || new Date()).toISOString();
+  const taskId = 'issue:' + repository + '#' + issueNumber + ':triage';
+  const message = {
+    schema_version: 'agent-message/0.1',
+    task_id: taskId,
+    parent_task_id: null,
+    intent: 'Triage the opened GitHub issue and return a bounded proposal',
+    context_refs: [issueUrl],
+    constraints: {
+      source_repository: repository,
+      source_issue_number: Number(issueNumber),
+      side_effect_boundary: 'issue-labels-and-comment-only',
+      model_output_is_untrusted: true
+    },
+    requested_output: 'approved labels, concise summary, and an actionable triage plan',
+    capability_id: 'github.issue-triage',
+    agent_id: 'polymat-hive.triage-agent',
+    permissions: ['issues:labels', 'issues:comment'],
+    risk_class: 'low',
+    consent_ref: null,
+    status: 'PARTIAL',
+    draft_artifacts: [{ ref: runUrl + '#triage-result', kind: 'triage-result' }],
+    critique_refs: [],
+    verdict: { status: 'PENDING' },
+    evidence_refs: [issueUrl, runUrl],
+    unknowns: ['Independent auditor verdict is pending'],
+    limitations: ['This receipt validates structure and provenance, not semantic correctness or the truth of model-generated claims'],
+    created_at: timestamp,
+    updated_at: timestamp,
+    trace_id: String(runId || 'local') + ':' + String(runAttempt || '1')
+  };
+  const checked = protocol.validate(message);
+  if (!checked.ok) throw new Error('Agent Message validation failed: ' + checked.errors.join('; '));
+  return message;
+}
+
+function main() {
+  const resultPath = path.resolve(nonEmpty(process.env.RESULT_FILE, 'RESULT_FILE'));
+  const outputPath = path.resolve(nonEmpty(process.env.OUTPUT_FILE || 'agent-message.json', 'OUTPUT_FILE'));
+  const result = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
+  const message = buildMessage({
+    result,
+    repository: process.env.REPOSITORY,
+    issueNumber: process.env.ISSUE_NUMBER,
+    issueUrl: process.env.ISSUE_URL,
+    runUrl: process.env.RUN_URL,
+    runId: process.env.GITHUB_RUN_ID,
+    runAttempt: process.env.GITHUB_RUN_ATTEMPT
+  });
+  fs.writeFileSync(outputPath, JSON.stringify(message, null, 2) + '\\n', { encoding: 'utf8', flag: 'w' });
+  if (process.env.GITHUB_OUTPUT) {
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, 'message_file=' + outputPath + '\\nstatus=' + message.status + '\\n');
+  }
+  process.stdout.write('Validated ' + message.schema_version + ' receipt for ' + message.task_id + '\\n');
+}
+
+if (require.main === module) main();
+module.exports = { buildMessage };
