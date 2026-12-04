@@ -2,7 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 
-ACTION_DIR = Path(__file__).resolve().parents[2] / ".github" / "actions" / "eir-agent-message-dispatch"
+ACTION_DIR = Path(__file__).resolve().parents[3] / ".github" / "actions" / "eir-agent-message-dispatch"
 sys.path.insert(0, str(ACTION_DIR))
 from dispatch_eir import build_dispatch_message
 
