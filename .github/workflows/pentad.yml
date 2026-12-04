@@ -10,6 +10,9 @@ permissions:
   contents: read
 jobs:
   pentad:
+    # The append-only repository ledger is canonical on rumu only.
+    # PR branches remain immutable review snapshots; the merge records the result on rumu.
+    if: github.ref == 'refs/heads/rumu'
     permissions:
       contents: write   # тик автомата пишет dm/ и пушит в свою ветку (zizmor: пермишены уровня job)
     runs-on: ubuntu-latest
