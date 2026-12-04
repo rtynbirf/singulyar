@@ -37,7 +37,7 @@ class MemoryGitHubIssueAdapter(GitHubIssueAdapter):
 
 def make_intent(labels=None):
     task_id = "publish:issue:rtynbirf/polymat-hive#7:triage"
-    marker = f"<!-- singulyar-agent-message:{task_id} -->"
+    marker = f"<!-- singulyar-agent-message:{task_id}:fp:0123456789abcdef -->"
     labels = labels or ["question", "documentation"]
     body = "Validated triage result\n\n" + marker
     return Intent(
@@ -99,6 +99,17 @@ class GitHubIssueAdapterTests(unittest.TestCase):
         adapter.fail_reads = True
         intent = make_intent()
         self.assertEqual(adapter.read_state(intent, intent.intent_id).status, UNAVAILABLE)
+
+    def test_same_task_with_changed_result_fingerprint_is_rejected(self):
+        adapter = MemoryGitHubIssueAdapter()
+        original = make_intent()
+        adapter.execute(original, original.intent_id)
+        changed = make_intent()
+        changed.payload["comment_marker"] = changed.payload["comment_marker"].replace("0123456789abcdef", "fedcba9876543210")
+        changed.payload["comment_body"] = changed.payload["comment_body"].replace("0123456789abcdef", "fedcba9876543210")
+        with self.assertRaises(ValueError):
+            adapter.execute(changed, changed.intent_id)
+        self.assertEqual(len(adapter.comments), 1)
 
     def test_rejects_marker_not_bound_to_idempotency_key(self):
         adapter = MemoryGitHubIssueAdapter()
