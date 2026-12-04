@@ -5,6 +5,7 @@ on:
     paths:
       - "singulyar-modules.js"
       - "ИНСТРУМЕНТЫ/test_intent_everyday.js"
+      - "ИНСТРУМЕНТЫ/test_intent_browser.cjs"
       - ".github/workflows/test-intent-everyday.yml"
 
 permissions:
@@ -22,3 +23,9 @@ jobs:
           node-version: "22"
       - name: Test everyday intent routing
         run: node --test "ИНСТРУМЕНТЫ/test_intent_everyday.js"
+      - name: Install browser test dependency
+        run: npm install --no-save --package-lock=false playwright@1.56.1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run real browser flow
+        run: node "ИНСТРУМЕНТЫ/test_intent_browser.cjs"
