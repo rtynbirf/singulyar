@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
 from pathlib import Path
 from typing import Iterable
 from agent_message_bridge import dispatch, validate_message
@@ -41,6 +42,7 @@ def create_runtime(db_path: str | Path):
 def make_server(runtime: Runtime, host="127.0.0.1", port=8765,
                 allowed_origins: Iterable[str] = ()):
     allowed = frozenset(allowed_origins)
+    dispatch_lock = threading.RLock()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "SINGULYAR-EIR-LOCAL/0.1"
@@ -112,7 +114,8 @@ def make_server(runtime: Runtime, host="127.0.0.1", port=8765,
                 self._json(403, {"status": "BLOCKED", "reason": "capability is not exposed by this local endpoint"})
                 return
             try:
-                result = dispatch(runtime, message)
+                with dispatch_lock:
+                    result = dispatch(runtime, message)
             except Exception as exc:
                 self._json(422, {"status": "REJECTED", "reason": type(exc).__name__, "detail": str(exc)[:512]})
                 return
