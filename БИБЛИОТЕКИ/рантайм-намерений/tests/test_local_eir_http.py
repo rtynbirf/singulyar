@@ -93,6 +93,17 @@ class LocalEIRHTTPTests(unittest.TestCase):
                 json.loads(response.read())
         self.assertEqual(self.adapter.effect_count(), 1)
 
+    def test_browser_cors_preflight_is_explicitly_allowed(self):
+        req = urllib.request.Request(
+            self.base + "/v1/agent-messages", method="OPTIONS",
+            headers={"Origin": "https://rtynbirf.github.io",
+                     "Access-Control-Request-Method": "POST",
+                     "Access-Control-Request-Headers": "content-type"})
+        with urllib.request.urlopen(req) as response:
+            self.assertEqual(response.status, 204)
+            self.assertEqual(response.headers.get("Access-Control-Allow-Origin"), "https://rtynbirf.github.io")
+            self.assertIn("POST", response.headers.get("Access-Control-Allow-Methods", ""))
+
     def test_unknown_origin_is_refused(self):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.request("/v1/agent-messages", message(), "https://untrusted.example")
