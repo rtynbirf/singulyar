@@ -120,7 +120,7 @@ class GitHubIssueAdapter(Adapter):
         base, issue_number, labels, marker, body = self._target(intent.payload)
         marker_prefix = f"<!-- singulyar-agent-message:{idempotency_key}:fp:"
         fingerprint = marker[len(marker_prefix):-4] if marker.startswith(marker_prefix) and marker.endswith(" -->") else ""
-        if len(fingerprint) != 16 or any(ch not in "0123456789abcdef" for ch in fingerprint):
+        if len(fingerprint) != 64 or any(ch not in "0123456789abcdef" for ch in fingerprint):
             raise ValueError("comment marker must bind the EIR task ID to a 16-character result fingerprint")
         self._ensure_labels(base, issue_number, labels)
         comments = self._comments(base, issue_number)
