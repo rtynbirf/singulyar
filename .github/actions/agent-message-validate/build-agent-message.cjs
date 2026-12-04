@@ -13,6 +13,8 @@ function nonEmpty(value, field) {
 function safeDisplayText(value, field, limit) {
   return nonEmpty(String(value || ''), field)
     .replace(/@/g, '＠')
+    .replace(/</g, '＜')
+    .replace(/>/g, '＞')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .slice(0, limit)
