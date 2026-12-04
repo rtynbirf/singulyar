@@ -75,5 +75,7 @@
 
   const api=Object.freeze({VERSION,CAPABILITY,describe,probe,romanize});
   root.S20_PHONETICS_ADAPTER=api;
+  root.SNG_DOOR_ADAPTERS = root.SNG_DOOR_ADAPTERS || Object.create(null);
+  root.SNG_DOOR_ADAPTERS[CAPABILITY.door_id] = api;
   if(typeof module!=='undefined' && module.exports) module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
