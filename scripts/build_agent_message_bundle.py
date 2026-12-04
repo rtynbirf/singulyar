@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 
-ACTION_PIN = "2f6186436fbc51b690e10b00ca003f03ea456d59"
+ACTION_PIN = "6c570e319f9cf9fb8808088ebb47fc356a5d6930"
 UPLOAD_ARTIFACT_PIN = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 PREFIX = "agent-message-eir-bundle"
 
