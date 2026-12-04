@@ -12,9 +12,15 @@
   var VERSION = 'agent-message/0.1';
   var STATUSES = ['NOT_FOUND', 'UNVERIFIED', 'BLOCKED', 'PARTIAL', 'FAILED', 'SUCCESS', 'UNKNOWN', 'ASSIGNED', 'RUNNING'];
   var VERDICTS = ['PENDING', 'PASS', 'REJECT', 'COUNTEREXAMPLE', 'UNKNOWN'];
+  var ELEVATED_RISK = ['medium', 'high', 'critical'];
   function isObject(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
   function nonEmpty(x) { return typeof x === 'string' && x.trim().length > 0; }
   function stringArray(x) { return Array.isArray(x) && x.every(nonEmpty); }
+  function explicitPermissions(x) {
+    return Array.isArray(x) && x.every(function (permission) {
+      return nonEmpty(permission) && permission.indexOf('*') === -1;
+    });
+  }
   function validate(message) {
     var errors = [];
     if (!isObject(message)) return { ok: false, errors: ['message must be an object'] };
@@ -26,9 +32,10 @@
     if (!stringArray(message.context_refs)) errors.push('context_refs must be an array of non-empty strings');
     if (!isObject(message.constraints)) errors.push('constraints must be an object');
     if (!nonEmpty(message.requested_output)) errors.push('requested_output must be a non-empty string');
-    if (!stringArray(message.permissions)) errors.push('permissions must be an array of non-empty strings');
+    if (!explicitPermissions(message.permissions)) errors.push('permissions must be explicit non-empty strings; wildcard permissions are forbidden');
     if (['low', 'medium', 'high', 'critical'].indexOf(message.risk_class) < 0) errors.push('risk_class is not recognized');
     if (message.consent_ref !== null && message.consent_ref !== undefined && !nonEmpty(message.consent_ref)) errors.push('consent_ref must be null or a non-empty string');
+    if (ELEVATED_RISK.indexOf(message.risk_class) >= 0 && !nonEmpty(message.consent_ref)) errors.push('medium/high/critical risk requires an existing consent_ref');
     if (STATUSES.indexOf(message.status) < 0) errors.push('status is not recognized');
     if (!Array.isArray(message.draft_artifacts) || !message.draft_artifacts.every(function (a) { return isObject(a) && nonEmpty(a.ref) && nonEmpty(a.kind); })) errors.push('draft_artifacts must contain objects with ref and kind');
     if (!stringArray(message.critique_refs)) errors.push('critique_refs must be an array of non-empty strings');
