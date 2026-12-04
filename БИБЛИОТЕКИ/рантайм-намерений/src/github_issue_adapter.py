@@ -122,7 +122,15 @@ class GitHubIssueAdapter(Adapter):
             raise ValueError("comment marker does not match EIR idempotency key")
         self._ensure_labels(base, issue_number, labels)
         comments = self._comments(base, issue_number)
-        if not any(marker in str(comment.get("body", "")) for comment in comments if isinstance(comment, dict)):
+        prefix = f"<!-- singulyar-agent-message:{idempotency_key}:fp:"
+        existing = [
+            comment for comment in comments
+            if isinstance(comment, dict) and prefix in str(comment.get("body", ""))
+        ]
+        if existing:
+            if len(existing) != 1 or marker not in str(existing[0].get("body", "")):
+                raise ValueError("task_id already has a different or duplicate receipt fingerprint")
+        else:
             self._request("POST", f"{base}/issues/{issue_number}/comments", {"body": body})
         return {"accepted": True, "idempotency_key": idempotency_key}
 
@@ -139,14 +147,16 @@ class GitHubIssueAdapter(Adapter):
         current_labels = {
             item.get("name") for item in issue.get("labels", []) if isinstance(item, dict)
         }
+        prefix = f"<!-- singulyar-agent-message:{idempotency_key}:fp:"
         matches = [
             comment for comment in comments
-            if isinstance(comment, dict) and marker in str(comment.get("body", ""))
+            if isinstance(comment, dict) and prefix in str(comment.get("body", ""))
         ]
-        if len(matches) == 0 or not set(labels).issubset(current_labels):
+        if not matches:
             return Observation(ABSENT, None, 0)
-        return Observation(
-            PRESENT,
-            {"comment_marker": marker, "labels": labels},
-            len(matches),
-        )
+        exact = len(matches) == 1 and marker in str(matches[0].get("body", ""))
+        if not exact:
+            return Observation(PRESENT, {"comment_marker": "CONFLICT", "labels": labels}, len(matches))
+        if not set(labels).issubset(current_labels):
+            return Observation(ABSENT, None, 0)
+        return Observation(PRESENT, {"comment_marker": marker, "labels": labels}, 1)
