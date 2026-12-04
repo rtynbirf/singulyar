@@ -1,0 +1,36 @@
+name: Agent Message Protocol v0.1
+on:
+  push:
+    branches: [agent-message-v0.1]
+    paths:
+      - 'js/agent-message.js'
+      - 'ИНСТРУМЕНТЫ/test_agent_message.mjs'
+      - 'docs/agent-message-0.1.schema.json'
+      - '.github/workflows/agent-message-tests.yml'
+  pull_request:
+    branches: [rumu]
+    paths:
+      - 'js/agent-message.js'
+      - 'ИНСТРУМЕНТЫ/test_agent_message.mjs'
+      - 'docs/agent-message-0.1.schema.json'
+      - '.github/workflows/agent-message-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Syntax check
+        run: node --check js/agent-message.js
+      - name: Validate JSON Schema syntax
+        run: node -e "JSON.parse(require('node:fs').readFileSync('docs/agent-message-0.1.schema.json', 'utf8'))"
+      - name: Run unit and adversarial tests
+        run: node --test ИНСТРУМЕНТЫ/test_agent_message.mjs
