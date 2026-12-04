@@ -44,3 +44,9 @@ jobs:
       - name: Run Python Core Conformance Suite
         run: |
           python3 "ДОКУМЕНТЫ/ПОЛИМАТ_ВИТОК_3/СВЯЗЬ_ЧЕЛОВЕКА/v1.0-final/singulyar_core.py"
+
+      - name: Run Emergent Intent Runtime and Agent Message Bridge tests
+        run: |
+          cd "БИБЛИОТЕКИ/рантайм-намерений"
+          python3 -m unittest discover -s tests -v
+          python3 scripts/check.py
