@@ -22,7 +22,7 @@ agent_message_bridge.py accepts only ASSIGNED or RUNNING input, resolves the exa
 
 consent_ref is a reference only; it never grants consent. Medium/high tasks still wait for the existing live Policy decision. Critical is blocked because the current EIR risk schema has no critical tier. A runtime CONFIRMED result is returned as PARTIAL until a separate auditor verdict exists. Thus executor output cannot self-promote to protocol SUCCESS.
 
-The bridge writes append-only acceptance/result events and stores references and permission claims, not payload values. It does not interpret permissions as grants; actual authorization remains in EIR Policy.
+The bridge writes append-only acceptance/result events and stores references and permission claims, not payload values. The declared permission list must name the resolved operation, but it is never treated as a grant; actual authorization remains in EIR Policy. Duplicate task IDs are suppressed before a second effect can occur. The exact capability and adapter are scoped to one Runtime invocation, so there is no silent fallback to a different capability.
 
 ## Explicit gaps / UNKNOWN
 
@@ -39,4 +39,4 @@ Run from БИБЛИОТЕКИ/рантайм-намерений:
     python -m unittest discover -s tests -v
     python scripts/check.py
 
-The bridge tests are added to the existing unittest discovery set; no new push workflow is introduced.
+The bridge tests are added to the existing unittest discovery set. The existing pull-request conformance workflow is extended to run this package's test suite; no new push workflow is introduced. CI output, not this ADR, determines pass/fail.
