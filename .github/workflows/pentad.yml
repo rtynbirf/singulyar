@@ -7,12 +7,19 @@ on:
     - cron: '14 22 * * 3'
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   pentad:
+    # The append-only repository ledger is canonical on rumu only.
+    # PR branches remain immutable review snapshots; the merge records the result on rumu.
+    if: github.ref == 'refs/heads/rumu'
+    permissions:
+      contents: write   # тик автомата пишет dm/ и пушит в свою ветку (zizmor: пермишены уровня job)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # был v4 — канон М-28
+        with:
+          persist-credentials: false   # zizmor: токен не живёт в git-конфиге; пуш по явному URL
       - name: испытание автомата (selftest)
         run: python3 pentad/pentad.py --selftest
       - name: тик автомата (наблюдение -> переход -> состояние)
@@ -21,6 +28,8 @@ jobs:
         run: |
           python3 pentad/pentad.py --tick dm/ledger.jsonl --observe "https://api.github.com/repos/rtynbirf/singulyar" --emit dm/state.json || echo "наблюдение не состоялось (сеть/лимиты) — автомат переждал"
       - name: запись (ЗАПИСАТЬ)
+        env:
+          GH_PUSHTOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ -n "$(git status --porcelain dm/)" ]; then
             git config user.name "pentad-bot"
@@ -29,7 +38,7 @@ jobs:
             git commit -m "[pentad] тик: свидетельство записано, состояние пересчитано" || echo "нечего коммитить"
             for i in 1 2 3; do
               git pull --rebase origin "$GITHUB_REF_NAME" || true
-              git push origin HEAD:"$GITHUB_REF_NAME" && break
+              git push "https://x-access-token:${GH_PUSHTOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"$GITHUB_REF_NAME" && break
               echo "push отклонён (гонка), попытка $i" && sleep 3
             done
           else
@@ -44,10 +53,10 @@ jobs:
       - name: cell-pushed -> организм (М-15)
         run: |
           set -e
-          code="$(curl -s -o /dev/null -w '%{{http_code}}' -X POST \
-            -H "Authorization: Bearer ${{{{ secrets.ACCOUNT_TOKEN }}}}" \
+          code="$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer ${{ secrets.ACCOUNT_TOKEN }}" \
             -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/rtynbirf/singulyar/dispatches \
-            -d "{{\"event_type\":\"cell-pushed\",\"client_payload\":{{\"repo\":\"${{GITHUB_REPOSITORY}}\",\"sha\":\"${{GITHUB_SHA}}\"}}}}")"
-          [ "$code" = "204" ] || {{ echo "::error::dispatch HTTP $code"; exit 1; }}
-          echo "cell-pushed dispatched: ${{GITHUB_REPOSITORY}}@${{GITHUB_SHA}}"
+            -d "{\"event_type\":\"cell-pushed\",\"client_payload\":{\"repo\":\"${{ github.repository }}\",\"sha\":\"${{ github.sha }}\"}}")"
+          [ "$code" = "204" ] || { echo "::error::dispatch HTTP $code"; exit 1; }
+          echo "cell-pushed dispatched: ${{ github.repository }}@${{ github.sha }}"

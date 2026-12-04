@@ -18,18 +18,21 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   pulse:
     name: Замер и запись пульса
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write   # запись PULSE.md в дом (zizmor: пермишены уровня job, не workflow)
     steps:
       - name: Checkout (пин по SHA — учитель OpenSSF Scorecard)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false   # zizmor: токен не живёт в git-конфиге; пуш по явному URL
 
       - name: Замер — журнал-из-фактов
         run: |
@@ -161,6 +164,8 @@ jobs:
           cat PULSE.md
 
       - name: Запись пульса — ритм без шума
+        env:
+          GH_PUSHTOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           # Существенность: сравнение с HEAD без учёта строки даты замера и бакета свежести
@@ -180,7 +185,7 @@ jobs:
               git config user.name "pulse-bot"
               git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
               git commit --allow-empty -m "pulse: keepalive — репо живо, показания без изменений [skip ci]"
-              git push
+              git push "https://x-access-token:${GH_PUSHTOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"${GITHUB_REF_NAME}"
               echo "Keepalive: репо dormant ${AGE_DAYS} дн. — удар сердца для расписания"
             else
               echo "Показания без изменений (возраст ${AGE_DAYS} дн.) — коммит не требуется"
@@ -192,7 +197,7 @@ jobs:
           git add PULSE.md
           git commit -m "pulse: замер v2 — показания изменились [skip ci]"
           git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}" 2>/dev/null || true
-          git push
+          git push "https://x-access-token:${GH_PUSHTOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"${GITHUB_REF_NAME}"
 
   notify-genome:
     needs: pulse
@@ -202,10 +207,10 @@ jobs:
       - name: cell-pushed -> организм (М-15)
         run: |
           set -e
-          code="$(curl -s -o /dev/null -w '%{{http_code}}' -X POST \
-            -H "Authorization: Bearer ${{{{ secrets.ACCOUNT_TOKEN }}}}" \
+          code="$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer ${{ secrets.ACCOUNT_TOKEN }}" \
             -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/rtynbirf/singulyar/dispatches \
-            -d "{{\"event_type\":\"cell-pushed\",\"client_payload\":{{\"repo\":\"${{GITHUB_REPOSITORY}}\",\"sha\":\"${{GITHUB_SHA}}\"}}}}")"
-          [ "$code" = "204" ] || {{ echo "::error::dispatch HTTP $code"; exit 1; }}
-          echo "cell-pushed dispatched: ${{GITHUB_REPOSITORY}}@${{GITHUB_SHA}}"
+            -d "{\"event_type\":\"cell-pushed\",\"client_payload\":{\"repo\":\"${{ github.repository }}\",\"sha\":\"${{ github.sha }}\"}}")"
+          [ "$code" = "204" ] || { echo "::error::dispatch HTTP $code"; exit 1; }
+          echo "cell-pushed dispatched: ${{ github.repository }}@${{ github.sha }}"

@@ -61,6 +61,8 @@ jobs:
     steps:
       # Ступень 1. Код репо — без него проверять нечего.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # был v4 — канон М-28
+        with:
+          persist-credentials: false
 
       # Ступень 2. Node 20 — среда для Playwright, http-server и palata.js.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # был v4 — канон М-28
@@ -121,6 +123,8 @@ jobs:
     name: палата · lighthouse (калибровка)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # был v4 — канон М-28
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # был v4 — канон М-28
         with:
