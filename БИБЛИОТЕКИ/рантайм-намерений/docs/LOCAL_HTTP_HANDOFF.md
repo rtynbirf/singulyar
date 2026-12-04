@@ -55,3 +55,10 @@ This is intentional. `CONFIRMED` means EIR read back the stored route proposal a
 - The runtime evidence ledger is currently in memory; the SQLite effect store survives service restarts, but Nemoy Svidetel genealogy and externally anchored audit checkpoints are not yet connected.
 - A lost HTTP response is `TRANSPORT_UNKNOWN`; the browser does not blindly retry.
 - The endpoint is a local development bridge, not a public production service.
+
+
+## Durable evidence ledger
+
+The local service uses the existing `sqlite_ledger.SQLiteEvidenceLedger` rather than the in-memory ledger. It persists EIR state transitions, accepted Agent-Messages, execution/readback verification and result events across process restarts. On startup, the complete sequence and hash links are checked; a corrupt chain fails closed. The ledger can be exported as JSONL with `SQLiteEvidenceLedger.export_jsonl(destination)`.
+
+This is durable local evidence, not yet a Nemoy genealogy commit or an independently anchored checkpoint. A valid local hash chain does not establish semantic correctness or prevent an attacker with database write access from rewriting and re-hashing the entire chain.
