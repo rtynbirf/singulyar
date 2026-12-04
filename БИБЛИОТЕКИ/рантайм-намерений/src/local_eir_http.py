@@ -114,7 +114,7 @@ def make_server(runtime: Runtime, host="127.0.0.1", port=8765,
             try:
                 result = dispatch(runtime, message)
             except Exception as exc:
-                self._json(422, {"status": "REJECTED", "reason": type(exc).__name__})
+                self._json(422, {"status": "REJECTED", "reason": type(exc).__name__, "detail": str(exc)[:512]})
                 return
             self._json(202 if result.status == "PARTIAL" else 200, {
                 "transport_state": "accepted_by_eir",
