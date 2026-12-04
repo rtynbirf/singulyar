@@ -4,7 +4,7 @@ from pathlib import Path
 
 ACTION_DIR = Path(__file__).resolve().parents[3] / ".github" / "actions" / "eir-agent-message-dispatch"
 sys.path.insert(0, str(ACTION_DIR))
-from dispatch_eir import build_dispatch_message
+from dispatch_eir import build_dispatch_message, validate_caller_event
 
 
 def receipt():
@@ -67,6 +67,20 @@ class EIRDispatchMessageTests(unittest.TestCase):
         b["constraints"]["triage_summary"] = "A different result."
         b = build_dispatch_message(b)
         self.assertNotEqual(a["constraints"]["payload"]["comment_marker"], b["constraints"]["payload"]["comment_marker"])
+
+    def test_caller_event_must_match_repository_issue_and_context(self):
+        message = receipt()
+        event = {
+            "repository": {"full_name": "rtynbirf/polymat-hive"},
+            "issue": {
+                "number": 123,
+                "html_url": "https://github.com/rtynbirf/polymat-hive/issues/123",
+            },
+        }
+        validate_caller_event(message, event, "rtynbirf/polymat-hive")
+        event["issue"]["number"] = 124
+        with self.assertRaises(ValueError):
+            validate_caller_event(message, event, "rtynbirf/polymat-hive")
 
     def test_rejects_non_partial_or_non_pending_receipt(self):
         bad = receipt()
