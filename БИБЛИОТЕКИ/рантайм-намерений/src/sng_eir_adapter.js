@@ -36,7 +36,7 @@
   function probe(SNG) {
     const h=health(SNG);
     if (h.status!=='READY') return {status:'UNAVAILABLE',checks:h.checks,evidence_ref:''};
-    const phrase='Объясни сложную тему простыми словами';
+    const phrase='Поговорить';
     const routes=SNG.намерение(phrase);
     const target=routes.find(x=>x.id==='s21');
     const door=SNG.поId('s21');
