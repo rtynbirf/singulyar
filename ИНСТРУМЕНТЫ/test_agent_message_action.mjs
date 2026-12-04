@@ -34,6 +34,9 @@ test('discards unapproved labels and uses the workflow fallback', () => {
   const m = buildMessage({ ...base, result: { ...base.result, labels: 'admin' } });
   assert.deepEqual(m.constraints.applied_labels, ['question']);
   assert.ok(m.unknowns.some(x => x.includes('Unapproved model labels were discarded')));
+  const hostile = buildMessage({ ...base, result: { ...base.result, labels: '<script>@bad</script>' } });
+  assert.equal(hostile.unknowns.join(' ').includes('<'), false);
+  assert.equal(hostile.unknowns.join(' ').includes('@'), false);
   assert.deepEqual(m.permissions, ['issues:labels', 'issues:comment']);
 });
 
