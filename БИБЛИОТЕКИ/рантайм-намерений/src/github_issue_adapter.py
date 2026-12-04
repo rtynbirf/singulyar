@@ -37,6 +37,7 @@ class GitHubIssueAdapter(Adapter):
         self.token = token.strip()
         self.api_url = api_url.rstrip("/")
         self.opener = opener or urllib.request.urlopen
+        self.comment_url = ""
 
     def _request(self, method: str, path: str, payload=None):
         url = self.api_url + path
@@ -131,8 +132,10 @@ class GitHubIssueAdapter(Adapter):
         if existing:
             if len(existing) != 1 or marker not in str(existing[0].get("body", "")):
                 raise ValueError("task_id already has a different or duplicate receipt fingerprint")
+            self.comment_url = str(existing[0].get("html_url", ""))
         else:
-            self._request("POST", f"{base}/issues/{issue_number}/comments", {"body": body})
+            created = self._request("POST", f"{base}/issues/{issue_number}/comments", {"body": body})
+            self.comment_url = str(created.get("html_url", "")) if isinstance(created, dict) else ""
         return {"accepted": True, "idempotency_key": idempotency_key}
 
     def read_state(self, intent, idempotency_key: str) -> Observation:
@@ -158,6 +161,7 @@ class GitHubIssueAdapter(Adapter):
         exact = len(matches) == 1 and marker in str(matches[0].get("body", ""))
         if not exact:
             return Observation(PRESENT, {"comment_marker": "CONFLICT", "labels": labels}, len(matches))
+        self.comment_url = str(matches[0].get("html_url", ""))
         if not set(labels).issubset(current_labels):
             return Observation(ABSENT, None, 0)
         return Observation(PRESENT, {"comment_marker": marker, "labels": labels}, 1)
