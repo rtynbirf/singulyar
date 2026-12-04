@@ -30,7 +30,7 @@ The bridge writes append-only acceptance/result events and stores references and
 - No separate auditor agent is wired; SUCCESS is intentionally unreachable here.
 - Consent references are not resolved by the bridge; the existing human/policy path remains authoritative.
 - Browser Adapter OS and Python EIR have separate registries; no false claim that one registry automatically populates the other.
-- No critical-risk execution path exists.
+- No critical-risk execution path exists.\n- Exactly-once is not claimed: the current caller serializes by issue, but the GitHub Issues API does not provide an atomic idempotency-key transaction for independent concurrent callers.
 
 ## Verification
 
