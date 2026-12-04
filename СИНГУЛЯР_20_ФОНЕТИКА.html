@@ -518,6 +518,24 @@ $('#selLang').addEventListener('change', сделать);
       статус('офлайн-фолбэк недоступен', 'err');
     });
 })();
+window.S20_API = Object.freeze({
+  version: '0.1.0',
+  capability_id: 'singulyar.s20.phonetics.romanize.v1',
+  ready: function () { return typeof anyAscii === 'function'; },
+  probe: function () {
+    return { status: typeof anyAscii === 'function' ? 'READY' : 'LOADING',
+      local_only: true, tts_enabled: false };
+  },
+  romanize: function (text) {
+    if (typeof anyAscii !== 'function') return null;
+    return S20.романизировать(String(text || ''), anyAscii);
+  },
+  chips: function (text) {
+    if (typeof anyAscii !== 'function') return null;
+    return S20.фишки(String(text || ''), anyAscii);
+  },
+  language: function (text) { return S20.языкТекста(String(text || '')); }
+});
 </script>
 <script defer src="./singulyar-modules.js"></script>
 <script defer src="./singulyar-ux-engine-v9.js"></script>
