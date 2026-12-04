@@ -123,5 +123,14 @@ class AgentMessageBridgeTests(unittest.TestCase):
         self.assertEqual(result.status, "UNKNOWN")
         self.assertEqual(remote.effect_count(), 1)
 
+    def test_transport_timeout_after_effect_is_recovered_by_readback(self):
+        rt, remote, _ = make_runtime()
+        remote.timeout_after_effect_n = 1
+        result = dispatch(rt, message())
+        self.assertEqual(result.status, "PARTIAL")
+        self.assertEqual(result.runtime_state, "CONFIRMED")
+        self.assertEqual(remote.effect_count(), 1)
+        self.assertIn("Independent auditor", result.unknowns[0])
+
 if __name__ == "__main__":
     unittest.main()
