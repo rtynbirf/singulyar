@@ -28,9 +28,13 @@ async function main(){
       document.getElementById('btnSpeak').addEventListener('click',()=>speakClicks++);
       const probe=window.S20_PHONETICS_ADAPTER.probe();
       const action=await window.S20_PHONETICS_ADAPTER.romanize({text:'Привет мир'});
-      return {probe,action,speakClicks};
+      return {probe,action,speakClicks,discovered:window.SNG_EIR_ADAPTER.discoverDoorAdapters()};
     });
     assert.ok(['LOADING','READY'].includes(result.probe.status),'adapter reports a valid bundle readiness state');
+    const s20 = result.discovered.find(x=>x.door_id==='s20');
+    assert.ok(s20,'SNG discovery must list the S20 door adapter');
+    assert.equal(s20.status,'READY');
+    assert.equal(s20.capability.id,'singulyar.s20.phonetics.romanize.v1');
     assert.equal(result.action.status,'ROMANIZATION_CONFIRMED');
     assert.ok(result.action.romanized && result.action.romanized.length>0);
     assert.ok(result.action.syllables.length>0);
