@@ -108,12 +108,13 @@ class GitHubIssueAdapterTests(unittest.TestCase):
         adapter = MemoryGitHubIssueAdapter()
         original = make_intent()
         adapter.execute(original, original.intent_id)
-        changed = make_intent()
+        changed = make_intent(labels=["enhancement"])
         changed.payload["comment_marker"] = changed.payload["comment_marker"].replace("0123456789abcdef" * 4, "fedcba9876543210" * 4)
         changed.payload["comment_body"] = changed.payload["comment_body"].replace("0123456789abcdef" * 4, "fedcba9876543210" * 4)
         with self.assertRaises(ValueError):
             adapter.execute(changed, changed.intent_id)
         self.assertEqual(len(adapter.comments), 1)
+        self.assertNotIn("enhancement", adapter.labels)
 
     def test_timeout_after_comment_is_recoverable_without_duplicate(self):
         adapter = MemoryGitHubIssueAdapter()
