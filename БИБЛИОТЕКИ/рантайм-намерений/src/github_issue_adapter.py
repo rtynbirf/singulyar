@@ -71,6 +71,8 @@ class GitHubIssueAdapter(Adapter):
         owner, repo = repository.split("/", 1)
         if not owner or not repo:
             raise ValueError("repository must be owner/name")
+        if isinstance(payload.get("issue_number"), bool):
+            raise ValueError("issue_number must be a positive integer")
         try:
             issue_number = int(payload.get("issue_number"))
         except (TypeError, ValueError):
