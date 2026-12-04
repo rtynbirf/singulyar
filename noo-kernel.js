@@ -327,8 +327,13 @@
       ';font:16px/1 ui-monospace,Consolas,monospace;cursor:grab;box-shadow:0 6px 18px rgba(0,0,0,.5);touch-action:none;user-select:none;-webkit-user-select:none;padding:0';
 
     /* ── состояние: положение/размер/складка ── */
+    /* На страницах с живым полем ввода пульт стартует слева:
+       правый край оставлен свободным для основной кнопки действия. Сохранённое
+       владельцем положение всегда имеет приоритет. */
+    var естьПолеДействия = !!document.querySelector('#мозг-ввод, #мозг-сказать');
+    var положениеПоУмолчанию = естьПолеДействия ? 28 : (window.innerWidth || 1280) - 370;
     var г = вПределах(
-      typeof от.x === 'number' ? от.x : (window.innerWidth || 1280) - 370,
+      typeof от.x === 'number' ? от.x : положениеПоУмолчанию,
       typeof от.y === 'number' ? от.y : 78,
       typeof от.w === 'number' ? от.w : 342,
       typeof от.h === 'number' ? от.h : 470
