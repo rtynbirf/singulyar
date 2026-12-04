@@ -6,13 +6,6 @@ on:
       - "singulyar-modules.js"
       - "ИНСТРУМЕНТЫ/test_intent_everyday.js"
       - ".github/workflows/test-intent-everyday.yml"
-  push:
-    branches:
-      - "wave/intent-to-useful-door-v1"
-    paths:
-      - "singulyar-modules.js"
-      - "ИНСТРУМЕНТЫ/test_intent_everyday.js"
-      - ".github/workflows/test-intent-everyday.yml"
 
 permissions:
   contents: read
