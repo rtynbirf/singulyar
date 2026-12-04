@@ -69,6 +69,13 @@ class LocalEIRHTTPTests(unittest.TestCase):
         req = urllib.request.Request(self.base + path, data=data, headers=headers)
         return urllib.request.urlopen(req)
 
+    def request_diagnostic(self, path, body=None, origin=None):
+        try:
+            return self.request(path, body, origin)
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", errors="replace")
+            raise AssertionError(f"HTTP {error.code}: {detail}") from error
+
     def test_health_is_live(self):
         with self.request("/health") as response:
             payload = json.loads(response.read())
@@ -76,7 +83,7 @@ class LocalEIRHTTPTests(unittest.TestCase):
         self.assertEqual(payload["capability_id"], "singulyar.intent.route.v1")
 
     def test_browser_message_reaches_eir_and_is_postcondition_checked(self):
-        with self.request("/v1/agent-messages", message(), "https://rtynbirf.github.io") as response:
+        with self.request_diagnostic("/v1/agent-messages", message(), "https://rtynbirf.github.io") as response:
             payload = json.loads(response.read())
             self.assertEqual(response.status, 202)
             self.assertEqual(response.headers.get("Access-Control-Allow-Origin"), "https://rtynbirf.github.io")
@@ -89,7 +96,7 @@ class LocalEIRHTTPTests(unittest.TestCase):
 
     def test_duplicate_task_id_does_not_repeat_effect(self):
         for _ in range(2):
-            with self.request("/v1/agent-messages", message()) as response:
+            with self.request_diagnostic("/v1/agent-messages", message()) as response:
                 json.loads(response.read())
         self.assertEqual(self.adapter.effect_count(), 1)
 
