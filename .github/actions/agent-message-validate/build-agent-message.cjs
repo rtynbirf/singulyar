@@ -18,10 +18,10 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
   runUrl = nonEmpty(runUrl, 'runUrl');
 
   const rawLabels = Array.isArray(result.labels) ? result.labels : String(result.labels || '').split(',');
-  const labels = rawLabels.map(x => String(x).trim().toLowerCase()).filter(Boolean);
-  if (!labels.length || labels.some(x => !ALLOWED_LABELS.has(x))) {
-    throw new Error('triage labels must contain only approved labels');
-  }
+  const normalizedLabels = rawLabels.map(x => String(x).trim().toLowerCase()).filter(Boolean);
+  const rejectedLabels = normalizedLabels.filter(x => !ALLOWED_LABELS.has(x));
+  const labels = normalizedLabels.filter(x => ALLOWED_LABELS.has(x)).slice(0, 3);
+  if (!labels.length) labels.push('question');
   const rawPlan = Array.isArray(result.plan) ? result.plan : String(result.plan || '').split(/\r?\n/);
   const plan = rawPlan.map(x => String(x).replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean).slice(0, 5);
   const summary = nonEmpty(String(result.summary || ''), 'summary');
@@ -50,8 +50,8 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
     critique_refs: [],
     verdict: { status: 'PENDING' },
     evidence_refs: [issueUrl, runUrl],
-    unknowns: ['Independent auditor verdict is pending'],
-    limitations: ['This receipt validates structure and provenance, not semantic correctness or the truth of model-generated claims'],
+    unknowns: ['Independent auditor verdict is pending', ...(rejectedLabels.length ? ['Unapproved model labels were discarded: ' + rejectedLabels.join(', ')] : [])],
+    limitations: ['This receipt validates structure and provenance, not semantic correctness or the truth of model-generated claims', 'Only allowlisted labels are retained; an empty valid label set falls back to question'],
     created_at: timestamp,
     updated_at: timestamp,
     trace_id: String(runId || 'local') + ':' + String(runAttempt || '1')
