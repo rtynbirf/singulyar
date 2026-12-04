@@ -32,3 +32,30 @@ test('Agent-Message envelope carries explicit route and no execution claim',()=>
  assert.equal(m.verdict.status,'PENDING');
  assert.match(m.limitations.join(' '),/not executed/);
 });
+
+test('G-D1 fixture phrases run through actual singulyar-modules.js router',()=>{
+ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+ const root=path.resolve(__dirname,'../../..');
+ const source=fs.readFileSync(path.join(root,'singulyar-modules.js'),'utf8');
+ const sandbox={window:{},navigator:{},location:{pathname:'/index.html'},document:{
+   readyState:'complete',querySelector:()=>null,
+   createElement:()=>({style:{},setAttribute(){},appendChild(){},removeAttribute(){}}),
+   addEventListener(){},head:{appendChild(){}}
+ },ResizeObserver:class{observe(){}},requestAnimationFrame(){}};
+ sandbox.window.matchMedia=()=>({matches:true});
+ vm.createContext(sandbox); vm.runInContext(source,sandbox,{filename:'singulyar-modules.js'});
+ const SNG=sandbox.window.SNG;
+ const corpus=[
+  ['Объясни сложную тему простыми словами','s21'],
+  ['Помоги мне разобраться','s21'],
+  ['Перевести текст на немецкий','s20'],
+  ['Написать письмо работодателю','s24'],
+  ['Разобрать документ','docs']
+ ];
+ for(const [phrase,target] of corpus) {
+   const result=adapter.resolve(SNG,phrase);
+   assert.equal(result.status,'RESOLVED',phrase);
+   assert.equal(result.route.module_id,target,phrase);
+ }
+ assert.equal(adapter.probe(SNG).status,'READY');
+});
