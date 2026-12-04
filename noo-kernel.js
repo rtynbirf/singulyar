@@ -330,7 +330,7 @@
     var г = вПределах(
       typeof от.x === 'number' ? от.x : (window.innerWidth || 1280) - 370,
       typeof от.y === 'number' ? от.y : 78,
-      typeof от.w === 'number' ? от.w : 342,
+      typeof от.w === 'number' ? от.w : ширинаПоУмолчанию,
       typeof от.h === 'number' ? от.h : 470
     );
     панель.style.left = г.x + 'px'; панель.style.top = г.y + 'px';
