@@ -29,7 +29,7 @@ test('S24 adapter discovers the actual read-only K24 contract and compose contro
   const door=makeDoor();
   assert.equal(door.api.probe().status,'READY');
   assert.equal(door.api.describe().capability.id,'singulyar.s24.mail.draft.v1');
-  assert.equal(door.api.CAPABILITY,undefined);
+  assert.equal(door.api.health().status,'READY');
 });
 
 test('S24 adapter refuses draft creation when identity is absent and performs no click',async()=>{
