@@ -105,6 +105,17 @@ def main():
     message_path = Path(os.environ["MESSAGE_FILE"]).resolve()
     receipt = json.loads(message_path.read_text(encoding="utf-8"))
     dispatch_message = build_dispatch_message(receipt)
+    source_repo = receipt["constraints"]["source_repository"]
+    workflow_repo = os.environ.get("GITHUB_REPOSITORY")
+    if workflow_repo and source_repo != workflow_repo:
+        raise ValueError("receipt repository does not match the caller workflow repository")
+    event_path = os.environ.get("GITHUB_EVENT_PATH")
+    if event_path:
+        event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+        event_repo = event.get("repository", {}).get("full_name")
+        event_issue = event.get("issue", {}).get("number")
+        if event_repo != source_repo or event_issue != receipt["constraints"]["source_issue_number"]:
+            raise ValueError("receipt target does not match the triggering issue event")
     token = os.environ.get("GITHUB_TOKEN", "")
     api_url = os.environ.get("GITHUB_API_URL", "https://api.github.com")
     ledger_path = Path(os.environ.get("EIR_LEDGER_PATH", "eir-evidence.sqlite")).resolve()
