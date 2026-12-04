@@ -58,7 +58,7 @@ jobs:
         run: |
           git init caller
           git -C caller remote add origin https://github.com/rtynbirf/polymat-hive.git
-          git -C caller fetch --depth 1 origin refs/heads/agent-message-receipt
+          git -C caller fetch --depth 1 origin 3691fac2ec93cb32549423572c8ee6b899fef6d7
           git -C caller checkout --detach FETCH_HEAD
           test "$(git -C caller rev-parse HEAD)" = "3691fac2ec93cb32549423572c8ee6b899fef6d7"
 
