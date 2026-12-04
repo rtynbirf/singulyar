@@ -150,7 +150,9 @@ def dispatch(runtime: Runtime, message: Dict[str, Any]) -> DispatchResult:
             raise AgentMessageError("task_id already belongs to a non-Agent-Message EIR intent")
         if (accepted.get("capability_id") != capability_id
                 or accepted.get("agent_id") != message["agent_id"]
-                or accepted.get("risk_class") != message["risk_class"]):
+                or accepted.get("risk_class") != message["risk_class"]
+                or accepted.get("context_refs") != message["context_refs"]
+                or accepted.get("permission_claims") != message["permissions"]):
             raise AgentMessageError("duplicate task_id conflicts with its original capability, agent, or risk")
         scoped.ledger.append("AGENT_MESSAGE_DUPLICATE_IGNORED", {"task_id": task_id, "runtime_state": scoped.states[task_id].value})
         previous = scoped.states[task_id]
