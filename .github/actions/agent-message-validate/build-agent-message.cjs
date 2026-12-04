@@ -10,6 +10,15 @@ function nonEmpty(value, field) {
   return value.trim();
 }
 
+function safeDisplayText(value, field, limit) {
+  return nonEmpty(String(value || ''), field)
+    .replace(/@/g, '＠')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .slice(0, limit)
+    .trim();
+}
+
 function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId, runAttempt, now }) {
   if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('triage result must be an object');
   repository = nonEmpty(repository, 'repository');
@@ -23,8 +32,13 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
   const labels = normalizedLabels.filter(x => ALLOWED_LABELS.has(x)).slice(0, 3);
   if (!labels.length) labels.push('question');
   const rawPlan = Array.isArray(result.plan) ? result.plan : String(result.plan || '').split(/\r?\n/);
-  const plan = rawPlan.map(x => String(x).replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean).slice(0, 5);
-  const summary = nonEmpty(String(result.summary || ''), 'summary');
+  const plan = rawPlan
+    .map(x => String(x).replace(/^\s*\d+[.)]\s*/, '').trim())
+    .filter(Boolean)
+    .slice(0, 5)
+    .map((x, i) => safeDisplayText(x, 'plan item ' + (i + 1), 300));
+  if (!plan.length) plan.push('Уточнить детали у автора.');
+  const summary = safeDisplayText(result.summary, 'summary', 500);
   const timestamp = (now || new Date()).toISOString();
   const taskId = 'issue:' + repository + '#' + issueNumber + ':triage';
   const message = {
@@ -38,7 +52,9 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
       source_issue_number: Number(issueNumber),
       side_effect_boundary: 'issue-labels-and-comment-only',
       model_output_is_untrusted: true,
-      applied_labels: labels
+      applied_labels: labels,
+      triage_summary: summary,
+      triage_plan: plan
     },
     requested_output: 'approved labels, concise summary, and an actionable triage plan',
     capability_id: 'github.issue-triage',
@@ -47,12 +63,12 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
     risk_class: 'low',
     consent_ref: null,
     status: 'PARTIAL',
-    draft_artifacts: [{ ref: runUrl + '#triage-result', kind: 'triage-result' }],
+    draft_artifacts: [],
     critique_refs: [],
     verdict: { status: 'PENDING' },
     evidence_refs: [issueUrl, runUrl],
     unknowns: ['Independent auditor verdict is pending', ...(rejectedLabels.length ? ['Unapproved model labels were discarded: ' + rejectedLabels.join(', ')] : [])],
-    limitations: ['This receipt validates structure and provenance, not semantic correctness or the truth of model-generated claims', 'Only allowlisted labels are retained; an empty valid label set falls back to question'],
+    limitations: ['This receipt validates structure and provenance, not semantic correctness or the truth of model-generated claims', 'Only allowlisted labels are retained; an empty valid label set falls back to question', 'Display text is length-bounded and mention-neutralized before publication'],
     created_at: timestamp,
     updated_at: timestamp,
     trace_id: String(runId || 'local') + ':' + String(runAttempt || '1')
