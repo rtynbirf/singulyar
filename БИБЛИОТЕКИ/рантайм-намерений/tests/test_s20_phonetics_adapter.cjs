@@ -6,7 +6,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 
 const source=fs.readFileSync(path.join(__dirname,'../src/s20_phonetics_adapter.js'),'utf8');
-function makeDoor(){
+function makeDoor(ready=true){
   const clicks={romanize:0,speak:0};
   const chips={hidden:true,children:[]};
   const fields={
@@ -18,7 +18,7 @@ function makeDoor(){
   };
   const sandbox={
     S20_API:{
-      ready:()=>true,
+      ready:()=>ready,
       romanize:text=>text==='Привет мир'?'Privet mir':'romanized',
       chips:text=>[{о:'Привет',р:'Privet'},{о:'мир',р:'mir'}],
       language:text=>({язык:'ru',скрипт:'cyrillic'})
@@ -50,8 +50,6 @@ test('S20 adapter romanizes locally and never plays speech',async()=>{
 });
 
 test('S20 adapter reports LOADING until the local bundle is ready',()=>{
-  const door=makeDoor();
-  door.fields;
-  const original=door.api.probe;
-  assert.equal(original().status,'READY');
+  const door=makeDoor(false);
+  assert.equal(door.api.probe().status,'LOADING');
 });
