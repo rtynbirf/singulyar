@@ -25,6 +25,9 @@ test('builds a provenance-bound PARTIAL receipt accepted by protocol validator',
   assert.deepEqual(m.permissions, ['issues:labels', 'issues:comment']);
   assert.equal(m.constraints.model_output_is_untrusted, true);
   assert.deepEqual(m.constraints.applied_labels, ['question', 'documentation']);
+  assert.equal(m.constraints.triage_summary, 'Issue needs clarification.');
+  assert.deepEqual(m.constraints.triage_plan, ['Ask for reproduction.', 'Check existing behavior.']);
+  assert.deepEqual(m.draft_artifacts, []);
 });
 
 test('discards unapproved labels and uses the workflow fallback', () => {
@@ -32,6 +35,13 @@ test('discards unapproved labels and uses the workflow fallback', () => {
   assert.deepEqual(m.constraints.applied_labels, ['question']);
   assert.ok(m.unknowns.some(x => x.includes('Unapproved model labels were discarded')));
   assert.deepEqual(m.permissions, ['issues:labels', 'issues:comment']);
+});
+
+test('bounds and neutralizes untrusted display text', () => {
+  const m = buildMessage({ ...base, result: { ...base.result, summary: 'Ping @someone\\n' + 'x'.repeat(800), plan: ['Tell @someone to act'] } });
+  assert.equal(m.constraints.triage_summary.includes('@'), false);
+  assert.equal(m.constraints.triage_summary.length, 500);
+  assert.equal(m.constraints.triage_plan[0].includes('@'), false);
 });
 
 test('rejects missing provenance and summary rather than fabricating them', () => {
