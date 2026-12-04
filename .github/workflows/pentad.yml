@@ -26,7 +26,7 @@ jobs:
           python3 pentad/pentad.py --tick dm/ledger.jsonl --observe "https://api.github.com/repos/rtynbirf/singulyar" --emit dm/state.json || echo "наблюдение не состоялось (сеть/лимиты) — автомат переждал"
       - name: запись (ЗАПИСАТЬ)
         env:
-          ГХ_ТОКЕН: ${{ secrets.GITHUB_TOKEN }}
+          GH_PUSHTOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ -n "$(git status --porcelain dm/)" ]; then
             git config user.name "pentad-bot"
@@ -35,7 +35,7 @@ jobs:
             git commit -m "[pentad] тик: свидетельство записано, состояние пересчитано" || echo "нечего коммитить"
             for i in 1 2 3; do
               git pull --rebase origin "$GITHUB_REF_NAME" || true
-              git push "https://x-access-token:${ГХ_ТОКЕН}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"$GITHUB_REF_NAME" && break
+              git push "https://x-access-token:${GH_PUSHTOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"$GITHUB_REF_NAME" && break
               echo "push отклонён (гонка), попытка $i" && sleep 3
             done
           else

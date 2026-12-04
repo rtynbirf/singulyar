@@ -165,7 +165,7 @@ jobs:
 
       - name: Запись пульса — ритм без шума
         env:
-          ГХ_ТОКЕН: ${{ secrets.GITHUB_TOKEN }}
+          GH_PUSHTOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           # Существенность: сравнение с HEAD без учёта строки даты замера и бакета свежести
@@ -185,7 +185,7 @@ jobs:
               git config user.name "pulse-bot"
               git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
               git commit --allow-empty -m "pulse: keepalive — репо живо, показания без изменений [skip ci]"
-              git push "https://x-access-token:${ГХ_ТОКЕН}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"${GITHUB_REF_NAME}"
+              git push "https://x-access-token:${GH_PUSHTOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"${GITHUB_REF_NAME}"
               echo "Keepalive: репо dormant ${AGE_DAYS} дн. — удар сердца для расписания"
             else
               echo "Показания без изменений (возраст ${AGE_DAYS} дн.) — коммит не требуется"
@@ -197,7 +197,7 @@ jobs:
           git add PULSE.md
           git commit -m "pulse: замер v2 — показания изменились [skip ci]"
           git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}" 2>/dev/null || true
-          git push "https://x-access-token:${ГХ_ТОКЕН}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"${GITHUB_REF_NAME}"
+          git push "https://x-access-token:${GH_PUSHTOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"${GITHUB_REF_NAME}"
 
   notify-genome:
     needs: pulse

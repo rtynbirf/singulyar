@@ -70,13 +70,13 @@ jobs:
           PY
       - name: Коммит свидетельства (append-only)
         env:
-          ГХ_ТОКЕН: ${{ secrets.GITHUB_TOKEN }}
+          GH_PUSHTOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "inv-witness[bot]"
           git config user.email "inv-witness@users.noreply.github.com"
           git add INV_LEDGER.jsonl
           git commit -m "inv-witness: свидетельство $(date -u '+%F')" || echo "нет изменений"
-          git push "https://x-access-token:${ГХ_ТОКЕН}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"${GITHUB_REF_NAME}"
+          git push "https://x-access-token:${GH_PUSHTOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"${GITHUB_REF_NAME}"
 
   notify-genome:
     needs: witness

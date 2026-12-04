@@ -37,7 +37,7 @@ jobs:
         run: node ИНСТРУМЕНТЫ/дислокация.mjs
       - name: Ветка данных (rumu не трогаем — пин-гейт цел)
         env:
-          ГХ_ТОКЕН: ${{ secrets.GITHUB_TOKEN }}
+          GH_PUSHTOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
           cp data/дислокация.json /tmp/замер.json
@@ -86,17 +86,17 @@ jobs:
           else
             git commit -m "дислокация: живой замер $(date -u +%FT%TZ)"
             git pull --rebase origin данные-дислокация 2>/dev/null || true
-            git push "https://x-access-token:${ГХ_ТОКЕН}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/данные-дислокация
+            git push "https://x-access-token:${GH_PUSHTOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/данные-дислокация
             echo "замер ушёл в ветку данных"
           fi
       - name: Пере-диспатч Pages (замер в выкладку)
         if: success()
         env:
-          ГХ_ТОКЕН: ${{ secrets.GITHUB_TOKEN }}
+          GH_PUSHTOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ -f /tmp/без_шума ]; then echo "деплой не будим — данных нет"; exit 0; fi
           curl -s -o /dev/null -w "пере-диспатч Pages: HTTP %{http_code}\n" -X POST \
-            -H "Authorization: token $ГХ_ТОКЕН" \
+            -H "Authorization: token $GH_PUSHTOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${{ github.repository }}/actions/workflows/pages.yml/dispatches" \
             -d '{"ref":"rumu"}'
