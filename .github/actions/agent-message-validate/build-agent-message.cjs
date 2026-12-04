@@ -42,6 +42,8 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
     .map((x, i) => safeDisplayText(x, 'plan item ' + (i + 1), 300));
   if (!plan.length) plan.push('Уточнить детали у автора.');
   const summary = safeDisplayText(result.summary, 'summary', 500);
+  const rejectedLabelSummary = rejectedLabels.slice(0, 5)
+    .map((x, i) => safeDisplayText(x, 'rejected label ' + (i + 1), 80));
   const timestamp = (now || new Date()).toISOString();
   const taskId = 'issue:' + repository + '#' + issueNumber + ':triage';
   const message = {
@@ -70,7 +72,7 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
     critique_refs: [],
     verdict: { status: 'PENDING' },
     evidence_refs: [issueUrl, runUrl],
-    unknowns: ['Independent auditor verdict is pending', ...(rejectedLabels.length ? ['Unapproved model labels were discarded: ' + rejectedLabels.join(', ')] : [])],
+    unknowns: ['Independent auditor verdict is pending', ...(rejectedLabels.length ? ['Unapproved model labels were discarded: ' + rejectedLabelSummary.join(', ')] : [])],
     limitations: ['This receipt validates structure and provenance, not semantic correctness or the truth of model-generated claims', 'Only allowlisted labels are retained; an empty valid label set falls back to question', 'Display text is length-bounded and mention-neutralized before publication'],
     created_at: timestamp,
     updated_at: timestamp,
