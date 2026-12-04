@@ -481,7 +481,10 @@ html.уд-тихо{scroll-behavior:auto}
             });
           } else {
             нашёл.forEach(function(д){
-              var a=document.createElement('a'); a.href=д.файл;
+              var a=document.createElement('a');
+              /* Только для МОЗГА передаём формулировку как fragment: она не уходит HTTP-серверу.
+                 Страница забирает её в поле ввода и сразу очищает fragment из истории. */
+              a.href=д.файл+(д.id==='s21'?'#запрос='+encodeURIComponent(ввод.value.trim()):'');
               a.title='Дверь '+д.номер+' '+д.имя+': '+(д.кратко||'автономная комната дома')+'. Открыть комнату.';
               var i=document.createElement('i'); i.textContent=д.номер;
               var b=document.createElement('b'); b.textContent=д.имя;
