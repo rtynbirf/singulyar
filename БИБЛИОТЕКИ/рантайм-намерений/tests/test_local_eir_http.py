@@ -58,6 +58,7 @@ class LocalEIRHTTPTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.adapter.close()
+        self.runtime.ledger.close()
         self.temp.cleanup()
 
     def request(self, path, body=None, origin=None):
@@ -127,6 +128,31 @@ class LocalEIRHTTPTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as caught:
             self.request("/v1/agent-messages", bad)
         self.assertEqual(caught.exception.code, 403)
+
+
+    def test_evidence_ledger_survives_service_restart(self):
+        first_ledger_path = self.runtime.ledger.path
+        db_path = Path(self.temp.name) / "effects.sqlite3"
+        with self.request_diagnostic("/v1/agent-messages", message("restart-proof"),
+                                     "https://rtynbirf.github.io") as response:
+            payload = json.loads(response.read())
+        self.assertEqual(payload["runtime_state"], "CONFIRMED")
+        first_head = self.runtime.ledger.head
+        first_count = len(self.runtime.ledger.events)
+        self.server.shutdown()
+        self.server.server_close()
+        self.adapter.close()
+        self.runtime.ledger.close()
+
+        self.runtime, self.adapter = create_runtime(db_path)
+        self.assertTrue(self.runtime.ledger.verify())
+        self.assertEqual(len(self.runtime.ledger.events), first_count)
+        self.assertEqual(self.runtime.ledger.head, first_head)
+        event_types = [event["type"] for event in self.runtime.ledger.events]
+        self.assertIn("AGENT_MESSAGE_ACCEPTED", event_types)
+        self.assertIn("AGENT_MESSAGE_RESULT", event_types)
+        self.assertEqual(self.adapter.effect_count(), 1)
+        self.assertEqual(self.runtime.ledger.path, first_ledger_path)
 
 
 if __name__ == "__main__":
