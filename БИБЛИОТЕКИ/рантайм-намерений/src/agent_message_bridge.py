@@ -100,6 +100,12 @@ def dispatch(runtime: Runtime, message: Dict[str, Any]) -> DispatchResult:
     # One exact capability/adapter per invocation; all policy and audit machinery is reused.
     scoped = Runtime([cap], [adapter], runtime.policy, verifier=runtime.verifier, ledger=runtime.ledger,
                      redaction_key=runtime.key, fault_hook=runtime.fault_hook, max_attempts=runtime.max_attempts)
+    if task_id in scoped.states:
+        previous = scoped.states[task_id]
+        scoped.ledger.append("AGENT_MESSAGE_DUPLICATE_IGNORED", {"task_id": task_id, "runtime_state": previous.value})
+        mapped = "UNKNOWN" if previous == State.UNKNOWN else ("BLOCKED" if previous == State.WAITING_FOR_HUMAN else "PARTIAL")
+        return DispatchResult(mapped, previous.value, task_id, capability_id, message["agent_id"], "",
+                              ["duplicate task_id was not re-executed"], ["Replay is safely suppressed; retrieve the original trace/evidence for its result"])
     scoped.ledger.append("AGENT_MESSAGE_ACCEPTED", {
         "task_id": task_id, "capability_id": capability_id, "agent_id": message["agent_id"],
         "trace_id": message["trace_id"], "context_refs": message["context_refs"],
