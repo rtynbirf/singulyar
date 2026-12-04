@@ -12,12 +12,12 @@ name: Deploy СИНГУЛЯР РУМУ to Pages
 on:
   push:
     branches: [rumu]
+  pull_request:
+    branches: [rumu]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -27,6 +27,9 @@ jobs:
   build:
     name: Сборка выкладки (артефакт github-pages)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: "Дверь-0 (TH-AUDIO-45, усиление Н-4 ×30): голосовой фонд same-origin — релиз GOLOS-FOND-2026-11-15 + премьеры RUVSON из ветки minus-fond (релизы GitHub иммутабельны)"
@@ -135,15 +138,6 @@ jobs:
           else
             echo "ветки данные-дислокация нет — лица честно живут без строки дислокации"
           fi
-      - name: "Pin Pages source to workflow (гонка legacy-main устранена)"
-        run: |
-          code=$(curl -s -o /tmp/pg.json -w "%{http_code}" -X PATCH \
-            -H "Authorization: Bearer ${{ github.token }}" \
-            -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/${{ github.repository }}/pages \
-            -d '{"build_type":"workflow"}')
-          echo "build_type pin: HTTP $code"; cat /tmp/pg.json | head -3
-          # не-фатально: при отказе просто предупреждаем (гонка остаётся, но деплой живёт)
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - name: "Бирка деплоя: SHA выкладки в meta sng-deploy-sha (ПРАВДА-2, F-019 — след деплоя на живом лице)"
@@ -164,9 +158,35 @@ jobs:
         with:
           path: '.'
 
+  pin-pages-source:
+    name: Закрепить Pages за workflow
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+    steps:
+      - name: "Pin Pages source to workflow (гонка legacy-main устранена)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+        run: |
+          code=$(curl -s -o /tmp/pg.json -w "%{http_code}" -X PATCH \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GH_REPOSITORY/pages" \
+            -d '{"build_type":"workflow"}')
+          echo "build_type pin: HTTP $code"; cat /tmp/pg.json | head -3
+          # не-фатально: при отказе просто предупреждаем (гонка остаётся, но деплой живёт)
+
   deploy:
     name: Деплой выкладки на прод
-    needs: build
+    if: github.event_name != 'pull_request'
+    needs: [build, pin-pages-source]
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
