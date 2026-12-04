@@ -23,8 +23,10 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Run actual SNG intent adapter contract tests
+      - name: Run actual SNG and S24 adapter contract tests
         run: node --test "БИБЛИОТЕКИ/рантайм-намерений/tests/test_sng_eir_adapter.cjs" "БИБЛИОТЕКИ/рантайм-намерений/tests/test_s24_draft_adapter.cjs"
+      - name: Run everyday routing and page contract tests
+        run: node --test "ИНСТРУМЕНТЫ/test_intent_everyday.js"
       - name: Install browser test dependency
         run: npm install --no-save --package-lock=false playwright@1.56.1
       - name: Install Chromium
@@ -33,6 +35,8 @@ jobs:
         run: node "БИБЛИОТЕКИ/рантайм-намерений/tests/test_sng_eir_browser.cjs"
       - name: Run live S24 door adapter probe
         run: node "БИБЛИОТЕКИ/рантайм-намерений/tests/test_s24_draft_browser.cjs"
+      - name: Run S21 brain-door browser flow
+        run: node "ИНСТРУМЕНТЫ/test_intent_browser.cjs"
       - name: Run EIR suite and integration slice
         working-directory: БИБЛИОТЕКИ/рантайм-намерений
         run: |
