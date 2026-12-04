@@ -30,6 +30,7 @@ jobs:
     permissions:
       contents: read
       pages: read
+      statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: "Дверь-0 (TH-AUDIO-45, усиление Н-4 ×30): голосовой фонд same-origin — релиз GOLOS-FOND-2026-11-15 + премьеры RUVSON из ветки minus-fond (релизы GitHub иммутабельны)"
@@ -157,6 +158,26 @@ jobs:
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: '.'
+
+      - name: Publish required branch-protection status
+        if: always()
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
+        env:
+          BUILD_STATUS: ${{ job.status }}
+        with:
+          script: |
+            const build = process.env.BUILD_STATUS;
+            const state = build === "success" ? "success" : build === "cancelled" ? "error" : "failure";
+            const sha = context.payload.pull_request?.head?.sha || context.sha;
+            await github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha,
+              state,
+              context: "Сборка выкладки (артефакт github-pages)",
+              description: state === "success" ? "Pages artifact built; PR deploy intentionally skipped." : "Pages artifact build did not pass.",
+              target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            });
 
   pin-pages-source:
     name: Закрепить Pages за workflow
