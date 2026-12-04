@@ -77,6 +77,10 @@ def dispatch(runtime: Runtime, message: Dict[str, Any]) -> DispatchResult:
         runtime.ledger.append("AGENT_MESSAGE_BLOCKED", {"task_id": task_id, "capability_id": capability_id, "reason": "capability is not registered"})
         return DispatchResult("NOT_FOUND", "NOT_FOUND", task_id, capability_id, message["agent_id"], "",
                               ["capability not registered"], ["NOT_FOUND is limited to this runtime registry; it does not prove global absence"])
+    if cap.operation not in message["permissions"]:
+        runtime.ledger.append("AGENT_MESSAGE_BLOCKED", {"task_id": task_id, "capability_id": capability_id, "reason": "message does not declare the capability operation"})
+        return DispatchResult("BLOCKED", "WAITING_FOR_HUMAN", task_id, capability_id, message["agent_id"], "",
+                              ["declared permissions do not include the requested operation"], ["Message permissions are claims, not grants; EIR Policy remains authoritative"])
     adapter = runtime.adapters.get(cap.adapter_id)
     if adapter is None:
         runtime.ledger.append("AGENT_MESSAGE_BLOCKED", {"task_id": task_id, "capability_id": capability_id, "reason": "registered adapter is unavailable"})
