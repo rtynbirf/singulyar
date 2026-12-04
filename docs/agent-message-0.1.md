@@ -41,7 +41,7 @@ Context is referenced rather than copied wholesale. Artifacts and evidence are r
 
 ## What this implementation currently does
 
-- Provides a pure JavaScript envelope validator that checks every canonical required field.\n- Provides a reusable composite action that turns the existing Polymat-Hive triage output into a provenance-bound PARTIAL receipt.
+- Provides a pure JavaScript envelope validator that checks every canonical required field.\n- Provides a reusable composite action that turns the existing Polymat-Hive triage output into a provenance-bound PARTIAL receipt.\n- Provides an EIR-backed GitHub Issues adapter that publishes labels/comments through the existing Policy, Runtime, verifier and SQLite evidence ledger.
 - Rejects wildcard permissions and requires a consent reference for elevated risk classes.
 - Validates core fields, lifecycle states, artifacts, evidence, explicit unknowns and independent PASS constraints.
 - Has adversarial unit tests.
@@ -51,7 +51,7 @@ Context is referenced rather than copied wholesale. Artifacts and evidence are r
 - It does not discover or invoke agents.
 - It does not grant GitHub permissions or run workflows.
 - It does not implement a durable evidence ledger.
-- It does not yet prove a live end-to-end integration with polymat-hive; caller PR #16 is pending merge and a real test-issue run.
+- It does not yet prove a live end-to-end integration with polymat-hive; caller PR #16 is pending merge and a real test-issue run.\n- EIR CONFIRMED verifies the GitHub side effect by readback, not semantic truth; the Agent Message remains PARTIAL/PENDING until independent audit.
 - It does not resolve consent references or enforce actual adapter permissions; the existing policy gate must do that.
 - It does not claim that a GitHub Actions run succeeded merely because it was triggered.
 
@@ -60,7 +60,7 @@ Context is referenced rather than copied wholesale. Artifacts and evidence are r
 Run:
 
 ```bash
-node --test ИНСТРУМЕНТЫ/test_agent_message.mjs ИНСТРУМЕНТЫ/test_agent_message_action.mjs
+node --test ИНСТРУМЕНТЫ/test_agent_message.mjs ИНСТРУМЕНТЫ/test_agent_message_action.mjs\npython3 -m unittest discover -s БИБЛИОТЕКИ/рантайм-намерений/tests -v
 node --check js/agent-message.js
 ```
 
