@@ -14,7 +14,8 @@ import threading
 from pathlib import Path
 from typing import Iterable
 from agent_message_bridge import dispatch, validate_message
-from singulyar_runtime import Capability, EvidenceLedger, Policy, Runtime, SQLiteEffectAdapter
+from singulyar_runtime import Capability, Policy, Runtime, SQLiteEffectAdapter
+from sqlite_ledger import SQLiteEvidenceLedger
 
 MAX_BODY_BYTES = 65536
 ROUTE_CAPABILITY = Capability(
@@ -31,7 +32,8 @@ ROUTE_CAPABILITY = Capability(
 
 def create_runtime(db_path: str | Path):
     adapter = SQLiteEffectAdapter(db_path, adapter_id=ROUTE_CAPABILITY.adapter_id)
-    ledger = EvidenceLedger()
+    ledger_path = str(db_path) + ".evidence.sqlite3"
+    ledger = SQLiteEvidenceLedger(ledger_path)
     runtime = Runtime(
         [ROUTE_CAPABILITY], [adapter], Policy({"route_intent"}), ledger=ledger,
         redaction_key=b"singulyar-local-route-proposal-v1",
@@ -83,7 +85,7 @@ def make_server(runtime: Runtime, host="127.0.0.1", port=8765,
             self._json(200, {"status": "READY", "service": "singulyar-eir-local",
                              "schema_version": "agent-message/0.1",
                              "capability_id": ROUTE_CAPABILITY.capability_id,
-                             "effect": "route proposal only"})
+                             "effect": "route proposal only", "evidence_ledger": "durable SQLite hash chain"})
 
         def do_POST(self):
             if self.path != "/v1/agent-messages":
@@ -157,6 +159,7 @@ def main():
     finally:
         server.server_close()
         adapter.close()
+        runtime.ledger.close()
 
 
 if __name__ == "__main__":
