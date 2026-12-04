@@ -43,7 +43,7 @@ async function main() {
     await page.waitForFunction(() => Array.from(document.querySelectorAll('#намерениеОтвет a'))
       .some(a => (a.getAttribute('href') || '').startsWith('СИНГУЛЯР_21_ОБЩЕНИЕ.html#запрос=')));
     await page.locator('#намерениеОтвет a').first().click();
-    await page.waitForURL(url => url.pathname.endsWith('СИНГУЛЯР_21_ОБЩЕНИЕ.html'));
+    await page.waitForURL(url => decodeURIComponent(url.pathname).endsWith('СИНГУЛЯР_21_ОБЩЕНИЕ.html'));
     await page.waitForSelector('#мозг-ввод');
     await page.waitForFunction(q => document.querySelector('#мозг-ввод')?.value === q, QUERY);
     assert.equal(new URL(page.url()).hash, '', 'fragment с запросом должен очищаться после чтения');
