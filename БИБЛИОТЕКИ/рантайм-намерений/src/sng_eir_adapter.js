@@ -3,10 +3,10 @@
  */
 'use strict';
 (function (root, factory) {
-  const api = factory();
+  const api = factory(root);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.SNG_EIR_ADAPTER = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   const CAPABILITY = Object.freeze({
     capability_id: 'singulyar.intent.route.v1',
     operation: 'route_intent',
@@ -17,11 +17,29 @@
     local_only: true
   });
   const VERSION = 'agent-message/0.1';
+  function discoverDoorAdapters() {
+    const registry = root && root.SNG_DOOR_ADAPTERS ? root.SNG_DOOR_ADAPTERS : {};
+    return Object.keys(registry).sort().map(function (doorId) {
+      const adapter = registry[doorId];
+      let description = {}, readiness = {status:'UNKNOWN'};
+      try { description = adapter && typeof adapter.describe === 'function' ? adapter.describe() : {}; } catch (_) {}
+      try { readiness = adapter && typeof adapter.probe === 'function' ? adapter.probe() : readiness; } catch (_) {}
+      return {
+        door_id: doorId,
+        adapter_id: description.adapter || description.id || 'UNKNOWN',
+        version: description.version || null,
+        capability: description.capability || null,
+        status: readiness.status || 'UNKNOWN',
+        missing: readiness.missing || []
+      };
+    });
+  }
   function describe(SNG) {
     return {
       id: CAPABILITY.adapter_id, version: '1.0.0',
       trust_boundary: 'same-page; route proposal only; no destination execution',
-      capabilities: [{...CAPABILITY, operation: CAPABILITY.operation}]
+      capabilities: [{...CAPABILITY, operation: CAPABILITY.operation}],
+      door_adapters: discoverDoorAdapters()
     };
   }
   function health(SNG) {
@@ -42,6 +60,7 @@
     const door=SNG.поId('s21');
     const passed=!!target && !!door && target.файл===door.файл;
     return {status:passed?'READY':'UNKNOWN',evidence_ref:passed?'sng-probe://intent-route/s21/v1':'',
+      door_adapters:discoverDoorAdapters(),
       checks:[...h.checks,{name:'real_phrase_routes_to_existing_s21_door',passed}]};
   }
   function resolve(SNG, humanText) {
@@ -95,5 +114,5 @@
         limitation:'No automatic retry: the local endpoint may have received the message before the connection failed'};
     }
   }
-  return Object.freeze({CAPABILITY,VERSION,describe,health,probe,resolve,toAgentMessage,dispatchLocal});
+  return Object.freeze({CAPABILITY,VERSION,describe,health,probe,discoverDoorAdapters,resolve,toAgentMessage,dispatchLocal});
 });
