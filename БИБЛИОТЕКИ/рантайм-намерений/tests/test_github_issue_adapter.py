@@ -15,6 +15,7 @@ class MemoryGitHubIssueAdapter(GitHubIssueAdapter):
         self.labels = set()
         self.comments = []
         self.fail_reads = False
+        self.timeout_after_comment = False
 
     def _request(self, method, path, payload=None):
         if self.fail_reads and method == "GET":
@@ -30,8 +31,11 @@ class MemoryGitHubIssueAdapter(GitHubIssueAdapter):
             self.labels.update(payload["labels"])
             return [{"name": x} for x in payload["labels"]]
         if method == "POST" and path.endswith("/issues/7/comments"):
-            self.comments.append({"body": payload["body"]})
-            return {"id": len(self.comments), "body": payload["body"]}
+            self.comments.append({"id": len(self.comments), "body": payload["body"], "html_url": f"https://github.com/rtynbirf/polymat-hive/issues/7#issuecomment-{len(self.comments) + 1}"})
+            if self.timeout_after_comment:
+                self.timeout_after_comment = False
+                raise TimeoutError("simulated lost response after comment creation")
+            return self.comments[-1]
         raise AssertionError((method, path, payload))
 
 
@@ -109,6 +113,16 @@ class GitHubIssueAdapterTests(unittest.TestCase):
         changed.payload["comment_body"] = changed.payload["comment_body"].replace("0123456789abcdef", "fedcba9876543210")
         with self.assertRaises(ValueError):
             adapter.execute(changed, changed.intent_id)
+        self.assertEqual(len(adapter.comments), 1)
+
+    def test_timeout_after_comment_is_recoverable_without_duplicate(self):
+        adapter = MemoryGitHubIssueAdapter()
+        adapter.timeout_after_comment = True
+        intent = make_intent()
+        with self.assertRaises(TimeoutError):
+            adapter.execute(intent, intent.intent_id)
+        self.assertEqual(adapter.read_state(intent, intent.intent_id).status, PRESENT)
+        adapter.execute(intent, intent.intent_id)
         self.assertEqual(len(adapter.comments), 1)
 
     def test_rejects_marker_not_bound_to_idempotency_key(self):
