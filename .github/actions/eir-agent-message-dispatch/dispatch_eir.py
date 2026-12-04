@@ -32,7 +32,7 @@ def build_dispatch_message(receipt):
     plan = constraints.get("triage_plan")
     if not isinstance(repository, str) or repository.count("/") != 1:
         raise ValueError("receipt source_repository must be owner/name")
-    if not isinstance(issue_number, int) or issue_number < 1:
+    if isinstance(issue_number, bool) or not isinstance(issue_number, int) or issue_number < 1:
         raise ValueError("receipt source_issue_number must be a positive integer")
     if not isinstance(labels, list) or not labels:
         raise ValueError("receipt applied_labels must be non-empty")
