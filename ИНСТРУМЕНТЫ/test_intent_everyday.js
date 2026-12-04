@@ -47,3 +47,14 @@ test('home-to-brain handoff preserves the question only in the URL fragment and 
   assert.match(brain, /Запрос с главной подставлен/);
   assert.doesNotMatch(brain, /if\s*\(запросСГлавной\)\s*обработать\(/);
 });
+
+test('brain keeps the original request when model is missing or response fails', () => {
+  const brain = fs.readFileSync(path.join(ROOT, 'СИНГУЛЯР_21_ОБЩЕНИЕ.html'), 'utf8');
+  assert.match(brain, /async function отправитьИзПоля\(\)/);
+  assert.match(brain, /const результат = await обработать\(текст\)/);
+  assert.match(brain, /результат === 'needs-model'[\s\S]*?Запрос оставлен в поле/);
+  assert.match(brain, /результат === 'error'[\s\S]*?Исходный запрос оставлен в поле/);
+  assert.match(brain, /if \(результат === 'rule' \|\| результат === 'llm'\)[\s\S]*?ввод\.value = ''/);
+  assert.match(brain, /onclick: function \(\) \{ отправитьИзПоля\(\); \}/);
+  assert.match(brain, /e\.preventDefault\(\); отправитьИзПоля\(\);/);
+});
