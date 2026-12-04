@@ -459,7 +459,9 @@ html.уд-тихо{scroll-behavior:auto}
             ответ.appendChild(p);
             /* Мягкая навигация: не притворяемся, что поняли запрос; предлагаем реальные двери. */
             ['s21','s20','s24','docs'].forEach(function(id){
-              var д = SNG.поId ? SNG.поId(id) : null;
+              var д = id === 'docs'
+                ? { файл:'ДОКУМЕНТАЦИЯ.html', номер:'¶', имя:'ДОКУМЕНТАЦИЯ', кратко:'Открытые знания и инструкции дома' }
+                : (SNG.поId ? SNG.поId(id) : null);
               if(!д) return;
               var a=document.createElement('a'); a.href=д.файл;
               a.title='Предлагаемый путь, не автоматическое выполнение задачи.';
