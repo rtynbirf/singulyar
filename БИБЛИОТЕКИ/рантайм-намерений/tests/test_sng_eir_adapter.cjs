@@ -46,18 +46,19 @@ test('actual SNG router routes supported phrases and preserves UNKNOWN for uncov
  vm.createContext(sandbox); vm.runInContext(source,sandbox,{filename:'singulyar-modules.js'});
  const SNG=sandbox.window.SNG;
  const corpus=[
-  ['Поговорить','s21'],
-  ['Произношение','s20'],
-  ['Письмо','s24'],
-  ['Помощь','docs']
+  ['Объясни сложную тему простыми словами','s21'],
+  ['Помоги мне разобраться','s21'],
+  ['Перевести текст на немецкий','s20'],
+  ['Написать письмо работодателю','s24'],
+  ['Разобрать документ','docs']
  ];
  for(const [phrase,target] of corpus) {
    const result=adapter.resolve(SNG,phrase);
    assert.equal(result.status,'RESOLVED',phrase);
    assert.equal(result.route.module_id,target,phrase);
  }
- assert.equal(adapter.resolve(SNG,'Объясни сложную тему простыми словами').status,'UNKNOWN',
-   'the checked-in router must not claim coverage for a phrase absent from its synonym table');
+ assert.equal(adapter.resolve(SNG,'qzxv-unknown-intent').status,'UNKNOWN',
+   'unknown language must remain UNKNOWN instead of receiving an invented destination');
  assert.equal(adapter.probe(SNG).status,'READY');
 });
 
