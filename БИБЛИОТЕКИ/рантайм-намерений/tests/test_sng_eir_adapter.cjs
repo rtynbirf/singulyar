@@ -49,7 +49,7 @@ test('actual SNG router routes supported phrases and preserves UNKNOWN for uncov
   ['Поговорить','s21'],
   ['Произношение','s20'],
   ['Письмо','s24'],
-  ['Документация','docs']
+  ['Помощь','docs']
  ];
  for(const [phrase,target] of corpus) {
    const result=adapter.resolve(SNG,phrase);
