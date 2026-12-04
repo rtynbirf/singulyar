@@ -24,6 +24,13 @@
   function validate(message) {
     var errors = [];
     if (!isObject(message)) return { ok: false, errors: ['message must be an object'] };
+    var required = ['schema_version', 'task_id', 'parent_task_id', 'intent', 'context_refs', 'constraints',
+      'requested_output', 'capability_id', 'agent_id', 'permissions', 'risk_class', 'consent_ref', 'status',
+      'draft_artifacts', 'critique_refs', 'verdict', 'evidence_refs', 'unknowns', 'limitations',
+      'created_at', 'updated_at', 'trace_id'];
+    required.forEach(function (key) {
+      if (!Object.prototype.hasOwnProperty.call(message, key)) errors.push('missing required field ' + key);
+    });
     if (message.schema_version !== VERSION) errors.push('schema_version must equal ' + VERSION);
     ['task_id', 'intent', 'agent_id', 'capability_id', 'trace_id'].forEach(function (k) {
       if (!nonEmpty(message[k])) errors.push(k + ' must be a non-empty string');
