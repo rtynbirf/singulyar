@@ -45,7 +45,7 @@ def build_dispatch_message(receipt):
         {"labels": sorted(set(labels)), "summary": summary, "plan": plan},
         ensure_ascii=False, sort_keys=True, separators=(",", ":"),
     )
-    fingerprint = hashlib.sha256(stable_result.encode("utf-8")).hexdigest()[:16]
+    fingerprint = hashlib.sha256(stable_result.encode("utf-8")).hexdigest()
     task_id = "publish:" + receipt["task_id"]
     marker = f"<!-- singulyar-agent-message:{task_id}:fp:{fingerprint} -->"
     plan_text = "\n".join(f"{i + 1}. {item}" for i, item in enumerate(plan))
