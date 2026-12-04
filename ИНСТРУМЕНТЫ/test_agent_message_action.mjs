@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+const require = createRequire(import.meta.url);
+const { buildMessage } = require('../.github/actions/agent-message-validate/build-agent-message.cjs');
+
+const base = {
+  result: { labels: 'question,documentation', summary: 'Issue needs clarification.', plan: '1. Ask for reproduction.\\n2. Check existing behavior.' },
+  repository: 'rtynbirf/polymat-hive',
+  issueNumber: 123,
+  issueUrl: 'https://github.com/rtynbirf/polymat-hive/issues/123',
+  runUrl: 'https://github.com/rtynbirf/polymat-hive/actions/runs/456',
+  runId: 456,
+  runAttempt: 1,
+  now: new Date('2026-12-04T10:00:00.000Z')
+};
+
+test('builds a provenance-bound PARTIAL receipt accepted by protocol validator', () => {
+  const m = buildMessage(base);
+  assert.equal(m.schema_version, 'agent-message/0.1');
+  assert.equal(m.status, 'PARTIAL');
+  assert.equal(m.verdict.status, 'PENDING');
+  assert.equal(m.task_id, 'issue:rtynbirf/polymat-hive#123:triage');
+  assert.deepEqual(m.evidence_refs, [base.issueUrl, base.runUrl]);
+  assert.deepEqual(m.permissions, ['issues:labels', 'issues:comment']);
+  assert.equal(m.constraints.model_output_is_untrusted, true);
+});
+
+test('rejects labels outside the allowlist', () => {
+  assert.throws(() => buildMessage({ ...base, result: { ...base.result, labels: 'admin' } }), /approved labels/);
+});
+
+test('rejects missing provenance and summary rather than fabricating them', () => {
+  assert.throws(() => buildMessage({ ...base, runUrl: '' }), /runUrl/);
+  assert.throws(() => buildMessage({ ...base, result: { ...base.result, summary: '' } }), /summary/);
+});
