@@ -172,7 +172,8 @@ def dispatch(runtime: Runtime, message: Dict[str, Any]) -> DispatchResult:
     evidence_ref = ""
     if state == State.CONFIRMED:
         evidence_ref = next((str(e["seq"]) for e in reversed(scoped.ledger.events)
-                             if e["type"] == "VERIFICATION" and e["payload"].get("intent_id") == task_id), "")
+                             if e["type"] in {"VERIFICATION", "RECOVERY_VERIFICATION"}
+                             and e["payload"].get("intent_id") == task_id), "")
         status, unknowns, limitations = "PARTIAL", ["Independent auditor verdict is pending"], ["Runtime CONFIRMED is not agent-message SUCCESS"]
     elif state == State.WAITING_FOR_HUMAN:
         status, unknowns, limitations = "BLOCKED", [], ["Existing Policy requires live human consent/permission"]
