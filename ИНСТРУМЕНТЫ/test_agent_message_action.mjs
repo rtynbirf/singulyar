@@ -42,6 +42,9 @@ test('bounds and neutralizes untrusted display text', () => {
   assert.equal(m.constraints.triage_summary.includes('@'), false);
   assert.equal(m.constraints.triage_summary.length, 500);
   assert.equal(m.constraints.triage_plan[0].includes('@'), false);
+  const markdown = buildMessage({ ...base, result: { ...base.result, summary: '**bold** [link](https://example.com)' } });
+  assert.equal(markdown.constraints.triage_summary.includes('**'), false);
+  assert.equal(markdown.constraints.triage_summary.includes('[link]'), false);
 });
 
 test('rejects missing provenance and summary rather than fabricating them', () => {
