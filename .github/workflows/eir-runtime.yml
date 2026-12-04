@@ -4,6 +4,13 @@ on:
   pull_request:
     paths:
       - 'БИБЛИОТЕКИ/рантайм-намерений/**'
+      - 'singulyar-modules.js'
+      - 'index.html'
+      - 'noo-kernel.js'
+      - 'СИНГУЛЯР_21_ОБЩЕНИЕ.html'
+      - 'СИНГУЛЯР_24_ПОЧТА.html'
+      - 'ИНСТРУМЕНТЫ/test_intent_everyday.js'
+      - 'ИНСТРУМЕНТЫ/test_intent_browser.cjs'
       - '.github/workflows/eir-runtime.yml'
 
 permissions:
