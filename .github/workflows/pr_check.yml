@@ -46,3 +46,37 @@ jobs:
       - name: Run Python Core Conformance Suite
         run: |
           python3 "ДОКУМЕНТЫ/ПОЛИМАТ_ВИТОК_3/СВЯЗЬ_ЧЕЛОВЕКА/v1.0-final/singulyar_core.py"
+
+      - name: Run Agent Message protocol and receipt-builder tests
+        run: node --test "ИНСТРУМЕНТЫ/test_agent_message.mjs" "ИНСТРУМЕНТЫ/test_agent_message_action.mjs"
+
+      - name: Run Emergent Intent Runtime and Agent Message Bridge tests
+        run: |
+          cd "БИБЛИОТЕКИ/рантайм-намерений"
+          python3 -m unittest discover -s tests -v
+          python3 scripts/check.py
+
+      - name: Fetch exact Polymat-Hive caller workflow
+        run: |
+          git init caller
+          git -C caller remote add origin https://github.com/rtynbirf/polymat-hive.git
+          git -C caller fetch --depth 1 origin c1859617a7cd75c157dd2d8dedf3fc40ee0ad67a
+          git -C caller checkout --detach FETCH_HEAD
+          test "$(git -C caller rev-parse HEAD)" = "c1859617a7cd75c157dd2d8dedf3fc40ee0ad67a"
+          git fetch --depth 1 origin c669beaf1455669fa023e88038318251ddaeeee9
+
+      - name: Build and verify reproducible Agent Message EIR bundle
+        run: |
+          python3 scripts/build_agent_message_bundle.py \
+            --caller-root caller \
+            --output dist/agent-message-eir-integration.zip \
+            --singulyar-commit "${GITHUB_SHA}" \
+            --caller-commit "c1859617a7cd75c157dd2d8dedf3fc40ee0ad67a"
+
+      - name: Upload reproducible integration bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-message-eir-integration-${{ github.sha }}
+          path: dist/agent-message-eir-integration.zip
+          if-no-files-found: error
+          retention-days: 30
