@@ -124,16 +124,19 @@ class GitHubIssueAdapter(Adapter):
         fingerprint = marker[len(marker_prefix):-4] if marker.startswith(marker_prefix) and marker.endswith(" -->") else ""
         if len(fingerprint) != 64 or any(ch not in "0123456789abcdef" for ch in fingerprint):
             raise ValueError("comment marker must bind the EIR task ID to a full SHA-256 result fingerprint")
-        self._ensure_labels(base, issue_number, labels)
+        # Check for a task-ID collision before any write. A changed result must
+        # fail closed without even applying labels from the conflicting payload.
         comments = self._comments(base, issue_number)
         prefix = f"<!-- singulyar-agent-message:{idempotency_key}:fp:"
         existing = [
             comment for comment in comments
             if isinstance(comment, dict) and prefix in str(comment.get("body", ""))
         ]
+        if existing and (len(existing) != 1 or marker not in str(existing[0].get("body", ""))):
+            raise ValueError("task_id already has a different or duplicate receipt fingerprint")
+
+        self._ensure_labels(base, issue_number, labels)
         if existing:
-            if len(existing) != 1 or marker not in str(existing[0].get("body", "")):
-                raise ValueError("task_id already has a different or duplicate receipt fingerprint")
             self.comment_url = str(existing[0].get("html_url", ""))
         else:
             created = self._request("POST", f"{base}/issues/{issue_number}/comments", {"body": body})
