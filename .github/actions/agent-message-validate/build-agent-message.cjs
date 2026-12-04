@@ -16,7 +16,7 @@ function safeDisplayText(value, field, limit) {
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .slice(0, limit)
-    .replace(/([\\`*_{}\[\]()#+!|>])/g, '\\$1')
+    .replace(/([\\`*_{}\[\]()#+!|<>])/g, '\\$1')
     .trim();
 }
 
