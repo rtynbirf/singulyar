@@ -31,8 +31,10 @@ def validate_message(message: Dict[str, Any]) -> List[str]:
     errors: List[str] = []
     if not isinstance(message, dict):
         return ["message must be an object"]
-    required = ("schema_version", "task_id", "intent", "context_refs", "constraints", "requested_output",
-                "capability_id", "agent_id", "permissions", "risk_class", "status", "trace_id")
+    required = ("schema_version", "task_id", "parent_task_id", "intent", "context_refs", "constraints",
+                "requested_output", "capability_id", "agent_id", "permissions", "risk_class", "consent_ref",
+                "status", "draft_artifacts", "critique_refs", "verdict", "evidence_refs", "unknowns",
+                "limitations", "created_at", "updated_at", "trace_id")
     for key in required:
         if key not in message:
             errors.append(f"missing {key}")
@@ -54,6 +56,41 @@ def validate_message(message: Dict[str, Any]) -> List[str]:
         errors.append("status is not recognized")
     if message.get("status") not in {"ASSIGNED", "RUNNING"}:
         errors.append("dispatch accepts only ASSIGNED or RUNNING input messages")
+    for key in ("parent_task_id", "consent_ref"):
+        value = message.get(key)
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            errors.append(f"{key} must be null or a non-empty string")
+    for key in ("draft_artifacts", "critique_refs", "evidence_refs", "unknowns", "limitations"):
+        if not isinstance(message.get(key), list):
+            errors.append(f"{key} must be an array")
+    if isinstance(message.get("draft_artifacts"), list) and not all(
+        isinstance(item, dict) and isinstance(item.get("ref"), str) and item["ref"].strip()
+        and isinstance(item.get("kind"), str) and item["kind"].strip()
+        for item in message["draft_artifacts"]
+    ):
+        errors.append("draft_artifacts entries require non-empty ref and kind")
+    for key in ("critique_refs", "evidence_refs", "unknowns", "limitations"):
+        value = message.get(key)
+        if isinstance(value, list) and not all(isinstance(x, str) and x.strip() for x in value):
+            errors.append(f"{key} entries must be non-empty strings")
+    verdict = message.get("verdict")
+    if not isinstance(verdict, dict) or verdict.get("status") not in {"PENDING", "PASS", "REJECT", "COUNTEREXAMPLE", "UNKNOWN"}:
+        errors.append("verdict.status is not recognized")
+    elif verdict.get("status") == "PASS":
+        if not isinstance(verdict.get("auditor_id"), str) or not verdict["auditor_id"].strip():
+            errors.append("PASS requires auditor_id")
+        if verdict.get("auditor_id") == message.get("agent_id"):
+            errors.append("executor cannot audit its own result")
+        if not isinstance(verdict.get("audit_ref"), str) or not verdict["audit_ref"].strip():
+            errors.append("PASS requires audit_ref")
+    for key in ("created_at", "updated_at"):
+        if not isinstance(message.get(key), str) or not message[key].strip():
+            errors.append(f"{key} must be a non-empty timestamp string")
+    if message.get("status") == "NOT_FOUND" and not message.get("evidence_refs"):
+        errors.append("NOT_FOUND requires evidence of the bounded search")
+    if message.get("status") == "SUCCESS":
+        if not message.get("draft_artifacts") or not message.get("evidence_refs") or not isinstance(verdict, dict) or verdict.get("status") != "PASS":
+            errors.append("SUCCESS requires artifacts, evidence and independent PASS")
     if message.get("risk_class") in {"medium", "high", "critical"} and not (isinstance(message.get("consent_ref"), str) and message["consent_ref"].strip()):
         errors.append("elevated risk requires a reference to an existing consent decision")
     constraints = message.get("constraints", {})
