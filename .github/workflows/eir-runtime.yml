@@ -24,13 +24,15 @@ jobs:
         with:
           python-version: '3.12'
       - name: Run actual SNG intent adapter contract tests
-        run: node --test "БИБЛИОТЕКИ/рантайм-намерений/tests/test_sng_eir_adapter.cjs"
+        run: node --test "БИБЛИОТЕКИ/рантайм-намерений/tests/test_sng_eir_adapter.cjs" "БИБЛИОТЕКИ/рантайм-намерений/tests/test_s24_draft_adapter.cjs"
       - name: Install browser test dependency
         run: npm install --no-save --package-lock=false playwright@1.56.1
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run live browser-to-local-EIR flow
         run: node "БИБЛИОТЕКИ/рантайм-намерений/tests/test_sng_eir_browser.cjs"
+      - name: Run live S24 door adapter probe
+        run: node "БИБЛИОТЕКИ/рантайм-намерений/tests/test_s24_draft_browser.cjs"
       - name: Run EIR suite and integration slice
         working-directory: БИБЛИОТЕКИ/рантайм-намерений
         run: |
