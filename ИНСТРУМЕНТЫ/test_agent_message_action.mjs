@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import path from 'node:path';
 const require = createRequire(import.meta.url);
 const { buildMessage } = require('../.github/actions/agent-message-validate/build-agent-message.cjs');
 
 const base = {
-  result: { labels: 'question,documentation', summary: 'Issue needs clarification.', plan: '1. Ask for reproduction.\\n2. Check existing behavior.' },
+  result: { labels: 'question,documentation', summary: 'Issue needs clarification.', plan: '1. Ask for reproduction.\n2. Check existing behavior.' },
   repository: 'rtynbirf/polymat-hive',
   issueNumber: 123,
   issueUrl: 'https://github.com/rtynbirf/polymat-hive/issues/123',
@@ -25,6 +24,7 @@ test('builds a provenance-bound PARTIAL receipt accepted by protocol validator',
   assert.deepEqual(m.evidence_refs, [base.issueUrl, base.runUrl]);
   assert.deepEqual(m.permissions, ['issues:labels', 'issues:comment']);
   assert.equal(m.constraints.model_output_is_untrusted, true);
+  assert.deepEqual(m.constraints.applied_labels, ['question', 'documentation']);
 });
 
 test('discards unapproved labels and uses the workflow fallback', () => {
