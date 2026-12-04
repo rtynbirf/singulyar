@@ -31,7 +31,7 @@ class MemoryGitHubIssueAdapter(GitHubIssueAdapter):
             self.labels.update(payload["labels"])
             return [{"name": x} for x in payload["labels"]]
         if method == "POST" and path.endswith("/issues/7/comments"):
-            self.comments.append({"id": len(self.comments), "body": payload["body"], "html_url": f"https://github.com/rtynbirf/polymat-hive/issues/7#issuecomment-{len(self.comments) + 1}"})
+            self.comments.append({"id": len(self.comments) + 1, "body": payload["body"], "html_url": f"https://github.com/rtynbirf/polymat-hive/issues/7#issuecomment-{len(self.comments) + 1}"})
             if self.timeout_after_comment:
                 self.timeout_after_comment = False
                 raise TimeoutError("simulated lost response after comment creation")
