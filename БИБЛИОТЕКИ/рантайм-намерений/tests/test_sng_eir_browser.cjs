@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '../../..');
 const EIR_ORIGIN = 'http://127.0.0.1:8765';
 const PAGE_ORIGIN = 'http://127.0.0.1:8834';
-const PHRASE = 'Поговорить';
+const PHRASE = 'Объясни сложную тему простыми словами';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function waitFor(url, label) {
