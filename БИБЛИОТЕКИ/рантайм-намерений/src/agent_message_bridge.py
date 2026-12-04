@@ -103,7 +103,10 @@ def dispatch(runtime: Runtime, message: Dict[str, Any]) -> DispatchResult:
     if task_id in scoped.states:
         # A repeated ID is a replay only when it is the same accepted intent and
         # the same bridge identity. Never silently alias a different task to old evidence.
-        scoped._check_fp(intent)
+        try:
+            scoped._check_fp(intent)
+        except Exception as exc:
+            raise AgentMessageError("duplicate task_id does not match the original intent fingerprint") from exc
         accepted = next((e["payload"] for e in reversed(scoped.ledger.events)
                          if e["type"] == "AGENT_MESSAGE_ACCEPTED" and e["payload"].get("task_id") == task_id), None)
         if accepted is None:
