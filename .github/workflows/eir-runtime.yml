@@ -31,7 +31,7 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Run actual SNG and S24 adapter contract tests
+      - name: Run SNG, S20 and S24 adapter contract tests
         run: node --test "БИБЛИОТЕКИ/рантайм-намерений/tests/test_sng_eir_adapter.cjs" "БИБЛИОТЕКИ/рантайм-намерений/tests/test_s24_draft_adapter.cjs" "БИБЛИОТЕКИ/рантайм-намерений/tests/test_s20_phonetics_adapter.cjs"
       - name: Run everyday routing and page contract tests
         run: node --test "ИНСТРУМЕНТЫ/test_intent_everyday.js"
