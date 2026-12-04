@@ -60,3 +60,24 @@ test('actual SNG router routes supported phrases and preserves UNKNOWN for uncov
    'the checked-in router must not claim coverage for a phrase absent from its synonym table');
  assert.equal(adapter.probe(SNG).status,'READY');
 });
+
+test('dispatchLocal sends a resolved Agent-Message to the loopback EIR endpoint',async()=>{
+ const s=SNG(()=>[{id:'s21',счёт:3,файл:'СИНГУЛЯР_21_ОБЩЕНИЕ.html',имя:'ОБЩЕНИЕ'}]);
+ let request;
+ const result=await adapter.dispatchLocal(s,'Поговорить',{taskId:'browser-task-1',fetchImpl:async(url,init)=>{
+   request={url,init};
+   return {ok:true,status:202,json:async()=>({transport_state:'accepted_by_eir',status:'PARTIAL',runtime_state:'CONFIRMED'})};
+ }});
+ assert.equal(request.url,'http://127.0.0.1:8765/v1/agent-messages');
+ assert.equal(request.init.method,'POST');
+ const body=JSON.parse(request.init.body);
+ assert.equal(body.task_id,'browser-task-1');
+ assert.equal(body.constraints.payload.module_id,'s21');
+ assert.equal(result.status,'PARTIAL');
+ assert.equal(result.runtime_state,'CONFIRMED');
+});
+test('dispatchLocal never sends an UNKNOWN route',async()=>{
+ const result=await adapter.dispatchLocal(SNG(()=>[]),'неизвестный запрос',{taskId:'unknown-1',
+   fetchImpl:async()=>{throw new Error('must not send')}});
+ assert.equal(result.status,'UNKNOWN');
+});
