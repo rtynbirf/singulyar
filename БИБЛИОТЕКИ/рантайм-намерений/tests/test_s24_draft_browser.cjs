@@ -28,8 +28,12 @@ async function main(){
       const action=await window.S24_DRAFT_ADAPTER.prepareDraft({
         to:'test@singulyar',subject:'S24 adapter probe',body:'This is a non-sending adapter probe.'
       });
-      return {probe,action,before,after:window.K24.письма().length,composeClicks,sendClicks,identity:window.K24.я()};
+      return {probe,action,before,after:window.K24.письма().length,composeClicks,sendClicks,identity:window.K24.я(),discovered:window.SNG_EIR_ADAPTER.discoverDoorAdapters()};
     });
+    const s24=result.discovered.find(x=>x.door_id==='s24');
+    assert.ok(s24,'SNG discovery must list the S24 door adapter');
+    assert.equal(s24.status,'READY');
+    assert.equal(s24.capability.id,'singulyar.s24.mail.draft.v1');
     assert.equal(result.probe.status,'READY');
     assert.equal(result.action.status,'NEEDS_IDENTITY');
     assert.equal(result.identity,null);
