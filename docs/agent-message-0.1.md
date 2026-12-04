@@ -41,7 +41,7 @@ Context is referenced rather than copied wholesale. Artifacts and evidence are r
 
 ## What this implementation currently does
 
-- Provides a pure JavaScript envelope validator.
+- Provides a pure JavaScript envelope validator that checks every canonical required field.\n- Provides a reusable composite action that turns the existing Polymat-Hive triage output into a provenance-bound PARTIAL receipt.
 - Rejects wildcard permissions and requires a consent reference for elevated risk classes.
 - Validates core fields, lifecycle states, artifacts, evidence, explicit unknowns and independent PASS constraints.
 - Has adversarial unit tests.
@@ -51,7 +51,7 @@ Context is referenced rather than copied wholesale. Artifacts and evidence are r
 - It does not discover or invoke agents.
 - It does not grant GitHub permissions or run workflows.
 - It does not implement a durable evidence ledger.
-- It does not constitute end-to-end integration with polymat-hive.
+- It does not yet prove a live end-to-end integration with polymat-hive; caller PR #16 is pending merge and a real test-issue run.
 - It does not resolve consent references or enforce actual adapter permissions; the existing policy gate must do that.
 - It does not claim that a GitHub Actions run succeeded merely because it was triggered.
 
@@ -60,7 +60,7 @@ Context is referenced rather than copied wholesale. Artifacts and evidence are r
 Run:
 
 ```bash
-node --test ИНСТРУМЕНТЫ/test_agent_message.mjs
+node --test ИНСТРУМЕНТЫ/test_agent_message.mjs ИНСТРУМЕНТЫ/test_agent_message_action.mjs
 node --check js/agent-message.js
 ```
 
