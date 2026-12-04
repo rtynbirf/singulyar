@@ -37,3 +37,13 @@ test('empty or unknown intent does not invent a destination', () => {
   assert.equal(SNG.намерение('').length, 0);
   assert.equal(SNG.намерение('qzxv-unknown-intent').length, 0);
 });
+
+test('home-to-brain handoff preserves the question only in the URL fragment and consumes it once', () => {
+  const home = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const brain = fs.readFileSync(path.join(ROOT, 'СИНГУЛЯР_21_ОБЩЕНИЕ.html'), 'utf8');
+  assert.match(home, /д\.id==='s21'\s*\?\s*'#запрос='\s*\+\s*encodeURIComponent\(ввод\.value\.trim\(\)\)/);
+  assert.match(brain, /параметрыПерехода\.get\('запрос'\)/);
+  assert.match(brain, /history\.replaceState\(null, '', location\.pathname \+ location\.search\)/);
+  assert.match(brain, /Запрос с главной подставлен/);
+  assert.doesNotMatch(brain, /if\s*\(запросСГлавной\)\s*обработать\(/);
+});
