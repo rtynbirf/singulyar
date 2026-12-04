@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 import sys
 import tempfile
 import threading
@@ -94,11 +95,15 @@ class LocalEIRHTTPTests(unittest.TestCase):
         self.assertEqual(self.adapter.effect_count(), 1)
         self.assertIn("Independent auditor verdict is pending", payload["unknowns"][0])
 
-    def test_duplicate_task_id_does_not_repeat_effect(self):
-        for _ in range(2):
+    def test_concurrent_duplicate_task_id_does_not_repeat_effect(self):
+        def send_once(_):
             with self.request_diagnostic("/v1/agent-messages", message()) as response:
-                json.loads(response.read())
+                return json.loads(response.read())
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(send_once, range(4)))
+        self.assertEqual(len(results), 4)
         self.assertEqual(self.adapter.effect_count(), 1)
+        self.assertTrue(all(x["runtime_state"] == "CONFIRMED" for x in results))
 
     def test_browser_cors_preflight_is_explicitly_allowed(self):
         req = urllib.request.Request(
