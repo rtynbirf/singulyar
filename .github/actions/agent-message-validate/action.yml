@@ -1,0 +1,42 @@
+name: Agent Message 0.1 receipt
+description: Build and validate an auditable Agent Message receipt from a Polymat-Hive triage result.
+inputs:
+  result-file:
+    description: Path to the triage result JSON in the caller workspace
+    required: true
+  repository:
+    description: Source repository in owner/name form
+    required: true
+  issue-number:
+    description: Source issue number
+    required: true
+  issue-url:
+    description: Canonical source issue URL
+    required: true
+  run-url:
+    description: Canonical GitHub Actions run URL
+    required: true
+  output-file:
+    description: Output path for the validated Agent Message JSON
+    required: false
+    default: agent-message.json
+outputs:
+  message-file:
+    description: Path to the validated Agent Message JSON
+    value: ${{ steps.build.outputs.message_file }}
+  status:
+    description: Protocol lifecycle status
+    value: ${{ steps.build.outputs.status }}
+runs:
+  using: composite
+  steps:
+    - id: build
+      shell: bash
+      env:
+        RESULT_FILE: ${{ inputs.result-file }}
+        REPOSITORY: ${{ inputs.repository }}
+        ISSUE_NUMBER: ${{ inputs.issue-number }}
+        ISSUE_URL: ${{ inputs.issue-url }}
+        RUN_URL: ${{ inputs.run-url }}
+        OUTPUT_FILE: ${{ inputs.output-file }}
+      run: node "$GITHUB_ACTION_PATH/build-agent-message.cjs"
