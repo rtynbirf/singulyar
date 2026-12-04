@@ -18,6 +18,23 @@ test('resolver uses actual SNG route and checks destination exists',()=>{
  const missing=SNG(()=>[{id:'missing',счёт:3,файл:'missing.html'}]);
  assert.equal(adapter.resolve(missing,'go').status,'CONTRADICTED');
 });
+test('discovers door-owned adapters through the shared registry',()=>{
+ const previous=global.SNG_DOOR_ADAPTERS;
+ global.SNG_DOOR_ADAPTERS={
+  s20:{describe:()=>({adapter:'S20PhoneticsAdapter',version:'0.1.0',capability:{id:'singulyar.s20.phonetics.romanize.v1'}}),probe:()=>({status:'READY'})},
+  s24:{describe:()=>({adapter:'S24DraftAdapter',version:'0.1.0',capability:{id:'singulyar.s24.mail.draft.v1'}}),probe:()=>({status:'NEEDS_IDENTITY'})}
+ };
+ try {
+  const found=adapter.discoverDoorAdapters();
+  assert.deepEqual(found.map(x=>x.door_id),['s20','s24']);
+  assert.equal(found[0].status,'READY');
+  assert.equal(found[1].status,'NEEDS_IDENTITY');
+ } finally {
+  if(previous===undefined) delete global.SNG_DOOR_ADAPTERS;
+  else global.SNG_DOOR_ADAPTERS=previous;
+ }
+});
+
 test('unknown and tied routes are not guessed',()=>{
  assert.equal(adapter.resolve(SNG(()=>[]),'qzxv').status,'UNKNOWN');
  assert.equal(adapter.resolve(SNG(()=>[{id:'s21',счёт:2},{id:'s21',счёт:2}]),'tie').status,'AMBIGUOUS');
