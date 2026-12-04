@@ -50,6 +50,13 @@ class AgentMessageBridgeTests(unittest.TestCase):
                                               "expected": {"value": "tampered"}}))
         self.assertEqual(remote.effect_count(), 1)
 
+    def test_duplicate_task_id_with_changed_permission_claims_is_rejected(self):
+        rt, remote, local = make_runtime()
+        dispatch(rt, message())
+        with self.assertRaises(AgentMessageError):
+            dispatch(rt, message(permissions=["send", "save"]))
+        self.assertEqual(remote.effect_count(), 1)
+
     def test_task_id_collision_with_non_bridge_runtime_intent_is_rejected(self):
         rt, remote, local = make_runtime()
         rt.run(Intent("agent-task-01", "unrelated core intent", "send",
