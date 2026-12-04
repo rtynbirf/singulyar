@@ -17,6 +17,18 @@ from singulyar_runtime import Capability, Policy, Runtime
 from sqlite_ledger import SQLiteEvidenceLedger
 
 
+def integration_receipt():
+    value = receipt()
+    value["task_id"] = "issue:rtynbirf/polymat-hive#7:triage"
+    value["constraints"]["source_issue_number"] = 7
+    value["context_refs"] = ["https://github.com/rtynbirf/polymat-hive/issues/7"]
+    value["evidence_refs"] = [
+        "https://github.com/rtynbirf/polymat-hive/issues/7",
+        "https://github.com/rtynbirf/polymat-hive/actions/runs/456",
+    ]
+    return value
+
+
 def make_runtime(adapter, ledger_path):
     cap = Capability(
         capability_id="github.issue.triage",
@@ -38,7 +50,7 @@ class EIRGitHubIntegrationTests(unittest.TestCase):
         adapter = MemoryGitHubIssueAdapter()
         with tempfile.TemporaryDirectory() as tmp:
             first, ledger1 = make_runtime(adapter, Path(tmp) / "first.sqlite")
-            message = build_dispatch_message(receipt())
+            message = build_dispatch_message(integration_receipt())
             result1 = dispatch(first, message)
             self.assertEqual((result1.status, result1.runtime_state), ("PARTIAL", "CONFIRMED"))
             self.assertTrue(result1.evidence_ref)
@@ -56,10 +68,10 @@ class EIRGitHubIntegrationTests(unittest.TestCase):
         adapter = MemoryGitHubIssueAdapter()
         with tempfile.TemporaryDirectory() as tmp:
             first, ledger1 = make_runtime(adapter, Path(tmp) / "first.sqlite")
-            dispatch(first, build_dispatch_message(receipt()))
+            dispatch(first, build_dispatch_message(integration_receipt()))
             ledger1.close()
 
-            changed_receipt = receipt()
+            changed_receipt = integration_receipt()
             changed_receipt["constraints"]["triage_summary"] = "A changed triage result."
             second, ledger2 = make_runtime(adapter, Path(tmp) / "second.sqlite")
             result = dispatch(second, build_dispatch_message(changed_receipt))
@@ -73,7 +85,7 @@ class EIRGitHubIntegrationTests(unittest.TestCase):
         adapter.timeout_after_comment = True
         with tempfile.TemporaryDirectory() as tmp:
             runtime, ledger = make_runtime(adapter, Path(tmp) / "recovery.sqlite")
-            result = dispatch(runtime, build_dispatch_message(receipt()))
+            result = dispatch(runtime, build_dispatch_message(integration_receipt()))
             self.assertEqual((result.status, result.runtime_state), ("PARTIAL", "CONFIRMED"))
             self.assertTrue(result.evidence_ref)
             self.assertEqual(len(adapter.comments), 1)
