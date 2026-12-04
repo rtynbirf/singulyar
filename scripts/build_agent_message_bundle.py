@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -12,6 +13,19 @@ from pathlib import Path
 ACTION_PIN = "c669beaf1455669fa023e88038318251ddaeeee9"
 UPLOAD_ARTIFACT_PIN = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 PREFIX = "agent-message-eir-bundle"
+
+PINNED_RUNTIME_FILES = [
+    ".github/actions/agent-message-validate/action.yml",
+    ".github/actions/agent-message-validate/build-agent-message.cjs",
+    ".github/actions/eir-agent-message-dispatch/action.yml",
+    ".github/actions/eir-agent-message-dispatch/dispatch_eir.py",
+    "js/agent-message.js",
+    "БИБЛИОТЕКИ/рантайм-намерений/src/agent_message_bridge.py",
+    "БИБЛИОТЕКИ/рантайм-намерений/src/github_issue_adapter.py",
+    "БИБЛИОТЕКИ/рантайм-намерений/src/singulyar_runtime.py",
+    "БИБЛИОТЕКИ/рантайм-намерений/src/sqlite_ledger.py",
+    "БИБЛИОТЕКИ/рантайм-намерений/src/schema_validate.py",
+]
 
 SINGULAR_FILES = [
     ".github/actions/agent-message-validate/action.yml",
@@ -57,8 +71,24 @@ def read_required(root: Path, paths: list[str]) -> dict[str, bytes]:
     return result
 
 
+def verify_pinned_runtime_snapshot(root: Path) -> None:
+    """Refuse a bundle whose runtime files differ from the exact caller action pin."""
+    for rel in PINNED_RUNTIME_FILES:
+        pinned = subprocess.run(
+            ["git", "show", f"{ACTION_PIN}:{rel}"],
+            cwd=root,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        ).stdout
+        current = (root / rel).read_bytes()
+        if current != pinned:
+            raise ValueError(f"Bundle runtime file differs from pinned action source: {rel}")
+
+
 def build_bundle(singulyar_root: Path, caller_root: Path, output: Path,
                  singulyar_commit: str, caller_commit: str) -> dict:
+    verify_pinned_runtime_snapshot(singulyar_root)
     singular = read_required(singulyar_root, SINGULAR_FILES)
     caller_rel = ".github/workflows/triage-agent.yml"
     caller_path = caller_root / caller_rel
