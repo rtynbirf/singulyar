@@ -58,3 +58,7 @@ The adapter performs the existing issue-label/comment operation through the GitH
 The action writes the SQLite evidence ledger, exports JSONL and a checkpoint summary, and the caller uploads these with the receipt as a 30-day Actions artifact. The issue comment links to the workflow run. The caller integration is in `rtynbirf/polymat-hive#16`; it is still a draft and has not run on a live test issue.
 
 Interpretation boundary: EIR `CONFIRMED` means the intended GitHub issue effect was independently observed by readback. It does not certify the truth of the model's triage. The Agent Message therefore remains `PARTIAL` with `PENDING` verdict until a separate auditor is wired. The comment search is bounded to 2,000 comments; exceeding that bound returns UNAVAILABLE and blocks replay rather than assuming absence.
+
+## Reproducible integration bundle
+
+The existing PR conformance workflow now fetches the exact Polymat-Hive caller commit, verifies that both composite actions and `upload-artifact` are pinned to the declared full SHAs, then runs `scripts/build_agent_message_bundle.py`. The builder creates a deterministic ZIP with the selected source, tests, caller workflow, README, manifest and `SHA256SUMS`; it reopens the ZIP and verifies every listed digest before uploading the artifact. This is a draft handoff package, not a live-deployment claim.
