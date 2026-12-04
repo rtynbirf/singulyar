@@ -105,6 +105,15 @@ Caller workflow сериализует триаж по issue через GitHub A
 - GitHub Actions Secure Use: full-length SHA pinning, least-privilege token permissions, аудит сторонних actions. Для репозиториев, где доступно, workflow dependency lockfile — следующий уровень управления транзитивными зависимостями.
 - AWS Well-Architected REL04-BP04: mutating operations должны быть идемпотентны; retry после потерянного ответа безопасен только при наличии стабильного ключа и проверки результата.
 
+Официальные источники:
+- NIST SP 800-218 SSDF 1.1 (final): https://csrc.nist.gov/pubs/sp/800/218/final
+- NIST SSDF publications (SP 800-218 Rev. 1 / 1.2 отмечен как draft): https://csrc.nist.gov/projects/ssdf/publications
+- SLSA specification 1.2 (approved): https://slsa.dev/spec/v1.2/
+- SLSA 1.2 build provenance: https://slsa.dev/spec/v1.2/build-provenance
+- GitHub Actions Secure Use: https://docs.github.com/en/actions/reference/security/secure-use
+- GitHub workflow dependency lockfiles: https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles
+- AWS Well-Architected REL04-BP04: https://docs.aws.amazon.com/wellarchitected/latest/framework/rel04-bp04.html
+
 ## 7. Проверки и критерии приёмки
 
 Текущая CI-проверка должна подтверждать:
