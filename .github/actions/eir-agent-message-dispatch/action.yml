@@ -1,0 +1,32 @@
+name: EIR GitHub issue dispatch
+description: Publish a validated Agent Message through the existing EIR policy, adapter and evidence ledger.
+inputs:
+  message-file:
+    description: Path to the validated Agent Message receipt JSON
+    required: true
+  github-token:
+    description: Caller-provided least-privilege GITHUB_TOKEN
+    required: true
+outputs:
+  dispatch-status:
+    description: Agent Message bridge result
+    value: ${{ steps.dispatch.outputs.dispatch_status }}
+  runtime-state:
+    description: EIR runtime state after independent postcondition readback
+    value: ${{ steps.dispatch.outputs.runtime_state }}
+  evidence-ref:
+    description: EIR verification event sequence
+    value: ${{ steps.dispatch.outputs.evidence_ref }}
+runs:
+  using: composite
+  steps:
+    - id: dispatch
+      shell: bash
+      env:
+        MESSAGE_FILE: ${{ inputs.message-file }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        GITHUB_API_URL: ${{ github.api_url }}
+        EIR_LEDGER_PATH: eir-evidence.sqlite
+        EIR_JSONL_PATH: eir-evidence.jsonl
+        EIR_SUMMARY_PATH: eir-evidence.json
+      run: python3 "$GITHUB_ACTION_PATH/dispatch_eir.py"
