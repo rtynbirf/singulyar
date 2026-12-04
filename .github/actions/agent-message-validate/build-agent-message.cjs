@@ -22,8 +22,8 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
   if (!labels.length || labels.some(x => !ALLOWED_LABELS.has(x))) {
     throw new Error('triage labels must contain only approved labels');
   }
-  const rawPlan = Array.isArray(result.plan) ? result.plan : String(result.plan || '').split(/\\r?\\n/);
-  const plan = rawPlan.map(x => String(x).replace(/^\\s*\\d+[.)]\\s*/, '').trim()).filter(Boolean).slice(0, 5);
+  const rawPlan = Array.isArray(result.plan) ? result.plan : String(result.plan || '').split(/\r?\n/);
+  const plan = rawPlan.map(x => String(x).replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean).slice(0, 5);
   const summary = nonEmpty(String(result.summary || ''), 'summary');
   const timestamp = (now || new Date()).toISOString();
   const taskId = 'issue:' + repository + '#' + issueNumber + ':triage';
@@ -74,11 +74,11 @@ function main() {
     runId: process.env.GITHUB_RUN_ID,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT
   });
-  fs.writeFileSync(outputPath, JSON.stringify(message, null, 2) + '\\n', { encoding: 'utf8', flag: 'w' });
+  fs.writeFileSync(outputPath, JSON.stringify(message, null, 2) + '\n', { encoding: 'utf8', flag: 'w' });
   if (process.env.GITHUB_OUTPUT) {
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, 'message_file=' + outputPath + '\\nstatus=' + message.status + '\\n');
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, 'message_file=' + outputPath + '\nstatus=' + message.status + '\n');
   }
-  process.stdout.write('Validated ' + message.schema_version + ' receipt for ' + message.task_id + '\\n');
+  process.stdout.write('Validated ' + message.schema_version + ' receipt for ' + message.task_id + '\n');
 }
 
 if (require.main === module) main();
