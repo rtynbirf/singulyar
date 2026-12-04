@@ -20,7 +20,15 @@ if not defined PYTHON_EXE (
   where python >nul 2>&1
   if not errorlevel 1 set "PYTHON_EXE=python"
 )
-if not defined PYTHON_EXE goto :fail_python
+if not defined PYTHON_EXE (
+  echo Python 3 not found. Attempting a per-user install with Windows Package Manager...
+  where winget.exe >nul 2>&1
+  if errorlevel 1 goto :fail_python
+  winget.exe install --id Python.Python.3.12 --exact --scope user --silent --accept-package-agreements --accept-source-agreements >nul
+  if errorlevel 1 goto :fail_python
+  if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" set "PYTHON_EXE="%LOCALAPPDATA%\Programs\Python\Python312\python.exe""
+  if not defined PYTHON_EXE goto :fail_python
+)
 
 if not exist "%PKG%\src\local_eir_http.py" (
   echo [1/4] Downloading the project snapshot...
@@ -71,7 +79,7 @@ exit /b 0
 echo ERROR: Cannot create the local working directory: "%WORK%"
 exit /b 10
 :fail_python
-echo ERROR: Python 3 is required but was not found. Install Python 3.10+ and retry.
+echo ERROR: Python 3.12 could not be found or installed. This launcher requires winget for automatic per-user installation.
 exit /b 11
 :fail_download
 echo ERROR: Could not download the project snapshot. Check network access and retry.
