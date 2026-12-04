@@ -12,6 +12,18 @@ const QUERY = 'Объясни сложную тему простыми слов�
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+async function clickAtClearViewport(locator) {
+  await locator.evaluate(el => {
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (hit !== el && !el.contains(hit)) {
+      throw new Error('Кнопка перекрыта в рабочей области: ' + (hit && (hit.id || hit.tagName)));
+    }
+  });
+  await locator.click();
+}
+
 async function waitForServer() {
   for (let i = 0; i < 50; i++) {
     try {
@@ -49,7 +61,7 @@ async function main() {
     assert.equal(new URL(page.url()).hash, '', 'fragment с запросом должен очищаться после чтения');
 
     // Свободный запрос без модели не теряется: поле сохраняет исходную формулировку.
-    await page.locator('#мозг-сказать').click();
+    await clickAtClearViewport(page.locator('#мозг-сказать'));
     await page.waitForFunction(() => document.querySelector('#мозг-статус')?.innerText.includes('Запрос оставлен в поле'), null, { timeout: 15000 });
     assert.equal(await page.locator('#мозг-ввод').inputValue(), QUERY, 'запрос без модели должен остаться в поле');
 
