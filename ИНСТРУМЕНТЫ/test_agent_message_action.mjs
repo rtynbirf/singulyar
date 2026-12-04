@@ -27,8 +27,11 @@ test('builds a provenance-bound PARTIAL receipt accepted by protocol validator',
   assert.equal(m.constraints.model_output_is_untrusted, true);
 });
 
-test('rejects labels outside the allowlist', () => {
-  assert.throws(() => buildMessage({ ...base, result: { ...base.result, labels: 'admin' } }), /approved labels/);
+test('discards unapproved labels and uses the workflow fallback', () => {
+  const m = buildMessage({ ...base, result: { ...base.result, labels: 'admin' } });
+  assert.deepEqual(m.constraints.applied_labels, undefined);
+  assert.ok(m.unknowns.some(x => x.includes('Unapproved model labels were discarded')));
+  assert.deepEqual(m.permissions, ['issues:labels', 'issues:comment']);
 });
 
 test('rejects missing provenance and summary rather than fabricating them', () => {
