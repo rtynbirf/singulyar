@@ -734,6 +734,20 @@ try {
       return пузырь;
     }
     function статус(т) { статусЛиния.textContent = String(т == null ? '' : т); }
+    function добавитьКопирование(пузырь, текст) {
+      const копия = б('button', { type: 'button', class: 'btn gray', text: 'копировать ответ',
+        onclick: async function () {
+          try {
+            await navigator.clipboard.writeText(String(текст == null ? '' : текст));
+            статус('Ответ скопирован в буфер обмена.');
+          } catch (е) {
+            статус('Браузер не дал доступ к буферу обмена. Текст ответа можно выделить и скопировать вручную.');
+          }
+        }
+      });
+      копия.style.marginTop = '8px';
+      пузырь.appendChild(копия);
+    }
     function говорить(т) { try { if (typeof speak === 'function' && т) speak(String(т)); } catch (e) { /* без голоса — текст остаётся */ } }
 
     const поле = () => document.getElementById('msgText');
@@ -813,7 +827,8 @@ try {
       const черезСлой = await слой.исполнить(фраза);
       if (черезСлой) {
         try { os.bus.publish('meaning.21.инструкция', { фраза: фраза.slice(0, 300), намерение: черезСлой.намерение, via: 'rule-layer' }); } catch (e) {}
-        логМозг('мозг · правило-слой', черезСлой.ответ);
+        const пузырьПравила = логМозг('мозг · правило-слой', черезСлой.ответ);
+        добавитьКопирование(пузырьПравила, черезСлой.ответ);
         говорить(черезСлой.ответ.slice(0, 240));
         статусыОбновить();
         return 'rule';
@@ -840,6 +855,7 @@ try {
           } });
           полный = String(ответ == null ? полный : ответ) || '(пустой ответ)';
           слить(true);
+          добавитьКопирование(пузырь, полный.slice(0, 2000));
           if (остановлено) тхт.textContent = полный.slice(0, 2000) + ' · остановлено';
           try { os.bus.publish('meaning.21.инструкция', { фраза: фраза.slice(0, 300), намерение: 'llm', via: 'llm.local' }); } catch (e) {}
           const эйр = document.getElementById('aria');
