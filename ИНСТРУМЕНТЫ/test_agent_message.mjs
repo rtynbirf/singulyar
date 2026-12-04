@@ -38,6 +38,14 @@ test('rejects unknown schema versions', () => {
   assert.equal(protocol.validate(valid({ schema_version: 'agent-message/9.9' })).ok, false);
 });
 
+test('rejects missing fields required by the canonical JSON Schema', () => {
+  const x = valid();
+  delete x.parent_task_id;
+  delete x.consent_ref;
+  assert.ok(protocol.validate(x).errors.some(e => e.includes('missing required field parent_task_id')));
+  assert.ok(protocol.validate(x).errors.some(e => e.includes('missing required field consent_ref')));
+});
+
 test('rejects unknown lifecycle states instead of guessing', () => {
   assert.ok(protocol.validate(valid({ status: 'DONE_MAYBE' })).errors.some(x => x.includes('status')));
 });
