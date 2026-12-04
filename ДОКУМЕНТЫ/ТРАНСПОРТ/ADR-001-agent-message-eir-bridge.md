@@ -14,7 +14,7 @@ Status: implementation slice / review. Decision: reuse the existing EIR Runtime,
 | Browser adapter registry/router | БИБЛИОТЕКИ/adapter-os/src/core.mjs | Present, separate browser-side adapter model; not the durable execution runtime |
 | Agent message envelope | data/контракты.json candidate | Candidate identified; prior standalone validator did not bridge it to EIR |
 | External actions | js/внешние-действия.js | Separate six-state user-device contract; left unchanged |
-| Real external agent transport | polymat-hive issue/workflows | UNKNOWN until workflow inputs/outputs and a real dispatch/return are traced |
+| Real external agent transport | polymat-hive issue/workflows | Triage workflow input/output traced; receipt action is wired in caller PR #16, but merge + real execution are still UNKNOWN |
 
 ## Bridge contract
 
@@ -40,3 +40,11 @@ Run from БИБЛИОТЕКИ/рантайм-намерений:
     python scripts/check.py
 
 The bridge tests are added to the existing unittest discovery set. The existing pull-request conformance workflow is extended to run this package's test suite; no new push workflow is introduced. CI output, not this ADR, determines pass/fail.
+
+## Receipt integration with Polymat-Hive
+
+A reusable composite action now lives at `.github/actions/agent-message-validate`. It consumes the existing triage workflow's `reply.json`, applies the same label allowlist/fallback as the caller, and creates a complete Agent Message v0.1 receipt bound to the source issue URL and exact Actions run URL. It pins the source action by commit SHA, introduces no new token or secret, and marks the result `PARTIAL` with `PENDING` verdict.
+
+The caller-side change is proposed in `rtynbirf/polymat-hive#16`: after the existing Copilot / local GGUF / heuristic path, the workflow creates the receipt and includes it in the issue comment. This is a concrete workflow-result → protocol-envelope → issue-comment transport. It is not yet a verified live handshake: PR #16 has not been merged or executed against a test issue. It does not invoke EIR's external-effect runtime or an independent auditor.
+
+The receipt builder has Node tests in `ИНСТРУМЕНТЫ/test_agent_message_action.mjs`; the existing PR gate runs both protocol/action tests and EIR bridge tests.
