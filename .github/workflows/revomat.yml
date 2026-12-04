@@ -20,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # был v4 — канон М-28
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: СВЕРКА гейтов канона → КУЗНЯ/ЗДРАВИЕ
         run: python3 revomat.py
