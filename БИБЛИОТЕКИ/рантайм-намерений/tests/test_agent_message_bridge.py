@@ -130,6 +130,7 @@ class AgentMessageBridgeTests(unittest.TestCase):
         self.assertEqual(result.status, "PARTIAL")
         self.assertEqual(result.runtime_state, "CONFIRMED")
         self.assertEqual(remote.effect_count(), 1)
+        self.assertTrue(result.evidence_ref)
         self.assertIn("Independent auditor", result.unknowns[0])
 
 if __name__ == "__main__":
