@@ -61,6 +61,7 @@ jobs:
           git -C caller fetch --depth 1 origin 1818d28fee83a1e9db83fce0e85ff38c8522e07d
           git -C caller checkout --detach FETCH_HEAD
           test "$(git -C caller rev-parse HEAD)" = "1818d28fee83a1e9db83fce0e85ff38c8522e07d"
+          git fetch --depth 1 origin c669beaf1455669fa023e88038318251ddaeeee9
 
       - name: Build and verify reproducible Agent Message EIR bundle
         run: |
