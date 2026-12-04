@@ -48,6 +48,11 @@ async function main() {
     await page.waitForFunction(q => document.querySelector('#мозг-ввод')?.value === q, QUERY);
     assert.equal(new URL(page.url()).hash, '', 'fragment с запросом должен очищаться после чтения');
 
+    // Свободный запрос без модели не теряется: поле сохраняет исходную формулировку.
+    await page.locator('#мозг-сказать').click();
+    await page.waitForFunction(() => document.querySelector('#мозг-статус')?.innerText.includes('Запрос оставлен в поле'), null, { timeout: 15000 });
+    assert.equal(await page.locator('#мозг-ввод').inputValue(), QUERY, 'запрос без модели должен остаться в поле');
+
     // Команда правила работает без загрузки модели: проверяем реальный ответ и копирование.
     await page.locator('#мозг-ввод').fill('что ты умеешь');
     await page.locator('#мозг-сказать').click();
