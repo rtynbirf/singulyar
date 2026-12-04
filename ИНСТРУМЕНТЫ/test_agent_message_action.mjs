@@ -47,6 +47,7 @@ test('bounds and neutralizes untrusted display text', () => {
   assert.equal(markdown.constraints.triage_summary.includes('[link]'), false);
   const html = buildMessage({ ...base, result: { ...base.result, summary: '<img src=x onerror=alert(1)>' } });
   assert.equal(html.constraints.triage_summary.includes('<'), false);
+  assert.equal(html.constraints.triage_summary.includes('＜'), true);
 });
 
 test('rejects missing provenance and summary rather than fabricating them', () => {
