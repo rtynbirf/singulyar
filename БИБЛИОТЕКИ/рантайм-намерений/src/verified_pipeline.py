@@ -32,9 +32,11 @@ class VerifiedPipeline:
             "kind":"EXECUTE_INTENT","task_id":task_id,"capability_id":requested,"intent":asdict(intent),
             "human_text_sha256":hashlib.sha256(human_text.encode("utf-8")).hexdigest()})
         incoming=self.mailbox.receive(self.executor_id)
-        if incoming is None or incoming["message_id"]!=dispatch_id:
+        expected_body={"kind":"EXECUTE_INTENT","task_id":task_id,"capability_id":requested,"intent":asdict(intent)}
+        if (incoming is None or incoming["message_id"]!=dispatch_id
+            or any(incoming.get("body",{}).get(k)!=v for k,v in expected_body.items())):
             if incoming: self.mailbox.requeue(self.executor_id,incoming["message_id"])
-            return {"status":"TRANSPORT_UNKNOWN","reason":"executor did not receive assigned task"}
+            return {"status":"TRANSPORT_REJECTED","reason":"received envelope differs from assigned task"}
         try:
             runtime=self.runtime_factory(eligible); state=runtime.run(intent)
             runtime_state=getattr(state,"value",str(state))
@@ -43,11 +45,19 @@ class VerifiedPipeline:
             self.mailbox.send(self.executor_id,self.coordinator_id,result_id,{
                 "kind":"EXECUTION_RESULT","task_id":task_id,"state":runtime_state,"verifier_id":verifier_id,
                 "ledger_head":getattr(runtime.ledger,"head","")})
-            self.mailbox.ack(self.executor_id,dispatch_id); returned=self.mailbox.receive(self.coordinator_id)
-            if returned is None or returned["message_id"]!=result_id:
+            if not self.mailbox.ack(self.executor_id,dispatch_id):
+                return {"status":"TRANSPORT_UNKNOWN","task_id":task_id,"runtime_state":runtime_state,
+                        "reason":"executor acknowledgement was not recorded"}
+            returned=self.mailbox.receive(self.coordinator_id)
+            result_body={"kind":"EXECUTION_RESULT","task_id":task_id,"state":runtime_state,"verifier_id":verifier_id}
+            if (returned is None or returned["message_id"]!=result_id
+                or any(returned.get("body",{}).get(k)!=v for k,v in result_body.items())):
                 if returned: self.mailbox.requeue(self.coordinator_id,returned["message_id"])
-                return {"status":"TRANSPORT_UNKNOWN","task_id":task_id,"runtime_state":runtime_state}
-            self.mailbox.ack(self.coordinator_id,result_id)
+                return {"status":"TRANSPORT_REJECTED","task_id":task_id,"runtime_state":runtime_state,
+                        "reason":"result envelope failed correlation checks"}
+            if not self.mailbox.ack(self.coordinator_id,result_id):
+                return {"status":"TRANSPORT_UNKNOWN","task_id":task_id,"runtime_state":runtime_state,
+                        "reason":"coordinator acknowledgement was not recorded"}
             if self.ledger: self.ledger.append("HUMAN_INTENT_PIPELINE_RESULT",{
                 "task_id":task_id,"resolver_ids":list(resolved.resolver_ids),"capability_id":requested,
                 "runtime_state":runtime_state,"verifier_id":verifier_id,"dispatch_message_id":dispatch_id,
