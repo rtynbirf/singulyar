@@ -83,6 +83,7 @@ class LocalEIRHTTPTests(unittest.TestCase):
             payload = json.loads(response.read())
         self.assertEqual(payload["status"], "READY")
         self.assertEqual(payload["capability_id"], "singulyar.intent.route.v1")
+        self.assertEqual(payload["evidence_ledger"], "durable SQLite hash chain")
 
     def test_browser_message_reaches_eir_and_is_postcondition_checked(self):
         with self.request_diagnostic("/v1/agent-messages", message(), "https://rtynbirf.github.io") as response:
