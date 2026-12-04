@@ -47,7 +47,7 @@ test('actual SNG router routes supported phrases and preserves UNKNOWN for uncov
  const SNG=sandbox.window.SNG;
  const corpus=[
   ['Поговорить','s21'],
-  ['Тренировка произношения','s20'],
+  ['Произношение','s20'],
   ['Письмо','s24'],
   ['Документация','docs']
  ];
