@@ -60,7 +60,7 @@ jobs:
           git -C caller remote add origin https://github.com/rtynbirf/polymat-hive.git
           git -C caller fetch --depth 1 origin refs/heads/agent-message-receipt
           git -C caller checkout --detach FETCH_HEAD
-          test "$(git -C caller rev-parse HEAD)" = "683ec7af4420c20a0aafbfb67c628b76cbb05552"
+          test "$(git -C caller rev-parse HEAD)" = "d7be9905c5b73f04c00fcfe68f35047f555be99b"
 
       - name: Build and verify reproducible Agent Message EIR bundle
         run: |
@@ -68,7 +68,7 @@ jobs:
             --caller-root caller \
             --output dist/agent-message-eir-integration.zip \
             --singulyar-commit "${GITHUB_SHA}" \
-            --caller-commit "683ec7af4420c20a0aafbfb67c628b76cbb05552"
+            --caller-commit "d7be9905c5b73f04c00fcfe68f35047f555be99b"
 
       - name: Upload reproducible integration bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
