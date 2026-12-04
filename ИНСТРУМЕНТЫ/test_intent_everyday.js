@@ -76,7 +76,7 @@ test('inline JavaScript in the edited pages parses without syntax errors', () =>
     for (let i = 0; i < scripts.length; i++) {
       const attrs = scripts[i][1] || '';
       const code = scripts[i][2] || '';
-      if (/\bsrc\s*=/.test(attrs) || /application\/(?:ld\+)?json/i.test(attrs)) continue;
+      if (/\bsrc\s*=/.test(attrs) || /\btype\s*=\s*["'](?:application\/(?:ld\+)?json|importmap|speculationrules)["']/i.test(attrs)) continue;
       if (!code.trim()) continue;
       assert.doesNotThrow(() => new vm.Script(code, { filename: relative + '#inline-' + i }), relative + ' inline script ' + i);
     }
