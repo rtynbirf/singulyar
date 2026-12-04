@@ -12,12 +12,13 @@ name: Deploy СИНГУЛЯР РУМУ to Pages
 on:
   push:
     branches: [rumu]
+  pull_request:
+    branches: [rumu]  # сборка выкладки — требуемый статус-чек защиты rumu: должен рождаться и на PR-голове,
+                      # иначе PR несмешиваемы (урок: dependabot-PR после ужесточения защиты закрывались вместо слияния)
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -29,6 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false   # zizmor: токен не живёт в git-конфиге (сборка никуда не пушит)
       - name: "Дверь-0 (TH-AUDIO-45, усиление Н-4 ×30): голосовой фонд same-origin — релиз GOLOS-FOND-2026-11-15 + премьеры RUVSON из ветки minus-fond (релизы GitHub иммутабельны)"
         run: |
           mkdir -p minus/голос
@@ -135,15 +138,6 @@ jobs:
           else
             echo "ветки данные-дислокация нет — лица честно живут без строки дислокации"
           fi
-      - name: "Pin Pages source to workflow (гонка legacy-main устранена)"
-        run: |
-          code=$(curl -s -o /tmp/pg.json -w "%{http_code}" -X PATCH \
-            -H "Authorization: Bearer ${{ github.token }}" \
-            -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/${{ github.repository }}/pages \
-            -d '{"build_type":"workflow"}')
-          echo "build_type pin: HTTP $code"; cat /tmp/pg.json | head -3
-          # не-фатально: при отказе просто предупреждаем (гонка остаётся, но деплой живёт)
       - name: Setup Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - name: "Бирка деплоя: SHA выкладки в meta sng-deploy-sha (ПРАВДА-2, F-019 — след деплоя на живом лице)"
@@ -167,11 +161,24 @@ jobs:
   deploy:
     name: Деплой выкладки на прод
     needs: build
+    if: github.event_name != 'pull_request'   # PR: только сборка-чек, прод трогает только пуш/диспатч
+    permissions:
+      pages: write   # deploy-pages и pin build_type (zizmor: пермишены уровня job, не workflow)
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
+      - name: "Pin Pages source to workflow (гонка legacy-main устранена — шаг переехал в деплой-job: здесь есть pages: write)"
+        run: |
+          code=$(curl -s -o /tmp/pg.json -w "%{http_code}" -X PATCH \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/${{ github.repository }}/pages \
+            -d '{"build_type":"workflow"}')
+          echo "build_type pin: HTTP $code"; cat /tmp/pg.json | head -3
+          # не-фатально: при отказе просто предупреждаем (гонка остаётся, но деплой живёт)
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

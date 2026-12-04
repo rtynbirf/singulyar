@@ -11,21 +11,27 @@ concurrency:
   group: revo-obhod
   cancel-in-progress: false
 permissions:
-  contents: write
-  issues: write
+  contents: read
+  issues: read
 jobs:
   revo:
+    permissions:
+      contents: write   # самозапись паспорта в main (zizmor: пермишены уровня job, не workflow)
+      issues: write     # разоружение/тревога стража (протокол A-HUSH)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false   # zizmor: токен не живёт в git-конфиге; пуш по явному URL
       - name: дежурный обход (пять вещей)
         run: |
           if [ -f revo_obhod.py ]; then python3 revo_obhod.py || true; else echo "revo_obhod.py отсутствует — пропуск"; fi
       - name: ковка паспорта страницы по контенту
         run: python3 revo_autopilot.py
       - name: самозапись изменений (регенерация на свежем main, 5 попыток — гонка снята, зуб A-HUSH)
+        env:
+          ГХ_ТОКЕН: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "revo[bot]"
           git config user.email "revo[bot]@users.noreply.github.com"
@@ -41,7 +47,7 @@ jobs:
               break
             fi
             git commit -q -m "автопилот РЕВО: паспорт страницы перекован по контенту — REVE=РЕВО"
-            if git push origin HEAD:main --quiet; then
+            if git push "https://x-access-token:${ГХ_ТОКЕН}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main --quiet; then
               echo "запись легла с попытки $attempt"
               pushed=1
               break

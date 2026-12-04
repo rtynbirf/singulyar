@@ -4,12 +4,16 @@ on:
     - cron: "45 5 * * 1"
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   witness:
+    permissions:
+      contents: write   # append-only коммит свидетельства (zizmor: пермишены уровня job)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # был v4 — канон М-28
+        with:
+          persist-credentials: false   # zizmor: токен не живёт в git-конфиге; пуш по явному URL
       - name: СВИДЕТЕЛЬСТВО (живой счёт, ни одной цифры из README без сверки)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -65,12 +69,14 @@ jobs:
           print("WITNESS:", json.dumps(rec, ensure_ascii=False)[:400])
           PY
       - name: Коммит свидетельства (append-only)
+        env:
+          ГХ_ТОКЕН: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "inv-witness[bot]"
           git config user.email "inv-witness@users.noreply.github.com"
           git add INV_LEDGER.jsonl
           git commit -m "inv-witness: свидетельство $(date -u '+%F')" || echo "нет изменений"
-          git push
+          git push "https://x-access-token:${ГХ_ТОКЕН}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"${GITHUB_REF_NAME}"
 
   notify-genome:
     needs: witness
