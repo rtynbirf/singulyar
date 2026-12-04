@@ -28,7 +28,7 @@
   "outputs": [{"kind": "file|patch|report|answer", "acceptance": []}],
   "constraints": [],
   "permissions": {
-    "network": "none|allowlist| unrestricted",
+    "network": "none|allowlist|unrestricted",
     "filesystem": "read-only|workspace-write",
     "external_write": false
   },
