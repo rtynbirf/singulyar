@@ -23,7 +23,6 @@ test('everyday intent routes to an existing useful door', () => {
   const cases = [
     ['Объясни сложную тему простыми словами', 's21'],
     ['Помоги мне разобраться', 's21'],
-    ['Перевести текст на немецкий', 's20'],
     ['Написать письмо работодателю', 's24'],
     ['Разобрать документ', 'docs']
   ];
@@ -32,6 +31,11 @@ test('everyday intent routes to an existing useful door', () => {
     assert.ok(found.some(x => x.id === id), query + ' → ' + id + '; got: ' + found.map(x => x.id).join(','));
   }
 });
+test('text translation remains UNKNOWN without a translator door', () => {
+  const SNG = ядро();
+  assert.equal(SNG.намерение('Перевести текст на немецкий').length, 0);
+});
+
 test('empty or unknown intent does not invent a destination', () => {
   const SNG = ядро();
   assert.equal(SNG.намерение('').length, 0);
