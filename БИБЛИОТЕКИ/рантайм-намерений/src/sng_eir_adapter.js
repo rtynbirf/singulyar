@@ -74,5 +74,26 @@
       created_at:timestamp,updated_at:timestamp,trace_id:traceId
     };
   }
-  return Object.freeze({CAPABILITY,VERSION,describe,health,probe,resolve,toAgentMessage});
+  async function dispatchLocal(SNG, humanText, options={}) {
+    const resolution=resolve(SNG,humanText);
+    if(resolution.status!=='RESOLVED') return {status:resolution.status,reason:resolution.reason||'route not resolved'};
+    const fetcher=options.fetchImpl||(typeof fetch==='function'?fetch:null);
+    if(typeof fetcher!=='function') return {status:'UNAVAILABLE',reason:'fetch is not available'};
+    const taskId=options.taskId;
+    if(!taskId) return {status:'REJECTED',reason:'taskId is required for idempotent dispatch'};
+    const message=toAgentMessage(resolution,{taskId,agentId:options.agentId||'singulyar.intent-router'});
+    const endpoint=options.endpoint||'http://127.0.0.1:8765/v1/agent-messages';
+    try {
+      const response=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(message),credentials:'omit',cache:'no-store'});
+      let body={}; try { body=await response.json(); } catch (_) {}
+      if(!response.ok) return {status:body.status||'TRANSPORT_REJECTED',http_status:response.status,
+        reason:body.reason||body.errors||'local EIR refused the message'};
+      return body;
+    } catch (error) {
+      return {status:'TRANSPORT_UNKNOWN',reason:error&&error.name?error.name:'network error',
+        limitation:'No automatic retry: the local endpoint may have received the message before the connection failed'};
+    }
+  }
+  return Object.freeze({CAPABILITY,VERSION,describe,health,probe,resolve,toAgentMessage,dispatchLocal});
 });
