@@ -455,8 +455,20 @@ html.уд-тихо{scroll-behavior:auto}
           while(ответ.firstChild) ответ.removeChild(ответ.firstChild);
           if(!нашёл.length){
             var p=document.createElement('p'); p.style.margin='0'; p.style.color='#8A9099';
-            p.textContent='Дом не знает таких слов — открой сам: двери все на месте.';
+            p.textContent='Пока не нашёл точную дверь. Выберите ближайший путь — или переформулируйте задачу.';
             ответ.appendChild(p);
+            /* Мягкая навигация: не притворяемся, что поняли запрос; предлагаем реальные двери. */
+            ['s21','s20','s24','docs'].forEach(function(id){
+              var д = SNG.поId ? SNG.поId(id) : null;
+              if(!д) return;
+              var a=document.createElement('a'); a.href=д.файл;
+              a.title='Предлагаемый путь, не автоматическое выполнение задачи.';
+              var i=document.createElement('i'); i.textContent=д.номер;
+              var b=document.createElement('b'); b.textContent=д.имя;
+              var sp=document.createElement('span'); sp.textContent=д.кратко||'Открыть комнату';
+              a.appendChild(i); a.appendChild(b); a.appendChild(sp);
+              ответ.appendChild(a);
+            });
           } else {
             нашёл.forEach(function(д){
               var a=document.createElement('a'); a.href=д.файл;
