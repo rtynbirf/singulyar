@@ -48,7 +48,6 @@ test('actual SNG router routes supported phrases and preserves UNKNOWN for uncov
  const corpus=[
   ['Объясни сложную тему простыми словами','s21'],
   ['Помоги мне разобраться','s21'],
-  ['Перевести текст на немецкий','s20'],
   ['Написать письмо работодателю','s24'],
   ['Разобрать документ','docs']
  ];
@@ -59,6 +58,8 @@ test('actual SNG router routes supported phrases and preserves UNKNOWN for uncov
  }
  assert.equal(adapter.resolve(SNG,'qzxv-unknown-intent').status,'UNKNOWN',
    'unknown language must remain UNKNOWN instead of receiving an invented destination');
+ assert.equal(adapter.resolve(SNG,'Перевести текст на немецкий').status,'UNKNOWN',
+   'no translator door exists; do not misroute text translation to phonetics');
  assert.equal(adapter.probe(SNG).status,'READY');
 });
 
