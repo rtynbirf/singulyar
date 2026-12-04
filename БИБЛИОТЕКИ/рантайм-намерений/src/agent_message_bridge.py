@@ -165,6 +165,10 @@ def dispatch(runtime: Runtime, message: Dict[str, Any]) -> DispatchResult:
         "permission_claims": message["permissions"], "risk_class": message["risk_class"],
     })
     state = scoped.run(intent)
+    if state == State.UNKNOWN:
+        # A transport exception may occur after the remote effect. Read back the
+        # exact idempotency key before deciding whether a retry is safe.
+        state = scoped.recover(intent)
     evidence_ref = ""
     if state == State.CONFIRMED:
         evidence_ref = next((str(e["seq"]) for e in reversed(scoped.ledger.events)
