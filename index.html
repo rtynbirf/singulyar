@@ -149,6 +149,9 @@ main{min-height:100svh;display:flex;flex-direction:column;max-width:1060px;margi
 .намерение-кнопка{background:linear-gradient(135deg,#B08D57,#987B4F);border:0;border-radius:10px;color:#0A0A0C;font-size:1.125rem;font-weight:700;padding:0 16px;min-height:2.75rem;cursor:pointer}
 .намерение-сам{margin-top:10px;background:none;border:1px solid rgba(176,141,87,.35);border-radius:999px;color:#E8C89C;font-family:Georgia,'PT Serif',serif;font-size:0.875rem;padding:7px 18px;min-height:2.75rem;cursor:pointer}
 .намерение-сам:hover{border-color:#B08D57}
+.намерение-примеры{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:9px}
+.намерение-пример{border:1px solid rgba(176,141,87,.24);border-radius:999px;background:rgba(26,29,35,.38);color:#C8CCD2;padding:7px 11px;min-height:2.5rem;font:inherit;font-size:.8125rem;cursor:pointer}
+.намерение-пример:hover,.намерение-пример:focus-visible{border-color:#B08D57;color:#E8C89C}
 .намерение-ответ{margin-top:12px;display:grid;gap:8px;text-align:left}
 .намерение-ответ a{display:block;background:rgba(26,29,35,.55);border:1px solid rgba(176,141,87,.22);border-radius:10px;color:#EDEFF4;text-decoration:none;padding:10px 14px}
 .намерение-ответ a i{font-style:normal;color:#B08D57;margin-right:8px}
@@ -364,6 +367,11 @@ html.уд-тихо{scroll-behavior:auto}
         <button type="submit" class="намерение-кнопка" title="Спросить дом: где это делается">→</button>
       </form>
       <button type="button" id="яСам" class="намерение-сам" title="Открыть весь дом: все двери под рукой, ничего не спрятано">Я сам</button>
+      <div class="намерение-примеры" aria-label="Примеры задач">
+        <button type="button" class="намерение-пример" data-намерение="Объясни сложную тему простыми словами">Объяснить сложное</button>
+        <button type="button" class="намерение-пример" data-намерение="Написать письмо">Написать письмо</button>
+        <button type="button" class="намерение-пример" data-намерение="Разобрать документ">Разобраться с документом</button>
+      </div>
       <div id="намерениеОтвет" class="намерение-ответ" aria-live="polite"></div>
     </section>
   </section>
@@ -482,6 +490,12 @@ html.уд-тихо{scroll-behavior:auto}
               ответ.appendChild(a);
             });
           }
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-намерение]'),function(кнопка){
+          кнопка.addEventListener('click',function(){
+            ввод.value=кнопка.getAttribute('data-намерение')||'';
+            ввод.focus();
+          });
         });
         сам.addEventListener('click',function(){
           if(SNG.событие) SNG.событие('намерение','я сам');
