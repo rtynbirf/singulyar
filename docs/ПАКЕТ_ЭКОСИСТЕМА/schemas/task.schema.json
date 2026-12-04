@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rtynbirf.github.io/singulyar/schemas/task-0.1.json",
+  "title": "Singulyar Task Contract",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "task_id", "intent", "inputs", "outputs", "constraints", "permissions", "plan", "status"],
+  "properties": {
+    "schema": {"const": "singulyar.task/0.1"},
+    "task_id": {"type": "string", "minLength": 1},
+    "intent": {"type": "string", "minLength": 1},
+    "inputs": {"type": "array", "items": {"type": "object"}},
+    "outputs": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["kind", "acceptance"], "properties": {"kind": {"enum": ["file", "patch", "report", "answer"]}, "acceptance": {"type": "array", "minItems": 1, "items": {"type": "string"}}}, "additionalProperties": false}},
+    "constraints": {"type": "array", "items": {"type": "string"}},
+    "permissions": {"type": "object", "additionalProperties": false, "required": ["network", "filesystem", "external_write"], "properties": {"network": {"enum": ["none", "allowlist", "unrestricted"]}, "filesystem": {"enum": ["read-only", "workspace-write"]}, "external_write": {"type": "boolean"}}},
+    "plan": {"type": "array", "items": {"type": "object"}},
+    "status": {"enum": ["proposed", "authorized", "running", "verifying", "completed", "partial", "failed", "unknown"]}
+  }
+}
