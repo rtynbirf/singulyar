@@ -713,6 +713,15 @@ try {
     const статусЛиния = б('div', { id: 'мозг-статус', class: 'hint', text: 'модель не загружена' });
     const прогресс = б('progress', { id: 'мозг-прогресс', max: '100', value: '0', style: 'width:100%', hidden: '' });
     const ввод = б('input', { id: 'мозг-ввод', placeholder: 'Голосовая команда или свободная фраза…', style: 'flex:1;min-width:220px' });
+    /* Одноразовая передача запроса с главной. Fragment не отправляется серверу;
+       после чтения очищаем его из адреса, чтобы не оставлять текст в истории. */
+    var запросСГлавной = '';
+    try {
+      var параметрыПерехода = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+      запросСГлавной = String(параметрыПерехода.get('запрос') || '').slice(0, 1000);
+      if (запросСГлавной) history.replaceState(null, '', location.pathname + location.search);
+    } catch (е) { запросСГлавной = ''; }
+    if (запросСГлавной) ввод.value = запросСГлавной;
     const лог = б('div', { id: 'мозг-лог', 'aria-live': 'polite', style: 'margin-top:10px' });
 
     function логМозг(от, текст) {
@@ -725,6 +734,20 @@ try {
       return пузырь;
     }
     function статус(т) { статусЛиния.textContent = String(т == null ? '' : т); }
+    function добавитьКопирование(пузырь, текст) {
+      const копия = б('button', { type: 'button', class: 'btn gray', text: 'копировать ответ',
+        onclick: async function () {
+          try {
+            await navigator.clipboard.writeText(String(текст == null ? '' : текст));
+            статус('Ответ скопирован в буфер обмена.');
+          } catch (е) {
+            статус('Браузер не дал доступ к буферу обмена. Текст ответа можно выделить и скопировать вручную.');
+          }
+        }
+      });
+      копия.style.marginTop = '8px';
+      пузырь.appendChild(копия);
+    }
     function говорить(т) { try { if (typeof speak === 'function' && т) speak(String(т)); } catch (e) { /* без голоса — текст остаётся */ } }
 
     const поле = () => document.getElementById('msgText');
@@ -799,18 +822,19 @@ try {
     var занятМозг = false, остановлено = false, стопКнопка = null;
     async function обработать(фраза) {
       фраза = String(фраза == null ? '' : фраза).trim();
-      if (!фраза) { статус('скажи или напиши команду — словарь ' + мозгМодуль.СЛОВАРЬ_ВЕРСИЯ); return; }
+      if (!фраза) { статус('скажи или напиши команду — словарь ' + мозгМодуль.СЛОВАРЬ_ВЕРСИЯ); return 'empty'; }
       логМозг('человек', фраза);
       const черезСлой = await слой.исполнить(фраза);
       if (черезСлой) {
         try { os.bus.publish('meaning.21.инструкция', { фраза: фраза.slice(0, 300), намерение: черезСлой.намерение, via: 'rule-layer' }); } catch (e) {}
-        логМозг('мозг · правило-слой', черезСлой.ответ);
+        const пузырьПравила = логМозг('мозг · правило-слой', черезСлой.ответ);
+        добавитьКопирование(пузырьПравила, черезСлой.ответ);
         говорить(черезСлой.ответ.slice(0, 240));
         статусыОбновить();
-        return;
+        return 'rule';
       }
       if (llm.status().state === 'READY') {
-        if (занятМозг) { статус('мозг ещё отвечает — «■ стоп» прервёт, или подожди'); return; }
+        if (занятМозг) { статус('мозг ещё отвечает — «■ стоп» прервёт, или подожди'); return 'busy'; }
         занятМозг = true; остановлено = false;
         if (стопКнопка) стопКнопка.hidden = false;
         статус('думаю…');
@@ -823,6 +847,7 @@ try {
           if (кадр) return;
           кадр = requestAnimationFrame(function () { кадр = 0; тхт.textContent = (полный.slice(0, 2000) + ' ▌') || '…'; });
         };
+        let успешно = false;
         try {
           const ответ = await llm.generate(фраза, { onToken: function (кусок, текущий) {
             полный = String(текущий != null ? текущий : (полный + кусок));
@@ -830,11 +855,13 @@ try {
           } });
           полный = String(ответ == null ? полный : ответ) || '(пустой ответ)';
           слить(true);
+          добавитьКопирование(пузырь, полный.slice(0, 2000));
           if (остановлено) тхт.textContent = полный.slice(0, 2000) + ' · остановлено';
           try { os.bus.publish('meaning.21.инструкция', { фраза: фраза.slice(0, 300), намерение: 'llm', via: 'llm.local' }); } catch (e) {}
           const эйр = document.getElementById('aria');
           if (эйр) эйр.textContent = 'Мозг ответил: ' + полный.slice(0, 300);
           говорить(полный);
+          успешно = !остановлено;
           if (!остановлено) статус('ответила локальная модель — поток был живым, «■ стоп» работал');
         } catch (о) {
           слить(true);
@@ -844,12 +871,28 @@ try {
           if (стопКнопка) стопКнопка.hidden = true;
           статусыОбновить();
         }
+        return успешно ? 'llm' : 'error';
       } else {
         const честно = 'Свободная речь, но модель не загружена. Скажи «загрузи модель» — качается ≈469 МБ один раз, дальше из кэша браузера. Команды словаря работают уже сейчас.';
         try { os.bus.publish('meaning.21.инструкция', { фраза: фраза.slice(0, 300), намерение: 'llm', via: 'none', модель: 'не загружена' }); } catch (e) {}
         логМозг('мозг · правило-слой', честно);
         говорить(честно);
         статусыОбновить();
+        return 'needs-model';
+      }
+    }
+
+    /* Поле очищается только после фактического ответа или команды правила.
+       Если модель не загружена/ошибка/стоп — исходный запрос остаётся доступен. */
+    async function отправитьИзПоля() {
+      const текст = ввод.value.trim();
+      const результат = await обработать(текст);
+      if (результат === 'rule' || результат === 'llm') {
+        if (ввод.value.trim() === текст) ввод.value = '';
+      } else if (результат === 'needs-model') {
+        статус('Модель ещё не загружена. Запрос оставлен в поле: загрузите модель и нажмите «сказать» повторно.');
+      } else if (результат === 'error') {
+        статус('Ответ не завершён. Исходный запрос оставлен в поле — можно повторить.');
       }
     }
 
@@ -880,8 +923,8 @@ try {
       if (стL.state === 'READY') прогресс.hidden = true;
     }
 
-    const сказать = б('button', { id: 'мозг-сказать', class: 'btn', type: 'button', text: 'сказать', onclick: function () { обработать(ввод.value); ввод.value = ''; } });
-    ввод.addEventListener('keydown', function (e) { if (e.key === 'Enter') { обработать(ввод.value); ввод.value = ''; } });
+    const сказать = б('button', { id: 'мозг-сказать', class: 'btn', type: 'button', text: 'сказать', onclick: function () { отправитьИзПоля(); } });
+    ввод.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); отправитьИзПоля(); } });
     const загрузить = б('button', { id: 'мозг-загрузить', class: 'btn gray', type: 'button', text: 'загрузить модель (≈469 МБ, один раз)', onclick: function () { начатьЗагрузку(); } });
     стопКнопка = б('button', { id: 'мозг-стоп', class: 'btn gray', type: 'button', text: '■ стоп', hidden: '', title: 'Прервать генерацию: уже сказанное останется, пометка «остановлено» будет честной', onclick: function () {
       остановлено = true;
@@ -904,6 +947,10 @@ try {
       лог));
 
     статусыОбновить();
+    if (запросСГлавной) {
+      статус('Запрос с главной подставлен. Нажмите «сказать»; для свободного ответа может потребоваться загрузка модели (≈469 МБ).');
+      ввод.focus();
+    }
 
     /* ═══ Ж4 · МОЗГ ПО ШИНЕ (такт v11.15 «МОЗГ», С91, ключ ㉒) ═══
        Дорожная карта, строка Ж4: «МОЗГ встанет в ASR-место по шине» — протокол
@@ -998,7 +1045,7 @@ try{if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw15.js'
 
 <nav aria-label="нить дома" style="position:relative;z-index:5;margin:24px 0 0;padding:12px 16px;text-align:center;background:rgba(10,10,12,.72);border-top:1px solid rgba(176,141,87,.22);font-size:14px;color:#8A9099">⌂ <a href="./index.html" style="color:#B08D57;text-decoration:none">хаб</a> · ¶ <a href="./ДОКУМЕНТАЦИЯ.html" style="color:#B08D57;text-decoration:none">доки</a> · <span style="color:#5A6470">нить дома · такт v<span data-реестр="версия">11.76</span> «<span data-реестр="такт">ПОВЕРКА</span>»</span></nav>
 <style>
-#sg65nav{position:fixed;right:10px;bottom:10px;z-index:2147483000;display:flex;gap:6px;align-items:center;font:600 12.5px/1.1 system-ui,-apple-system,'Segoe UI',sans-serif}
+#sg65nav{position:fixed;left:10px;right:auto;bottom:10px;z-index:2147483000;display:flex;gap:6px;align-items:center;font:600 12.5px/1.1 system-ui,-apple-system,'Segoe UI',sans-serif}
 #sg65nav .sg65a{display:inline-block;padding:9px 12px;border-radius:999px;border:1px solid rgba(176,141,87,.5);background:rgba(12,14,20,.86);color:#E8ECF2;text-decoration:none;cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);-webkit-user-select:none;user-select:none}
 #sg65nav .sg65a:hover,#sg65nav .sg65a:focus{border-color:#B08D57;color:#E8C89C;outline:none}
 #sg65nav summary{list-style:none}
