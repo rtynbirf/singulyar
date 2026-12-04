@@ -101,8 +101,19 @@ def dispatch(runtime: Runtime, message: Dict[str, Any]) -> DispatchResult:
     scoped = Runtime([cap], [adapter], runtime.policy, verifier=runtime.verifier, ledger=runtime.ledger,
                      redaction_key=runtime.key, fault_hook=runtime.fault_hook, max_attempts=runtime.max_attempts)
     if task_id in scoped.states:
+        # A repeated ID is a replay only when it is the same accepted intent and
+        # the same bridge identity. Never silently alias a different task to old evidence.
+        scoped._check_fp(intent)
+        accepted = next((e["payload"] for e in reversed(scoped.ledger.events)
+                         if e["type"] == "AGENT_MESSAGE_ACCEPTED" and e["payload"].get("task_id") == task_id), None)
+        if accepted is None:
+            raise AgentMessageError("task_id already belongs to a non-Agent-Message EIR intent")
+        if (accepted.get("capability_id") != capability_id
+                or accepted.get("agent_id") != message["agent_id"]
+                or accepted.get("risk_class") != message["risk_class"]):
+            raise AgentMessageError("duplicate task_id conflicts with its original capability, agent, or risk")
+        scoped.ledger.append("AGENT_MESSAGE_DUPLICATE_IGNORED", {"task_id": task_id, "runtime_state": scoped.states[task_id].value})
         previous = scoped.states[task_id]
-        scoped.ledger.append("AGENT_MESSAGE_DUPLICATE_IGNORED", {"task_id": task_id, "runtime_state": previous.value})
         mapped = "UNKNOWN" if previous == State.UNKNOWN else ("BLOCKED" if previous == State.WAITING_FOR_HUMAN else "PARTIAL")
         return DispatchResult(mapped, previous.value, task_id, capability_id, message["agent_id"], "",
                               ["duplicate task_id was not re-executed"], ["Replay is safely suppressed; retrieve the original trace/evidence for its result"])
