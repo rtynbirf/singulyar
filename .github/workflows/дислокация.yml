@@ -109,6 +109,6 @@ jobs:
             -H "Authorization: Bearer ${{ secrets.ACCOUNT_TOKEN }}" \
             -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/rtynbirf/singulyar/dispatches \
-            -d "{\"event_type\":\"cell-pushed\",\"client_payload\":{\"repo\":\"${{GITHUB_REPOSITORY}}\",\"sha\":\"${{GITHUB_SHA}}\"}}")"
+            -d "{\"event_type\":\"cell-pushed\",\"client_payload\":{\"repo\":\"${{ github.repository }}\",\"sha\":\"${{ github.sha }}\"}}")"
           [ "$code" = "204" ] || { echo "::error::dispatch HTTP $code"; exit 1; }
-          echo "cell-pushed dispatched: ${{GITHUB_REPOSITORY}}@${{GITHUB_SHA}}"
+          echo "cell-pushed dispatched: ${{ github.repository }}@${{ github.sha }}"
