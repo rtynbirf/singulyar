@@ -37,7 +37,8 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
       source_repository: repository,
       source_issue_number: Number(issueNumber),
       side_effect_boundary: 'issue-labels-and-comment-only',
-      model_output_is_untrusted: true
+      model_output_is_untrusted: true,
+      applied_labels: labels
     },
     requested_output: 'approved labels, concise summary, and an actionable triage plan',
     capability_id: 'github.issue-triage',
