@@ -58,3 +58,12 @@ test('brain keeps the original request when model is missing or response fails',
   assert.match(brain, /onclick: function \(\) \{ отправитьИзПоля\(\); \}/);
   assert.match(brain, /e\.preventDefault\(\); отправитьИзПоля\(\);/);
 });
+
+test('assistant responses expose a user-initiated copy action', () => {
+  const brain = fs.readFileSync(path.join(ROOT, 'СИНГУЛЯР_21_ОБЩЕНИЕ.html'), 'utf8');
+  assert.match(brain, /function добавитьКопирование\(пузырь, текст\)/);
+  assert.match(brain, /navigator\.clipboard\.writeText/);
+  assert.match(brain, /добавитьКопирование\(пузырьПравила, черезСлой\.ответ\)/);
+  assert.match(brain, /добавитьКопирование\(пузырь, полный\.slice\(0, 2000\)\)/);
+  assert.match(brain, /копировать ответ/);
+});
