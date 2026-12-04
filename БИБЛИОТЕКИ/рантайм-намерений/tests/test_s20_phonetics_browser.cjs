@@ -30,7 +30,7 @@ async function main(){
       const action=await window.S20_PHONETICS_ADAPTER.romanize({text:'Привет мир'});
       return {probe,action,speakClicks};
     });
-    assert.equal(result.probe.status,'LOADING','adapter should report the bundle state before it becomes ready or READY if already loaded');
+    assert.ok(['LOADING','READY'].includes(result.probe.status),'adapter reports a valid bundle readiness state');
     assert.equal(result.action.status,'ROMANIZATION_CONFIRMED');
     assert.ok(result.action.romanized && result.action.romanized.length>0);
     assert.ok(result.action.syllables.length>0);
