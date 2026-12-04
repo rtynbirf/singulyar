@@ -9,7 +9,11 @@ def message(**overrides):
         "constraints": {"payload": {"value": "ok"}, "expected": {"value": "ok"}},
         "requested_output": "verified stored value", "capability_id": "remote-v1",
         "agent_id": "executor-a", "permissions": ["send"], "risk_class": "low",
-        "consent_ref": None, "status": "ASSIGNED", "trace_id": "trace-01"
+        "consent_ref": None, "status": "ASSIGNED", "trace_id": "trace-01",
+        "parent_task_id": None, "draft_artifacts": [], "critique_refs": [],
+        "verdict": {"status": "PENDING"}, "evidence_refs": [], "unknowns": [],
+        "limitations": [], "created_at": "2026-12-04T10:00:00Z",
+        "updated_at": "2026-12-04T10:00:00Z"
     }
     value.update(overrides)
     return value
@@ -95,6 +99,14 @@ class AgentMessageBridgeTests(unittest.TestCase):
 
     def test_message_status_must_be_assignable(self):
         self.assertTrue(any("only ASSIGNED" in e for e in validate_message(message(status="SUCCESS"))))
+
+    def test_python_bridge_requires_the_complete_protocol_envelope(self):
+        incomplete = message()
+        del incomplete["consent_ref"]
+        del incomplete["verdict"]
+        errors = validate_message(incomplete)
+        self.assertTrue(any("missing consent_ref" in e for e in errors))
+        self.assertTrue(any("missing verdict" in e for e in errors))
 
     def test_unknown_outcome_is_not_retried_or_relabelled(self):
         rt, remote, _ = make_runtime()
