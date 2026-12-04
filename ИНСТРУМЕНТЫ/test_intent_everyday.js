@@ -34,6 +34,6 @@ test('everyday intent routes to an existing useful door', () => {
 });
 test('empty or unknown intent does not invent a destination', () => {
   const SNG = ядро();
-  assert.deepEqual(SNG.намерение(''), []);
-  assert.deepEqual(SNG.намерение('qzxv-unknown-intent'), []);
+  assert.equal(SNG.намерение('').length, 0);
+  assert.equal(SNG.намерение('qzxv-unknown-intent').length, 0);
 });
