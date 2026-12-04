@@ -26,6 +26,8 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
   if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('triage result must be an object');
   repository = nonEmpty(repository, 'repository');
   issueNumber = nonEmpty(String(issueNumber), 'issueNumber');
+  const issueNumberValue = Number(issueNumber);
+  if (!Number.isSafeInteger(issueNumberValue) || issueNumberValue < 1) throw new Error('issueNumber must be a positive safe integer');
   issueUrl = nonEmpty(issueUrl, 'issueUrl');
   runUrl = nonEmpty(runUrl, 'runUrl');
 
@@ -54,7 +56,7 @@ function buildMessage({ result, repository, issueNumber, issueUrl, runUrl, runId
     context_refs: [issueUrl],
     constraints: {
       source_repository: repository,
-      source_issue_number: Number(issueNumber),
+      source_issue_number: issueNumberValue,
       side_effect_boundary: 'issue-labels-and-comment-only',
       model_output_is_untrusted: true,
       applied_labels: labels,
