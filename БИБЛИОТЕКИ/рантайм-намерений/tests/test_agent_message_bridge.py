@@ -38,6 +38,22 @@ class AgentMessageBridgeTests(unittest.TestCase):
         self.assertEqual(local.effect_count(), 0)
         self.assertIn("duplicate task_id", second.unknowns[0])
 
+    def test_duplicate_task_id_with_changed_payload_is_rejected(self):
+        rt, remote, local = make_runtime()
+        dispatch(rt, message())
+        with self.assertRaises(AgentMessageError):
+            dispatch(rt, message(constraints={"payload": {"value": "tampered"},
+                                              "expected": {"value": "tampered"}}))
+        self.assertEqual(remote.effect_count(), 1)
+
+    def test_task_id_collision_with_non_bridge_runtime_intent_is_rejected(self):
+        rt, remote, local = make_runtime()
+        rt.run(Intent("agent-task-01", "unrelated core intent", "send",
+                      {"value": "other"}, {"value": "other"}))
+        with self.assertRaises(AgentMessageError):
+            dispatch(rt, message())
+        self.assertEqual(remote.effect_count(), 1)
+
     def test_unknown_capability_is_not_found_only_in_this_registry(self):
         rt, remote, local = make_runtime()
         result = dispatch(rt, message(capability_id="missing"))
