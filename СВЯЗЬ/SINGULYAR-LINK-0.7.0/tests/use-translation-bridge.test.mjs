@@ -74,6 +74,16 @@ test("missing browser API is an explicit no-api result", async () => {
   assert.equal(result.translated_text, null);
 });
 
+test("missing browser API remains no-api even on install path", async () => {
+  const bridge = createUSETranslationBridge({
+    Translator: null,
+    LanguageDetector: fakeDetector(),
+    isUserActivationActive: () => true,
+  });
+  const result = await bridge.handle(request({ user_activation: true }));
+  assert.equal(result.status, "no-api");
+});
+
 test("low-confidence language detection remains no-source", async () => {
   const bridge = createUSETranslationBridge({
     Translator: fakeTranslator(),
