@@ -86,14 +86,20 @@ export function createUSETranslationBridge({
       }
       result = await core.translateWithInstall(request.text, source, target, onProgress);
     } else {
-      result = await core.translate(request.text, { tgt: target });
-      if (request.source_language && result.src && request.source_language !== result.src) {
-        return resultEnvelope(request, {
-          status: "source-mismatch",
-          source_language: result.src,
-          warnings: ["detected source language differs from the requested source_language"],
-        });
+      if (request.source_language) {
+        const detected = await core.detect(request.text);
+        if (!detected) {
+          return resultEnvelope(request, { status: "no-source" });
+        }
+        if (request.source_language !== detected) {
+          return resultEnvelope(request, {
+            status: "source-mismatch",
+            source_language: detected,
+            warnings: ["detected source language differs from the requested source_language"],
+          });
+        }
       }
+      result = await core.translate(request.text, { tgt: target });
     }
 
     const translated = result.status === "translated";
