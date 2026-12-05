@@ -54,6 +54,9 @@ export function createUSETranslationBridge({
     if (typeof request.text !== "string" || !request.text.trim()) {
       return resultEnvelope(request, { status: "invalid-request", warnings: ["text must be non-empty"] });
     }
+    if (!core.hasApi()) {
+      return resultEnvelope(request, { status: "no-api" });
+    }
     const target = request.target_language;
     if (typeof target !== "string" || !SUPPORTED.has(target)) {
       return resultEnvelope(request, {
