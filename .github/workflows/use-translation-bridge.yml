@@ -1,0 +1,35 @@
+name: USE translation bridge
+
+on:
+  pull_request:
+    paths:
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/translate.js"
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/use-translation-bridge.js"
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/translate.test.mjs"
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/use-translation-bridge.test.mjs"
+      - ".github/workflows/use-translation-bridge.yml"
+  push:
+    branches: [rumu]
+    paths:
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/translate.js"
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/use-translation-bridge.js"
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/translate.test.mjs"
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/use-translation-bridge.test.mjs"
+      - ".github/workflows/use-translation-bridge.yml"
+
+jobs:
+  browser-translation-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check translator modules
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+        run: |
+          node --check public/translate.js
+          node --check public/use-translation-bridge.js
+      - name: Run upstream and USE bridge tests
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+        run: node --test tests/translate.test.mjs tests/use-translation-bridge.test.mjs
