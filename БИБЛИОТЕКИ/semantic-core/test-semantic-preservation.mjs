@@ -8,9 +8,9 @@ const base = {
   sourceBytes:enc('The pilot did not land on Monday.'),
   outputBytes:enc('Der Pilot landete am Montag nicht.')
 };
-const sourceClaim = { id:'c1', span:{start:0,end:34}, predicate:'land', participants:['pilot'],
+const sourceClaim = { id:'c1', span:{start:0,end:33}, predicate:'land', participants:['pilot'],
   relations:['agent:pilot'], polarity:'NEGATIVE', modality:'ASSERTED', quantity:null, time:'MONDAY' };
-const targetClaim = { ...sourceClaim, span:{start:0,end:37} };
+const targetClaim = { ...sourceClaim, span:{start:0,end:34} };
 
 test('byte provenance hashes original UTF-8 payloads and compares supplied structure', () => {
   const r = auditSemanticPreservation({...base, sourceClaims:[sourceClaim], outputClaims:[targetClaim]});
