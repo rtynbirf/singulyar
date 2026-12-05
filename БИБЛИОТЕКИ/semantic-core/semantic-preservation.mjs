@@ -28,7 +28,7 @@ function validSpan(span, text, label) {
       span.start < 0 || span.end < span.start || span.end > text.length) {
     throw new TypeError(label + ' must be a valid half-open character span');
   }
-  return { ...span, quote: text.slice(span.start, span.end) };
+  return { ...span, coordinateSystem:'UTF16_CODE_UNIT', quote: text.slice(span.start, span.end) };
 }
 
 /**
@@ -47,7 +47,7 @@ export function auditSemanticPreservation({
   const outBytes = bytes(outputBytes, 'outputBytes');
   const sourceText = decode(srcBytes, 'sourceBytes');
   const outputText = decode(outBytes, 'outputBytes');
-  const byId = list => {
+  if (!Array.isArray(sourceClaims) || !Array.isArray(outputClaims)) {\n    throw new TypeError('sourceClaims and outputClaims must be arrays');\n  }\n  const byId = list => {\n    if (!Array.isArray(list)) throw new TypeError('claims must be arrays');
     const map = new Map();
     for (const claim of list) {
       if (!claim?.id || map.has(claim.id)) throw new TypeError('claim ids must be unique and non-empty');
