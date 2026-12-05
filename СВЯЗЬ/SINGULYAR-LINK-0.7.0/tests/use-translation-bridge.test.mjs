@@ -142,13 +142,15 @@ test("unsupported target language is not silently substituted", async () => {
 });
 
 test("explicit source mismatch is returned instead of hidden", async () => {
+  const Translator = fakeTranslator();
   const bridge = createUSETranslationBridge({
-    Translator: fakeTranslator(),
+    Translator,
     LanguageDetector: fakeDetector("en"),
   });
   const result = await bridge.handle(request({ source_language: "fr" }));
   assert.equal(result.status, "source-mismatch");
   assert.equal(result.source_language, "en");
+  assert.equal(Translator.calls.create.length, 0);
 });
 
 test("request target codes come from the upstream 39-language registry", () => {
