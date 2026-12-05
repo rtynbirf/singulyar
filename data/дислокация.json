@@ -1,47 +1,47 @@
 {
  "схема": 1,
- "генерация": "2026-12-05T13:53:29.686Z",
+ "генерация": "2026-12-05T21:52:40.289Z",
  "источник": "github-actions",
  "релеи": [
   {
    "url": "wss://nostr.oxtr.dev",
    "жив": true,
-   "мс": 1644
+   "мс": 2190
   },
   {
    "url": "wss://nos.lol",
    "жив": true,
-   "мс": 1362
+   "мс": 1369
   },
   {
    "url": "wss://relay.damus.io",
-   "жив": false,
-   "мс": 140
+   "жив": true,
+   "мс": 924
   },
   {
    "url": "wss://nostr.sathoarder.com",
    "жив": true,
-   "мс": 1416
+   "мс": 1389
   },
   {
    "url": "wss://nostr.islandarea.net",
    "жив": true,
-   "мс": 1114
+   "мс": 1076
   },
   {
    "url": "wss://nostr.wine",
    "жив": true,
-   "мс": 1312
+   "мс": 1168
   },
   {
    "url": "wss://relay.primal.net",
    "жив": true,
-   "мс": 1449
+   "мс": 1402
   },
   {
    "url": "wss://relay.snort.social",
    "жив": true,
-   "мс": 1247
+   "мс": 1417
   }
  ],
  "счётчики": {
