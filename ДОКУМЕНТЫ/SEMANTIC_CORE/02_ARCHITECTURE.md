@@ -1,39 +1,59 @@
-# Архитектура Semantic Core
+# Архитектура Semantic Core как органа Hologram
 
-## 1. Принцип
-Одно логическое устройство, несколько автономных органов. Не объединять репозитории и базы данных ради видимости единства. Единство обеспечивается общим run lifecycle, версионируемыми контрактами, ArtifactRef, TransformationReceipt, EvaluationRecord и append-only genealogy.
+## 1. Архитектурное решение
+Semantic Core — специализированный орган единого организма rtynbirf, а не самостоятельный мультиагентный организм. Архитектурный принцип «целое — части» берётся из существующего [Hologram](https://github.com/rtynbirf/hologram). Этот документ описывает границу и интеграцию Semantic Core с Hologram, а не дублирует его.
 
-## 2. Слои
-1. Human & Discipline: цель, контекст, правила мышления, интерпретация, выбор.
-2. Corpus & Ingestion: RUVSON, текстовые источники, точные байты, сегменты.
-3. Semantic Representation: claims/propositions, entities, relations, modality, polarity, quantity, time, competing hypotheses.
-4. Transformation: translation, transliteration, normalization, segmentation, alignment.
-5. Verification: structural checks, contradiction discovery, coverage, UNKNOWN.
-6. Evaluation: COMET, MetricX и независимые измерения.
-7. Coordination: USE Coordinator, run state, retries, idempotency, outbox/inbox.
-8. Genealogy: Nemoy, receipts, provenance, decisions and revisions.
-9. Experience: Singulyar PWA, search, karaoke, timed alignment and human review.
+Перед реализацией сверять актуальные STRATEGY.md, AGENTS.md, hologram.py, hologram_ec.py, noo-kernel.js, манифесты, тесты и историю Hologram. Это перечень ранее обнаруженных точек исследования, а не гарантия неизменности имён или API.
 
-## 3. Контракты
+## 2. Голографический рабочий цикл
+1. **Whole-context:** агент получает актуальную цель, состояние организма, карту органов/связей, ограничения, незакрытые противоречия и историю изменений из существующего механизма Hologram.
+2. **Part-observation:** агент исследует свой орган, но фиксирует не только локальный результат — также последствия для целого, затронутые связи, отсутствующие знания и новые возможности.
+3. **Whole-projection:** каждая часть публикует свою доказательную проекцию состояния целого: что подтверждено, что опровергнуто, что изменилось, что неизвестно.
+4. **Reconciliation:** несовпадающие проекции сопоставляются существующими механизмами Hologram; расхождения сохраняются как данные для проверки, не усредняются и не скрываются.
+5. **Next useful action:** агент предлагает/выполняет следующий полезный шаг, исходя из общего состояния и полномочий, с проверяемым основанием.
+6. **Genealogy:** намерения, изменения, решения и происхождение свидетельств записываются через существующую историю Hologram/Nemoy. Не создавать параллельный журнал.
+7. **Re-evaluation:** после существенного изменения обновляется представление целого и пересматриваются зависимости/приоритеты всех затронутых органов.
+
+## 3. Граница ответственности
+- **Hologram:** целое/части, общая цель и контекст, распространение намерений, представления частей о целом, сверка и восстановление согласованного состояния — в пределах реально реализованных контрактов Hologram.
+- **Semantic Core / USE:** жизненный цикл семантической обработки текста, run context, артефакты, процессоры, выравнивание, структурные свидетельства и оценки.
+- **Discipline of Thinking:** человеческий контекст, правила рассуждения, гипотезы, альтернативы и выбор; собственное хранилище сохраняется.
+- **RUVSON:** корпус и идентичность смысловых материалов.
+- **Nemoy:** генеалогия становления и независимая проверка целостности, согласованная с существующей историей организма.
+- **Singulyar:** пользовательский опыт, поиск, временная синхронизация и представление свидетельств/альтернатив человеку.
+
+Эта таблица — целевая граница; фактическая готовность каждого моста должна подтверждаться кодом и E2E тестом.
+
+## 4. Контракты Semantic Core
 - ArtifactRef: artifact_id, sha256, byte_length, media_type, encoding, immutable_locator.
-- RunContext: run_id, goal_ref, actor_ref, created_at, schema_version, policy_ref.
+- RunContext: run_id, goal_ref, actor_ref, created_at, schema_version, policy_ref, whole_context_ref.
 - TransformationReceipt: receipt_id, run_id, processor_id, processor_version, config_digest, input_refs[], output_refs[], started_at, completed_at, status, limitations[].
 - SegmentRef: artifact_ref, segment_id, coordinate_system, start, end, quote_digest, optional time_start/time_end.
 - MeaningPositionLink: source_segment_ref, target_segment_ref, relation_type, evidence_refs[], status, alternatives[].
 - Claim: claim_id, predicate, participants[], relations[], polarity, modality, quantity, time, spans[], annotation_agent, annotation_version, status.
 - EvaluationRecord: evaluator_id, evaluator_version, model_revision, input_refs[], score, scale, raw_output_ref, limitations[], license_ref.
 - HumanDecision: decision_id, reviewer_ref, alternatives_considered[], selected_option, rationale, timestamp; cannot erase prior evidence.
-- GenealogyEvent: event_id, run_id, sequence, event_type, entity_refs[], activity_ref, agent_ref, previous_event_digest, event_digest.
+- WholeProjection: whole_context_ref, part_ref, observed_at, confirmed_refs[], contradicted_refs[], unknowns[], affected_relations[], proposed_next_actions[], evidence_refs[].
 
-## 4. Связи органов
-- Discipline of Thinking ↔ USE: human-goal/context/decision gateway; no silent authority escalation.
-- RUVSON ↔ USE: corpus adapter; source texts and corpus identity remain owned by RUVSON.
-- Translation engines ↔ USE: processor adapters; engines remain independently versioned/licensed.
-- Semantic Core ↔ Singulyar Search: retrieval of candidate claims/evidence, not automatic truth.
-- Singulyar timed sync ↔ Semantic Core: timed SegmentRef, many-to-many alignment.
-- COMET/MetricX ↔ Evaluation: measurements only.
-- Nemoy ↔ all nodes: genealogy and integrity audit.
-- Singulyar PWA ↔ Human: evidence presentation and explicit decision capture.
+WholeProjection — требование к интеграционному контракту, а не заявление, что такой тип уже существует в Hologram. Сначала проверить имеющиеся типы; переиспользовать/расширить их через ADR, не дублировать.
 
-## 5. Failure and uncertainty
-Partial failure is a first-class state. Missing adapter, unsupported language, absent model, unavailable corpus, ambiguous alignment or conflicting annotations must be explicit. No synthetic fallback may masquerade as real inference. Unknown relation stays unknown.
+## 5. Принципы интеграции
+- Не создавать второй глобальный координатор, если Hologram уже предоставляет соответствующую функцию.
+- Не создавать второй intent log, глобальный registry или арбитр.
+- Не копировать модели и хранилища органов.
+- Не превращать локальные роли в изолированные очереди: каждый агент получает whole-context.
+- Любое новое отношение должно иметь источник, тип, статус, evidence и возможность оспаривания.
+- Частичный отказ, неизвестность, конфликт и устаревшая проекция — явные состояния.
+
+## 6. Семантические ограничения
+COMET/MetricX — измерения, не доказательство смысла. Совпадение структурных аннотаций не доказывает эквивалентность. Отсутствующие пропозиции/отношения не домысливаются. Человеческий выбор сохраняется отдельно от машинных оценок.
+
+## 7. Что требуется доказать
+1. Агент получает актуальный whole-context до локального действия.
+2. Изменение одной части отражается в затронутых whole-projections.
+3. Несовпадающие проекции не теряются и могут быть reconciled.
+4. Агент может обосновать следующий полезный шаг по состоянию целого.
+5. История остаётся append-only и восстанавливаемой.
+6. Semantic Core проходит сквозной run через Hologram без второго параллельного координатора/журнала.
+
+До прохождения этих испытаний голографическую мультиагентность нельзя объявлять полностью реализованной.
