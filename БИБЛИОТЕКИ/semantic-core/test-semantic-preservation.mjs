@@ -17,7 +17,7 @@ test('byte provenance hashes original UTF-8 payloads and compares supplied struc
   assert.match(r.source.sha256,/^[a-f0-9]{64}$/);
   assert.equal(r.source.byteLength, base.sourceBytes.length);
   assert.equal(r.verdict,'NO_STRUCTURAL_MISMATCH_FOUND');
-  assert.equal(r.counts.SUPPORTED_COMPARISON,7);
+  assert.equal(r.counts.SUPPORTED_COMPARISON,7);\n  assert.equal(r.findings[0].sourceSpan.coordinateSystem,'UTF16_CODE_UNIT');
 });
 
 test('polarity inversion is a contradiction requiring human review', () => {
@@ -45,5 +45,5 @@ test('added and omitted propositions are exposed', () => {
 
 test('rejects invalid UTF-8 and duplicate claim ids', () => {
   assert.throws(()=>auditSemanticPreservation({...base,sourceBytes:new Uint8Array([0xff])}),/valid UTF-8/);
-  assert.throws(()=>auditSemanticPreservation({...base,sourceClaims:[sourceClaim,sourceClaim]}),/unique/);
+  assert.throws(()=>auditSemanticPreservation({...base,sourceClaims:[sourceClaim,sourceClaim]}),/unique/);\n  assert.throws(()=>auditSemanticPreservation({...base,sourceClaims:null}),/must be arrays/);
 });
