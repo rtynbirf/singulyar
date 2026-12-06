@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "Pinned browser-test tooling for the spatial shell regression suite",
   "devDependencies": {
-    "playwright": "1.57.0"
+    "playwright": "1.57.0",
+    "axe-core": "4.11.0"
   }
 }
