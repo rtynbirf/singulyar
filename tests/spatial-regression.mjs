@@ -44,7 +44,7 @@ assert.equal((communication.match(/<details\b/g) || []).length, (communication.m
   'communication page has balanced details opening and closing tags');
 assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
   'section labels must be real details summaries, not orphan summary elements');
-assert.equal(versions.дом.версия, '11.80, 'registry release must match spatial increment');
+assert.equal(versions.дом.версия, '11.80', 'registry release must match spatial increment');
 assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО СВЯЗИ');
 assert.equal(versions.дом.поколение_кэша, 'v263');
 assert.ok(communication.includes('data-реестр="версия">11.80'), 'communication page release label matches registry');
