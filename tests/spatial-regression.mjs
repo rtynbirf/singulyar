@@ -25,6 +25,9 @@ const communication = fs.readFileSync(path.join(root, 'СИНГУЛЯР_22_СВ�
 assert.ok(communication.includes('<link rel="stylesheet" href="singulyar-22-redesign-v1.css">'),
   'communication page must load its dedicated spatial stylesheet');
 assert.ok(communication.includes('class="s22-topbar"'), 'communication page exposes clear section navigation');
+const communicationHead = communication.slice(0, communication.indexOf('</head>'));
+assert.ok(communicationHead.lastIndexOf('singulyar-22-redesign-v1.css') > communicationHead.lastIndexOf('</style>'),
+  'communication spatial stylesheet loads after legacy inline styles');
 assert.equal((communication.match(/<details class="sng-спойлер"[^>]*open/g) || []).length, 1,
   'only the channel chooser is expanded by default');
 assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
