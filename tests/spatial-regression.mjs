@@ -91,7 +91,7 @@ try {
   });
   assert.ok(wordmarkTarget.width >= 44 && wordmarkTarget.height >= 44,
     'home wordmark must be a comfortable 44px touch target: ' + JSON.stringify(wordmarkTarget));
-  assert.equal(wordmarkTarget.display, 'inline-flex');
+  assert.equal(wordmarkTarget.display, 'flex', 'flex item is blockified to flex by CSS layout');
   assert.ok(Number(wordmarkTarget.zIndex) >= 1000, 'wordmark remains above decorative layers');
 
   const semantics = await page.evaluate(() => {
