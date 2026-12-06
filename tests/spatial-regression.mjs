@@ -246,6 +246,21 @@ try {
       await connectionPage.screenshot({ path: `artifacts/spatial/connection-${width}.png`, fullPage: true });
     }
   }
+  // Door 22: cold offline reload must retain both its HTML and its own stylesheet.
+  await connectionPage.setViewportSize({ width: 390, height: 844 });
+  await context.setOffline(true);
+  await connectionPage.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+  await connectionPage.locator('#scZal').waitFor();
+  const connectionOffline = await connectionPage.evaluate(() => ({
+    controller: !!navigator.serviceWorker?.controller,
+    stylesheet: [...document.styleSheets].some(sheet => sheet.href?.includes('singulyar-22-redesign-v1.css')),
+    nav: !!document.querySelector('.s22-topbar'),
+    room: !!document.querySelector('#scZal')
+  }));
+  assert.deepEqual(connectionOffline, { controller: true, stylesheet: true, nav: true, room: true },
+    'communication door remains fully styled and navigable after a cold offline reload');
+  await context.setOffline(false);
+
   await connectionPage.close();
 
   assert.deepEqual(errors, [], 'no uncaught page errors');
