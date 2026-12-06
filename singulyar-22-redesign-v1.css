@@ -57,6 +57,8 @@ details.sng-спойлер>summary small{display:block;color:var(--s22-muted);fo
 .s22-page .chan-grid .why{margin-top:5px;color:var(--s22-muted);font-size:10px}
 .s22-page .journal{border-color:var(--s22-line);background:#0d1116}
 .s22-page .subtitle{border-color:rgba(214,180,124,.3);background:#0d1116}
+.s22-page details.sng-спойлер{min-width:0;max-width:100%}
+.s22-page .s22-table-scroll{display:block;min-width:0;width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
 .s22-page table.fall{width:100%;max-width:100%;table-layout:fixed;overflow-wrap:anywhere;font-size:13px}
 .s22-page table.fall th,.s22-page table.fall td{overflow-wrap:anywhere;word-break:normal}
 .s22-page table.fall th{color:var(--s22-gold-soft)}
