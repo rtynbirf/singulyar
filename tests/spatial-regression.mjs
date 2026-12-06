@@ -284,6 +284,8 @@ try {
         const rect = el.getBoundingClientRect();
         return {
           tag: el.tagName, id: el.id, cls: typeof el.className === 'string' ? el.className : '',
+          href: el.getAttribute('href') || '', text: (el.textContent || '').trim().slice(0, 70),
+          parent: el.parentElement ? (el.parentElement.id || el.parentElement.className || el.parentElement.tagName) : '',
           left: Math.round(rect.left * 10) / 10, right: Math.round(rect.right * 10) / 10,
           width: Math.round(rect.width * 10) / 10, position: getComputedStyle(el).position
         };
