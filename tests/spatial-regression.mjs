@@ -291,8 +291,10 @@ try {
       const table = document.querySelector('#tblFall');
       const tableWrap = document.querySelector('.s22-table-scroll');
       const wrapRect = tableWrap?.getBoundingClientRect();
+      const nav = document.querySelector('.s22-navlinks');
       return {
         width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders,
+        nav: nav ? { clientWidth: nav.clientWidth, scrollWidth: nav.scrollWidth, right: nav.getBoundingClientRect().right } : null,
         fallTable: tableWrap ? {
           clientWidth: tableWrap.clientWidth, right: wrapRect.right,
           overflowX: getComputedStyle(tableWrap).overflowX
@@ -301,6 +303,8 @@ try {
     });
     assert.ok(metrics.scrollWidth <= metrics.width,
       'communication door has no horizontal overflow at ' + width + 'px: ' + JSON.stringify(metrics));
+    if (metrics.nav) assert.ok(metrics.nav.scrollWidth <= metrics.nav.clientWidth + 1,
+      'communication navigation fits without horizontal scrolling at ' + width + 'px: ' + JSON.stringify(metrics.nav));
     if (metrics.fallTable) {
       assert.ok(metrics.fallTable.right <= width + 1, 'fallback table viewport stays inside page at ' + width + 'px');
       assert.equal(metrics.fallTable.overflowX, 'auto', 'fallback table has a contained horizontal scroll region');
