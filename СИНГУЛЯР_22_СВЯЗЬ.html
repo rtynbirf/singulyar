@@ -97,6 +97,7 @@ option:checked,option:hover{background-color:#103a30;color:#7FC9A4}
 /*</SEL-FIX>*/
 </style>
 <link rel="stylesheet" href="singulyar-design-v3.css">
+<link rel="stylesheet" href="singulyar-22-redesign-v1.css">
 <style id="sng-канон-v135">
 /* ── канон дома v1.35.0 «СТАНДАРТ»: void + стекло + золото, нативные спойлеры ── */
 body{background:#0A0A0C !important}
@@ -136,21 +137,24 @@ footer{padding-bottom:30px}
 <div id="ariaLive" aria-live="polite"></div>
 <div id="ariaAssertive" aria-live="assertive"></div>
 <div id="toasts"></div>
-<main>
-<header>
-  <h1>СИНГУЛЯР ·22 «СВЯЗЬ»</h1>
-  <p class="hint">Смысл один — каналов много. Выбрать канал — дело твоё; автоматика только предлагает и объясняет.</p>
+<main class="s22-page">
+<nav class="s22-topbar" aria-label="Навигация по дому и разделу связи"><a class="s22-brand" href="index.html">СИНГУЛЯР <span>ДОМ СОЗИДАНИЯ</span></a><div class="s22-navlinks"><a href="#scZal">Зал</a><a href="#scChan">Каналы</a><a href="#scJournal">Сообщения</a><a href="#scCall">Звонок</a><a href="#scProfile">Настройки</a></div><a class="s22-home-link" href="index.html">← Дом</a></nav>
+<header class="s22-hero">
+  <p class="s22-eyebrow">ПРОСТРАНСТВО ОБЩЕНИЯ · МОДУЛЬ 22</p>
+  <h1>Связь, которая подстраивается под человека.</h1>
+  <p class="s22-lead">Открой общий зал, выбери удобный способ общения и продолжай разговор. Текст, голос, видео и субтитры — в одном пространстве. Решение всегда остаётся за человеком.</p>
+  <div class="s22-hero-tags"><span>ТЕКСТ</span><span>ГОЛОС</span><span>ВИДЕО</span><span>СУБТИТРЫ</span><span>СОВМЕСТНО</span></div>
   <details class="sng-доки" title="Подробности о приватности связи — кому надо, тот знакомится">
-    <summary>о приватности связи — подробнее</summary>
+    <details class="sng-спойлер"><summary>о приватности связи — подробнее</summary>
 
   <p class="hint">Смысл один — каналов много. Цель связи: донести мысль. Канал — средство, не условие участия. Что выбрать — решает человек; автоматика только предлагает и объясняет.</p>
   <p class="hint"><b>Что сказано в зале — остаётся в зале:</b> по проводу едет только шифровка, ключ живёт в памяти вкладки, история — только на устройствах. Европа видит шум. С v1.25.1 даже отпечаток ключа (kid) не выдаёт фразу словарной атаке — он спрятан внутри той же растяжки PBKDF2 (600 000 итераций), а сигналинг звонка шифруется паролем зала.</p>
     </details>
-  <p class="state" id="statCaps">возможности устройства: определяются…</p>
+  <div class="s22-hero-foot"><p class="state" id="statCaps">возможности устройства: определяются…</p><a href="#scZal" class="s22-primary-link">Начать связь <span aria-hidden="true">↓</span></a></div>
 </header>
 
 <section class="card" id="scZal">
-  <h2>1 · ЗАЛ СВЯЗИ</h2>
+  <div class="s22-section-heading"><span class="s22-step">01</span><div><h2>Открой зал связи</h2><p>Общий код соединяет участников. Введи код зала или создай новый.</p></div></div>
   <div class="row">
     <input id="inCode" class="mono" maxlength="5" placeholder="КОД" aria-label="Код зала связи" style="width:130px;text-transform:uppercase">
     <input id="inPass" type="password" class="grow" maxlength="200" aria-label="Фраза зала для крипты (необязательно)" placeholder="фраза зала — тёрки запечатаны (необязательно)">
@@ -189,9 +193,8 @@ footer{padding-bottom:30px}
 </section>
 
 <section class="card" id="scHuman">
-  <h2>2 · ЧЕЛОВЕК</h2>
+  <h2>ТВОЯ ЛИЧНОСТЬ</h2>
   <summary>ЧЕЛОВЕК · кто ты в этой связи <small>· имя берётся с твоего устройства; ключ не покидает его</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
 
   <div class="row">
     <input id="inName" class="grow" maxlength="80" aria-label="Имя в связи" placeholder="имя">
@@ -204,9 +207,8 @@ footer{padding-bottom:30px}
 </section>
 
 <section class="card" id="scChan">
-  <h2>3 · КАНАЛ</h2>
-  <summary>КАНАЛЫ · чем соединяемся <small>· текст, голос, видео, экран — выбор твой</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+  <h2>ВЫБЕРИ КАНАЛ</h2>
+  <details class="sng-спойлер" open><summary>КАНАЛЫ · чем соединяемся <small>· текст, голос, видео, экран — выбор твой</small></summary>
 
   <p class="hint">Девять способов донести мысль. Недоступный канал затемнён с причиной — он не выбрасывает человека из связи, а передаёт ход ближайшему доступному каналу.</p>
   <div class="chan-grid" id="chanGrid"></div>
@@ -216,9 +218,8 @@ footer{padding-bottom:30px}
 
 <div class="grid">
   <section class="card" id="scJournal">
-    <h2>4 · ЖУРНАЛ СВЯЗИ</h2>
-  <summary>ЖУРНАЛ · история зала <small>· история живёт только на устройствах участников</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+    <h2>ОБМЕН СООБЩЕНИЯМИ</h2>
+  <details class="sng-спойлер"><summary>ЖУРНАЛ · история зала <small>· история живёт только на устройствах участников</small></summary>
 
     <div id="journal" class="journal" aria-live="polite"></div>
     <div class="row" style="margin-top:10px">
@@ -242,9 +243,8 @@ footer{padding-bottom:30px}
 </section>
 
   <section class="card" id="scSub">
-    <h2>5 · СУБТИТРЫ</h2>
-  <summary>СУБТИТРЫ · слова поверх связи <small>· что сказано — можно читать</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+    <h2>СУБТИТРЫ И ОЗВУЧКА</h2>
+  <details class="sng-спойлер"><summary>СУБТИТРЫ · слова поверх связи <small>· что сказано — можно читать</small></summary>
 
     <div class="subtitle" id="subNow" aria-live="polite">Здесь крупно появится последнее текстовое сообщение.</div>
     <p class="hint">Субтитры — это показ входящих текстов крупным шрифтом. Он работает всегда, без микрофона и сети.</p>
@@ -260,9 +260,8 @@ footer{padding-bottom:30px}
 </div>
 
 <section class="card" id="scMost">
-  <h2>МОСТ ·21 «ОБЩЕНИЕ»</h2>
-  <summary>МОСТ · перенос связи между устройствами <small>· перенеси зал с телефона на ноутбук</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+  <h2>МОСТ С ·21 ОБЩЕНИЕ</h2>
+  <details class="sng-спойлер"><summary>МОСТ · перенос связи между устройствами <small>· перенеси зал с телефона на ноутбук</small></summary>
 
   <p class="state" id="stMost">ищу ·21 ОБЩЕНИЕ в соседней вкладке…</p>
   <div id="mostLog" class="journal"></div>
@@ -272,9 +271,8 @@ footer{padding-bottom:30px}
 
 <div class="grid">
   <section class="card" id="scCam">
-    <h2>6 · КАМЕРА И МИКРОФОН</h2>
-  <summary>КАМЕРА · живое видео <small>· включается только твоим касанием</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+    <h2>КАМЕРА И МИКРОФОН</h2>
+  <details class="sng-спойлер"><summary>КАМЕРА · живое видео <small>· включается только твоим касанием</small></summary>
 
     <video id="vidCam" autoplay muted playsinline></video>
     <div class="row" style="margin-top:8px">
@@ -287,9 +285,8 @@ footer{padding-bottom:30px}
 </section>
 
   <section class="card" id="scScreen">
-    <h2>7 · ЭКРАН</h2>
-  <summary>ЭКРАН · показать свой экран <small>· показать собеседнику окно или весь экран</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+    <h2>ПОКАЗ ЭКРАНА</h2>
+  <details class="sng-спойлер"><summary>ЭКРАН · показать свой экран <small>· показать собеседнику окно или весь экран</small></summary>
 
     <video id="vidScr" autoplay muted playsinline></video>
     <div class="row" style="margin-top:8px">
@@ -303,9 +300,8 @@ footer{padding-bottom:30px}
 </div>
 
 <section class="card" id="scCall">
-  <h2>ЗВОНОК · СОБЫТИЯ КРИСТАЛЛА</h2>
-  <summary>ЗВОНОК · прямой разговор <small>· голос и видео напрямую между устройствами</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+  <h2>ГОЛОСОВОЙ И ВИДЕОЗВОНОК</h2>
+  <details class="sng-спойлер"><summary>ЗВОНОК · прямой разговор <small>· голос и видео напрямую между устройствами</small></summary>
 
   <p class="state" id="stCall" aria-live="polite">ЗВОНОК: свободен. Участники зала появятся ниже, когда пришлют подписанное приветствие.</p>
   <p class="state" id="stDiag" aria-live="polite" hidden></p>
@@ -331,9 +327,8 @@ footer{padding-bottom:30px}
 </section>
 
 <section class="card" id="scProfile">
-  <h2>8 · ПРОФИЛЬ СПОСОБА ОБЩЕНИЯ</h2>
-  <summary>ПРОФИЛЬ · как тебя видеть <small>· имя и тональность — локально</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+  <h2>ПЕРСОНАЛЬНЫЕ НАСТРОЙКИ</h2>
+  <details class="sng-спойлер"><summary>ПРОФИЛЬ · как тебя видеть <small>· имя и тональность — локально</small></summary>
 
   <p class="hint">Предпочтения хранятся на устройстве. Явный выбор человека имеет приоритет над автоматикой — это правило платформы СИНГУЛЯР.</p>
   <label class="chk"><input type="checkbox" id="pText" checked> предпочитаю текст</label>
@@ -355,9 +350,8 @@ footer{padding-bottom:30px}
 </section>
 
 <section class="card" id="scFall">
-  <h2>9 · ЕСЛИ КАНАЛ НЕДОСТУПЕН</h2>
-  <summary>ЕСЛИ ВСЁ УПАЛО <small>· связь живёт без серверов — и падает без них же</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+  <h2>РЕЗЕРВНЫЕ МАРШРУТЫ</h2>
+  <details class="sng-спойлер"><summary>ЕСЛИ ВСЁ УПАЛО <small>· связь живёт без серверов — и падает без них же</small></summary>
 
   <p class="hint">Пути рассчитаны для этого устройства из его реальных возможностей. Текст — базовый канал: он доступен без всяких устройств, поэтому ни один путь не кончается тупиком.</p>
   <table class="fall" id="tblFall"></table>
@@ -365,9 +359,8 @@ footer{padding-bottom:30px}
 </section>
 
 <section class="card" id="scContract">
-  <h2>10 · КОНТРАКТ</h2>
-  <summary>ДОГОВОР · правила связи <small>· что может и чего не делает этот модуль</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+  <h2>ПРАВИЛА СВЯЗИ</h2>
+  <details class="sng-спойлер"><summary>ДОГОВОР · правила связи <small>· что может и чего не делает этот модуль</small></summary>
 
 <pre class="contract">ЧЕЛОВЕК ·19  →  СОБЫТИЕ ·18  →  СВЯЗЬ ·22  →  ПАМЯТЬ
      │              │                │             │
@@ -392,8 +385,7 @@ footer{padding-bottom:30px}
 
 <section class="card" id="scBounds">
   <h2>ЧЕСТНЫЕ ГРАНИЦЫ</h2>
-  <summary>ГРАНИЦЫ · чего связь не делает <small>· честные границы — без сказок</small></summary>
-  <details class="sng-спойлер"><summary>открыть панель</summary>
+  <details class="sng-спойлер"><summary>ГРАНИЦЫ · чего связь не делает <small>· честные границы — без сказок</small></summary>
 
   <ul class="bounds">
     <li>Локальный канал связывает окна одного браузера (BroadcastChannel). Звонок (v1.24) и запечатанный текст (v1.25) ходят и между устройствами: сигналинг, приветствия и шифровка текста — публичные релеи Nostr, у звонка и текста свои пространства имён; медиа — прямое WebRTC с публичным STUN; за симметричным NAT напрямую может не пробиться (TURN — надстройка ·18). Открытый текст между устройствами НЕ ездит (релеи публичные) — включи фразу зала.</li>
