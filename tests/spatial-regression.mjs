@@ -247,6 +247,24 @@ try {
     return result.violations.map(issue => ({ id: issue.id, impact: issue.impact, nodes: issue.nodes.map(node => node.target) }));
   });
   assert.deepEqual(connectionAccessibility, [], 'communication door passes WCAG 2.2 A/AA axe audit');
+  const profileDisclosure = connectionPage.locator('#scProfile details.sng-спойлер');
+  await profileDisclosure.locator('summary').click();
+  const checkboxTargets = await profileDisclosure.locator('input[type="checkbox"]').evaluateAll(nodes =>
+    nodes.map(node => {
+      const rect = node.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    }));
+  assert.ok(checkboxTargets.length > 0 && checkboxTargets.every(target => target.width >= 24 && target.height >= 24),
+    'expanded communication preferences expose 24px checkbox targets');
+  const expandedProfileAxe = await connectionPage.evaluate(async () => {
+    const result = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }
+    });
+    return result.violations.map(issue => ({ id: issue.id, impact: issue.impact, nodes: issue.nodes.map(node => node.target) }));
+  });
+  assert.deepEqual(expandedProfileAxe, [], 'expanded communication preferences pass WCAG 2.2 A/AA');
+  await profileDisclosure.locator('summary').click();
+
   const connectionLayouts = [];
   for (const width of [320, 390, 768, 1440]) {
     await connectionPage.setViewportSize({ width, height: 900 });
