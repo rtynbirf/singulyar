@@ -90,6 +90,8 @@ try {
     const firstNav = document.querySelector('.home-toplinks a')?.getBoundingClientRect();
     const access = document.querySelector('.home-access')?.getBoundingClientRect();
     const utility = document.querySelector('.уд-кнопка')?.getBoundingClientRect();
+    const hero = document.querySelector('#crystalTitle')?.getBoundingClientRect();
+    const heroGap = hero ? hero.top - rect.bottom : 0;
     const overlaps = (a, b) => !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     const points = [
       [rect.left + rect.width / 2, rect.top + 2],
@@ -110,7 +112,7 @@ try {
       width: rect.width, height: rect.height, copyHeight: el.querySelector('.home-wordmark-copy')?.getBoundingClientRect().height || 0,
       display: style.display, zIndex: style.zIndex,
       nearestNavGap: firstNav ? firstNav.left - rect.right : 0,
-      accessOverlapsUtility: overlaps(access, utility), rect: [rect.left,rect.top,rect.width,rect.height],
+      accessOverlapsUtility: overlaps(access, utility), heroGap, rect: [rect.left,rect.top,rect.width,rect.height],
       layers, nearby
     };
   });
@@ -122,6 +124,7 @@ try {
   console.log('WORDMARK_AUDIT', JSON.stringify(wordmarkTarget));
   assert.ok(wordmarkTarget.nearestNavGap >= 24, 'wordmark has a 24px safe gap from adjacent navigation targets');
   assert.equal(wordmarkTarget.accessOverlapsUtility, false, 'home access link never overlaps the floating accessibility control');
+  assert.ok(wordmarkTarget.heroGap >= 24, 'wordmark has 24px clear space before the hero content');
 
   const semantics = await page.evaluate(() => {
     const controls = [...document.querySelectorAll('a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')];
