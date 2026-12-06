@@ -60,6 +60,14 @@ try {
   assert.equal(order.gridDisplay, 'grid');
   assert.equal(order.headingCount, 1, 'hub keeps one primary heading');
 
+  const extended = page.locator('#каталог-комнат details');
+  assert.equal(await extended.evaluate(el => el.open), false, 'secondary catalogue is collapsed by default');
+  assert.ok(await extended.locator('a').count() >= 20, 'secondary catalogue preserves its system links');
+  await extended.locator('summary').click();
+  assert.equal(await extended.evaluate(el => el.open), true, 'secondary catalogue remains accessible on demand');
+  await extended.locator('summary').click();
+
+
   const widths = [320, 360, 390, 768, 1024, 1440];
   const layouts = [];
   for (const width of widths) {
