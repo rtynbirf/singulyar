@@ -87,12 +87,17 @@ try {
   const wordmarkTarget = await page.locator('.home-wordmark').evaluate(el => {
     const rect = el.getBoundingClientRect();
     const style = getComputedStyle(el);
-    return { width: rect.width, height: rect.height, display: style.display, zIndex: style.zIndex };
+    const firstNav = document.querySelector('.home-toplinks a')?.getBoundingClientRect();
+    return {
+      width: rect.width, height: rect.height, display: style.display, zIndex: style.zIndex,
+      nearestNavGap: firstNav ? firstNav.left - rect.right : 0
+    };
   });
   assert.ok(wordmarkTarget.width >= 44 && wordmarkTarget.height >= 44,
     'home wordmark must be a comfortable 44px touch target: ' + JSON.stringify(wordmarkTarget));
   assert.equal(wordmarkTarget.display, 'flex', 'flex item is blockified to flex by CSS layout');
   assert.ok(Number(wordmarkTarget.zIndex) >= 1000, 'wordmark remains above decorative layers');
+  assert.ok(wordmarkTarget.nearestNavGap >= 24, 'wordmark has a 24px safe gap from adjacent navigation targets');
 
   const semantics = await page.evaluate(() => {
     const controls = [...document.querySelectorAll('a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')];
