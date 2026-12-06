@@ -125,3 +125,8 @@ blob-ша текущего баннера); иначе тишина: 0 комм�
 5. **Долг = дом в идеальном состоянии.** ДОДЕЛЫВАЙ. ВЫЯВЛЯЙ. ЗАПИСЫВАЙ.
 
 Опорные файлы цикла: `noo/ДОРОЖНАЯ-КАРТА.md` (недоделанное с ТЗ), `noo/КОСЯКИ.md` (журнал отказов), `noo/АУДИТ-2026-12-01.md` (перепись 88 репо).
+
+
+## Сквозная навигация инициатив аккаунта
+
+После обязательного локального порядка чтения сверяй [реестр инициатив аккаунта](https://github.com/rtynbirf/rtynbirf/blob/docs/initiative-continuity/INITIATIVES.md) (PR [rtynbirf#17](https://github.com/rtynbirf/rtynbirf/pull/17)), [матрицу ролей 91 репозитория](https://github.com/rtynbirf/polimat-hub/blob/main/REPOSITORY-ROLE-MATRIX-2026-12-05.md) и [index/projects.json](https://github.com/rtynbirf/index/blob/main/projects.json). Локальные задачи, контракты и правила этого репозитория имеют приоритет. INIT-S-001 — прямая орбита singulyar; упоминание других репозиториев не даёт мандата на их изменение.
