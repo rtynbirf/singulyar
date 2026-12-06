@@ -23,6 +23,10 @@ assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/СИНГУЛ
 const satellite = fs.readFileSync(path.join(root, 'снг-спутник.js'), 'utf8');
 assert.ok(satellite.includes('.снг-спутник-молчит{white-space:normal;overflow-wrap:anywhere;line-height:1.35}'),
   'mobile satellite status wraps instead of overflowing the viewport');
+assert.ok(satellite.includes('.снг-спутник-молчит a{color:#B08D57;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;min-height:24px;padding:0 4px}'),
+  'satellite scene link has a 24px touch target');
+assert.ok(satellite.includes('Math.max(62, бар.offsetHeight + 12)'),
+  'page reserves space for the actual satellite bar height');
 assert.equal((sw.match(/'\.\/singulyar-22-redesign-v1\.css'/g) || []).length, 2,
   'communication redesign stylesheet must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-22-redesign-v1\.css'/,
