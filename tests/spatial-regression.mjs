@@ -219,6 +219,7 @@ try {
     h1: document.querySelectorAll('h1').length,
     nav: document.querySelectorAll('nav.s22-topbar').length,
     orphanSummaries: [...document.querySelectorAll('summary')].filter(el => el.parentElement?.tagName !== 'DETAILS').length,
+    detailsWithoutSummary: [...document.querySelectorAll('details')].filter(el => el.firstElementChild?.tagName !== 'SUMMARY').length,
     details: document.querySelectorAll('details.sng-спойлер').length,
     opened: [...document.querySelectorAll('details.sng-спойлер[open]')].length,
     channelGrid: getComputedStyle(document.querySelector('#chanGrid')).display
@@ -226,6 +227,7 @@ try {
   assert.equal(connectionSemantics.h1, 1, 'communication page has one primary heading');
   assert.equal(connectionSemantics.nav, 1, 'communication page has a single section navigation');
   assert.equal(connectionSemantics.orphanSummaries, 0, 'all disclosure summaries belong to details');
+  assert.equal(connectionSemantics.detailsWithoutSummary, 0, 'every details disclosure starts with its own summary');
   assert.ok(connectionSemantics.details >= 10, 'all secondary tools remain available as disclosures');
   assert.equal(connectionSemantics.opened, 1, 'the channel chooser is the only expanded secondary panel');
   assert.equal(connectionSemantics.channelGrid, 'grid', 'channel chooser uses a spatial grid');
