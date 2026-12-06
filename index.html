@@ -265,7 +265,52 @@ html.уд-тихо{scroll-behavior:auto}
        виден целиком и без JS. У каждой двери честная справка «что за дверь и что внутри» (кратко
        из манифеста ядра — тот же голос, что вешало ядро на нить). Нижний дубль-нить снят; «Я сам»
        и приход #sg65doors ведут сюда. -->
-  <section id="двериНаверх" style="padding-top:20px" aria-label="Двери дома СИНГУЛЯР: все 52 двери в самом верху">
+    <!-- Такт v1.52.0 «ИОН» (слово владельца: «ИОН САМ РАЗЛЕТАЛСЯ НА ОСКОЛКИ»):
+       кристалл сам рассыпается на 52 двери-осколка и нити связей при приходе —
+       на лице дома двери и связи; касание ядра — СОБРАТЬ ион, повторное — РАССЫПАТЬ.
+       Двери-осколки открываются и перетаскиваются («куда поставил — там и стоит»). -->
+<section id="crystalTitle" aria-label="Титул: SINGULYAR — Ambient Intent Organism">
+    
+    <button id="crystalButton" class="кристалл-кнопка" type="button" aria-expanded="true"
+            aria-controls="осколкиСлой"
+            aria-label="Кристалл SINGULYAR — собрать осколки обратно">
+      <img id="crystalHero" src="./КРИСТАЛЛ.webp" width="500" height="420" fetchpriority="high" decoding="async" alt="" aria-hidden="true">
+    </button>
+    <p class="тихо-подсказка" id="статусОсколков" aria-live="polite">ион сам рассыпается на 52 двери · касание — собрать · ещё касание — рассыпать</p>
+    <div id="осколкиСлой" class="осколки-слой" hidden></div>
+    <h1 class="sng-crystal-title" style="margin-top:6px"><span class="sr-only">СИНГУЛЯР — ДОМ дверей · </span>SINGULYAR</h1>
+    <p class="aio-sub">Ambient Intent Organism</p>
+    <div class="подчерк" aria-hidden="true"><i></i></div>
+    <p class="motto">Смысл один. Представление — твоё.</p>
+    <p class="тихо-подсказка" style="margin-top:6px">Закон ткани: MEANING ≠ TRANSPORT · REPRESENTATION ≠ OBJECT · ПРЕДСТАВЛЕНИЕ ≠ ПРЯМОЙ ДОСТУП · PERSON ≠ DEVICE — представление не есть прямой доступ: смысл приходит через посредников (осязание, язык, пересказ) — Хелена Келлер, патрон дома.</p>
+    <p class="тихо-подсказка" style="margin-top:2px"><b data-реестр="дверей">52</b> двери · <b data-реестр="песен">68</b> песни · <b data-реестр="языков">197</b> языков</p>
+    <div class="obj-row">
+      <a class="obj-chip" href="https://github.com/rtynbirf/singulyar/releases/download/v1.12/SINGULYAR_OS_v18_20_MODULES.html">Один файл.</a>
+      <a class="obj-chip" href="ИНСТРУКЦИЯ_УСТАНОВКИ.html">◇ Установить дом — 2 минуты</a>
+      <a class="obj-chip" href="СИНГУЛЯР_27_ФУНДАМЕНТ.html">Поёт без сети.</a>
+      <a class="obj-chip obj-chip-хозяин" href="СИНГУЛЯР_19_ЧЕЛОВЕК.html">Хозяин проекта — человек.</a>
+      <a class="obj-chip" href="СИНГУЛЯР_28_УЗЕЛ.html">Зал суверенного узла.</a>
+      <!-- волна ×19 «семья на лице дома»: дополнительные клавиши семьи — только добавление, ничего не заменено -->
+      <a class="obj-chip" href="СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html" title="Дверь 43: единое окно коммуникации семьи">◇ Семья — единое окно</a>
+      <a class="obj-chip" href="СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/index.html" title="Окно семьи LINK 0.7.0: ссылка открывается в обычном браузере; живой хаб даёт мосты (СМС → телефон, 12 платформ)">◇ Окно семьи LINK 0.7.0 — без установки</a>
+      <a class="obj-chip" href="СВЯЗЬ/SINGULYAR-LINK-0.7.0/README.md" title="Одна ссылка → один разговор: как пользоваться семьёй, СМС-мост бабушке, перевод на устройстве">◇ Как пользоваться семьёй — 2 минуты</a>
+      <!-- pills по макету: границы тоньше, стекло, как на канонной картине -->
+    </div>
+
+    <section class="намерение-вход" aria-label="Единый вход намерения: Что хотите сделать? — Я сам">
+      <p class="намерение-вопрос">Что хотите сделать?</p>
+      <form id="намерениеФорма" class="намерение-форма" autocomplete="off">
+        <input id="намерениеВвод" class="намерение-ввод" type="text" enterkeyhint="go"
+               placeholder="одно намерение — своими словами" aria-label="Опишите намерение своими словами">
+        <button type="submit" class="намерение-кнопка" title="Спросить дом: где это делается">→</button>
+      </form>
+      <button type="button" id="яСам" class="намерение-сам" title="Открыть весь дом: все двери под рукой, ничего не спрятано">Я сам</button>
+      <div id="намерениеОтвет" class="намерение-ответ" aria-live="polite"></div>
+    </section>
+  </section>
+
+
+  <section id="двериНаверх" style="padding-top:20px" aria-label="Двери дома СИНГУЛЯР: все двери после титула">
     <p class="дом-тихо" style="text-align:center">Дом 52 двери · каждая автономна</p>
     <nav class="двери" aria-label="Двери дома СИНГУЛЯР — корректированный реестр">
       <a class="дверь" href="СИНГУЛЯР_01_Когда_теряем_157_голосов.html" data-справка="Дверь ·01 КОГДА ТЕРЯЕМ: флагман ×157 голосов: караоке платформы ·01. Открыть комнату." title="Дверь ·01 КОГДА ТЕРЯЕМ: флагман ×157 голосов: караоке платформы ·01. Открыть комнату."><i>·01</i><span>КОГДА ТЕРЯЕМ</span></a>
@@ -325,50 +370,6 @@ html.уд-тихо{scroll-behavior:auto}
   </section>
   
   
-  <!-- Такт v1.52.0 «ИОН» (слово владельца: «ИОН САМ РАЗЛЕТАЛСЯ НА ОСКОЛКИ»):
-       кристалл сам рассыпается на 52 двери-осколка и нити связей при приходе —
-       на лице дома двери и связи; касание ядра — СОБРАТЬ ион, повторное — РАССЫПАТЬ.
-       Двери-осколки открываются и перетаскиваются («куда поставил — там и стоит»). -->
-<section id="crystalTitle" aria-label="Титул: SINGULYAR — Ambient Intent Organism">
-    
-    <button id="crystalButton" class="кристалл-кнопка" type="button" aria-expanded="true"
-            aria-controls="осколкиСлой"
-            aria-label="Кристалл SINGULYAR — собрать осколки обратно">
-      <img id="crystalHero" src="./КРИСТАЛЛ.webp" width="500" height="420" fetchpriority="high" decoding="async" alt="" aria-hidden="true">
-    </button>
-    <p class="тихо-подсказка" id="статусОсколков" aria-live="polite">ион сам рассыпается на 52 двери · касание — собрать · ещё касание — рассыпать</p>
-    <div id="осколкиСлой" class="осколки-слой" hidden></div>
-    <h1 class="sng-crystal-title" style="margin-top:6px"><span class="sr-only">СИНГУЛЯР — ДОМ дверей · </span>SINGULYAR</h1>
-    <p class="aio-sub">Ambient Intent Organism</p>
-    <div class="подчерк" aria-hidden="true"><i></i></div>
-    <p class="motto">Смысл один. Представление — твоё.</p>
-    <p class="тихо-подсказка" style="margin-top:6px">Закон ткани: MEANING ≠ TRANSPORT · REPRESENTATION ≠ OBJECT · ПРЕДСТАВЛЕНИЕ ≠ ПРЯМОЙ ДОСТУП · PERSON ≠ DEVICE — представление не есть прямой доступ: смысл приходит через посредников (осязание, язык, пересказ) — Хелена Келлер, патрон дома.</p>
-    <p class="тихо-подсказка" style="margin-top:2px"><b data-реестр="дверей">52</b> двери · <b data-реестр="песен">68</b> песни · <b data-реестр="языков">197</b> языков</p>
-    <div class="obj-row">
-      <a class="obj-chip" href="https://github.com/rtynbirf/singulyar/releases/download/v1.12/SINGULYAR_OS_v18_20_MODULES.html">Один файл.</a>
-      <a class="obj-chip" href="ИНСТРУКЦИЯ_УСТАНОВКИ.html">◇ Установить дом — 2 минуты</a>
-      <a class="obj-chip" href="СИНГУЛЯР_27_ФУНДАМЕНТ.html">Поёт без сети.</a>
-      <a class="obj-chip obj-chip-хозяин" href="СИНГУЛЯР_19_ЧЕЛОВЕК.html">Хозяин проекта — человек.</a>
-      <a class="obj-chip" href="СИНГУЛЯР_28_УЗЕЛ.html">Зал суверенного узла.</a>
-      <!-- волна ×19 «семья на лице дома»: дополнительные клавиши семьи — только добавление, ничего не заменено -->
-      <a class="obj-chip" href="СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html" title="Дверь 43: единое окно коммуникации семьи">◇ Семья — единое окно</a>
-      <a class="obj-chip" href="СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/index.html" title="Окно семьи LINK 0.7.0: ссылка открывается в обычном браузере; живой хаб даёт мосты (СМС → телефон, 12 платформ)">◇ Окно семьи LINK 0.7.0 — без установки</a>
-      <a class="obj-chip" href="СВЯЗЬ/SINGULYAR-LINK-0.7.0/README.md" title="Одна ссылка → один разговор: как пользоваться семьёй, СМС-мост бабушке, перевод на устройстве">◇ Как пользоваться семьёй — 2 минуты</a>
-      <!-- pills по макету: границы тоньше, стекло, как на канонной картине -->
-    </div>
-
-    <section class="намерение-вход" aria-label="Единый вход намерения: Что хотите сделать? — Я сам">
-      <p class="намерение-вопрос">Что хотите сделать?</p>
-      <form id="намерениеФорма" class="намерение-форма" autocomplete="off">
-        <input id="намерениеВвод" class="намерение-ввод" type="text" enterkeyhint="go"
-               placeholder="одно намерение — своими словами" aria-label="Опишите намерение своими словами">
-        <button type="submit" class="намерение-кнопка" title="Спросить дом: где это делается">→</button>
-      </form>
-      <button type="button" id="яСам" class="намерение-сам" title="Открыть весь дом: все двери под рукой, ничего не спрятано">Я сам</button>
-      <div id="намерениеОтвет" class="намерение-ответ" aria-live="polite"></div>
-    </section>
-  </section>
-
   <script>
   /* ДВЕРИ строит ядро SNG из манифеста (манифест — истина; ноль innerHTML).
      Нить под капотом: на лице её нет — движок дома открывает по нити.
