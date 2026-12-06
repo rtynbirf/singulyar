@@ -26,6 +26,9 @@ assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
 assert.equal(versions.дом.версия, '11.79', 'registry release must match spatial increment');
 assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО СВЯЗИ');
 assert.equal(versions.дом.поколение_кэша, 'v262');
+assert.ok(html.includes('data-реестр="версия">11.79'), 'static home release label matches registry');
+assert.ok(html.includes('data-реестр="такт">ПРОСТРАНСТВО СВЯЗИ'), 'static home release name matches registry');
+assert.ok(html.includes('data-реестр="кэш">v262'), 'static home cache label matches registry');
 assert.equal((sw.match(/'\.\/singulyar-spatial-v1\.css'/g) || []).length, 2,
   'spatial stylesheet must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-spatial-v1\.css'/,
