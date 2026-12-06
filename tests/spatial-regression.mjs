@@ -288,10 +288,16 @@ try {
           width: Math.round(rect.width * 10) / 10, position: getComputedStyle(el).position
         };
       }).filter(el => el.width > 0 && (el.left < -1 || el.right > innerWidth + 1)).slice(0, 16);
-      return { width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders };
+      const table = document.querySelector('#tblFall');
+      return {
+        width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders,
+        fallTable: table ? { clientWidth: table.clientWidth, scrollWidth: table.scrollWidth } : null
+      };
     });
     assert.ok(metrics.scrollWidth <= metrics.width,
       'communication door has no horizontal overflow at ' + width + 'px: ' + JSON.stringify(metrics));
+    if (metrics.fallTable?.clientWidth) assert.ok(metrics.fallTable.scrollWidth <= metrics.fallTable.clientWidth + 1,
+      'fallback table stays inside its card at ' + width + 'px: ' + JSON.stringify(metrics.fallTable));
     connectionLayouts.push(metrics);
     if (width === 320 || width === 390 || width === 1440) {
       fs.mkdirSync('artifacts/spatial', { recursive: true });
