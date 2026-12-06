@@ -27,6 +27,8 @@ main.s22-page{width:min(100% - 48px,var(--s22-max));max-width:var(--s22-max);mar
 .s22-section-heading p{margin:0;color:var(--s22-muted);font-size:13px}
 section.card{min-width:0;margin:0;padding:22px;border:1px solid var(--s22-line);border-radius:18px;background:linear-gradient(155deg,rgba(255,255,255,.035),rgba(255,255,255,.012)),var(--s22-panel);box-shadow:0 12px 38px rgba(0,0,0,.16)}
 section.card>h2{margin:0 0 13px;color:var(--s22-gold-soft);font:700 11px/1.4 ui-monospace,monospace;letter-spacing:.14em}
+.s22-inline-heading{margin:0 0 12px;color:var(--s22-gold-soft);font:700 12px/1.45 ui-monospace,monospace;letter-spacing:.1em}
+.s22-inline-heading small{display:block;margin-top:4px;color:var(--s22-muted);font:400 11px/1.5 system-ui,sans-serif;letter-spacing:0}
 #scHuman,#scChan{grid-column:span 6}
 main.s22-page>.grid{display:contents}
 #scJournal,#scSub,#scCam,#scScreen{grid-column:span 6}
