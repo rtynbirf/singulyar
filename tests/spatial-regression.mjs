@@ -88,9 +88,13 @@ try {
     const rect = el.getBoundingClientRect();
     const style = getComputedStyle(el);
     const firstNav = document.querySelector('.home-toplinks a')?.getBoundingClientRect();
+    const access = document.querySelector('.home-access')?.getBoundingClientRect();
+    const utility = document.querySelector('.уд-кнопка')?.getBoundingClientRect();
+    const overlaps = (a, b) => !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     return {
       width: rect.width, height: rect.height, display: style.display, zIndex: style.zIndex,
-      nearestNavGap: firstNav ? firstNav.left - rect.right : 0
+      nearestNavGap: firstNav ? firstNav.left - rect.right : 0,
+      accessOverlapsUtility: overlaps(access, utility)
     };
   });
   assert.ok(wordmarkTarget.width >= 44 && wordmarkTarget.height >= 44,
@@ -98,6 +102,7 @@ try {
   assert.equal(wordmarkTarget.display, 'flex', 'flex item is blockified to flex by CSS layout');
   assert.ok(Number(wordmarkTarget.zIndex) >= 1000, 'wordmark remains above decorative layers');
   assert.ok(wordmarkTarget.nearestNavGap >= 24, 'wordmark has a 24px safe gap from adjacent navigation targets');
+  assert.equal(wordmarkTarget.accessOverlapsUtility, false, 'home access link never overlaps the floating accessibility control');
 
   const semantics = await page.evaluate(() => {
     const controls = [...document.querySelectorAll('a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')];
