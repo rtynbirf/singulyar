@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = process.cwd();
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'singulyar-spatial-v1.css'), 'utf8');
+const sw = fs.readFileSync(path.join(root, 'sw15.js'), 'utf8');
+const versions = JSON.parse(fs.readFileSync(path.join(root, 'data/versions.json'), 'utf8'));
+
+assert.match(html, /<link rel="stylesheet" href="singulyar-spatial-v1\.css">/, 'hub must load spatial stylesheet');
+assert.match(sw, /var S15_CACHE = 's15-orkestrator-v260'/, 'service-worker cache generation must be bumped');
+assert.equal(versions.дом.версия, '11.77', 'registry release must match spatial increment');
+assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО');
+assert.equal(versions.дом.поколение_кэша, 'v260');
+assert.equal((sw.match(/'\.\/singulyar-spatial-v1\.css'/g) || []).length, 2,
+  'spatial stylesheet must be in both S15_CORE and mandatory offline shell');
+assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-spatial-v1\.css'/,
+  'spatial stylesheet must be mandatory for a valid offline install');
+
+const doorHrefs = [...html.matchAll(/<a class="дверь" href="([^"]+)"/g)].map(match => match[1]);
+const missingDoors = doorHrefs.filter(href => {
+  if (/^(?:https?:|mailto:|#)/i.test(href)) return false;
+  const local = decodeURIComponent(href.split(/[?#]/, 1)[0]);
+  return !fs.existsSync(path.resolve(root, local));
+});
+assert.ok(doorHrefs.length >= 50, 'full door catalogue must remain present');
+assert.deepEqual(missingDoors, [], 'every local door must resolve to a file in the repository');
+
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const browser = await chromium.launch({ headless: true });
+const errors = [];
+try {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  const response = await page.goto('http://127.0.0.1:4173/index.html', { waitUntil: 'domcontentloaded' });
+  assert.equal(response?.status(), 200, 'hub responds with HTTP 200');
+  await page.locator('#crystalTitle').waitFor();
+  await page.locator('#двериНаверх .дверь').first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+
+  const order = await page.evaluate(() => {
+    const title = document.querySelector('#crystalTitle');
+    const doors = document.querySelector('#двериНаверх');
+    return {
+      domTitleBeforeDoors: !!(title.compareDocumentPosition(doors) & Node.DOCUMENT_POSITION_FOLLOWING),
+      titleOrder: getComputedStyle(title).order,
+      doorsOrder: getComputedStyle(doors).order,
+      bodyFont: getComputedStyle(document.body).fontSize,
+      gridDisplay: getComputedStyle(doors.querySelector('.двери')).display,
+      headingCount: document.querySelectorAll('h1').length
+    };
+  });
+  assert.equal(order.domTitleBeforeDoors, true, 'reading/tab order follows visual hierarchy');
+  assert.equal(order.titleOrder, '1');
+  assert.equal(order.doorsOrder, '2');
+  assert.equal(order.bodyFont, '16px', 'body must not inherit the legacy 111px scale');
+  assert.equal(order.gridDisplay, 'grid');
+  assert.equal(order.headingCount, 1, 'hub keeps one primary heading');
+
+  const semantics = await page.evaluate(() => {
+    const controls = [...document.querySelectorAll('a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')];
+    const unnamed = controls.filter(el => {
+      const name = el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') ||
+        el.getAttribute('title') || el.innerText || el.value ||
+        el.querySelector('img[alt]')?.getAttribute('alt') || '';
+      return !name.trim();
+    }).map(el => el.outerHTML.slice(0, 180));
+    return {
+      unnamed,
+      imagesWithoutAlt: [...document.images].filter(img => !img.hasAttribute('alt')).length,
+      mainLandmarks: document.querySelectorAll('main').length,
+      navLandmarks: document.querySelectorAll('nav').length
+    };
+  });
+  assert.deepEqual(semantics.unnamed, [], 'interactive controls expose an accessible name');
+  assert.equal(semantics.imagesWithoutAlt, 0, 'images expose alt text (empty alt allowed)');
+  assert.ok(semantics.mainLandmarks >= 1, 'page exposes a main landmark');
+  await page.keyboard.press('Tab');
+  const firstFocus = await page.evaluate(() => ({
+    tag: document.activeElement?.tagName,
+    visible: !!document.activeElement && document.activeElement.getClientRects().length > 0
+  }));
+  assert.equal(firstFocus.visible, true, 'keyboard Tab reaches a visible focus target');
+
+  await page.addScriptTag({ path: path.join(root, 'tests/node_modules/axe-core/axe.min.js') });
+  const accessibility = await page.evaluate(async () => {
+    const result = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }
+    });
+    return {
+      violations: result.violations.map(issue => ({
+        id: issue.id,
+        impact: issue.impact,
+        help: issue.help,
+        nodes: issue.nodes.map(node => ({ target: node.target, summary: node.failureSummary }))
+      })),
+      passes: result.passes.length,
+      incomplete: result.incomplete.map(issue => issue.id)
+    };
+  });
+  assert.deepEqual(accessibility.violations, [],
+    'axe-core WCAG 2.2 A/AA audit must have no violations');
+
+  const extended = page.locator('#каталог-комнат details');
+  assert.equal(await extended.evaluate(el => el.open), false, 'secondary catalogue is collapsed by default');
+  assert.ok(await extended.locator('a').count() >= 20, 'secondary catalogue preserves its system links');
+  await extended.locator('summary').click();
+  assert.equal(await extended.evaluate(el => el.open), true, 'secondary catalogue remains accessible on demand');
+  await extended.locator('summary').click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(100);
+
+  const widths = [320, 360, 390, 768, 1024, 1440];
+  const layouts = [];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(100);
+    const metrics = await page.evaluate(() => {
+      const nav = document.querySelector('#двериНаверх .двери');
+      const style = getComputedStyle(nav);
+      return {
+        width: innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        columns: style.gridTemplateColumns.trim().split(/\s+/).length,
+        bodyFont: getComputedStyle(document.body).fontSize,
+        titleTop: document.querySelector('#crystalTitle').getBoundingClientRect().top + scrollY,
+        doorsTop: document.querySelector('#двериНаверх').getBoundingClientRect().top + scrollY
+      };
+    });
+    assert.ok(metrics.scrollWidth <= metrics.width, `horizontal overflow at ${width}px: ${metrics.scrollWidth}`);
+    assert.ok(metrics.columns >= 1 && metrics.columns <= 4, `unexpected grid columns at ${width}px`);
+    assert.ok(metrics.titleTop < metrics.doorsTop, `title must precede doors visually at ${width}px`);
+    layouts.push(metrics);
+    if (width === 390 || width === 1440) {
+      fs.mkdirSync('artifacts/spatial', { recursive: true });
+      await page.screenshot({ path: `artifacts/spatial/hub-${width}.png`, fullPage: true });
+    }
+  }
+  assert.equal(layouts[0].columns, 1, '320px uses a single column');
+  assert.equal(layouts[2].columns, 2, '390px uses two columns');
+  assert.equal(layouts[4].columns, 4, '1024px uses four columns');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#яСам').click();
+  await page.waitForTimeout(250);
+  const targetVisible = await page.locator('#двериНаверх').evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return rect.top < innerHeight && rect.bottom > 0;
+  });
+  assert.equal(targetVisible, true, 'Я сам scrolls to the complete door catalogue');
+
+  // Cold-install/offline regression: wait for the real worker, then reload with network disabled.
+  await page.waitForFunction(async () => {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    return !!registration?.active;
+  }, null, { timeout: 120000 });
+  if (!await page.evaluate(() => !!navigator.serviceWorker.controller)) {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+  }
+  await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 120000 });
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.locator('#crystalTitle').waitFor();
+  const offline = await page.evaluate(() => ({
+    controller: !!navigator.serviceWorker.controller,
+    grid: getComputedStyle(document.querySelector('#двериНаверх .двери')).display,
+    stylesheet: [...document.styleSheets].some(s => s.href?.includes('singulyar-spatial-v1.css'))
+  }));
+  assert.deepEqual(offline, { controller: true, grid: 'grid', stylesheet: true },
+    'first offline reload retains the spatial shell and its CSS');
+  await context.setOffline(false);
+
+  assert.deepEqual(errors, [], 'no uncaught page errors');
+  console.log(JSON.stringify({ result: 'PASS', doorLinks: doorHrefs.length, layouts, offline, screenshots: ['390', '1440'] }, null, 2));
+  await context.close();
+} finally {
+  await browser.close();
+}
