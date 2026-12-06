@@ -26,10 +26,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Install isolated Playwright
-        run: npm install --prefix /tmp/sng-playwright --no-save playwright@1.57.0
+      - name: Install locked Playwright dependencies
+        run: npm ci --prefix tests --ignore-scripts
       - name: Install Chromium
-        run: npx --yes --package=playwright@1.57.0 playwright install --with-deps chromium
+        run: ./tests/node_modules/.bin/playwright install --with-deps chromium
       - name: Start same-origin static server
         run: |
           python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/sng-http.log 2>&1 &
@@ -42,7 +42,7 @@ jobs:
           exit 1
       - name: Responsive, accessibility and offline regression
         env:
-          PLAYWRIGHT_MODULE: /tmp/sng-playwright/node_modules/playwright/index.mjs
+          PLAYWRIGHT_MODULE: ./tests/node_modules/playwright/index.mjs
         run: node tests/spatial-regression.mjs
       - name: Upload visual evidence
         if: always()
