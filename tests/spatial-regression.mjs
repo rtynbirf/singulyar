@@ -77,7 +77,7 @@ try {
   assert.equal(layouts[4].columns, 4, '1024px uses four columns');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Открыть весь дом: все двери под рукой, ничего не спрятано' }).click();
+  await page.locator('#яСам').click();
   await page.waitForTimeout(250);
   const targetVisible = await page.locator('#двериНаверх').evaluate(el => {
     const rect = el.getBoundingClientRect();
@@ -86,10 +86,10 @@ try {
   assert.equal(targetVisible, true, 'Я сам scrolls to the complete door catalogue');
 
   // Cold-install/offline regression: wait for the real worker, then reload with network disabled.
-  await page.evaluate(async () => {
-    if (!('serviceWorker' in navigator)) throw new Error('Service Worker API unavailable');
-    await navigator.serviceWorker.ready;
-  });
+  await page.waitForFunction(async () => {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    return !!registration?.active;
+  }, null, { timeout: 120000 });
   if (!await page.evaluate(() => !!navigator.serviceWorker.controller)) {
     await page.reload({ waitUntil: 'domcontentloaded' });
   }
