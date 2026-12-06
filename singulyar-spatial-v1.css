@@ -174,3 +174,90 @@ main {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+
+/* Второй каталог сохранён как справочный слой, но не конкурирует с главной картой дверей. */
+#каталог-комнат.spatial-legacy-catalog {
+  position: relative;
+  z-index: 9;
+  width: min(94vw, 920px);
+  max-width: 920px;
+  margin: 24px auto 42px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  color: inherit;
+  font: inherit;
+}
+.spatial-legacy-details {
+  overflow: hidden;
+  border: 1px solid var(--space-line);
+  border-radius: 16px;
+  background: rgba(14,16,21,.78);
+  box-shadow: 0 16px 44px rgba(0,0,0,.2);
+}
+.spatial-legacy-details > summary {
+  position: relative;
+  display: block;
+  padding: 16px 48px 16px 18px;
+  color: #e9e1d3;
+  font: 600 .9rem/1.45 Manrope, system-ui, sans-serif;
+  letter-spacing: .02em;
+  cursor: pointer;
+  list-style: none;
+}
+.spatial-legacy-details > summary::-webkit-details-marker { display: none; }
+.spatial-legacy-details > summary::after {
+  content: "+";
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--space-gold);
+  font: 500 1.25rem/1 ui-monospace, monospace;
+}
+.spatial-legacy-details[open] > summary {
+  border-bottom: 1px solid var(--space-line);
+  color: var(--space-gold);
+}
+.spatial-legacy-details[open] > summary::after { content: "−"; }
+.spatial-legacy-details > summary:focus-visible {
+  outline: 2px solid #e8c89c;
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+.spatial-legacy-body { padding: 16px 18px 18px; }
+.spatial-legacy-body h2 {
+  margin: 0 0 4px !important;
+  color: #e9d4a7 !important;
+  font: 600 1rem/1.4 Manrope, system-ui, sans-serif !important;
+}
+.spatial-legacy-body p {
+  margin: 0 0 14px !important;
+  color: var(--space-muted) !important;
+  font: 400 .76rem/1.55 Manrope, system-ui, sans-serif !important;
+}
+.spatial-legacy-body > div[style*="display:grid"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)) !important;
+  gap: 7px !important;
+}
+.spatial-legacy-body > div[style*="display:grid"] a {
+  min-height: 36px;
+  padding: 8px 10px !important;
+  border-color: rgba(232,200,156,.14) !important;
+  border-radius: 9px !important;
+  color: #d7dbe2 !important;
+  font: 500 .75rem/1.35 Manrope, system-ui, sans-serif !important;
+}
+.spatial-legacy-body > a:last-child {
+  display: inline-block;
+  margin-top: 14px !important;
+  color: var(--space-gold) !important;
+  font: 600 .78rem/1.4 Manrope, system-ui, sans-serif;
+}
+@media (max-width: 600px) {
+  #каталог-комнат.spatial-legacy-catalog { width: calc(100% - 20px); margin-bottom: 32px !important; }
+  .spatial-legacy-details > summary { padding: 14px 42px 14px 14px; }
+  .spatial-legacy-body { padding: 12px; }
+}
