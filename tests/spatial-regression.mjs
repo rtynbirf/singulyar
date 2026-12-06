@@ -8,22 +8,21 @@ const css = fs.readFileSync(path.join(root, 'singulyar-spatial-v1.css'), 'utf8')
 const sw = fs.readFileSync(path.join(root, 'sw15.js'), 'utf8');
 const versions = JSON.parse(fs.readFileSync(path.join(root, 'data/versions.json'), 'utf8'));
 
-assert.match(html, /<link rel="stylesheet" href="singulyar-spatial-v1\.css">/, 'hub must load spatial stylesheet');
-assert.match(html, /<link rel="stylesheet" href="singulyar-home-redesign-v1\\.css">/, 'hub must load redesigned home stylesheet');
+assert.ok(html.includes('<link rel="stylesheet" href="singulyar-spatial-v1.css">'), 'hub must load spatial stylesheet');
+assert.ok(html.includes('<link rel="stylesheet" href="singulyar-home-redesign-v1.css">'), 'hub must load redesigned home stylesheet');
 assert.match(sw, /var S15_CACHE = 's15-orkestrator-v262'/, 'service-worker cache generation must be bumped');
-assert.equal((sw.match(/'\\.\\/singulyar-22-redesign-v1\\.css'/g) || []).length, 2,
+assert.equal((sw.match(/'\.\/singulyar-22-redesign-v1\.css'/g) || []).length, 2,
   'communication redesign stylesheet must be in both S15_CORE and mandatory offline shell');
-assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\\s\\S]*?'\\.\\/singulyar-22-redesign-v1\\.css'/,
+assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-22-redesign-v1\.css'/,
   'communication redesign stylesheet must be mandatory for a valid offline install');
 const communication = fs.readFileSync(path.join(root, 'СИНГУЛЯР_22_СВЯЗЬ.html'), 'utf8');
-assert.match(communication, /<link rel="stylesheet" href="singulyar-22-redesign-v1\\.css">/,
+assert.ok(communication.includes('<link rel="stylesheet" href="singulyar-22-redesign-v1.css">'),
   'communication page must load its dedicated spatial stylesheet');
-assert.match(communication, /class="s22-topbar"/, 'communication page exposes clear section navigation');
+assert.ok(communication.includes('class="s22-topbar"'), 'communication page exposes clear section navigation');
 assert.equal((communication.match(/<details class="sng-спойлер"[^>]*open/g) || []).length, 1,
   'only the channel chooser is expanded by default');
-assert.doesNotMatch(communication, /<summary>[^<]*<\\/summary>\\s*<details/,
+assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
   'section labels must be real details summaries, not orphan summary elements');
-assert.match(sw, /var S15_CACHE = 's15-orkestrator-v262'/, 'service-worker cache generation must be bumped');
 assert.equal(versions.дом.версия, '11.79', 'registry release must match spatial increment');
 assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО СВЯЗИ');
 assert.equal(versions.дом.поколение_кэша, 'v262');
