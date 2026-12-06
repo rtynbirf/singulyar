@@ -167,7 +167,8 @@ try {
   const offline = await page.evaluate(() => ({
     controller: !!navigator.serviceWorker.controller,
     grid: getComputedStyle(document.querySelector('#двериНаверх .двери')).display,
-    stylesheet: [...document.styleSheets].some(s => s.href?.includes('singulyar-spatial-v1.css')),\n    redesignStylesheet: [...document.styleSheets].some(s => s.href?.includes('singulyar-home-redesign-v1.css'))
+    stylesheet: [...document.styleSheets].some(s => s.href?.includes('singulyar-spatial-v1.css')),
+    redesignStylesheet: [...document.styleSheets].some(s => s.href?.includes('singulyar-home-redesign-v1.css'))
   }));
   assert.deepEqual(offline, { controller: true, grid: 'grid', stylesheet: true, redesignStylesheet: true },
     'first offline reload retains the spatial shell and its CSS');
