@@ -9,11 +9,24 @@ const sw = fs.readFileSync(path.join(root, 'sw15.js'), 'utf8');
 const versions = JSON.parse(fs.readFileSync(path.join(root, 'data/versions.json'), 'utf8'));
 
 assert.match(html, /<link rel="stylesheet" href="singulyar-spatial-v1\.css">/, 'hub must load spatial stylesheet');
-assert.match(html, /<link rel="stylesheet" href="singulyar-home-redesign-v1\.css">/, 'hub must load redesigned home stylesheet');
-assert.match(sw, /var S15_CACHE = 's15-orkestrator-v261'/, 'service-worker cache generation must be bumped');
-assert.equal(versions.дом.версия, '11.78', 'registry release must match spatial increment');
-assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО');
-assert.equal(versions.дом.поколение_кэша, 'v261');
+assert.match(html, /<link rel="stylesheet" href="singulyar-home-redesign-v1\\.css">/, 'hub must load redesigned home stylesheet');
+assert.match(sw, /var S15_CACHE = 's15-orkestrator-v262'/, 'service-worker cache generation must be bumped');
+assert.equal((sw.match(/'\\.\\/singulyar-22-redesign-v1\\.css'/g) || []).length, 2,
+  'communication redesign stylesheet must be in both S15_CORE and mandatory offline shell');
+assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\\s\\S]*?'\\.\\/singulyar-22-redesign-v1\\.css'/,
+  'communication redesign stylesheet must be mandatory for a valid offline install');
+const communication = fs.readFileSync(path.join(root, 'СИНГУЛЯР_22_СВЯЗЬ.html'), 'utf8');
+assert.match(communication, /<link rel="stylesheet" href="singulyar-22-redesign-v1\\.css">/,
+  'communication page must load its dedicated spatial stylesheet');
+assert.match(communication, /class="s22-topbar"/, 'communication page exposes clear section navigation');
+assert.equal((communication.match(/<details class="sng-спойлер"[^>]*open/g) || []).length, 1,
+  'only the channel chooser is expanded by default');
+assert.doesNotMatch(communication, /<summary>[^<]*<\\/summary>\\s*<details/,
+  'section labels must be real details summaries, not orphan summary elements');
+assert.match(sw, /var S15_CACHE = 's15-orkestrator-v262'/, 'service-worker cache generation must be bumped');
+assert.equal(versions.дом.версия, '11.79', 'registry release must match spatial increment');
+assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО СВЯЗИ');
+assert.equal(versions.дом.поколение_кэша, 'v262');
 assert.equal((sw.match(/'\.\/singulyar-spatial-v1\.css'/g) || []).length, 2,
   'spatial stylesheet must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-spatial-v1\.css'/,
@@ -176,6 +189,48 @@ try {
   assert.deepEqual(offline, { controller: true, grid: 'grid', stylesheet: true, redesignStylesheet: true },
     'first offline reload retains the spatial shell and its CSS');
   await context.setOffline(false);
+
+  // Door 22: real information architecture, valid disclosures, responsive shell and accessibility.
+  const connectionPage = await context.newPage();
+  connectionPage.on('pageerror', error => errors.push(error.message));
+  const connectionResponse = await connectionPage.goto('http://127.0.0.1:4173/СИНГУЛЯР_22_СВЯЗЬ.html', { waitUntil: 'domcontentloaded' });
+  assert.equal(connectionResponse?.status(), 200, 'communication door responds with HTTP 200');
+  await connectionPage.locator('#scZal').waitFor();
+  await connectionPage.locator('#scChan').waitFor();
+  const connectionSemantics = await connectionPage.evaluate(() => ({
+    h1: document.querySelectorAll('h1').length,
+    nav: document.querySelectorAll('nav.s22-topbar').length,
+    orphanSummaries: [...document.querySelectorAll('summary')].filter(el => el.parentElement?.tagName !== 'DETAILS').length,
+    details: document.querySelectorAll('details.sng-спойлер').length,
+    opened: [...document.querySelectorAll('details.sng-спойлер[open]')].length,
+    channelGrid: getComputedStyle(document.querySelector('#chanGrid')).display
+  }));
+  assert.equal(connectionSemantics.h1, 1, 'communication page has one primary heading');
+  assert.equal(connectionSemantics.nav, 1, 'communication page has a single section navigation');
+  assert.equal(connectionSemantics.orphanSummaries, 0, 'all disclosure summaries belong to details');
+  assert.ok(connectionSemantics.details >= 10, 'all secondary tools remain available as disclosures');
+  assert.equal(connectionSemantics.opened, 1, 'the channel chooser is the only expanded secondary panel');
+  assert.equal(connectionSemantics.channelGrid, 'grid', 'channel chooser uses a spatial grid');
+  await connectionPage.addScriptTag({ path: path.join(root, 'tests/node_modules/axe-core/axe.min.js') });
+  const connectionAccessibility = await connectionPage.evaluate(async () => {
+    const result = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }
+    });
+    return result.violations.map(issue => ({ id: issue.id, impact: issue.impact, nodes: issue.nodes.map(node => node.target) }));
+  });
+  assert.deepEqual(connectionAccessibility, [], 'communication door passes WCAG 2.2 A/AA axe audit');
+  const connectionLayouts = [];
+  for (const width of [320, 390, 768, 1440]) {
+    await connectionPage.setViewportSize({ width, height: 900 });
+    const metrics = await connectionPage.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth }));
+    assert.ok(metrics.scrollWidth <= metrics.width, `communication door has no horizontal overflow at ${width}px`);
+    connectionLayouts.push(metrics);
+    if (width === 390 || width === 1440) {
+      fs.mkdirSync('artifacts/spatial', { recursive: true });
+      await connectionPage.screenshot({ path: `artifacts/spatial/connection-${width}.png`, fullPage: true });
+    }
+  }
+  await connectionPage.close();
 
   assert.deepEqual(errors, [], 'no uncaught page errors');
   console.log(JSON.stringify({ result: 'PASS', doorLinks: doorHrefs.length, layouts, offline, screenshots: ['390', '1440'] }, null, 2));
