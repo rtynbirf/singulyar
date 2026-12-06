@@ -44,7 +44,7 @@ details.sng-спойлер[open]>summary::after{content:"−"}
 details.sng-спойлер[open]>summary{margin-bottom:14px;border-bottom:1px solid var(--s22-line)}
 details.sng-спойлер>summary small{display:block;color:var(--s22-muted);font-size:11px;font-weight:400}
 .s22-page input:not([type=checkbox]),.s22-page select,.s22-page textarea{min-height:46px;border:1px solid var(--s22-line);border-radius:11px;background:#0d1116;color:var(--s22-text)}
-.s22-page input[type=checkbox]{width:24px;height:24px;min-height:24px;accent-color:var(--s22-gold)}
+.s22-page input[type=checkbox]{box-sizing:border-box;width:24px;height:24px;min-height:24px;padding:0;accent-color:var(--s22-gold)}
 .s22-page button,.s22-page .btn-file{min-height:46px;border:1px solid rgba(214,180,124,.26);border-radius:11px;background:#1a222b;color:var(--s22-text);font-size:13px;font-weight:650;transition:background .16s ease,border-color .16s ease,transform .16s ease}
 .s22-page button:hover,.s22-page .btn-file:hover{border-color:var(--s22-gold);background:#242d37}
 .s22-page button.primary{background:var(--s22-gold);border-color:var(--s22-gold);color:#17130d}
