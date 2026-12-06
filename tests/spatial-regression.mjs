@@ -18,6 +18,16 @@ assert.equal((sw.match(/'\.\/singulyar-spatial-v1\.css'/g) || []).length, 2,
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-spatial-v1\.css'/,
   'spatial stylesheet must be mandatory for a valid offline install');
 
+const doorHrefs = [...html.matchAll(/<a class="дверь" href="([^"]+)"/g)].map(match => match[1]);
+const missingDoors = doorHrefs.filter(href => {
+  if (/^(?:https?:|mailto:|#)/i.test(href)) return false;
+  const local = decodeURIComponent(href.split(/[?#]/, 1)[0]);
+  return !fs.existsSync(path.resolve(root, local));
+});
+assert.ok(doorHrefs.length >= 50, 'full door catalogue must remain present');
+assert.deepEqual(missingDoors, [], 'every local door must resolve to a file in the repository');
+
+
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({ headless: true });
 const errors = [];
@@ -111,7 +121,7 @@ try {
   await context.setOffline(false);
 
   assert.deepEqual(errors, [], 'no uncaught page errors');
-  console.log(JSON.stringify({ result: 'PASS', layouts, offline, screenshots: ['390', '1440'] }, null, 2));
+  console.log(JSON.stringify({ result: 'PASS', doorLinks: doorHrefs.length, layouts, offline, screenshots: ['390', '1440'] }, null, 2));
   await context.close();
 } finally {
   await browser.close();
