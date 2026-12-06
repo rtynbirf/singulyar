@@ -42,7 +42,7 @@ jobs:
           exit 1
       - name: Responsive, accessibility and offline regression
         env:
-          PLAYWRIGHT_MODULE: ./tests/node_modules/playwright/index.mjs
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/tests/node_modules/playwright/index.mjs
         run: node tests/spatial-regression.mjs
       - name: Upload visual evidence
         if: always()
