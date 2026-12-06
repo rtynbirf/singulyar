@@ -9,10 +9,10 @@ const sw = fs.readFileSync(path.join(root, 'sw15.js'), 'utf8');
 const versions = JSON.parse(fs.readFileSync(path.join(root, 'data/versions.json'), 'utf8'));
 
 assert.match(html, /<link rel="stylesheet" href="singulyar-spatial-v1\.css">/, 'hub must load spatial stylesheet');
-assert.match(sw, /var S15_CACHE = 's15-orkestrator-v260'/, 'service-worker cache generation must be bumped');
-assert.equal(versions.дом.версия, '11.77', 'registry release must match spatial increment');
+assert.match(sw, /var S15_CACHE = 's15-orkestrator-v261'/, 'service-worker cache generation must be bumped');
+assert.equal(versions.дом.версия, '11.78', 'registry release must match spatial increment');
 assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО');
-assert.equal(versions.дом.поколение_кэша, 'v260');
+assert.equal(versions.дом.поколение_кэша, 'v261');
 assert.equal((sw.match(/'\.\/singulyar-spatial-v1\.css'/g) || []).length, 2,
   'spatial stylesheet must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-spatial-v1\.css'/,
@@ -167,9 +167,9 @@ try {
   const offline = await page.evaluate(() => ({
     controller: !!navigator.serviceWorker.controller,
     grid: getComputedStyle(document.querySelector('#двериНаверх .двери')).display,
-    stylesheet: [...document.styleSheets].some(s => s.href?.includes('singulyar-spatial-v1.css'))
+    stylesheet: [...document.styleSheets].some(s => s.href?.includes('singulyar-spatial-v1.css')),\n    redesignStylesheet: [...document.styleSheets].some(s => s.href?.includes('singulyar-home-redesign-v1.css'))
   }));
-  assert.deepEqual(offline, { controller: true, grid: 'grid', stylesheet: true },
+  assert.deepEqual(offline, { controller: true, grid: 'grid', stylesheet: true, redesignStylesheet: true },
     'first offline reload retains the spatial shell and its CSS');
   await context.setOffline(false);
 
