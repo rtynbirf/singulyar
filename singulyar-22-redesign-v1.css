@@ -20,6 +20,8 @@ main.s22-page{width:min(100% - 48px,var(--s22-max));max-width:var(--s22-max);mar
 .s22-hero-foot{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:14px;padding-top:12px;border-top:1px solid var(--s22-line)}
 .s22-primary-link{display:inline-flex;align-items:center;gap:12px;padding:11px 16px;border-radius:12px;background:var(--s22-gold);color:#17130d;font-size:13px;font-weight:800;text-decoration:none}
 .s22-primary-link:hover{background:var(--s22-gold-soft);text-decoration:none}
+.s22-page>header>details.sng-доки{grid-column:1/-1;margin:4px 0 0;padding:8px 14px;border-color:var(--s22-line);background:rgba(255,255,255,.025)}
+.s22-page>header>details.sng-доки>summary{min-height:38px;padding:7px 0;color:var(--s22-muted);font-size:12px}
 #scZal{grid-column:1/-1;padding:clamp(20px,3vw,34px);border:1px solid rgba(214,180,124,.35);background:linear-gradient(130deg,rgba(214,180,124,.10),rgba(18,23,29,.97) 46%);box-shadow:0 22px 70px rgba(0,0,0,.24)}
 .s22-section-heading{display:flex;align-items:flex-start;gap:16px;margin-bottom:20px}
 .s22-step{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid rgba(214,180,124,.45);border-radius:13px;color:var(--s22-gold);font:700 13px ui-monospace,monospace}
