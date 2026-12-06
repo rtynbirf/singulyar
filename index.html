@@ -1082,7 +1082,10 @@ if(location.hash==='#sg65doors'){ setTimeout(sg65раскрыть, 700); window.
 <script src="./forge-hand.js" defer></script><!--ФОРЖ:РУКА-->
 <script src="assets/autoplay-fix.js" defer></script> <!-- ЛАТКА С181 «АВТОПЛЕЙ ВЕЗДЕ»: разблокировщик звука (политика автоплея браузера — не поломка дома) -->
 <script src="снг-спутник.js" defer></script><!--СНГ:СПУТНИК: сквозной пульт дома (СЦЕНА живёт отдельно, спутник слышит её)-->
-<section id="каталог-комнат" style="position:relative;z-index:9;margin:2.5rem auto 3.5rem;max-width:min(94vw,920px);background:rgba(11,10,8,.85);border:1px solid rgba(217,164,65,.4);border-radius:14px;padding:18px 20px;font:12.5px/1.6 ui-monospace,Consolas,monospace;color:#c9c2b4">
+<section id="каталог-комнат" class="spatial-legacy-catalog" aria-label="Расширенный каталог комнат и системных механизмов">
+  <details class="spatial-legacy-details">
+    <summary>Расширенный каталог · системные входы и механизмы</summary>
+    <div class="spatial-legacy-body">
   <h2 style="margin:0 0 4px;font-size:15px;letter-spacing:.08em;color:#f2c464">КАТАЛОГ КОМНАТ · номера уникальны</h2>
   <p style="margin:0 0 12px;color:#8f8a7c;font-size:11.5px">две румы с одним номером в доме запрещены; «02·мех» — механизм румы 02 (ФАБРИКА), не вторая рума · пульт дома живёт на каждой двери (клавиша N)</p>
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px">
@@ -1131,6 +1134,9 @@ if(location.hash==='#sg65doors'){ setTimeout(sg65раскрыть, 700); window.
 <a href="./streaming.html" title="личный кинотеатр BL/GL" style="display:block;padding:5px 8px;border:1px solid rgba(217,164,65,.16);border-radius:8px;color:#c9c2b4;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">мех-стр ЛАКОРНИЯ · стрим</a>
   </div>
   <a href="./НООСЕТКА.html" style="display:inline-block;margin-top:12px;color:#d9a441">карта миров →</a>
+
+    </div>
+  </details>
 </section>
 <script defer src="noo-kernel.js"></script>
 </body>
