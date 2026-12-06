@@ -9,6 +9,7 @@ const sw = fs.readFileSync(path.join(root, 'sw15.js'), 'utf8');
 const versions = JSON.parse(fs.readFileSync(path.join(root, 'data/versions.json'), 'utf8'));
 
 assert.match(html, /<link rel="stylesheet" href="singulyar-spatial-v1\.css">/, 'hub must load spatial stylesheet');
+assert.match(html, /<link rel="stylesheet" href="singulyar-home-redesign-v1\.css">/, 'hub must load redesigned home stylesheet');
 assert.match(sw, /var S15_CACHE = 's15-orkestrator-v261'/, 'service-worker cache generation must be bumped');
 assert.equal(versions.дом.версия, '11.78', 'registry release must match spatial increment');
 assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО');
@@ -17,6 +18,8 @@ assert.equal((sw.match(/'\.\/singulyar-spatial-v1\.css'/g) || []).length, 2,
   'spatial stylesheet must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-spatial-v1\.css'/,
   'spatial stylesheet must be mandatory for a valid offline install');
+assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-home-redesign-v1\.css'/,
+  'redesigned home stylesheet must be mandatory for a valid offline install');
 
 const doorHrefs = [...html.matchAll(/<a class="дверь" href="([^"]+)"/g)].map(match => match[1]);
 const missingDoors = doorHrefs.filter(href => {
