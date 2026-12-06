@@ -107,7 +107,8 @@ try {
         return { tag: node.tagName, id: node.id, cls: typeof node.className === 'string' ? node.className : '', dx, dy, rect: [r.left,r.top,r.width,r.height] };
       }).filter(node => node.dx < 40 && node.dy < 40).slice(0, 12);
     return {
-      width: rect.width, height: rect.height, display: style.display, zIndex: style.zIndex,
+      width: rect.width, height: rect.height, copyHeight: el.querySelector('.home-wordmark-copy')?.getBoundingClientRect().height || 0,
+      display: style.display, zIndex: style.zIndex,
       nearestNavGap: firstNav ? firstNav.left - rect.right : 0,
       accessOverlapsUtility: overlaps(access, utility), rect: [rect.left,rect.top,rect.width,rect.height],
       layers, nearby
@@ -115,7 +116,8 @@ try {
   });
   assert.ok(wordmarkTarget.width >= 44 && wordmarkTarget.height >= 44,
     'home wordmark must be a comfortable 44px touch target: ' + JSON.stringify(wordmarkTarget));
-  assert.equal(wordmarkTarget.display, 'flex', 'flex item is blockified to flex by CSS layout');
+  assert.equal(wordmarkTarget.display, 'block', 'home wordmark uses a block hit-area inside the flex navigation');
+  assert.ok(wordmarkTarget.copyHeight >= 44, 'visible wordmark copy itself fills a 44px target');
   assert.ok(Number(wordmarkTarget.zIndex) >= 1000, 'wordmark remains above decorative layers');
   console.log('WORDMARK_AUDIT', JSON.stringify(wordmarkTarget));
   assert.ok(wordmarkTarget.nearestNavGap >= 24, 'wordmark has a 24px safe gap from adjacent navigation targets');
