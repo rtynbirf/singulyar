@@ -30,8 +30,8 @@
   }catch(e){}
 })();
 </script>
-<title>СИНГУЛЯР — суверенный караоке-дом · поёт без сети</title>
-<meta name="description" content="СИНГУЛЯР — офлайн-дом караоке RUVSON: автономные двери, фонд песен, мультиязычный корпус. Ядро поёт без сети, AI живёт на устройстве, хозяин проекта — человек. Скачал — открыл — поёшь.">
+<title>СИНГУЛЯР — пространство человеческих возможностей</title>
+<meta name="description" content="СИНГУЛЯР — пространство человеческих возможностей: общение, связь, творчество и автономные инструменты. Человек выбирает способ взаимодействия.">
 <meta name="theme-color" content="#000000">
 <!--СНГ:ПРАВДА-НАЧАЛО-->
 <meta name="sng-build" content="v1.60.0 · согласовано с ГОТОВНОСТЬ.manifest.json · такт v11.77 «ПРОСТРАНСТВО» · кэш v260 · 2026-12-06 · SHA деплоя: meta sng-deploy-sha (ставит pages.yml)">
@@ -197,6 +197,7 @@ main{min-height:100svh;display:flex;flex-direction:column;max-width:1060px;margi
 </style>
 <link rel="stylesheet" href="singulyar-design-v3.css">
 <link rel="stylesheet" href="singulyar-spatial-v1.css">
+<link rel="stylesheet" href="singulyar-home-redesign-v1.css">
 
 <style id="уд-стиль">
 /* ── УДОБНО КАЖДОМУ (такт v1.54.0): предпочтения человека — классы на <html> ── */
@@ -257,6 +258,15 @@ html.уд-тихо{scroll-behavior:auto}
 <div class="singulyar-canvas-bg" aria-hidden="true"></div>
 <div class="sng-beam" aria-hidden="true"></div>
 <main>
+  <nav class="home-topbar" aria-label="Быстрый доступ">
+    <a class="home-wordmark" href="#crystalTitle" aria-label="СИНГУЛЯР — на главную">СИНГУЛЯР<span> / ПРОСТРАНСТВО ВОЗМОЖНОСТЕЙ</span></a>
+    <div class="home-toplinks">
+      <a href="СИНГУЛЯР_19_ЧЕЛОВЕК.html">Человек</a>
+      <a href="СИНГУЛЯР_21_ОБЩЕНИЕ.html">Общение</a>
+      <a href="СИНГУЛЯР_22_СВЯЗЬ.html">Связь</a>
+    </div>
+    <a class="home-access" href="#двериНаверх">Все направления <span aria-hidden="true">↓</span></a>
+  </nav>
   <!-- Такт v1.53.0 «ДОМ ПОЛОН» (вопрос владельца: «ТАМ СКОЛЬКО ПО ФАКТУ ДВЕРЕЙ? ГДЕ
        КВАРТИРНИК? ГДЕ ДРУГИЕ ДВЕРИ?»): 7 живых страниц вошли дверями ·57–·63 — КВАРТИРНИК,
        ЛАКОРНИЯ, МЕТА-МЕГА, КАРТА КАНАЛОВ, ЛАДОМ v0.1, ЛАДОМ v0.2, ПРОГОН ЯДРА; дом —
@@ -311,8 +321,21 @@ html.уд-тихо{scroll-behavior:auto}
 
 
   <section id="двериНаверх" style="padding-top:20px" aria-label="Двери дома СИНГУЛЯР: все двери после титула">
-    <p class="дом-тихо" style="text-align:center">Дом 52 двери · каждая автономна</p>
-    <nav class="двери" aria-label="Двери дома СИНГУЛЯР — корректированный реестр">
+    <div class="home-directory-head">
+      <div>
+        <p class="home-eyebrow">КАРТА ПРОСТРАНСТВА</p>
+        <h2>Найди то, что поможет</h2>
+        <p class="home-directory-copy">Инструменты и комнаты собраны вокруг человеческих задач. Начни с направления или найди нужное по названию.</p>
+      </div>
+      <label class="home-search">
+        <span class="sr-only">Поиск по направлениям</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>
+        <input id="homeDoorSearch" type="search" placeholder="Поиск по 52+ направлениям" autocomplete="off" aria-controls="homeDoorList">
+        <kbd>/</kbd>
+      </label>
+    </div>
+    <p class="home-search-status" id="homeSearchStatus" role="status" aria-live="polite">Все направления открыты для просмотра.</p>
+    <nav class="двери" id="homeDoorList" aria-label="Направления СИНГУЛЯР — каталог">
       <a class="дверь" href="СИНГУЛЯР_01_Когда_теряем_157_голосов.html" data-справка="Дверь ·01 КОГДА ТЕРЯЕМ: флагман ×157 голосов: караоке платформы ·01. Открыть комнату." title="Дверь ·01 КОГДА ТЕРЯЕМ: флагман ×157 голосов: караоке платформы ·01. Открыть комнату."><i>·01</i><span>КОГДА ТЕРЯЕМ</span></a>
       <a class="дверь" href="СИНГУЛЯР_02_РЕЗОНАНС_Когда_теряем_157_голосов.html" data-справка="Дверь ·02 РЕЗОНАНС: колесо 157 узлов, ДНК 9/9, караоке стирает слова. Открыть комнату." title="Дверь ·02 РЕЗОНАНС: колесо 157 узлов, ДНК 9/9, караоке стирает слова. Открыть комнату."><i>·02</i><span>РЕЗОНАНС</span></a>
       <a class="дверь" href="СИНГУЛЯР_02_ФАБРИКА_эмерджентная_архитектура.html" data-справка="Дверь ·02 ФАБРИКА: генерация песен, конвейер, галактика эмерджентности. Открыть комнату." title="Дверь ·02 ФАБРИКА: генерация песен, конвейер, галактика эмерджентности. Открыть комнату."><i>·02</i><span>ФАБРИКА</span></a>
@@ -1138,6 +1161,34 @@ if(location.hash==='#sg65doors'){ setTimeout(sg65раскрыть, 700); window.
     </div>
   </details>
 </section>
+<script>
+/* Главная: быстрый поиск по каталогу. Без сети, без сторонних библиотек. */
+(function(){
+  var input=document.getElementById('homeDoorSearch');
+  var list=document.getElementById('homeDoorList');
+  var status=document.getElementById('homeSearchStatus');
+  if(!input||!list||!status)return;
+  var links=Array.prototype.slice.call(list.querySelectorAll('a.дверь'));
+  function filter(){
+    var q=input.value.trim().toLocaleLowerCase('ru');
+    var visible=0;
+    links.forEach(function(link){
+      var hay=(link.textContent+' '+(link.getAttribute('title')||'')+' '+(link.getAttribute('data-справка')||'')).toLocaleLowerCase('ru');
+      var match=!q||hay.indexOf(q)!==-1;
+      link.hidden=!match;
+      if(match)visible++;
+    });
+    status.textContent=q?'Найдено направлений: '+visible+' из '+links.length+'.': 'Все направления открыты для просмотра.';
+  }
+  input.addEventListener('input',filter);
+  document.addEventListener('keydown',function(e){
+    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){
+      e.preventDefault();input.focus();
+    }
+    if(e.key==='Escape'&&document.activeElement===input){input.value='';filter();input.blur();}
+  });
+})();
+</script>
 <script defer src="noo-kernel.js"></script>
 </body>
 </html>
