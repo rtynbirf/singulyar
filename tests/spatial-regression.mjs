@@ -85,6 +85,25 @@ try {
   }));
   assert.equal(firstFocus.visible, true, 'keyboard Tab reaches a visible focus target');
 
+  await page.addScriptTag({ path: path.join(root, 'tests/node_modules/axe-core/axe.min.js') });
+  const accessibility = await page.evaluate(async () => {
+    const result = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }
+    });
+    return {
+      violations: result.violations.map(issue => ({
+        id: issue.id,
+        impact: issue.impact,
+        help: issue.help,
+        nodes: issue.nodes.map(node => ({ target: node.target, summary: node.failureSummary }))
+      })),
+      passes: result.passes.length,
+      incomplete: result.incomplete.map(issue => issue.id)
+    };
+  });
+  assert.deepEqual(accessibility.violations, [],
+    'axe-core WCAG 2.2 A/AA audit must have no violations');
+
   const extended = page.locator('#каталог-комнат details');
   assert.equal(await extended.evaluate(el => el.open), false, 'secondary catalogue is collapsed by default');
   assert.ok(await extended.locator('a').count() >= 20, 'secondary catalogue preserves its system links');
