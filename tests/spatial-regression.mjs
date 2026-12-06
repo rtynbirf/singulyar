@@ -38,6 +38,9 @@ assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
 assert.equal(versions.дом.версия, '11.79', 'registry release must match spatial increment');
 assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО СВЯЗИ');
 assert.equal(versions.дом.поколение_кэша, 'v262');
+assert.ok(communication.includes('data-реестр="версия">11.79'), 'communication page release label matches registry');
+assert.ok(communication.includes('data-реестр="такт">ПРОСТРАНСТВО СВЯЗИ'), 'communication page release name matches registry');
+assert.ok(communication.includes('data-реестр="кэш">v262'), 'communication page cache label matches registry');
 assert.ok(html.includes('data-реестр="версия">11.79'), 'static home release label matches registry');
 assert.ok(html.includes('data-реестр="такт">ПРОСТРАНСТВО СВЯЗИ'), 'static home release name matches registry');
 assert.ok(html.includes('data-реестр="кэш">v262'), 'static home cache label matches registry');
