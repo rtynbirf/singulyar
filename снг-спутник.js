@@ -110,7 +110,7 @@
       '.снг-спутник-титул{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#E8E8EA}' +
       '.снг-спутник-титул small{color:#9A9CA2;font-size:11px;margin-left:8px}' +
       '.снг-спутник-молчит{color:#9A9CA2;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-      '.снг-спутник-молчит a{color:#B08D57;font-weight:700;text-decoration:none}' +
+      '.снг-спутник-молчит a{color:#B08D57;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;min-height:24px;padding:0 4px}' +
       '.снг-спутник-линия{position:absolute;top:-1px;left:0;height:2px;background:#B08D57;width:0%;transition:width .4s linear}' +
       '.снг-спутник-дверь{color:#B08D57;text-decoration:none;font-weight:700;flex:none}' +
       '@media (max-width:640px){.снг-спутник-дверь{display:none}.снг-спутник-титул small{display:none}.снг-спутник-молчит{white-space:normal;overflow-wrap:anywhere;line-height:1.35}}';
@@ -180,6 +180,9 @@
         а.textContent = 'открыть СЦЕНУ';
         молчит.appendChild(а);
         линия.style.width = '0%';
+      }
+      if (typeof старая === 'number' && бар) {
+        document.body.style.paddingBottom = (старая + Math.max(62, бар.offsetHeight + 12)) + 'px';
       }
     }
 
