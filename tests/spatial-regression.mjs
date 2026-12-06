@@ -66,7 +66,8 @@ try {
   await extended.locator('summary').click();
   assert.equal(await extended.evaluate(el => el.open), true, 'secondary catalogue remains accessible on demand');
   await extended.locator('summary').click();
-
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(100);
 
   const widths = [320, 360, 390, 768, 1024, 1440];
   const layouts = [];
@@ -81,8 +82,8 @@ try {
         scrollWidth: document.documentElement.scrollWidth,
         columns: style.gridTemplateColumns.trim().split(/\s+/).length,
         bodyFont: getComputedStyle(document.body).fontSize,
-        titleTop: document.querySelector('#crystalTitle').getBoundingClientRect().top,
-        doorsTop: document.querySelector('#двериНаверх').getBoundingClientRect().top
+        titleTop: document.querySelector('#crystalTitle').getBoundingClientRect().top + scrollY,
+        doorsTop: document.querySelector('#двериНаверх').getBoundingClientRect().top + scrollY
       };
     });
     assert.ok(metrics.scrollWidth <= metrics.width, `horizontal overflow at ${width}px: ${metrics.scrollWidth}`);
