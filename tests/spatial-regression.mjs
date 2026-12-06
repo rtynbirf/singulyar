@@ -81,7 +81,7 @@ try {
     return { width: rect.width, height: rect.height, display: style.display, zIndex: style.zIndex };
   });
   assert.ok(wordmarkTarget.width >= 44 && wordmarkTarget.height >= 44,
-    \`home wordmark must be a comfortable 44px touch target: \${JSON.stringify(wordmarkTarget)}\`);
+    'home wordmark must be a comfortable 44px touch target: ' + JSON.stringify(wordmarkTarget));
   assert.equal(wordmarkTarget.display, 'inline-flex');
   assert.ok(Number(wordmarkTarget.zIndex) >= 1000, 'wordmark remains above decorative layers');
 
