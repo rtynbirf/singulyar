@@ -75,6 +75,16 @@ try {
   assert.equal(order.gridDisplay, 'grid');
   assert.equal(order.headingCount, 1, 'hub keeps one primary heading');
 
+  const wordmarkTarget = await page.locator('.home-wordmark').evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return { width: rect.width, height: rect.height, display: style.display, zIndex: style.zIndex };
+  });
+  assert.ok(wordmarkTarget.width >= 44 && wordmarkTarget.height >= 44,
+    \`home wordmark must be a comfortable 44px touch target: \${JSON.stringify(wordmarkTarget)}\`);
+  assert.equal(wordmarkTarget.display, 'inline-flex');
+  assert.ok(Number(wordmarkTarget.zIndex) >= 1000, 'wordmark remains above decorative layers');
+
   const semantics = await page.evaluate(() => {
     const controls = [...document.querySelectorAll('a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')];
     const unnamed = controls.filter(el => {
