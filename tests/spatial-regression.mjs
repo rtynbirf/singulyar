@@ -160,7 +160,7 @@ try {
   if (!await page.evaluate(() => !!navigator.serviceWorker.controller)) {
     await page.reload({ waitUntil: 'domcontentloaded' });
   }
-  await page.waitForFunction(() => !!navigator.serviceWorker?.controller, { timeout: 120000 });
+  await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 120000 });
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.locator('#crystalTitle').waitFor();
