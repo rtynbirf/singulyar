@@ -6,9 +6,13 @@ const root = process.cwd();
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'singulyar-spatial-v1.css'), 'utf8');
 const sw = fs.readFileSync(path.join(root, 'sw15.js'), 'utf8');
+const versions = JSON.parse(fs.readFileSync(path.join(root, 'data/versions.json'), 'utf8'));
 
 assert.match(html, /<link rel="stylesheet" href="singulyar-spatial-v1\.css">/, 'hub must load spatial stylesheet');
 assert.match(sw, /var S15_CACHE = 's15-orkestrator-v260'/, 'service-worker cache generation must be bumped');
+assert.equal(versions.дом.версия, '11.77', 'registry release must match spatial increment');
+assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО');
+assert.equal(versions.дом.поколение_кэша, 'v260');
 assert.equal((sw.match(/'\.\/singulyar-spatial-v1\.css'/g) || []).length, 2,
   'spatial stylesheet must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-spatial-v1\.css'/,
