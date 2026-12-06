@@ -277,10 +277,21 @@ try {
   const connectionLayouts = [];
   for (const width of [320, 390, 768, 1440]) {
     await connectionPage.setViewportSize({ width, height: 900 });
-    const metrics = await connectionPage.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth }));
-    assert.ok(metrics.scrollWidth <= metrics.width, `communication door has no horizontal overflow at ${width}px`);
+    const metrics = await connectionPage.evaluate(() => {
+      const offenders = [...document.querySelectorAll('body *')].map(el => {
+        const rect = el.getBoundingClientRect();
+        return {
+          tag: el.tagName, id: el.id, cls: typeof el.className === 'string' ? el.className : '',
+          left: Math.round(rect.left * 10) / 10, right: Math.round(rect.right * 10) / 10,
+          width: Math.round(rect.width * 10) / 10, position: getComputedStyle(el).position
+        };
+      }).filter(el => el.width > 0 && (el.left < -1 || el.right > innerWidth + 1)).slice(0, 16);
+      return { width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders };
+    });
+    assert.ok(metrics.scrollWidth <= metrics.width,
+      'communication door has no horizontal overflow at ' + width + 'px: ' + JSON.stringify(metrics));
     connectionLayouts.push(metrics);
-    if (width === 390 || width === 1440) {
+    if (width === 320 || width === 390 || width === 1440) {
       fs.mkdirSync('artifacts/spatial', { recursive: true });
       await connectionPage.screenshot({ path: `artifacts/spatial/connection-${width}.png`, fullPage: true });
     }
