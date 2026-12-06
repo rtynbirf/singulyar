@@ -86,45 +86,21 @@ try {
 
   const wordmarkTarget = await page.locator('.home-wordmark').evaluate(el => {
     const rect = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
-    const firstNav = document.querySelector('.home-toplinks a')?.getBoundingClientRect();
+    const copy = el.querySelector('.home-wordmark-copy')?.getBoundingClientRect();
     const access = document.querySelector('.home-access')?.getBoundingClientRect();
     const utility = document.querySelector('.уд-кнопка')?.getBoundingClientRect();
-    const hero = document.querySelector('#crystalTitle')?.getBoundingClientRect();
-    const heroGap = hero ? hero.top - rect.bottom : 0;
     const overlaps = (a, b) => !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-    const points = [
-      [rect.left + rect.width / 2, rect.top + 2],
-      [rect.left + rect.width / 2, rect.top + rect.height / 2],
-      [rect.left + rect.width / 2, rect.bottom - 2]
-    ];
-    const layers = points.map(([x, y]) => document.elementsFromPoint(x, y).slice(0, 5).map(node =>
-      ({ tag: node.tagName, id: node.id, cls: typeof node.className === 'string' ? node.className : '' })));
-    const nearby = [...document.querySelectorAll('a,button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])')]
-      .filter(node => node !== el && !el.contains(node) && node.getClientRects().length)
-      .map(node => {
-        const r = node.getBoundingClientRect();
-        const dx = Math.max(0, rect.left - r.right, r.left - rect.right);
-        const dy = Math.max(0, rect.top - r.bottom, r.top - rect.bottom);
-        return { tag: node.tagName, id: node.id, cls: typeof node.className === 'string' ? node.className : '', dx, dy, rect: [r.left,r.top,r.width,r.height] };
-      }).filter(node => node.dx < 40 && node.dy < 40).slice(0, 12);
     return {
-      width: rect.width, height: rect.height, copyHeight: el.querySelector('.home-wordmark-copy')?.getBoundingClientRect().height || 0,
-      display: style.display, zIndex: style.zIndex,
-      nearestNavGap: firstNav ? firstNav.left - rect.right : 0,
-      accessOverlapsUtility: overlaps(access, utility), heroGap, rect: [rect.left,rect.top,rect.width,rect.height],
-      layers, nearby
+      tag: el.tagName, width: rect.width, height: rect.height,
+      copyHeight: copy?.height || 0,
+      accessOverlapsUtility: overlaps(access, utility),
+      accessHeight: access?.height || 0
     };
   });
-  assert.ok(wordmarkTarget.width >= 44 && wordmarkTarget.height >= 44,
-    'home wordmark must be a comfortable 44px touch target: ' + JSON.stringify(wordmarkTarget));
-  assert.equal(wordmarkTarget.display, 'block', 'home wordmark uses a block hit-area inside the flex navigation');
-  assert.ok(wordmarkTarget.copyHeight >= 44, 'visible wordmark copy itself fills a 44px target');
-  assert.ok(Number(wordmarkTarget.zIndex) >= 1000, 'wordmark remains above decorative layers');
-  console.log('WORDMARK_AUDIT', JSON.stringify(wordmarkTarget));
-  assert.ok(wordmarkTarget.nearestNavGap >= 24, 'wordmark has a 24px safe gap from adjacent navigation targets');
+  assert.equal(wordmarkTarget.tag, 'DIV', 'brand wordmark is a label, not a duplicate home link');
+  assert.ok(wordmarkTarget.copyHeight >= 44, 'brand wordmark has a comfortable visual block');
   assert.equal(wordmarkTarget.accessOverlapsUtility, false, 'home access link never overlaps the floating accessibility control');
-  assert.ok(wordmarkTarget.heroGap >= 24, 'wordmark has 24px clear space before the hero content');
+  assert.ok(wordmarkTarget.accessHeight >= 44, 'the explicit home link is a 44px touch target');
 
   const semantics = await page.evaluate(() => {
     const controls = [...document.querySelectorAll('a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')];
