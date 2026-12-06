@@ -33,6 +33,8 @@ assert.ok(communicationHead.lastIndexOf('singulyar-22-redesign-v1.css') > commun
   'communication spatial stylesheet loads after legacy inline styles');
 assert.equal((communication.match(/<details class="sng-спойлер"[^>]*open/g) || []).length, 1,
   'only the channel chooser is expanded by default');
+assert.equal((communication.match(/<details\\b/g) || []).length, (communication.match(/<\\/details>/g) || []).length,
+  'communication page has balanced details opening and closing tags');
 assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
   'section labels must be real details summaries, not orphan summary elements');
 assert.equal(versions.дом.версия, '11.79', 'registry release must match spatial increment');
