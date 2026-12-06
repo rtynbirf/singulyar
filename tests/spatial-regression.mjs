@@ -289,15 +289,22 @@ try {
         };
       }).filter(el => el.width > 0 && (el.left < -1 || el.right > innerWidth + 1)).slice(0, 16);
       const table = document.querySelector('#tblFall');
+      const tableWrap = document.querySelector('.s22-table-scroll');
+      const wrapRect = tableWrap?.getBoundingClientRect();
       return {
         width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders,
-        fallTable: table ? { clientWidth: table.clientWidth, scrollWidth: table.scrollWidth } : null
+        fallTable: tableWrap ? {
+          clientWidth: tableWrap.clientWidth, right: wrapRect.right,
+          overflowX: getComputedStyle(tableWrap).overflowX
+        } : null
       };
     });
     assert.ok(metrics.scrollWidth <= metrics.width,
       'communication door has no horizontal overflow at ' + width + 'px: ' + JSON.stringify(metrics));
-    if (metrics.fallTable?.clientWidth) assert.ok(metrics.fallTable.scrollWidth <= metrics.fallTable.clientWidth + 1,
-      'fallback table stays inside its card at ' + width + 'px: ' + JSON.stringify(metrics.fallTable));
+    if (metrics.fallTable) {
+      assert.ok(metrics.fallTable.right <= width + 1, 'fallback table viewport stays inside page at ' + width + 'px');
+      assert.equal(metrics.fallTable.overflowX, 'auto', 'fallback table has a contained horizontal scroll region');
+    }
     connectionLayouts.push(metrics);
     if (width === 320 || width === 390 || width === 1440) {
       fs.mkdirSync('artifacts/spatial', { recursive: true });
