@@ -10,6 +10,9 @@ const versions = JSON.parse(fs.readFileSync(path.join(root, 'data/versions.json'
 
 assert.ok(html.includes('<link rel="stylesheet" href="singulyar-spatial-v1.css">'), 'hub must load spatial stylesheet');
 assert.ok(html.includes('<link rel="stylesheet" href="singulyar-home-redesign-v1.css">'), 'hub must load redesigned home stylesheet');
+const homeHead = html.slice(0, html.indexOf('</head>'));
+assert.ok(homeHead.lastIndexOf('singulyar-home-redesign-v1.css') > homeHead.lastIndexOf('</style>'),
+  'home spatial stylesheet loads after legacy inline styles');
 assert.match(sw, /var S15_CACHE = 's15-orkestrator-v262'/, 'service-worker cache generation must be bumped');
 assert.equal((sw.match(/'\.\/forge-hand\.js'/g) || []).length, 2,
   'shared hand navigation script must be in both S15_CORE and mandatory offline shell');
