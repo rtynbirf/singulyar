@@ -11,6 +11,10 @@ const versions = JSON.parse(fs.readFileSync(path.join(root, 'data/versions.json'
 assert.ok(html.includes('<link rel="stylesheet" href="singulyar-spatial-v1.css">'), 'hub must load spatial stylesheet');
 assert.ok(html.includes('<link rel="stylesheet" href="singulyar-home-redesign-v1.css">'), 'hub must load redesigned home stylesheet');
 assert.match(sw, /var S15_CACHE = 's15-orkestrator-v262'/, 'service-worker cache generation must be bumped');
+assert.equal((sw.match(/'\.\/СИНГУЛЯР_22_СВЯЗЬ\.html'/g) || []).length, 2,
+  'communication page must be in both S15_CORE and mandatory offline shell');
+assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/СИНГУЛЯР_22_СВЯЗЬ\.html'/,
+  'communication page must be mandatory for a valid offline install');
 assert.equal((sw.match(/'\.\/singulyar-22-redesign-v1\.css'/g) || []).length, 2,
   'communication redesign stylesheet must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-22-redesign-v1\.css'/,
