@@ -60,6 +60,31 @@ try {
   assert.equal(order.gridDisplay, 'grid');
   assert.equal(order.headingCount, 1, 'hub keeps one primary heading');
 
+  const semantics = await page.evaluate(() => {
+    const controls = [...document.querySelectorAll('a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')];
+    const unnamed = controls.filter(el => {
+      const name = el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') ||
+        el.getAttribute('title') || el.innerText || el.value ||
+        el.querySelector('img[alt]')?.getAttribute('alt') || '';
+      return !name.trim();
+    }).map(el => el.outerHTML.slice(0, 180));
+    return {
+      unnamed,
+      imagesWithoutAlt: [...document.images].filter(img => !img.hasAttribute('alt')).length,
+      mainLandmarks: document.querySelectorAll('main').length,
+      navLandmarks: document.querySelectorAll('nav').length
+    };
+  });
+  assert.deepEqual(semantics.unnamed, [], 'interactive controls expose an accessible name');
+  assert.equal(semantics.imagesWithoutAlt, 0, 'images expose alt text (empty alt allowed)');
+  assert.ok(semantics.mainLandmarks >= 1, 'page exposes a main landmark');
+  await page.keyboard.press('Tab');
+  const firstFocus = await page.evaluate(() => ({
+    tag: document.activeElement?.tagName,
+    visible: !!document.activeElement && document.activeElement.getClientRects().length > 0
+  }));
+  assert.equal(firstFocus.visible, true, 'keyboard Tab reaches a visible focus target');
+
   const extended = page.locator('#каталог-комнат details');
   assert.equal(await extended.evaluate(el => el.open), false, 'secondary catalogue is collapsed by default');
   assert.ok(await extended.locator('a').count() >= 20, 'secondary catalogue preserves its system links');
