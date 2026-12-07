@@ -1017,6 +1017,50 @@ html[data-env="тв"] .langgrid{max-height:52vh}
   .kinvite .ki-btns button{min-height:44px;padding:9px 13px;border-radius:11px;border:1px solid rgba(176,141,87,.45);background:rgba(176,141,87,.12);color:#f1e3ac;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
   .kinvite .ki-x{margin-left:auto;border:0;background:none;color:#9B9B9B;font-size:13px;cursor:pointer;text-decoration:underline;min-height:44px}
   .kinvite .ki-hidden{letter-spacing:.3em;color:#6E6E70}
+
+/* ============================================================
+   ЛАТКА С196 «ДОСТУПНО БЕЗ ОГОВОРОК» · 2026-12-07 · forced-colors на слоях ЛАДОМА ·31
+   ------------------------------------------------------------
+   Граница С195 («страницы ЛАДОМА ·31 несут свои слои (sngAdaptStyle/
+   kv12style) — раскатка туда отдельный ход») исполнена этим ходом.
+   Дефект-улика — тот же класс, что C-30 хаба (замер 2026-12-07):
+   4 титула-клипа (#start h1/.bravo — хром-серебро, #start h1 em — золото,
+   #bravo h1 — золото/коралл/лиловый, dialog h3 — перелив) и инжект
+   .kv31-p-big держат background-clip:text + color:transparent → в
+   Windows HCM фон снесён, текст растворяется. Стекло пульта и диалогов
+   (rgba-фоны + backdrop-filter) теряет опору; до латки forced-colors-
+   деклараций на странице: 0.
+   После: только системные цвета (Canvas/CanvasText/ButtonFace/ButtonText/
+   Highlight/HighlightText) — без хардкода, тему подставляет сам режим.
+   Активная вкладка пульта = Highlight/HighlightText (выбор виден).
+   Приёмка (правило 23): Windows → Контрастные темы → применить:
+   а) титул и браво читаются; б) пульт — рамки, активная вкладка
+      Highlight; в) фокус = Highlight.
+   ============================================================ */
+@media (forced-colors: active){
+  /* 1. ТИТУЛЫ-КЛИПЫ — были невидимы; вернуть канонический текст */
+  #start h1,.bravo{background:none!important;background-clip:border-box;-webkit-background-clip:border-box;-webkit-text-fill-color:CanvasText!important;color:CanvasText!important;text-shadow:none!important}
+  #start h1 em{background:none!important;-webkit-background-clip:border-box;-webkit-text-fill-color:CanvasText!important;color:CanvasText!important}
+  #bravo h1,.bravo{background:none!important;-webkit-background-clip:border-box;-webkit-text-fill-color:CanvasText!important;color:CanvasText!important;text-shadow:none!important}
+  dialog h3{background:none!important;-webkit-background-clip:border-box;-webkit-text-fill-color:CanvasText!important;color:CanvasText!important;animation:none!important;text-shadow:none!important}
+  .kv31-p-big{background:none!important;-webkit-text-fill-color:CanvasText!important;color:CanvasText!important;text-shadow:none!important}
+  /* 2. СТЕКЛО ДИАЛОГОВ И ПАНЕЛЕЙ — фон-стекло исчезает; вернуть опору */
+  dialog{background:Canvas!important;border:1px solid CanvasText!important;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+  dialog::backdrop{background:Canvas!important}
+  dialog#panel{background:Canvas!important;border:none;box-shadow:none}
+  dialog#panel .p-справка{border-left:1px solid CanvasText!important}
+  #sceneRow{background:Canvas!important;border:1px solid CanvasText!important;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+  .brstats div{background:Canvas!important;border:1px solid CanvasText!important;box-shadow:none}
+  /* 3. КНОПКИ — системные пары; активная вкладка пульта = Highlight */
+  #sceneRow button{background:ButtonFace!important;border:1px solid ButtonText!important;color:ButtonText!important;text-shadow:none!important}
+  .friends button{background:ButtonFace!important;border:1px solid ButtonText!important;color:ButtonText!important;box-shadow:none}
+  .clap{background:ButtonFace!important;border:1px solid ButtonText!important;color:ButtonText!important;box-shadow:none}
+  .p-tabs button,.pgroup button,.seg button{background:ButtonFace!important;color:ButtonText!important;border:1px solid ButtonText!important;text-shadow:none!important;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;animation:none!important}
+  .p-tabs button.on,.pgroup button.on,.seg button.on{background:Highlight!important;color:HighlightText!important;border:1px solid HighlightText!important}
+  /* 4. ФОКУС — единый Highlight (правило дома: фокус виден всегда) */
+  :where(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid Highlight!important;outline-offset:2px}
+}
+
 </style>
 </head>
 <body data-mode="start" data-scene="party" class="">
