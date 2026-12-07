@@ -34,9 +34,10 @@ h1{font-size:clamp(24px,4vw,34px);line-height:1.2;margin:0 0 6px}
 h2{font-size:17px;margin:0 0 10px;color:var(--teal2);font-family:var(--mono);letter-spacing:.04em}
 h3{font-size:15px;margin:12px 0 6px}
 p{margin:8px 0}
-.hint{color:var(--dim);font-size:13.5px}
+.hint{color:var(--dim);font-size:13.5px;overflow-wrap:anywhere}/* С196c: длинные токены (имена стражей/файлов) не растягивают тело: WCAG 1.4.10 reflow, страж 320px */
 .mono{font-family:var(--mono);font-size:12.5px}
 section.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}
+main.s22-page{overflow-x:clip}/* С196c: клип на композиторе — ни один ребёнок не растягивает тело (страж 320px) */
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .grow{flex:1 1 160px}
@@ -68,7 +69,7 @@ table.fall{width:100%;border-collapse:collapse;font-size:13.5px}
 table.fall td,table.fall th{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
 table.fall th{color:var(--teal2);font-family:var(--mono);font-size:12px}
 video{width:100%;max-height:260px;background:#0A0A0C;border:1px solid var(--line);border-radius:12px}
-pre.contract{white-space:pre-wrap;background:#0A0A0C;border:1px solid var(--line);border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.5;overflow:auto}
+pre.contract{white-space:pre-wrap;background:#0A0A0C;border:1px solid var(--line);border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.5;overflow:auto;max-width:100%}
 ul.bounds{list-style:none;margin:0;padding:0}
 ul.bounds li{padding:7px 0;border-bottom:1px dashed rgba(255,255,255,.06);font-size:14px}
 .btn-file{display:inline-flex;align-items:center;cursor:pointer;font:inherit;color:var(--tx);background:#121418;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
