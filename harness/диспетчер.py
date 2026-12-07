@@ -235,6 +235,7 @@ def main():
     ap.add_argument("--repo", required=True, help="путь к локальному клону дома")
     ap.add_argument("--live", action="store_true", help="посадка: ветка + PR + диспатч проверяющего (GT в env)")
     ap.add_argument("--branch", default=None, help="имя ветки хода (live)")
+    ap.add_argument("--keep", action="store_true", help="debug: не убирать пузырь (путь в вердикте)")
     args = ap.parse_args()
 
     token = os.environ.get("GT", "")
@@ -435,7 +436,8 @@ def main():
             ex.kill()
         except NameError:
             pass
-        run(["git", "-C", args.repo, "worktree", "remove", "--force", bubble], check=False)
+        if not args.keep:
+            run(["git", "-C", args.repo, "worktree", "remove", "--force", bubble], check=False)
         run(["git", "-C", args.repo, "worktree", "prune"], check=False)
         print(json.dumps(verdict, ensure_ascii=False, indent=1))
         os.makedirs("/tmp/mvah-verdicts", exist_ok=True)
