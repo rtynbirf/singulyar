@@ -337,15 +337,8 @@ def main():
         _w(os.path.join(deliver_dir, "свидетельство.md"), wit_md)
         _w(os.path.join(deliver_dir, "run.json"), run_json)
 
-        # --- дифф-граница: состав == deliverables (честно, до файла)
-        deliverables = sorted(task["deliverable_paths"])
-        actual = sorted(status_all(bubble))
-        if actual != deliverables:
-            verdict.update(reason=f"дифф ≠ декрете: лишнее {set(actual) - set(deliverables)}, "
-                                 f"недостающее {set(deliverables) - set(actual)}")
-            raise RuntimeError(verdict["reason"])
-
         # --- META-пломба с хэшами тел (кроме самого журнала — само-ссылка запрещена)
+        deliverables = sorted(task["deliverable_paths"])
         files_map = {}
         for rel in deliverables:
             if rel.endswith("receipts.jsonl") or rel.endswith("receipts.jsonl.head"):
@@ -353,9 +346,17 @@ def main():
             with open(os.path.join(bubble, rel), "rb") as f:
                 files_map[rel] = sha(f.read())
         log.mint(kind="META", op="deliverables", files=files_map)
-        # копия журнала + якорь в пузырь — свидетельство несёт свою цепь
+        # копия журнала + якорь в пузырь — свидетельство несёт свою цепь (с пломбой, без handoff)
         shutil.copy2(log_path, os.path.join(bubble, deliver_dir, "receipts.jsonl"))
         shutil.copy2(log_path + ".head", os.path.join(bubble, deliver_dir, "receipts.jsonl.head"))
+
+        # --- дифф-граница: состав == deliverables (честно, до файла)
+        actual = sorted(status_all(bubble))
+        if actual != deliverables:
+            verdict.update(reason=f"дифф ≠ декрете: лишнее {set(actual) - set(deliverables)}, "
+                                 f"недостающее {set(deliverables) - set(actual)}")
+            raise RuntimeError(verdict["reason"])
+
         log.mint(kind="META", op="handoff", to="проверяющий",
                  mode="полный", journal=deliver_dir + "/receipts.jsonl")
 
