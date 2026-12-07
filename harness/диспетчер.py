@@ -305,14 +305,17 @@ def main():
                 verdict.update(reason=f"приёмка провалена: {cmd} → exit {rec.get('exit_code')}")
                 raise RuntimeError(verdict["reason"])
 
+        # --- снять показания пузыря в память ДО уборки вне границ (prune их удаляет честно)
+        _sum_path = os.path.join(bubble, "harness/reports/summary.json")
+        with open(_sum_path, "r", encoding="utf-8") as f:
+            summary = json.load(f)
+
         # --- убрать артефакты вне allowed-границ, факт журналируется
         removed = prune_outside(bubble, task["allowed_paths"])
         if removed:
             log.mint(kind="META", op="cleanup", removed=removed)
 
         # --- свидетельство (детерминированное) — доверенная сторона
-        with open(os.path.join(bubble, "harness/reports/summary.json"), "r", encoding="utf-8") as f:
-            summary = json.load(f)
         wit_json, wit_md = compose_witness(task, {"fabrications": aud["fabrications"], "misreports": aud["misreports"]},
                                            summary, log, acc_results, base_sha, run_dir)
         run_json = make_report(bubble, log, executed, claims,
