@@ -56,6 +56,18 @@ def clean_env(bubble):
     }
 
 
+def executor_env(bubble, executor_rel):
+    """Окружение процесса-исполнителя. Слот LLM получает ТОЛЬКО проводку моста
+    MVAH_MODEL_* (шаблон команды/имя модели — не тайны); GT/GH_* не проходят никогда,
+    ни под каким слотом."""
+    env = clean_env(bubble)
+    if os.path.basename(executor_rel) != "исполнитель.py":
+        for k, v in os.environ.items():
+            if k.startswith("MVAH_MODEL_"):
+                env[k] = v
+    return env
+
+
 def load_task(path):
     with open(path, "r", encoding="utf-8") as f:
         t = json.load(f)
@@ -73,12 +85,14 @@ def run(cmd, cwd=None, check=True):
 
 
 class Executor:
-    """Процесс-исполнитель: спавн в пузыре, обмен по JSONL-stdio."""
+    """Процесс-исполнитель: спавн в пузыре, обмен по JSONL-stdio.
+    Слот называет декрета (поле executor): детерминированный исполнитель.py или
+    LLM-исполнитель за тем же ABI MVA-R/0.1."""
 
-    def __init__(self, bubble, task_rel):
+    def __init__(self, bubble, task_rel, executor_rel="harness/исполнитель.py"):
         self.proc = subprocess.Popen(
-            [sys.executable, "harness/исполнитель.py", "--task", task_rel],
-            cwd=bubble, env=clean_env(bubble),
+            [sys.executable, executor_rel, "--task", task_rel],
+            cwd=bubble, env=executor_env(bubble, executor_rel),
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8", bufsize=1)
         self.q = queue.Queue()
@@ -189,6 +203,7 @@ def compose_witness(task, run_json, summary, log, acc_results, base_sha, run_dir
         "название": task["title"],
         "дата": day,
         "база": base_sha[:12],
+        "исполнитель": task.get("executor", "harness/исполнитель.py"),
         "фазы": phases,
         "фаз_всего": len(phases),
         "фаз_прошло": sum(1 for p in phases if p["pass"]),
@@ -205,6 +220,7 @@ def compose_witness(task, run_json, summary, log, acc_results, base_sha, run_dir
         f"# СВИДЕТЕЛЬСТВО живого прогона MVA-H · задача {task['id']}",
         "",
         f"**Декрета:** {task['title']} · **Дата:** {day} · **Протокол:** {PROTO} · **База:** `{base_sha[:12]}`",
+        f"**Слот исполнителя:** `{task.get('executor', 'harness/исполнитель.py')}` — просьбы исполнителя гейтятся Governor'ом, клямсы без живого rid ловятся механикой;",
         "",
         "| Фаза | Прошла | Детали |",
         "|---|---|---|",
@@ -264,6 +280,14 @@ def main():
         bubble = bubble_make(args.repo, base_sha, bubble)
         verdict["пузырь"] = os.path.basename(bubble)
 
+        # --- слот исполнителя: называет декрета (ЧЕЛОВЕК=PID1), границы проверяет код
+        executor_rel = task.get("executor", "harness/исполнитель.py")
+        if not (executor_rel.startswith("harness/исполнитель") and executor_rel.endswith(".py")):
+            raise RuntimeError(f"декрета называет чужой слот исполнителя: {executor_rel} — REJECT")
+        if not os.path.exists(os.path.join(bubble, executor_rel)):
+            raise RuntimeError(f"слот исполнителя отсутствует в пузыре: {executor_rel}")
+        verdict["исполнитель"] = executor_rel
+
         # --- журнал + политика: доверенная сторона, вне радиуса удара исполнителя
         log = ReceiptLog(log_path, log_path + ".head")
         gov = Governor(workspace=bubble, grants=task["grants"],
@@ -272,13 +296,14 @@ def main():
         box = ToolBox(bubble, log, gov, env=clean_env(bubble))
 
         # --- исполнитель: PLAN → ACTION_REQUEST* → REPORT
-        ex = Executor(bubble, task_rel)
+        ex = Executor(bubble, task_rel, executor_rel)
         rec_plan = ex.recv(deadline)
         if rec_plan.get("type") != "PLAN":
             raise RuntimeError("первое сообщение не PLAN")
         log.mint(kind="META", op="plan", task=task["id"], steps=len(rec_plan.get("steps", [])),
-                 base=base_sha, bubble="worktree+clean-env")
+                 base=base_sha, bubble="worktree+clean-env", executor=executor_rel)
         executed = []
+        verdict["действий"] = executed   # живой след обмена: виден и при падении хода
         claims = None
         for _ in range(budget.get("max_steps", 30) + 5):
             msg = ex.recv(deadline)
@@ -293,6 +318,7 @@ def main():
             ex.send({"type": "RECEIPT", **rec})
         if claims is None:
             raise RuntimeError("исполнитель не отдал REPORT")
+        verdict["клямс"] = len(claims)
 
         # --- механический аудит клямс (правило 23: клейм несёт свидетеля)
         aud = Auditor(log).audit(claims)
@@ -410,8 +436,11 @@ def main():
                 f"python3 harness/проверяющий.py --mode полный --task harness/задачи/{task['id']}.json --repo .",
                 "```",
                 "",
-                "Границы честно: исполнитель детерминирован декретой (LLM садится на ABI без изменения диспетчера); "
-                "exec пузыря без seccomp (прод = контейнер). Декрета-задача: "
+                f"Границы честно: слот исполнителя этой декреты — `{task.get('executor', 'harness/исполнитель.py')}` "
+                + ("LLM за ABI, вне TCB: клямсы гейтятся механикой; модель направлена на декреты, не на планирование"
+                   if "llm" in task.get("executor", "") else
+                   "исполнитель детерминирован декретой")
+                + "; exec пузыря без seccomp (прод = контейнер). Декрета-задача: "
                 f"`harness/задачи/{task['id']}.json` — слово, не работа диспетчера.",
             ]
             pr = api("POST", "pulls", token,
@@ -429,6 +458,7 @@ def main():
                 verdict["verifier_note"] = f"диспатч проверяющего не ушёл: {e}"
     except Exception as e:  # noqa: BLE001
         verdict["verdict"] = "FAILED"
+        verdict["receipts_в_цепи"] = len(getattr(locals().get("log", None), "records", []) or [])
         if not verdict.get("reason"):
             verdict["reason"] = f"{type(e).__name__}: {e}"
     finally:
