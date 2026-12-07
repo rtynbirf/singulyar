@@ -1,0 +1,65 @@
+name: EIR Runtime Conformance
+
+on:
+  pull_request:
+    paths:
+      - 'БИБЛИОТЕКИ/рантайм-намерений/**'
+      - 'singulyar-modules.js'
+      - 'index.html'
+      - 'noo-kernel.js'
+      - 'СИНГУЛЯР_20_ФОНЕТИКА.html'
+      - 'СИНГУЛЯР_21_ОБЩЕНИЕ.html'
+      - 'СИНГУЛЯР_24_ПОЧТА.html'
+      - 'ИНСТРУМЕНТЫ/test_intent_everyday.js'
+      - 'ИНСТРУМЕНТЫ/test_intent_browser.cjs'
+      - '.github/workflows/eir-runtime.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  eir-runtime:
+    name: EIR unit, durability and integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Run SNG, S20 and S24 adapter contract tests
+        run: node --test "БИБЛИОТЕКИ/рантайм-намерений/tests/test_sng_eir_adapter.cjs" "БИБЛИОТЕКИ/рантайм-намерений/tests/test_s24_draft_adapter.cjs" "БИБЛИОТЕКИ/рантайм-намерений/tests/test_s20_phonetics_adapter.cjs"
+      - name: Run everyday routing and page contract tests
+        run: node --test "ИНСТРУМЕНТЫ/test_intent_everyday.js"
+      - name: Install browser test dependency
+        run: npm install --no-save --package-lock=false playwright@1.56.1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run live browser-to-local-EIR flow
+        run: node "БИБЛИОТЕКИ/рантайм-намерений/tests/test_sng_eir_browser.cjs"
+      - name: Run live S24 door adapter probe
+        run: node "БИБЛИОТЕКИ/рантайм-намерений/tests/test_s24_draft_browser.cjs"
+      - name: Run live S20 phonetics door adapter
+        run: node "БИБЛИОТЕКИ/рантайм-намерений/tests/test_s20_phonetics_browser.cjs"
+      - name: Run S21 brain-door browser flow
+        run: node "ИНСТРУМЕНТЫ/test_intent_browser.cjs"
+      - name: Run EIR suite and integration slice
+        working-directory: БИБЛИОТЕКИ/рантайм-намерений
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 scripts/check.py
+      - name: Preserve EIR test report, validation and checksum evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eir-test-evidence-${{ github.sha }}
+          path: |
+            БИБЛИОТЕКИ/рантайм-намерений/docs/TEST_REPORT.md
+            БИБЛИОТЕКИ/рантайм-намерений/docs/VALIDATION.md
+            БИБЛИОТЕКИ/рантайм-намерений/SHA256SUMS.txt
+          if-no-files-found: warn
+          retention-days: 30

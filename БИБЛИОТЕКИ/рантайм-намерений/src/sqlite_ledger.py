@@ -6,7 +6,7 @@
   unless a checkpoint was stored elsewhere (see checkpoint()/verify_against()).
 """
 from __future__ import annotations
-import json, sqlite3, time
+import json, sqlite3, time, threading
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -20,7 +20,9 @@ class LedgerIntegrityError(RuntimeError):
 class SQLiteEvidenceLedger:
     def __init__(self, path):
         self.path = str(path)
-        self.db = sqlite3.connect(self.path, isolation_level=None)
+        self._lock = threading.RLock()
+        # The local HTTP server dispatches requests on worker threads; callers serialize writes.
+        self.db = sqlite3.connect(self.path, isolation_level=None, check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.execute("""CREATE TABLE IF NOT EXISTS evidence_events (
@@ -57,19 +59,20 @@ class SQLiteEvidenceLedger:
 
     def append(self, event_type: str, payload: Dict[str, Any]):
         payload = json.loads(_canonical(payload))
-        self.db.execute("BEGIN IMMEDIATE")
-        try:
-            row = self.db.execute("SELECT seq, event_hash FROM evidence_events ORDER BY seq DESC LIMIT 1").fetchone()
-            seq, prev = (0, ZERO_HASH) if row is None else (row[0] + 1, row[1])
-            body = {"seq": seq, "prev_hash": prev, "type": event_type, "payload": payload, "time_ns": time.time_ns()}
-            digest = _hash_event(body)
-            self.db.execute("INSERT INTO evidence_events VALUES (?,?,?,?,?,?)",
-                            (seq, prev, event_type, _canonical(payload), body["time_ns"], digest))
-            self.db.execute("COMMIT")
-        except BaseException:
-            self.db.execute("ROLLBACK")
-            raise
-        return dict(body, hash=digest)
+        with self._lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self.db.execute("SELECT seq, event_hash FROM evidence_events ORDER BY seq DESC LIMIT 1").fetchone()
+                seq, prev = (0, ZERO_HASH) if row is None else (row[0] + 1, row[1])
+                body = {"seq": seq, "prev_hash": prev, "type": event_type, "payload": payload, "time_ns": time.time_ns()}
+                digest = _hash_event(body)
+                self.db.execute("INSERT INTO evidence_events VALUES (?,?,?,?,?,?)",
+                                (seq, prev, event_type, _canonical(payload), body["time_ns"], digest))
+                self.db.execute("COMMIT")
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+            return dict(body, hash=digest)
 
     def verify(self) -> bool:
         try:

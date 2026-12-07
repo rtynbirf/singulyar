@@ -4,7 +4,7 @@
 <!--СНГ:КОРД--><!-- страховочный корд дома — общий файл --><script src="./cord.js"></script><!--/СНГ:КОРД-->
 
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; manifest-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; manifest-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; connect-src 'self' http://127.0.0.1:8765 http://localhost:8765">
 <script type="speculationrules" id="sg-предчувствие">
 {"prefetch":[{"source":"document","where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/*.(md|json|txt|webp|png|jpg|jpeg|mp3|webm|js|css|ico|svg|xml|wasm|mjs|srt|xlsx|pdf|docx)"}}]},"eagerness":"moderate"}]}
 </script>
@@ -484,7 +484,7 @@ html.уд-тихо{scroll-behavior:auto}
             ответ.appendChild(p);
           } else {
             нашёл.forEach(function(д){
-              var a=document.createElement('a'); a.href=д.файл;
+              var a=document.createElement('a'); a.href=д.файл+(д.id==='s21' ? '#запрос=' + encodeURIComponent(ввод.value.trim()) : '');
               a.title='Дверь '+д.номер+' '+д.имя+': '+(д.кратко||'автономная комната дома')+'. Открыть комнату.';
               var i=document.createElement('i'); i.textContent=д.номер;
               var b=document.createElement('b'); b.textContent=д.имя;
@@ -492,6 +492,37 @@ html.уд-тихо{scroll-behavior:auto}
               a.appendChild(i); a.appendChild(b); a.appendChild(sp);
               ответ.appendChild(a);
             });
+            /* Отдельное явное действие: отправить только предложение маршрута в локальный EIR.
+               Никакая дверь не запускается автоматически; аудит результата остаётся отдельным шагом. */
+            if(window.SNG_EIR_ADAPTER && typeof window.SNG_EIR_ADAPTER.dispatchLocal==='function'){
+              var передать=document.createElement('button');
+              передать.type='button'; передать.className='намерение-сам';
+              передать.textContent='Передать предложение в локальный EIR';
+              var состояние=document.createElement('p');
+              состояние.setAttribute('role','status'); состояние.setAttribute('aria-live','polite');
+              состояние.style.margin='8px 0 0'; состояние.style.color='#8A9099';
+              передать.addEventListener('click',function(){
+                if(!window.crypto || typeof window.crypto.randomUUID!=='function'){
+                  состояние.textContent='Браузер не предоставил идентификатор задачи; отправка не выполнена.';
+                  return;
+                }
+                передать.disabled=true; состояние.textContent='Передаю предложение локальному EIR…';
+                window.SNG_EIR_ADAPTER.dispatchLocal(SNG,ввод.value.trim(),{
+                  taskId:'sng-'+window.crypto.randomUUID()
+                }).then(function(итог){
+                  if(итог.status==='PARTIAL' && итог.runtime_state==='CONFIRMED'){
+                    состояние.textContent='Локальный EIR принял маршрут и подтвердил запись постусловием. Независимый аудит ожидает; дверь не запускалась.';
+                  } else if(итог.status==='TRANSPORT_UNKNOWN' || итог.status==='UNAVAILABLE'){
+                    состояние.textContent='Локальный EIR недоступен или ответ не получен. Запустите локальный сервис; автоматического повтора нет.';
+                  } else {
+                    состояние.textContent='EIR: '+String(итог.status||'UNKNOWN')+'. '+String(итог.reason||'');
+                  }
+                }).catch(function(){
+                  состояние.textContent='Не удалось получить подтверждённый результат от локального EIR.';
+                }).finally(function(){ передать.disabled=false; });
+              });
+              ответ.appendChild(передать); ответ.appendChild(состояние);
+            }
           }
         });
         сам.addEventListener('click',function(){
@@ -835,6 +866,7 @@ try{
   }catch(е0){}
 })();
 </script>
+<script defer src="./БИБЛИОТЕКИ/рантайм-намерений/src/sng_eir_adapter.js"></script>
 <script defer src="./singulyar-modules.js"></script>
 <script defer src="./singulyar-ux-engine-v9.js"></script>
 <script defer src="./js/sg-registry.js"></script>
