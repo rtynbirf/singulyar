@@ -25,8 +25,9 @@ import os
 import py_compile
 import subprocess
 import sys
+import tempfile
 
-PYC_NULL = os.devnull
+PYC_NULL = os.path.join(tempfile.gettempdir(), "mvah-pyc-null.pyc")  # 3.12 не пишет в /dev/null
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from receipts import ReceiptLog, sha  # noqa: E402
