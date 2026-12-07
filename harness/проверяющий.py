@@ -136,12 +136,18 @@ def full(repo, task_rel, base=None):
 
     # 5. дифф-граница: состав хода == декрете
     if base:
-        d = subprocess.run(["git", "-C", repo, "diff", "--name-only", f"{base}..HEAD"],
+        d = subprocess.run(["git", "-c", "core.quotepath=false", "-C", repo, "diff", "--name-only", f"{base}..HEAD"],
                            capture_output=True, text=True)
         if d.returncode != 0:
             out.append(check("дифф-граница", False, f"git diff провалился: {d.stderr[:150]}"))
         else:
-            paths = [p for p in d.stdout.splitlines() if p.strip()]
+            paths = []
+            for p in d.stdout.splitlines():
+                p = p.strip()
+                if p.startswith('"') and p.endswith('"'):
+                    p = p[1:-1].encode().decode("unicode_escape").encode("latin-1").decode("utf-8")
+                if p:
+                    paths.append(p)
             allowed = set(task["allowed_paths"]) | set(task["deliverable_paths"])
             outside = [p for p in paths if not any(fnmatch.fnmatch(p, pat) for pat in allowed)]
             out.append(check("дифф-граница (ход ⊆ декрете)", not outside,
