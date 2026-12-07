@@ -1,0 +1,3 @@
+{"action_id": "S1-a1", "exit_code": 0, "op": "run", "rid": "R0002", "status": "OK", "tool": "exec"}
+{"action_id": "S2-a1", "op": "write", "rid": "R0003", "status": "OK", "tool": "fs"}
+{"action_id": "S3-a1", "op": "write", "rid": "R0004", "status": "OK", "tool": "fs"}
