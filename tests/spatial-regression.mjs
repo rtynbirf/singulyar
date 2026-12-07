@@ -301,8 +301,11 @@ try {
       const tableWrap = document.querySelector('.s22-table-scroll');
       const wrapRect = tableWrap?.getBoundingClientRect();
       const nav = document.querySelector('.s22-navlinks');
+      const noo = document.querySelector('#noo-пульт');
+      const nooRect = noo && getComputedStyle(noo).display !== 'none' ? noo.getBoundingClientRect() : null;
       return {
         width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders,
+        noo: nooRect ? { left: nooRect.left, right: nooRect.right, top: nooRect.top, bottom: nooRect.bottom, width: nooRect.width } : null,
         nav: nav ? { clientWidth: nav.clientWidth, scrollWidth: nav.scrollWidth, right: nav.getBoundingClientRect().right } : null,
         fallTable: tableWrap ? {
           clientWidth: tableWrap.clientWidth, right: wrapRect.right,
@@ -314,6 +317,12 @@ try {
       'communication door has no horizontal overflow at ' + width + 'px: ' + JSON.stringify(metrics));
     if (metrics.nav) assert.ok(metrics.nav.scrollWidth <= metrics.nav.clientWidth + 1,
       'communication navigation fits without horizontal scrolling at ' + width + 'px: ' + JSON.stringify(metrics.nav));
+    if (metrics.noo) {
+      assert.ok(metrics.noo.left >= -1 && metrics.noo.right <= width + 1,
+        'floating NOO control stays within viewport at ' + width + 'px: ' + JSON.stringify(metrics.noo));
+      assert.ok(metrics.noo.width <= width - 8,
+        'floating NOO control shrinks to mobile viewport at ' + width + 'px: ' + JSON.stringify(metrics.noo));
+    }
     if (metrics.fallTable) {
       assert.ok(metrics.fallTable.right <= width + 1, 'fallback table viewport stays inside page at ' + width + 'px');
       assert.equal(metrics.fallTable.overflowX, 'auto', 'fallback table has a contained horizontal scroll region');
