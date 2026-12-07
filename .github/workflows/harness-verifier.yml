@@ -1,0 +1,60 @@
+name: harness-verifier
+# Независимый проверяющий рантайма (волна С197 «ЖИВОЙ КОНТУР»).
+# структурный — на каждый PR, трогающий harness/: схема декрет, py_compile, цепи всех журналов.
+# полный — по диспатчу от диспетчера: полный ход на PR-голове, вердикт-комментарий в PR.
+on:
+  pull_request:
+    paths: ["harness/**"]
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: "ID декреты-задачи (например Т-001)"
+        required: true
+        type: string
+      pr_number:
+        description: "номер PR хода"
+        required: true
+        type: string
+permissions: {}
+jobs:
+  structural:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 — канон С128 (SHA-пин)
+        with:
+          persist-credentials: false
+      - name: структурный прогон проверяющего (схема декрет · py_compile · цепи журналов)
+        run: python3 harness/проверяющий.py --mode структурный --repo .
+  full:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      TASK_ID: ${{ inputs.task_id }}
+      PR_NUMBER: ${{ inputs.pr_number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: SHA базы PR (для дифф-границы)
+        run: |
+          BASE_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq .base.sha)
+          echo "PR_BASE_SHA=${BASE_SHA}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 — канон С128
+        with:
+          ref: refs/pull/${{ inputs.pr_number }}/head
+          fetch-depth: 0
+          persist-credentials: false
+      - name: полный ход проверяющего на PR-голове (журнал · клямсы · хэши · приёмка · дифф-граница)
+        run: |
+          python3 harness/проверяющий.py --mode полный --task "harness/задачи/${TASK_ID}.json" \
+            --repo . --base "${PR_BASE_SHA}" | tee verdict.md
+      - name: вердикт-комментарий в PR (свидетель ≠ автор)
+        if: always()
+        run: |
+          if [ -s verdict.md ]; then
+            gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --body-file verdict.md
+          fi

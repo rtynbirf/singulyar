@@ -1,0 +1,263 @@
+/* СИНГУЛЯР · spatial recomposition v1
+   Additive presentation layer. Keeps SNG modules, links, IDs and offline behavior intact. */
+:root {
+  --space-bg: #08090c;
+  --space-panel: rgba(22, 24, 30, .78);
+  --space-line: rgba(232, 200, 156, .18);
+  --space-gold: #d7b77d;
+  --space-muted: #9da3ad;
+}
+html { scroll-behavior: smooth; }
+body {
+  min-width: 320px;
+  background:
+    radial-gradient(ellipse at 50% 12%, rgba(176,141,87,.13), transparent 34rem),
+    radial-gradient(ellipse at 50% 78%, rgba(45,68,85,.12), transparent 42rem),
+    var(--space-bg);
+  color: #e8eaf0;
+  font: 400 16px/1.55 Manrope, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main {
+  width: min(100% - 32px, 1120px);
+  max-width: 1120px;
+  min-height: 100svh;
+  margin-inline: auto;
+  padding: clamp(12px, 2.2vw, 28px) 0 56px;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(24px, 4vw, 52px);
+}
+#crystalTitle {
+  order: 1;
+  flex: none;
+  width: 100%;
+  min-height: min(790px, calc(100svh - 32px));
+  padding: clamp(28px, 5vh, 58px) clamp(14px, 3vw, 36px);
+  border: 1px solid rgba(232,200,156,.12);
+  border-radius: 28px;
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.035), transparent 42%),
+    radial-gradient(ellipse at 50% 36%, rgba(176,141,87,.10), transparent 54%),
+    rgba(13,15,20,.62);
+  box-shadow: 0 28px 90px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.045);
+  overflow: hidden;
+}
+#crystalTitle #crystalButton { width: min(100%, 470px); margin-inline: auto; }
+#crystalTitle #crystalHero {
+  width: min(100%, 420px);
+  max-height: 340px;
+  object-fit: contain;
+}
+.sng-crystal-title {
+  font-size: clamp(2.35rem, 7vw, 4.7rem);
+  letter-spacing: .13em;
+  line-height: 1.05;
+}
+.aio-sub { font-size: clamp(.72rem, 1.5vw, .95rem); letter-spacing: .24em; }
+.motto { font-size: clamp(1.05rem, 2vw, 1.35rem); }
+.тихо-подсказка {
+  max-width: 760px;
+  margin-inline: auto;
+  color: var(--space-muted);
+  font-size: .82rem;
+  line-height: 1.65;
+}
+#crystalTitle .obj-row { max-width: 820px; margin: 22px auto 0; gap: 8px; }
+.obj-chip {
+  min-height: 42px;
+  padding: 10px 16px;
+  font: 500 .86rem/1.35 Manrope, system-ui, sans-serif;
+  border-color: var(--space-line);
+  background: rgba(255,255,255,.035);
+}
+.намерение-вход {
+  width: min(100%, 680px);
+  margin: 32px auto 0;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--space-line);
+  border-radius: 20px;
+  background: var(--space-panel);
+  box-shadow: 0 14px 40px rgba(0,0,0,.2);
+}
+.намерение-вопрос { font-size: clamp(1.1rem, 2vw, 1.35rem); }
+.намерение-ввод { font: 400 1rem/1.4 Manrope, system-ui, sans-serif; }
+.намерение-кнопка, .намерение-сам { min-height: 46px; }
+#двериНаверх {
+  order: 2;
+  width: 100%;
+  padding: clamp(18px, 3vw, 30px) !important;
+  border: 1px solid var(--space-line);
+  border-radius: 24px;
+  background: linear-gradient(160deg, rgba(255,255,255,.035), transparent 45%), rgba(14,16,21,.78);
+  box-shadow: 0 20px 60px rgba(0,0,0,.24);
+  scroll-margin-top: 20px;
+}
+#двериНаверх::before {
+  content: "КАРТА ПРОСТРАНСТВА";
+  display: block;
+  margin: 0 0 8px;
+  color: var(--space-gold);
+  font: 600 .7rem/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: .22em;
+  text-align: center;
+}
+#двериНаверх .дом-тихо {
+  margin: 0 0 22px;
+  color: #e9e1d3;
+  font: 500 clamp(1.1rem, 2.4vw, 1.55rem)/1.3 Manrope, system-ui, sans-serif;
+}
+#двериНаверх .двери {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 9px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+#двериНаверх .дверь {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 52px;
+  padding: 11px 14px;
+  border: 1px solid rgba(240,240,248,.12);
+  border-radius: 12px;
+  background: rgba(255,255,255,.025);
+  color: #e1e4e9;
+  font: 500 .83rem/1.35 Manrope, system-ui, sans-serif;
+  text-align: left;
+  transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+#двериНаверх .дверь i {
+  flex: 0 0 2.8rem;
+  margin: 0 10px 0 0;
+  color: var(--space-gold);
+  font: 600 .72rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+#двериНаверх .дверь:hover,
+#двериНаверх .дверь:focus-visible {
+  border-color: rgba(215,183,125,.65);
+  background: rgba(176,141,87,.09);
+  color: #fff;
+  transform: translateY(-1px);
+}
+#двериНаверх .дверь:focus-visible,
+#crystalTitle a:focus-visible,
+#crystalTitle button:focus-visible,
+#crystalTitle input:focus-visible {
+  outline: 2px solid #e8c89c;
+  outline-offset: 3px;
+}
+#двериНаверх .дверь.пройдена { border-color: rgba(215,183,125,.48); background: rgba(176,141,87,.07); }
+.пульт-хозяина { font: 400 .86rem/1.4 Manrope, system-ui, sans-serif; }
+.ариадна-ввод { font: 400 .95rem/1.4 Manrope, system-ui, sans-serif; }
+@media (min-width: 900px) {
+  #crystalTitle { min-height: 700px; }
+  #двериНаверх .двери { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  main { width: min(100% - 20px, 1120px); gap: 18px; padding-top: 10px; }
+  #crystalTitle { min-height: auto; padding: 30px 14px 24px; border-radius: 20px; }
+  #crystalTitle #crystalHero { width: min(82vw, 330px); max-height: 270px; }
+  .obj-row { gap: 7px; }
+  .obj-chip { flex: 1 1 calc(50% - 7px); text-align: center; }
+  .намерение-форма { align-items: stretch; }
+  .намерение-ввод { min-width: 0; }
+  #двериНаверх { padding: 18px 12px !important; border-radius: 18px; }
+  #двериНаверх .двери { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  #двериНаверх .дверь { min-height: 48px; padding: 9px 8px; font-size: .72rem; }
+  #двериНаверх .дверь i { flex-basis: 2.25rem; margin-right: 5px; font-size: .66rem; }
+}
+@media (max-width: 360px) {
+  #двериНаверх .двери { grid-template-columns: 1fr; }
+  .намерение-форма { flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+
+/* Второй каталог сохранён как справочный слой, но не конкурирует с главной картой дверей. */
+#каталог-комнат.spatial-legacy-catalog {
+  position: relative;
+  z-index: 9;
+  width: min(94vw, 920px);
+  max-width: 920px;
+  margin: 24px auto 42px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  color: inherit;
+  font: inherit;
+}
+.spatial-legacy-details {
+  overflow: hidden;
+  border: 1px solid var(--space-line);
+  border-radius: 16px;
+  background: rgba(14,16,21,.78);
+  box-shadow: 0 16px 44px rgba(0,0,0,.2);
+}
+.spatial-legacy-details > summary {
+  position: relative;
+  display: block;
+  padding: 16px 48px 16px 18px;
+  color: #e9e1d3;
+  font: 600 .9rem/1.45 Manrope, system-ui, sans-serif;
+  letter-spacing: .02em;
+  cursor: pointer;
+  list-style: none;
+}
+.spatial-legacy-details > summary::-webkit-details-marker { display: none; }
+.spatial-legacy-details > summary::after {
+  content: "+";
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--space-gold);
+  font: 500 1.25rem/1 ui-monospace, monospace;
+}
+.spatial-legacy-details[open] > summary {
+  border-bottom: 1px solid var(--space-line);
+  color: var(--space-gold);
+}
+.spatial-legacy-details[open] > summary::after { content: "−"; }
+.spatial-legacy-details > summary:focus-visible {
+  outline: 2px solid #e8c89c;
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+.spatial-legacy-body { padding: 16px 18px 18px; }
+.spatial-legacy-body h2 {
+  margin: 0 0 4px !important;
+  color: #e9d4a7 !important;
+  font: 600 1rem/1.4 Manrope, system-ui, sans-serif !important;
+}
+.spatial-legacy-body p {
+  margin: 0 0 14px !important;
+  color: var(--space-muted) !important;
+  font: 400 .76rem/1.55 Manrope, system-ui, sans-serif !important;
+}
+.spatial-legacy-body > div[style*="display:grid"] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)) !important;
+  gap: 7px !important;
+}
+.spatial-legacy-body > div[style*="display:grid"] a {
+  min-height: 36px;
+  padding: 8px 10px !important;
+  border-color: rgba(232,200,156,.14) !important;
+  border-radius: 9px !important;
+  color: #d7dbe2 !important;
+  font: 500 .75rem/1.35 Manrope, system-ui, sans-serif !important;
+}
+.spatial-legacy-body > a:last-child {
+  display: inline-block;
+  margin-top: 14px !important;
+  color: var(--space-gold) !important;
+  font: 600 .78rem/1.4 Manrope, system-ui, sans-serif;
+}
+@media (max-width: 600px) {
+  #каталог-комнат.spatial-legacy-catalog { width: calc(100% - 20px); margin-bottom: 32px !important; }
+  .spatial-legacy-details > summary { padding: 14px 42px 14px 14px; }
+  .spatial-legacy-body { padding: 12px; }
+}
