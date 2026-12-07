@@ -238,11 +238,12 @@
   }
   function вПределах(x, y, w, h) {
     var вш = window.innerWidth || 1280, вс = window.innerHeight || 800;
-    w = Math.min(Math.max(w, 260), Math.max(260, вш - 24));
-    h = Math.min(Math.max(h, 180), Math.max(180, вс - 24));
-    x = Math.min(Math.max(x, 8 - w + 48), вш - 48);
-    y = Math.min(Math.max(y, 8), вс - 40);
-    if (y + h > вс - 8) y = Math.max(8, вс - 8 - h); /* ручка размера и низ пульта всегда досягаемы */
+    w = Math.min(Math.max(w, 260), Math.max(260, вш - 16));
+    h = Math.min(Math.max(h, 180), Math.max(180, вс - 16));
+    /* Координаты ограничиваются ПОСЛЕ ширины/высоты: сохранённая desktop-позиция
+       не должна уносить пульт за экран после поворота телефона или resize. */
+    x = Math.min(Math.max(x, 8), Math.max(8, вш - w - 8));
+    y = Math.min(Math.max(y, 8), Math.max(8, вс - h - 8));
     return { x: x, y: y, w: w, h: h };
   }
 
@@ -274,7 +275,7 @@
     шапка.appendChild(звезда);
     var титул = document.createElement('span');
     титул.textContent = 'НООСЕТКА · ПУЛЬТ ДОМА';
-    титул.style.cssText = 'font-weight:700;letter-spacing:.08em;color:' + ЦВЕТ.песок + ';font-size:12px;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    титул.style.cssText = 'font-weight:700;letter-spacing:.08em;color:' + ЦВЕТ.песок + ';font-size:12px;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
     шапка.appendChild(титул);
     function кноп(надпись, подпись) {
       var к = document.createElement('button');
@@ -397,6 +398,30 @@
     }, function () {
       от.vx = вкладка.offsetLeft; от.vy = вкладка.offsetTop; складПиши(от);
     });
+
+    /* ── адаптация пульта при resize / повороте экрана ── */
+    function подогнатьКЭкрану() {
+      var вш = window.innerWidth || 1280, вс = window.innerHeight || 800;
+      var шир = parseFloat(панель.style.width) || г.w;
+      var выс = parseFloat(панель.style.height) || г.h;
+      var н = вПределах(parseFloat(панель.style.left) || г.x, parseFloat(панель.style.top) || г.y, шир, выс);
+      панель.style.left = н.x + 'px'; панель.style.top = н.y + 'px';
+      панель.style.width = н.w + 'px'; панель.style.height = н.h + 'px';
+      от.x = н.x; от.y = н.y; от.w = н.w; от.h = н.h;
+      var вшВкладки = вкладка.offsetWidth || 34, высВкладки = вкладка.offsetHeight || 34;
+      if (вкладка.style.display !== 'none') {
+        var vx = parseFloat(вкладка.style.left);
+        var vy = parseFloat(вкладка.style.top);
+        if (!isFinite(vx)) vx = вш - 48;
+        if (!isFinite(vy)) vy = вс - 48;
+        вкладка.style.left = Math.max(4, Math.min(вш - вшВкладки - 4, vx)) + 'px';
+        вкладка.style.right = 'auto';
+        вкладка.style.top = Math.max(4, Math.min(вс - высВкладки - 4, vy)) + 'px';
+      }
+      складПиши(от);
+    }
+    window.addEventListener('resize', подогнатьКЭкрану, { passive: true });
+    window.addEventListener('orientationchange', подогнатьКЭкрану, { passive: true });
 
     /* ── клавиша N: свернуть/развернуть (не в полях ввода) ── */
     document.addEventListener('keydown', function (е) {
