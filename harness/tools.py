@@ -5,11 +5,14 @@ import os, subprocess, json
 from receipts import sha
 
 class ToolBox:
-    def __init__(self, workspace: str, log, gov):
+    def __init__(self, workspace: str, log, gov, env: dict = None):
         self.ws = os.path.realpath(workspace)
         os.makedirs(self.ws, exist_ok=True)
         self.log = log
         self.gov = gov
+        # v0.2: exec-изоляция — чистое окружение для процессов (токены/сети в env не проходят).
+        # None = наследовать env (совместимость с v0.1).
+        self.env = env
 
     def execute(self, action_id, tool, op, args=None, risk_class=1, approved=False, idem_key=None):
         args = args or {}
@@ -63,7 +66,7 @@ class ToolBox:
     def _exec(self, action, base):
         cmd = action["args"].get("cmd", "")
         timeout = action["args"].get("timeout", 10)
-        p = subprocess.run(["bash", "-lc", cmd], capture_output=True, timeout=timeout, cwd=self.ws)
+        p = subprocess.run(["bash", "-lc", cmd], capture_output=True, timeout=timeout, cwd=self.ws, env=self.env)
         out, err = p.stdout, p.stderr
         return self.log.mint(**base, status="OK" if p.returncode == 0 else "FAIL",
                              cmd=cmd, exit_code=p.returncode,
