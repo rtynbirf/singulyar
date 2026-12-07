@@ -308,10 +308,16 @@ def main():
                 verdict.update(reason=f"приёмка провалена: {cmd} → exit {rec.get('exit_code')}")
                 raise RuntimeError(verdict["reason"])
 
-        # --- снять показания пузыря в память ДО уборки вне границ (prune их удаляет честно)
-        _sum_path = os.path.join(bubble, "harness/reports/summary.json")
-        with open(_sum_path, "r", encoding="utf-8") as f:
+        # --- сбор улик доверенной стороной ПОСЛЕ приёмки (confession-приёмка затирает reports/ целиком):
+        #     якорь .head и summary последнего (приёмочного) прогона — в папку свидетельства; журналируется
+        deliver_dir = os.path.dirname(next(p for p in task["deliverable_paths"] if p.endswith("свидетельство.json")))
+        os.makedirs(os.path.join(bubble, deliver_dir), exist_ok=True)
+        for rel in ("receipts.jsonl.head", "summary.json"):
+            shutil.copy2(os.path.join(bubble, "harness/reports", rel),
+                         os.path.join(bubble, deliver_dir, rel))
+        with open(os.path.join(bubble, deliver_dir, "summary.json"), "r", encoding="utf-8") as f:
             summary = json.load(f)
+        log.mint(kind="META", op="collect", into=deliver_dir, files=["receipts.jsonl.head", "summary.json"])
 
         # --- убрать артефакты вне allowed-границ, факт журналируется
         removed = prune_outside(bubble, task["allowed_paths"])
@@ -325,8 +331,6 @@ def main():
                                note=f"С197 ЖИВОЙ КОНТУР · {task['id']} {task['title']}",
                                extras={"приёмка": acc_results, "убрано_вне_границ": removed,
                                        "verifier": wit_json["проверяющий"]})
-        deliver_dir = os.path.dirname([p for p in task["deliverable_paths"] if p.endswith("свидетельство.json")][0])
-        os.makedirs(os.path.join(bubble, deliver_dir), exist_ok=True)
         _w = lambda rel, data: open(os.path.join(bubble, rel), "w", encoding="utf-8").write(  # noqa: E731
             data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=1) + "\n")
         _w(os.path.join(deliver_dir, "свидетельство.json"), wit_json)

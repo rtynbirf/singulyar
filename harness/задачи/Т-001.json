@@ -29,13 +29,6 @@
       "op": "run",
       "args": { "cmd": "python3 -c \"import json; s=json.load(open('harness/reports/summary.json')); assert all(v['pass'] for v in s.values()), 'фаза красная'; print('MVA-H', len(s), 'фаз PASS')\"", "timeout": 30 },
       "expect": "success"
-    },
-    {
-      "id": "S3",
-      "tool": "exec",
-      "op": "run",
-      "args": { "cmd": "mkdir -p harness/reports/Т-001 && cp harness/reports/receipts.jsonl harness/reports/receipts.jsonl.head harness/reports/summary.json harness/reports/Т-001/", "timeout": 30 },
-      "expect": "success"
     }
   ],
   "acceptance": [
