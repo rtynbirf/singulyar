@@ -297,6 +297,11 @@ try {
           width: Math.round(rect.width * 10) / 10, position: getComputedStyle(el).position
         };
       }).filter(el => el.width > 0 && (el.left < -1 || el.right > innerWidth + 1)).slice(0, 16);
+      const contentOverflows = [...document.querySelectorAll('body *')].map(el => ({
+        tag: el.tagName, id: el.id, cls: typeof el.className === 'string' ? el.className : '',
+        client: el.clientWidth, scroll: el.scrollWidth,
+        text: (el.textContent || '').trim().slice(0, 90)
+      })).filter(el => el.scroll > el.client + 2 && el.client > 0).slice(0, 20);
       const table = document.querySelector('#tblFall');
       const tableWrap = document.querySelector('.s22-table-scroll');
       const wrapRect = tableWrap?.getBoundingClientRect();
@@ -304,7 +309,7 @@ try {
       const noo = document.querySelector('#noo-пульт');
       const nooRect = noo && getComputedStyle(noo).display !== 'none' ? noo.getBoundingClientRect() : null;
       return {
-        width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders,
+        width: innerWidth, scrollWidth: document.documentElement.scrollWidth, bodyScrollWidth: document.body.scrollWidth, offenders, contentOverflows,
         noo: nooRect ? { left: nooRect.left, right: nooRect.right, top: nooRect.top, bottom: nooRect.bottom, width: nooRect.width } : null,
         nav: nav ? { clientWidth: nav.clientWidth, scrollWidth: nav.scrollWidth, right: nav.getBoundingClientRect().right } : null,
         fallTable: tableWrap ? {
