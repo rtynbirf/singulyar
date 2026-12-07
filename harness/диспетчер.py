@@ -148,12 +148,15 @@ def bubble_make(repo, base_sha, path):
 
 
 def status_all(bubble):
-    out = run(["git", "-C", bubble, "status", "--porcelain", "-uall"])
+    # core.quotepath=false: кириллические пути без C-эскейпов; кавычки срезаем на всякий случай
+    out = run(["git", "-c", "core.quotepath=false", "-C", bubble, "status", "--porcelain", "-uall"])
     paths = {}
     for line in out.splitlines():
         if not line.strip():
             continue
         st, p = line[:2], line[3:].strip()
+        if p.startswith('"') and p.endswith('"'):
+            p = p[1:-1].encode().decode("unicode_escape").encode("latin-1").decode("utf-8")
         paths[p] = st
     return paths
 
