@@ -923,7 +923,7 @@ try {
     panel.appendChild(form); panel.appendChild(status); main.appendChild(panel);
     form.addEventListener('submit', function (event) {
       event.preventDefault();
-      if (!window.СЕРВЕР || !СЕРВЕР.есть() || !СЕРВЕР.кто() || !СЕРВЕР.getToken()) {
+      if (typeof СЕРВЕР === 'undefined' || !СЕРВЕР.есть() || !СЕРВЕР.кто() || !СЕРВЕР.getToken()) {
         status.textContent = 'Сначала войдите через существующую авторизованную сессию Singulyar.';
         return;
       }
