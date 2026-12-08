@@ -344,3 +344,15 @@ test('ИНТЕГРАЦИОННЫЙ ТЕСТ ТЗ: CREATE → TEMP → EXPIRE →
 
 process.on('exit', () => { try { proc.kill('SIGKILL'); } catch {} });
 test.after(() => { try { proc.kill('SIGKILL'); fs.rmSync(tmp, {recursive: true, force: true}); } catch {} });
+
+test('USE-056: HumanChoice встроен в авторизованную дверь 19 и не создаёт вторую сессию', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'СИНГУЛЯР_19_ЧЕЛОВЕК.html'), 'utf8');
+  const server = fs.readFileSync(SERVER, 'utf8');
+  assert.match(page, /USE-056 · HumanChoice lives inside the already-authenticated Door 19 session/);
+  assert.match(page, /СЕРВЕР\.api\('\/api\/human-choice'/);
+  assert.match(page, /schema: 'singulyar\.review\.choice\/1'/);
+  assert.match(server, /req\.method === "POST" && u\.pathname === "\/api\/human-choice"/);
+  assert.match(server, /USE_REVIEW_DECISIONS_URL/);
+  assert.match(server, /headers: \{authorization, "content-type": "application\/json"/);
+  assert.doesNotMatch(page, /localStorage\.setItem\([^\n]*(?:token|bearer)/i);
+});

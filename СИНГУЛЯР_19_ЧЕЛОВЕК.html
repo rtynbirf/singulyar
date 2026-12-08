@@ -867,5 +867,90 @@ try {
 <script src="assets/autoplay-fix.js" defer></script> <!-- ЛАТКА С181 «АВТОПЛЕЙ ВЕЗДЕ»: разблокировщик звука (политика автоплея браузера — не поломка дома) -->
 <script src="снг-спутник.js" defer></script><!--СНГ:СПУТНИК: сквозной пульт дома (СЦЕНА живёт отдельно, спутник слышит её)-->
 <script defer src="noo-kernel.js"></script>
+
+<script>
+/* USE-056 · HumanChoice lives inside the already-authenticated Door 19 session. */
+(function () {
+  'use strict';
+  function mountHumanChoice() {
+    if (document.getElementById('use-human-choice')) return;
+    var main = document.querySelector('main');
+    if (!main) return;
+    var panel = document.createElement('section');
+    panel.id = 'use-human-choice';
+    panel.setAttribute('aria-labelledby', 'use-human-choice-title');
+    panel.style.cssText = 'margin:28px auto;padding:20px;max-width:760px;border:1px solid #806b48;border-radius:16px;background:#121418;color:#e8e2d8';
+    var title = document.createElement('h2');
+    title.id = 'use-human-choice-title';
+    title.textContent = 'HumanChoice · решение человека';
+    panel.appendChild(title);
+    var intro = document.createElement('p');
+    intro.textContent = 'Решение отправляется в USE через текущую авторизованную сессию этой двери. Повторный вход не требуется.';
+    panel.appendChild(intro);
+    function field(labelText, type, name, placeholder) {
+      var label = document.createElement('label');
+      label.style.cssText = 'display:block;margin:12px 0;font-size:14px';
+      label.appendChild(document.createTextNode(labelText));
+      var input = document.createElement('input');
+      input.type = type; input.name = name; input.required = true;
+      input.placeholder = placeholder || '';
+      input.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:11px;border-radius:8px;border:1px solid #555;background:#090b0e;color:#eee';
+      label.appendChild(input); return {label:label,input:input};
+    }
+    var packageField = field('SHA-256 пакета review (64 hex)', 'text', 'package_sha256', '64 lowercase hex characters');
+    packageField.input.pattern = '[a-f0-9]{64}'; packageField.input.maxLength = 64;
+    panel.appendChild(packageField.label);
+    var revisionField = field('Ревизия пакета', 'number', 'revision', '1');
+    revisionField.input.min = '1'; revisionField.input.step = '1'; revisionField.input.value = '1';
+    panel.appendChild(revisionField.label);
+    var actionLabel = document.createElement('label');
+    actionLabel.style.cssText = 'display:block;margin:12px 0;font-size:14px';
+    actionLabel.appendChild(document.createTextNode('Решение'));
+    var action = document.createElement('select');
+    action.style.cssText = 'display:block;width:100%;margin-top:6px;padding:11px;border-radius:8px;background:#090b0e;color:#eee';
+    ['APPROVE','REJECT','EDIT','DEFER','ESCALATE','COMMENT','REOPEN'].forEach(function (value) {
+      var option = document.createElement('option'); option.value = value; option.textContent = value; action.appendChild(option);
+    });
+    actionLabel.appendChild(action); panel.appendChild(actionLabel);
+    var noteField = field('Комментарий (необязательно)', 'text', 'note', 'Контекст решения');
+    noteField.input.required = false; noteField.input.maxLength = 2000;
+    panel.appendChild(noteField.label);
+    var submit = document.createElement('button');
+    submit.type = 'submit'; submit.textContent = 'Зафиксировать решение';
+    submit.style.cssText = 'padding:12px 18px;border:1px solid #b08d57;border-radius:9px;background:#211b12;color:#f3d9aa;font-weight:700;cursor:pointer';
+    var form = document.createElement('form'); form.appendChild(submit);
+    var status = document.createElement('p'); status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
+    panel.appendChild(form); panel.appendChild(status); main.appendChild(panel);
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (typeof СЕРВЕР === 'undefined' || !СЕРВЕР.есть() || !СЕРВЕР.кто() || !СЕРВЕР.getToken()) {
+        status.textContent = 'Сначала войдите через существующую авторизованную сессию Singulyar.';
+        return;
+      }
+      submit.disabled = true; status.textContent = 'Проверка сессии и запись решения…';
+      var envelope = {
+        schema: 'singulyar.review.choice/1',
+        package_sha256: packageField.input.value.trim(),
+        revision: Number(revisionField.input.value),
+        action: action.value,
+        note: noteField.input.value.trim() || null
+      };
+      СЕРВЕР.api('/api/human-choice', {method:'POST', body:envelope})
+        .then(function (result) {
+          var receipt = result && result.receipt;
+          status.textContent = 'Принято: ' + (receipt && receipt.choice_id ? receipt.choice_id : 'ответ USE получен') +
+            ' · Discipline: ' + (receipt && receipt.d_sync_status ? receipt.d_sync_status : 'статус не предоставлен');
+        })
+        .catch(function (error) {
+          status.textContent = 'Не принято: ' + ((error && error.message) || 'ошибка USE');
+        })
+        .finally(function () { submit.disabled = false; });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountHumanChoice);
+  else mountHumanChoice();
+})();
+</script>
+
 </body>
 </html>

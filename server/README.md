@@ -73,3 +73,10 @@ node --test ../ИНСТРУМЕНТЫ/test_s19_human.js   # инварианты
 - Не SFU: голос идёт P2P между браузерами (mesh ≤ 4–5); сервер только сигналинг.
 - Не production-deploy: UNKNOWN до реальной установки — TURN/брандмауэр,
   фоновый push на iOS/Android, нагрузка, бэкапы. См. `ДОКУМЕНТЫ/ОТЧЁТ_ПОЛНЫЙ.md`.
+
+
+## USE-056 — authenticated HumanChoice relay
+
+Door 19 now contains a HumanChoice panel in the existing authenticated ·19 session. It submits the canonical `singulyar.review.choice/1` envelope to the same-origin `POST /api/human-choice` route. The Singulyar server authenticates the existing Bearer session first, then relays the original request body and Authorization header to the operator-configured `USE_REVIEW_DECISIONS_URL`. The browser never receives the USE origin or a second credential.
+
+Configure `USE_REVIEW_DECISIONS_URL` to the exact HTTPS URL of the deployed USE `/v1/review-decisions` endpoint. Non-HTTPS targets are rejected except loopback development. The relay is bounded (256 KiB request, 64 KiB response, 10 s timeout), does not log or persist bearer tokens, and returns 503 when no USE endpoint is configured. This source integration does not itself deploy USE or prove a real human decision; those remain runtime acceptance gates.
