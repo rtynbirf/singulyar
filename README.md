@@ -33,7 +33,7 @@
 <div align="center">
   <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/forge-banner-singulyar.svg" />
-  <img src="https://cdn.jsdelivr.net/gh/rtynbirf/singulyar@rumu/banner.png" alt="singulyar — Офлайн-вселенная караоке RUVSON: 64 песни" width="100%">
+  <img src="https://cdn.jsdelivr.net/gh/rtynbirf/singulyar@rumu/banner.png" alt="singulyar — Офлайн-вселенная караоке RUVSON: 71 песня" width="100%">
 </picture>
 </div>
 
@@ -51,7 +51,7 @@
 <p align="center"><img src="https://cdn.jsdelivr.net/gh/rtynbirf/singulyar@rumu/.github/social-preview.png" alt="singulyar" width="100%"></p>
 
 
-Офлайн-ядро караоке-вселенной RUVSON: **64 песни · флагман «Когда теряем» на 157 языках (конвейер: 197) · ОРКЕСТРАТОР ·15 · ОС из 17 модулей · PWA**.
+Офлайн-ядро караоке-вселенной RUVSON: **71 песня · флагман «Когда теряем» на 157 языках (конвейер: 197) · ОРКЕСТРАТОР ·15 · ОС из 17 модулей · PWA** (канон: `data/versions.json` → `счётчики.песен`).
 Один HTML-файл = офлайн-ядро. Межустройственная связь — по явному жесту, через внешние рельсы. Скачал — открыл — поёшь.
 
 **Живой сайт (PWA):** https://rtynbirf.github.io/singulyar/
