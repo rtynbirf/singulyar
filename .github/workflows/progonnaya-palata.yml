@@ -157,7 +157,13 @@ jobs:
       # collect: снять показания. Два прогона — чтобы отсечь шум первого
       # замера; аудит по категориям performance и pwa (совет 8).
       - name: lighthouse collect (снять показания)
-        run: npx lhci collect --config-file palata/lhci.config.json
+        run: |
+          # @lhci/cli 0.13 не знает флага --config-file: конфиг он берёт автопоиском
+          # в cwd (.lighthouserc.json приоритетнее lighthouserc.json). До латки палата
+          # молча судилась жёстким корневым lighthouserc.json (perf 0.6/0.35, seo 0.9)
+          # вместо калибровочного palata-конфига (minScore 0) — красный не по замыслу.
+          cp palata/lhci.config.json .lighthouserc.json
+          npx lhci collect
 
       # assert: первый прогон КАЛИБРОВОЧНЫЙ — жёстких порогов нет.
       # Пороги категорий minScore: 0 (никогда не роняет), а установочность
@@ -165,7 +171,7 @@ jobs:
       # калибровочные, их судьбу решает witness после сбора истории прогонов.
       # Установочность и офлайн уже жёстко судит матрица (проверки 2–4).
       - name: lighthouse assert (калибровочный, без жёстких порогов)
-        run: npx lhci assert --config-file palata/lhci.config.json
+        run: npx lhci assert
 
       # Артефакт lhci/ — сырые JSON-отчёты Lighthouse: база для калибровки
       # настоящих порогов в следующей волне.
