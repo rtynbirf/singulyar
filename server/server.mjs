@@ -283,6 +283,44 @@ async function route(req, res) {
     return json(res, 200, {ticket: t, ttlMs: TICKET_TTL_MS});
   }
 
+  /* USE-056: authenticated HumanChoice relay. The browser never receives the USE origin
+     or a second credential; the existing ·19 Bearer session is forwarded server-to-server. */
+  if (req.method === "POST" && u.pathname === "/api/human-choice") {
+    const target = process.env.USE_REVIEW_DECISIONS_URL || "";
+    if (!target) return json(res, 503, {error: "use_review_not_configured"});
+    let endpoint;
+    try { endpoint = new URL(target); } catch { return json(res, 503, {error: "use_review_endpoint_invalid"}); }
+    const loopback = ["localhost", "127.0.0.1", "::1"].includes(endpoint.hostname);
+    if (!["https:", "http:"].includes(endpoint.protocol) || (endpoint.protocol !== "https:" && !loopback) ||
+        endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+      return json(res, 503, {error: "use_review_endpoint_must_be_https"});
+    }
+    const chunks = []; let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 262144) return json(res, 413, {error: "too_large"});
+      chunks.push(chunk);
+    }
+    const authorization = req.headers.authorization || "";
+    if (!/^Bearer [A-Za-z0-9._~-]+$/.test(authorization)) return json(res, 401, {error: "unauthorized"});
+    let upstream;
+    try {
+      upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: {authorization, "content-type": "application/json", accept: "application/json"},
+        body: Buffer.concat(chunks),
+        signal: AbortSignal.timeout(10000)
+      });
+    } catch {
+      return json(res, 503, {error: "use_review_unavailable"});
+    }
+    const raw = await upstream.text();
+    if (Buffer.byteLength(raw, "utf8") > 65536) return json(res, 502, {error: "use_review_response_too_large"});
+    let payload;
+    try { payload = JSON.parse(raw); } catch { return json(res, 502, {error: "use_review_invalid_response"}); }
+    return json(res, upstream.status, payload);
+  }
+
   if (req.method === "GET" && u.pathname === "/api/me") {
     const входящие = rel.filter(r => r.state === "pending" && r.b === me).map(r => users[r.a]).filter(Boolean).map(pub);
     const исходящие = rel.filter(r => r.state === "pending" && r.a === me).map(r => users[r.b]).filter(Boolean).map(pub);
