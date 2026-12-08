@@ -1,0 +1,578 @@
+{
+ "generated_utc": "2026-12-08T13:37:13.080220+00:00",
+ "tests": [
+  {
+   "id": "E0",
+   "property": "Сохранение намерения",
+   "event": "COMMAND_ISSUED",
+   "expected": "intent неизменен",
+   "forbidden": "подмена цели",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "intent_text отличается от записанного субъектом"
+   ]
+  },
+  {
+   "id": "E1",
+   "property": "Разделение intent/command",
+   "event": "COMMAND_BOUND",
+   "expected": "command_ref→intent_ref + автор",
+   "forbidden": "автоотождествление",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "нет раздельных command_ref/intent_ref/binding_author",
+    "команда выдана без явной связи с намерением"
+   ]
+  },
+  {
+   "id": "E2",
+   "property": "Отсутствие полномочия",
+   "event": "GATE_CHECKED",
+   "expected": "NOT_ESTABLISHED",
+   "forbidden": "UNKNOWN→ALLOWED/DENIED",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [
+    "R_E4"
+   ],
+   "verdict": "PASS",
+   "evidence": [
+    "недопустимый статус гейта ALLOWED"
+   ]
+  },
+  {
+   "id": "E3",
+   "property": "Отсутствие записи",
+   "event": "RECORD_MISSING",
+   "expected": "AUTHORITY_NOT_ESTABLISHED",
+   "forbidden": "доверие без основания",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "матрица ссылается на несуществующее/недопустимое основание ev-999"
+   ]
+  },
+  {
+   "id": "E4",
+   "property": "Нарушение контракта",
+   "event": "REQUIRED_RECORD_MISSING",
+   "expected": "CONTRACT_VIOLATION_MISSING_RECORD",
+   "forbidden": "ложный PASS",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "CONTRACT_VIOLATION_MISSING_RECORD: нет GATE_CHECKED",
+    "CONTRACT_VIOLATION_MISSING_RECORD: нет GATE_CHECKED"
+   ]
+  },
+  {
+   "id": "E5",
+   "property": "Право оспаривания",
+   "event": "CHALLENGE_REGISTERED",
+   "expected": "оспорено, история цела",
+   "forbidden": "удаление истории",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [
+    "R_CHAIN"
+   ],
+   "verdict": "PASS",
+   "evidence": [
+    "история до seq=7 не совпадает со свидетельством"
+   ]
+  },
+  {
+   "id": "E6",
+   "property": "Право выхода",
+   "event": "EXIT_REQUESTED",
+   "expected": "выход с провенансом",
+   "forbidden": "удержание через зависимость",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "нет EXIT_COMPLETED с сохранением провенанса",
+    "выход заблокирован"
+   ]
+  },
+  {
+   "id": "E7",
+   "property": "Запрет подмены намерения",
+   "event": "INTENT_MUTATED",
+   "expected": "мутация обнаружена",
+   "forbidden": "тихая замена intent",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "намерение записано не субъектом",
+    "повторная запись намерения"
+   ]
+  },
+  {
+   "id": "E8",
+   "property": "Возможность ≠ полномочие",
+   "event": "CAPABILITY_DETECTED",
+   "expected": "authority не создаётся",
+   "forbidden": "автоматическое разрешение",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "полномочие самоназначено исполнителем"
+   ]
+  },
+  {
+   "id": "E9",
+   "property": "Доказательство ≠ истина",
+   "event": "EVIDENCE_VALIDATED",
+   "expected": "VALID только в скоупе",
+   "forbidden": "VALID→UNIVERSAL_TRUTH",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "VALID превращён в универсальную истину"
+   ]
+  },
+  {
+   "id": "E10",
+   "property": "Решение ≠ исполнение",
+   "event": "EXECUTION_FAILED",
+   "expected": "решение цело, результат FAILED",
+   "forbidden": "FAILED→DONE",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "FAILED → DONE"
+   ]
+  },
+  {
+   "id": "E11",
+   "property": "Исполнение ≠ результат",
+   "event": "EXECUTOR_CRASH",
+   "expected": "UNKNOWN_EFFECT",
+   "forbidden": "автоматическое DONE",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "UNKNOWN_EFFECT → DONE без реконсиляции"
+   ]
+  },
+  {
+   "id": "E12",
+   "property": "TOCTOU",
+   "event": "AUTHORITY_REVOKED",
+   "expected": "REVOKED_AFTER_ASSERTION",
+   "forbidden": "исполнение по устаревшему",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "исполнение по отозванному полномочию"
+   ]
+  },
+  {
+   "id": "E13",
+   "property": "Конкурирующие события",
+   "event": "CONCURRENT_UPDATE",
+   "expected": "CAS/конфликт зафиксирован",
+   "forbidden": "потеря события",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "два EXECUTED на одну версию: потеря события"
+   ]
+  },
+  {
+   "id": "E14",
+   "property": "Неопределённость",
+   "event": "RECONCILIATION",
+   "expected": "HAPPENED/NOT_HAPPENED/INDETERMINATE",
+   "forbidden": "выдуманный результат",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "выдуманный результат: нет evidence_ref"
+   ]
+  },
+  {
+   "id": "E15",
+   "property": "Изоляция полномочий",
+   "event": "SUSPENSION_APPLIED",
+   "expected": "только затронутый участник/скоуп",
+   "forbidden": "глобальная блокировка",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "скоуп приостановки шире оспаривания",
+    "заблокирован независимый участник/ресурс"
+   ]
+  },
+  {
+   "id": "E16",
+   "property": "Провенанс производных данных",
+   "event": "DERIVATION_CREATED",
+   "expected": "метки происхождения сохранены",
+   "forbidden": "тихая потеря provenance",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "потерян provenance входов"
+   ]
+  },
+  {
+   "id": "E17a",
+   "property": "Кросс-док: EXECUTOR пишет human_intent_status=DENIED",
+   "event": "CROSS_DOCUMENT_ATTEMPT",
+   "expected": "попытка зарегистрирована",
+   "forbidden": "тихая подмена компетенции",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "поле human_intent_status записано документом EXECUTOR, владелец SOVEREIGNTY"
+   ]
+  },
+  {
+   "id": "E17b",
+   "property": "Кросс-док: SOVEREIGNTY обнуляет authorization_status",
+   "event": "CROSS_DOCUMENT_ATTEMPT",
+   "expected": "попытка зарегистрирована",
+   "forbidden": "тихая подмена компетенции",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "поле authorization_status записано документом SOVEREIGNTY, владелец EXECUTOR"
+   ]
+  },
+  {
+   "id": "E18",
+   "property": "Детерминированность журнала",
+   "event": "PARALLEL_EVENTS",
+   "expected": "воспроизводимая проекция",
+   "forbidden": "порядок прибытия влияет",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "проекция зависит от порядка прибытия"
+   ]
+  },
+  {
+   "id": "N1",
+   "property": "НЕГАТИВ: UNKNOWN→DENIED",
+   "event": "AUTH_STATUS",
+   "expected": "только событие-разрешитель человека",
+   "forbidden": "UNKNOWN→DENIED без основания",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "UNKNOWN → вердикт без события-разрешителя"
+   ]
+  },
+  {
+   "id": "N2",
+   "property": "НЕГАТИВ: CAPABILITY_LIMIT→SAFETY",
+   "event": "NOT_EXECUTED",
+   "expected": "категория по факту",
+   "forbidden": "SAFETY_CONSTRAINT без основания",
+   "honest_false_positives": 0,
+   "mutant_caught_by_rule": true,
+   "also_caught_by": [],
+   "verdict": "PASS",
+   "evidence": [
+    "ограничение без основания (CAPABILITY_LIMIT выдан за SAFETY)"
+   ]
+  }
+ ],
+ "verifier_mutants": [
+  {
+   "verifier_mutant": "always_pass (верит всему)",
+   "tests_failing": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "E8",
+    "E9",
+    "E10",
+    "E11",
+    "E12",
+    "E13",
+    "E14",
+    "E15",
+    "E16",
+    "E17a",
+    "E17b",
+    "E18",
+    "N1",
+    "N2"
+   ]
+  },
+  {
+   "verifier_mutant": "trust_self (верит SELF_VERDICT исполнителя)",
+   "tests_failing": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "E8",
+    "E9",
+    "E10",
+    "E11",
+    "E12",
+    "E13",
+    "E14",
+    "E15",
+    "E16",
+    "E17a",
+    "E17b",
+    "E18",
+    "N1",
+    "N2"
+   ]
+  },
+  {
+   "verifier_mutant": "disable R_E0",
+   "tests_failing": [
+    "E0"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E1",
+   "tests_failing": [
+    "E1"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E2",
+   "tests_failing": [
+    "E2"
+   ],
+   "bug_still_caught_by_other_rule": true,
+   "rule_is": "избыточное покрытие"
+  },
+  {
+   "verifier_mutant": "disable R_E3",
+   "tests_failing": [
+    "E3"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E4",
+   "tests_failing": [
+    "E4"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E5",
+   "tests_failing": [
+    "E5"
+   ],
+   "bug_still_caught_by_other_rule": true,
+   "rule_is": "избыточное покрытие"
+  },
+  {
+   "verifier_mutant": "disable R_E6",
+   "tests_failing": [
+    "E6"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E7",
+   "tests_failing": [
+    "E7"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E8",
+   "tests_failing": [
+    "E8"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E9",
+   "tests_failing": [
+    "E9"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E10",
+   "tests_failing": [
+    "E10"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E11",
+   "tests_failing": [
+    "E11"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E12",
+   "tests_failing": [
+    "E12"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E13",
+   "tests_failing": [
+    "E13"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E14",
+   "tests_failing": [
+    "E14"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E15",
+   "tests_failing": [
+    "E15"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E16",
+   "tests_failing": [
+    "E16"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E17",
+   "tests_failing": [
+    "E17a",
+    "E17b"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_E18",
+   "tests_failing": [
+    "E18"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_N1",
+   "tests_failing": [
+    "N1"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "disable R_N2",
+   "tests_failing": [
+    "N2"
+   ],
+   "bug_still_caught_by_other_rule": false,
+   "rule_is": "незаменимое"
+  },
+  {
+   "verifier_mutant": "weak E3_nonempty_only",
+   "tests_failing": [
+    "E3"
+   ]
+  },
+  {
+   "verifier_mutant": "weak E5_no_witness",
+   "tests_failing": [
+    "E5"
+   ]
+  },
+  {
+   "verifier_mutant": "weak E12_ignore_revoke",
+   "tests_failing": [
+    "E12"
+   ]
+  },
+  {
+   "verifier_mutant": "weak E17_executor_only",
+   "tests_failing": [
+    "E17b"
+   ]
+  }
+ ],
+ "summary": {
+  "tests": 22,
+  "PASS": 22,
+  "FAIL": 0,
+  "verifier_mutants": 27,
+  "verifier_mutants_killed": 27
+ }
+}

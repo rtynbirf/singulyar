@@ -1,0 +1,51 @@
+<div id="singulyar-p2p-node" style="border:1px solid #333; background:#111; color:#0f0; padding:15px; font-family:monospace; border-radius:8px; max-width:760px;">
+  <h3>·22 СВЯЗЬ — Автономный P2P Каскад v0.2 (9 каналов + леджер prev-hash)</h3>
+  <input type="text" id="p2p-intent-input" value="Скажи миру не словами, а ДЕЛОМ" style="width:70%; background:#222; color:#fff; padding:5px;">
+  <button id="p2p-send-btn" style="background:#00aa00; color:#fff; border:none; padding:6px 12px; cursor:pointer;">ОТПРАВИТЬ</button>
+  <div style="margin-top:10px;">
+    <div><strong>Хеш смысла (SHA-256):</strong> <span id="p2p-intent-hash">...</span></div>
+    <div><strong>Доставлено через:</strong> <span id="p2p-active-channel" style="color:#ffaa00;">-</span></div>
+    <div><strong>Леджер (seq/хеш-цепь):</strong> <span id="p2p-ledger-len">0</span> записей</div>
+  </div>
+  <div style="margin-top:10px;">
+    <strong>Каскад попыток:</strong>
+    <table id="p2p-attempts" style="width:100%; font-size:12px; border-collapse:collapse; margin-top:4px;">
+      <thead><tr><th style="text-align:left; border-bottom:1px solid #333;">Канал</th><th style="text-align:left; border-bottom:1px solid #333;">Статус</th><th style="text-align:left; border-bottom:1px solid #333;">Причина</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div style="margin-top:10px;">
+    <strong>Хвост леджера (последние 5):</strong>
+    <pre id="p2p-ledger-tail" style="background:#0a0a0a; padding:8px; font-size:11px; white-space:pre-wrap; color:#0f0;">-</pre>
+  </div>
+</div>
+<script type="module">
+  import { SingulyarP2PCascade } from './singulyar_22_p2p.js';
+  const cascade = new SingulyarP2PCascade('PID1_SOVEREIGN_NODE_22');
+
+  function renderLedger() {
+    document.getElementById('p2p-ledger-len').innerText = String(cascade.ledger.length);
+    const tail = cascade.ledger.slice(-5).map(e =>
+      `#${e.seq} ${e.channel} ${e.exhausted ? 'КАСКАД ИСТОЩЁН' : 'DELIVERED'}\n  hash=${e.hash.slice(0, 16)}… prev=${e.prev.slice(0, 16)}…`).join('\n');
+    document.getElementById('p2p-ledger-tail').innerText = tail || '-';
+  }
+  renderLedger();
+
+  document.getElementById('p2p-send-btn').addEventListener('click', async () => {
+    const text = document.getElementById('p2p-intent-input').value;
+    const packet = await cascade.captureIntent({ room: '·22 СВЯЗЬ', action: 'EXECUTE', text });
+    document.getElementById('p2p-intent-hash').innerText = packet.intentHash;
+    const receipt = await cascade.sendPacket(packet);
+    document.getElementById('p2p-active-channel').innerText =
+      receipt.exhausted ? 'НИ ОДИН КАНАЛ' : receipt.channel;
+    const tb = document.querySelector('#p2p-attempts tbody');
+    tb.innerHTML = '';
+    for (const a of receipt.attempts) {
+      const tr = document.createElement('tr');
+      const color = a.status === 'DELIVERED' ? '#0f0' : '#a33';
+      tr.innerHTML = `<td>${a.channel}</td><td style="color:${color}">${a.status}</td><td>${a.reason || a.note || ''}</td>`;
+      tb.appendChild(tr);
+    }
+    renderLedger();
+  });
+</script>
