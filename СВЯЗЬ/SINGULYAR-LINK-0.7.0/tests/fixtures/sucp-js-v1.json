@@ -107,6 +107,12 @@
       "responder_hex": "8781dbf2e463a7a53f8119ccfb99d0b8fc8a404507caa4a9b73deef1a0237e2f",
       "initiator_hex": "69daea24d82fafe5f9c4ac02935dd12adc66f7f085d23895b11f07a110f8192b",
       "finish_ack_hex": "6470aa4ed59375a81e471906d36f9a4ed1a813f729b9ecf1eea698b1f7f67680"
+    },
+    "ed25519": {
+      "seed_base64url": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "public_key_base64url": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw",
+      "message_utf8": "SUCP transcript",
+      "signature_base64": "Qw1Cas+FsEo5D2E+bmCKgIObgqTYhjtWqpxjhEsuHC83WINVMORvh0oXkynzKXYLyLAg7WzfQMQ/DPXGfX7zBg=="
     }
   },
   "identity_fingerprint": {
