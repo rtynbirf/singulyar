@@ -67,7 +67,8 @@ try {
   const payload = "SUCP-E2E-" + crypto.randomUUID();
   await alice.fill("#sucpText", payload);
   await alice.locator("#sucpForm button[type=submit]").click();
-  await waitFor(bob, text => document.querySelector("#sucpMessages")?.textContent.includes(text), "Bob decrypts Alice's SUCP message", 15000, payload);
+  await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
+  console.log("PASS: Bob decrypts Alice's SUCP message");
 
   // The LINK server stores ciphertext events; verify the relay has a persisted event.
   const stored = app.sucp.sync(await alice.evaluate(() => window.__singulyarSUCP.conversationId), 0, 100);
