@@ -53,11 +53,10 @@ function проба(url, таймаутМс = 8000) {
       ws = new WebSocket(url);
     } catch (е) { clearTimeout(т); return разреш({ url, жив: false, мс: null }); }
     ws.onopen = () => {
-      try { ws.send(JSON.stringify(['REQ', 'дислокация', { kinds: [1], limit: 1 }])); } catch {}
-      // факт «ответил рукопожатием» уже достаточен; короткая пауза — на случай мгновенного close
       let получилОтвет = false;
-      const ответ = () => { получилОтвет = true; };
-      ws.addEventListener('message', ответ, { once: true });
+      ws.addEventListener('message', () => { получилОтвет = true; }, { once: true });
+      try { ws.send(JSON.stringify(['REQ', 'дислокация', { kinds: [1], limit: 1 }])); } catch {}
+      // «жив» только после фактического ответа релея (EVENT или EOSE).
       setTimeout(() => итог(получилОтвет), 1500);
     };
     ws.onerror = () => { clearTimeout(т); итог(false); };
