@@ -569,6 +569,7 @@ function принятьСообщения(к) {
 }
 $('k13-init').addEventListener('click', async function () {
   try {
+    сброситьПроверку('Создаётся новое P2P-соединение. SAS нужно подтвердить заново.');
     соед = new RTCPeerConnection({ iceServers: [] });
     канал = соед.createDataChannel('singulyarSecure');
     канал.onopen = function () {
