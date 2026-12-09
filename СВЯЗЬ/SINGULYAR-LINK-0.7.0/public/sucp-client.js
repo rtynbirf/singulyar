@@ -131,7 +131,9 @@ class SUCPClient {
         if(raw.device===this.device)return;
         const prior=this.peers.get(raw.device);
         if(prior && prior.fingerprint!==raw.fingerprint){this.status("ОТКЛОНЕНО: ключ устройства изменился; требуется повторная проверка");this.peers.set(raw.device,{...raw,verified:false});}
-        const samePinnedKey=!!prior && prior.fingerprint===raw.fingerprint;\n        this.peers.set(raw.device,{...raw,verified:samePinnedKey && !!prior.verified});\n        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderPeers();
+        const samePinnedKey=!!prior && prior.fingerprint===raw.fingerprint;
+        this.peers.set(raw.device,{...raw,verified:samePinnedKey && !!prior.verified});
+        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderPeers();
         if(this.peers.get(raw.device).verified){this.startRtc(this.peers.get(raw.device)).catch(e=>this.status("P2P: "+e.message));}
       }catch{}
       return;
@@ -186,7 +188,8 @@ class SUCPClient {
     const peer=[...this.peers.values()].find(p=>p.verified);if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
     const meta={...this.baseMeta("message"),content_type:"text/plain; charset=utf-8",created_at:Date.now()};
     const envelope=await encryptMessage({privateKey:this.identity.privateKey,peerPublicKey:peer.publicKey,metadata:meta,plaintext:text});
-    const authenticatedEnvelope=await signEnvelope(this.identity,envelope);\n    const via=this.transmitEnvelope(authenticatedEnvelope,peer);
+    const authenticatedEnvelope=await signEnvelope(this.identity,envelope);
+    const via=this.transmitEnvelope(authenticatedEnvelope,peer);
     if(via==="relay")this.status("Сообщение поставлено в Relay · ожидание подтверждения");else this.status("Сообщение отправлено по P2P и поставлено в Relay для гарантии доставки");
     await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
     this.renderMessage("Вы",text,true);$("sucpText").value="";
