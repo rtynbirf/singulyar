@@ -56,6 +56,24 @@ pub struct TrustedIdentity {
     signing_bytes: [u8; 32],
     fingerprint: String,
 }
+/// Build the same public identity package published by the JavaScript LINK client.
+pub fn create_identity_key_package(
+    identity_seed: &[u8;32], account: &str, device: &str, name: &str, link_id: &str, issued_at: u64
+) -> Result<(Value, Value), SessionError> {
+    let static_ecdh = SecretKey::random(&mut OsRng);
+    let ecdh = p256_jwk(&static_ecdh)?;
+    let signing = identity_jwk(identity_seed);
+    let fingerprint = fingerprint_for_keys(&ecdh,&signing)?;
+    let payload = json!({
+        "protocol":"SUCP-IDENTITY-1","account":account,"device":device,"name":name,
+        "linkId":link_id,"publicKey":ecdh,"signingPublicKey":signing,
+        "fingerprint":fingerprint,"issuedAt":issued_at
+    });
+    let proof = json!({"algorithm":"Ed25519","publicKey":signing,
+        "signature":sign_seed(identity_seed,&canonical(&payload)?)});
+    Ok((payload,proof))
+}
+
 impl TrustedIdentity {
     /// Verify the signed SUCP-IDENTITY-1 package and pin its full JS-compatible
     /// SHA-256 fingerprint. The expected fingerprint must come from an
