@@ -1,5 +1,3 @@
-import crypto from "node:crypto";
-
 const ID = /^[A-Za-z0-9_-]{16,128}$/;
 const DEVICE = /^[A-Za-z0-9_-]{8,128}$/;
 const MAX_CIPHERTEXT = 256 * 1024;
