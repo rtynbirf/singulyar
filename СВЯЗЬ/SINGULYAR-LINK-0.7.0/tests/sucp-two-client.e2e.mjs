@@ -87,10 +87,26 @@ try {
   });
 
   // Require a real negotiated WebRTC DataChannel before testing transport fallback.
-  await waitFor(alice, () => [...window.__singulyarSUCP.rtc.values()].some(s => s.channel?.readyState === "open"),
-    "Alice has an open WebRTC DataChannel", 20000);
-  await waitFor(bob, () => [...window.__singulyarSUCP.rtc.values()].some(s => s.channel?.readyState === "open"),
-    "Bob has an open WebRTC DataChannel", 20000);
+  const waitForChannel = async (page, label) => {
+    try {
+      await waitFor(page, () => [...window.__singulyarSUCP.rtc.values()].some(s => s.channel?.readyState === "open"),
+        label, 20000);
+    } catch (error) {
+      const state = await page.evaluate(() => [...window.__singulyarSUCP.rtc.entries()].map(([device,s]) => ({
+        device, channelState:s.channel?.readyState || null,
+        connectionState:s.pc.connectionState, iceConnectionState:s.pc.iceConnectionState,
+        iceGatheringState:s.pc.iceGatheringState, signalingState:s.pc.signalingState,
+        localDescription:s.pc.localDescription?.type || null,
+        remoteDescription:s.pc.remoteDescription?.type || null,
+        localCandidates:s.pc.localDescription?.sdp?.split("\\n").filter(x=>x.startsWith("a=candidate:")).length || 0,
+        remoteCandidates:s.pc.remoteDescription?.sdp?.split("\\n").filter(x=>x.startsWith("a=candidate:")).length || 0
+      })));
+      console.error("WEBRTC CHANNEL DIAGNOSTICS", label, JSON.stringify(state));
+      throw error;
+    }
+  };
+  await waitForChannel(alice, "Alice has an open WebRTC DataChannel");
+  await waitForChannel(bob, "Bob has an open WebRTC DataChannel");
 
   // Use the production send form; the envelope is routed through LINK SUCP relay.
   const payload = "SUCP-E2E-" + crypto.randomUUID();
