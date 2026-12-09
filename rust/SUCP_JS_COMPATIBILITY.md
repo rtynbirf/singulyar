@@ -3,9 +3,10 @@
 This document records the wire contract implemented by the existing
 `СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-client.js` and `sucp-crypto.js`, and
 the corresponding Rust session and LINK signaling adapter. Shared golden
-vectors are executed by both JavaScript WebCrypto and RustCrypto tests. This
-does not claim a complete mixed-runtime LINK relay/WebRTC deployment or
-production-ready E2EE.
+vectors are executed by both JavaScript WebCrypto and RustCrypto tests. A
+native Rust peer is being exercised against the browser JavaScript client over
+the real LINK WebSocket Relay. Rust WebRTC DataChannel interoperability and
+production-ready E2EE are not claimed.
 
 ## 1. Relay control messages
 
@@ -118,6 +119,6 @@ by a Rust parser:
 ## 7. Rust implementation rule
 
 Do not silently reinterpret, normalize, or "improve" version 1 while claiming
-wire compatibility. The shared non-secret JS/Rust vectors now exist for canonicalization, P-256 ECDH and HKDF. Extend them for every new wire field and crypto operation before changing the profile. Security upgrades
+wire compatibility. The shared non-secret JS/Rust vectors now cover canonicalization, Ed25519, P-256 ECDH, identity fingerprints, HKDF, HMAC confirmations and encrypted session-record bytes. Extend them for every new wire field and crypto operation before changing the profile. Security upgrades
 that alter transcript, nonce, event or key derivation rules require an explicit
 protocol version / suite negotiation and migration plan.
