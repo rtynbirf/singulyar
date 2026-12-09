@@ -39,6 +39,16 @@ jobs:
       - name: Unit and entry regression tests
         working-directory: СВЯЗЬ/SINGULYAR-LINK-0.5.3
         run: npm test
+      - name: Install locked Playwright browser dependencies
+        run: |
+          npm ci --prefix tests --ignore-scripts
+          ./tests/node_modules/.bin/playwright install --with-deps chromium
+      - name: Real browser two-person E2E (chat, signaling, audio/video)
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.5.3
+        env:
+          PLAYWRIGHT_PATH: ${{ github.workspace }}/tests/node_modules/playwright
+          SG_ENGINE: chromium
+        run: node tests/e2e.mjs
       - name: Build production container
         run: docker build -f СВЯЗЬ/SINGULYAR-LINK-0.5.3/Dockerfile -t singulyar-link:ci СВЯЗЬ/SINGULYAR-LINK-0.5.3
       - name: Live HTTP and WebSocket smoke test
