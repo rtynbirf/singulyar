@@ -98,10 +98,10 @@
     },
     "hkdf": {
       "ikm_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
-      "transcript_sha256_hex": "87424a42a46b89e09046ace59fc4da953fd988956e87f7750dba93493fea4b7a",
-      "a_to_b_hex": "aefa8c01f7b1fffaca20e4a98acbcb4138974a57f1029a50412314127b56ba1b",
-      "b_to_a_hex": "196c33aeacf3e974f0c35c960f940234bdccc39aed833ca2410f649a8a19c832",
-      "confirm_hex": "aef8f9311add8b35940b083dc6728e35a68cbaf9c1e1923d75dbdc50a565874b"
+      "transcript_sha256_hex": "aeaec8db7ed064a7f07b829981b5bc989a08e30fe0019e550b381aa79e96f1b6",
+      "a_to_b_hex": "6733ccb2ffa40c18c6afb989a8fba5775e1dc5254fe13711268e1d66fafedf9e",
+      "b_to_a_hex": "868e1d9d235a3e2fe8ac7d8c7e87227287b27595eaa49bce92d7de36aeccc986",
+      "confirm_hex": "858ceeada91f9ac533dbe57ba993c2b9651afddb465f171b07083d197c6a0fea"
     }
   }
 }
