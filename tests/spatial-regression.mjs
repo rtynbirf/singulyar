@@ -13,7 +13,7 @@ assert.ok(html.includes('<link rel="stylesheet" href="singulyar-home-redesign-v1
 const homeHead = html.slice(0, html.indexOf('</head>'));
 assert.ok(homeHead.lastIndexOf('singulyar-home-redesign-v1.css') > homeHead.lastIndexOf('</style>'),
   'home spatial stylesheet loads after legacy inline styles');
-assert.match(sw, /var S15_CACHE = 's15-orkestrator-v264'/, 'service-worker cache generation must be bumped');
+assert.match(sw, /var S15_CACHE = 's15-orkestrator-v265'/, 'service-worker cache generation must be bumped');
 assert.equal((sw.match(/'\.\/forge-hand\.js'/g) || []).length, 2,
   'shared hand navigation script must be in both S15_CORE and mandatory offline shell');
 assert.equal((sw.match(/'\.\/СИНГУЛЯР_22_СВЯЗЬ\.html'/g) || []).length, 2,
@@ -55,15 +55,15 @@ assert.equal((communication.match(/<details\b/g) || []).length, (communication.m
   'communication page has balanced details opening and closing tags');
 assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
   'section labels must be real details summaries, not orphan summary elements');
-assert.equal(versions.дом.версия, '11.81', 'registry release must match spatial increment');
-assert.equal(versions.дом.такт, 'СВЯЗЬ БЕЗ ПОДМЕНЫ');
-assert.equal(versions.дом.поколение_кэша, 'v264');
-assert.ok(communication.includes('data-реестр="версия">11.81'), 'communication page release label matches registry');
-assert.ok(communication.includes('data-реестр="такт">СВЯЗЬ БЕЗ ПОДМЕНЫ'), 'communication page release name matches registry');
-assert.ok(communication.includes('data-реестр="кэш">v264'), 'communication page cache label matches registry');
-assert.ok(html.includes('data-реестр="версия">11.81'), 'static home release label matches registry');
-assert.ok(html.includes('data-реестр="такт">СВЯЗЬ БЕЗ ПОДМЕНЫ'), 'static home release name matches registry');
-assert.ok(html.includes('data-реестр="кэш">v264'), 'static home cache label matches registry');
+assert.equal(versions.дом.версия, '11.82', 'registry release must match spatial increment');
+assert.equal(versions.дом.такт, 'КОММУНИКАТОР ЧЕЛОВЕКА');
+assert.equal(versions.дом.поколение_кэша, 'v265');
+assert.ok(communication.includes('data-реестр="версия">11.82'), 'communication page release label matches registry');
+assert.ok(communication.includes('data-реестр="такт">КОММУНИКАТОР ЧЕЛОВЕКА'), 'communication page release name matches registry');
+assert.ok(communication.includes('data-реестр="кэш">v265'), 'communication page cache label matches registry');
+assert.ok(html.includes('data-реестр="версия">11.82'), 'static home release label matches registry');
+assert.ok(html.includes('data-реестр="такт">КОММУНИКАТОР ЧЕЛОВЕКА'), 'static home release name matches registry');
+assert.ok(html.includes('data-реестр="кэш">v265'), 'static home cache label matches registry');
 assert.equal((sw.match(/'\.\/singulyar-spatial-v1\.css'/g) || []).length, 2,
   'spatial stylesheet must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-spatial-v1\.css'/,

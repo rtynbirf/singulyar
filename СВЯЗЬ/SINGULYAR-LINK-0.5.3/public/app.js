@@ -43,13 +43,19 @@ $("nMorse").checked = store.get("morse", false);
 $("nBraille").checked = store.get("braille", false);
 applyLarge($("nLarge").checked);
 
-fetch("/config").then(r => r.json()).then(c => { S.iceServers = c.iceServers; S.bridges = c.bridges; }).catch(() => {});
+fetch(new URL("./config", location.href)).then(r => r.json()).then(c => { S.iceServers = c.iceServers; S.bridges = c.bridges; }).catch(() => {});
 
 if (urlRoom && /^[A-Z0-9_-]{6,32}$/.test(urlRoom)) {
   S.room = urlRoom;
   $("joinTitle").textContent = S.title ? `Пространство «${S.title}»` : "Тебя позвали в разговор";
   show("join");
 } else show("start");
+
+if (new URLSearchParams(location.search).get("mode") === "direct") {
+  const direct = $("duet");
+  if (direct) { direct.open = true; direct.scrollIntoView({ block: "start" }); }
+  setStatus("Прямой режим: проверяем совместимость устройства. Для разговора используйте «Я зову» или «Меня зовут».");
+}
 
 $("btnCreate").onclick = () => {
   S.title = $("title").value.trim().slice(0, 40) || "Семья";
@@ -574,6 +580,6 @@ function openLetter() {
 }
 $("btnLetter").onclick = openLetter;
 
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./sw.js").catch(() => {});
 window.__sg = S; // отладочный доступ для тестов
 window.__sgUI = { addMsg, addSys, toast }; // двери для duet.js (прямая связь без дома)
