@@ -65,6 +65,7 @@ try{
     const client=window.__singulyarSUCP;
     client.__e2eReceived=[];
     client.__e2eSent=[];
+    client.__e2eHandshakeLog=[];
     const transmit=client.transmitEnvelope.bind(client);
     client.transmitEnvelope=(envelope,peer)=>{client.__e2eSent.push(envelope.event_id);return transmit(envelope,peer);};
     const receive=client.receive.bind(client);
@@ -72,11 +73,28 @@ try{
       if(envelope?.event_type==="message")client.__e2eReceived.push(envelope.event_id);
       return receive(envelope,cursor);
     };
+    const onHandshake=client.onHandshakeSignal.bind(client);
+    client.onHandshakeSignal=async(from,payload)=>{
+      client.__e2eHandshakeLog.push({kind:payload?.kind,from});
+      try{const result=await onHandshake(from,payload);client.__e2eHandshakeLog.push({kind:payload?.kind,ok:true});return result;}
+      catch(error){client.__e2eHandshakeError=String(error);throw error;}
+    };
   });
   await js.fill("#sucpCompare",identity.fingerprint);
   await js.click("#sucpVerify");
   await waitRust("peer_pinned");
-  await waitRust("session_active");
+  await waitRust("hello_sent");
+  try { await waitRust("session_active"); }
+  catch(error) {
+    const diagnostics=await js.evaluate(()=>({
+      status:document.querySelector("#sucpStatus")?.textContent,
+      handshakeLog:window.__singulyarSUCP.__e2eHandshakeLog,
+      handshakeError:window.__singulyarSUCP.__e2eHandshakeError,
+      deferred:[...window.__singulyarSUCP.deferredSignals.entries()].map(([key,value])=>[key,value.length]),
+      verified:[...window.__singulyarSUCP.peers.values()].map(peer=>({device:peer.device,verified:peer.verified,linkId:peer.linkId}))
+    }));
+    throw new Error(error.message+"; JS handshake diagnostics: "+JSON.stringify(diagnostics));
+  }
   await waitPage(js,()=>window.__singulyarSUCP.sessions.size===1,"JS activates the Rust-authenticated session after FINISH_ACK");
   const rustText="Rust client over real LINK";
   await js.waitForFunction(value=>document.querySelector("#sucpMessages")?.textContent.includes(value),rustText,{timeout:20000});
