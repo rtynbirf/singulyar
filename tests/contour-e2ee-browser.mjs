@@ -125,6 +125,14 @@ try {
   }), 'all DataChannel payloads are encrypted envelopes');
   assert.ok(!JSON.stringify(wire).includes(secretText), 'plaintext never appears on the DataChannel');
 
+  // Closing one side invalidates the remote side's approval too.
+  await a.locator('#k13-close').click();
+  await b.waitForFunction(() =>
+    document.querySelector('#k13-сверено').disabled &&
+    document.querySelector('#k13-отправить').disabled,
+    null, { timeout: 10000 }
+  );
+
   // Editing the peer key invalidates the previous human approval.
   await a.locator('#k13-чужПуб').fill(aPub);
   assert.equal(await a.locator('#k13-сверено').isChecked(), false, 'peer-key edit clears SAS approval');
