@@ -249,6 +249,19 @@ mod tests {
     fn pubkey(seed: [u8; 32]) -> [u8; 32] { SigningKey::from_bytes(&seed).verifying_key().to_bytes() }
 
     #[test]
+    fn rust_offer_answer_transcript_is_byte_identical_to_js_fixture() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
+        )).unwrap();
+        let vector = fixture["canonical_json"].as_array().unwrap().iter()
+            .find(|v| v["name"] == "session-transcript-shape").unwrap();
+        let offer: Offer = serde_json::from_value(vector["value"]["offer"].clone()).unwrap();
+        let answer: Answer = serde_json::from_value(vector["value"]["answer"].clone()).unwrap();
+        let bytes = canonical(&json!({"protocol":"SUCP-SESSION-1","offer":offer,"answer":answer})).unwrap();
+        assert_eq!(String::from_utf8(bytes).unwrap(), vector["canonical"].as_str().unwrap());
+    }
+
+    #[test]
     fn matches_shared_js_rust_p256_and_hkdf_vectors() {
         let fixture: Value = serde_json::from_str(include_str!(
             "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
