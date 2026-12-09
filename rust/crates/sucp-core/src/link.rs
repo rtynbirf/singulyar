@@ -1,6 +1,6 @@
 //! LINK signaling adapter for the SUCP-SESSION-1 handshake.
 //! Serializes the exact payloads consumed by LINK's `sucpHandshake` handler.
-use crate::session::{Session, SessionError, SignedAnswer, SignedOffer};
+use crate::session::{Session, SessionError, SignedAnswer, SignedOffer, TrustedIdentity};
 use crate::{ProtocolError, SessionLifecycle, SessionStatus, TransportKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -26,11 +26,11 @@ pub struct LinkSession {
     lifecycle: SessionLifecycle,
 }
 impl LinkSession {
-    pub fn initiator(identity_seed: [u8;32], trusted_peer: [u8;32], context: Value) -> Self {
+    pub fn initiator(identity_seed: [u8;32], trusted_peer: TrustedIdentity, context: Value) -> Self {
         Self { role: Role::Initiator, session: Session::new_initiator(identity_seed, trusted_peer, context),
             lifecycle: SessionLifecycle::new() }
     }
-    pub fn responder(identity_seed: [u8;32], trusted_peer: [u8;32]) -> Self {
+    pub fn responder(identity_seed: [u8;32], trusted_peer: TrustedIdentity) -> Self {
         Self { role: Role::Responder, session: Session::new_responder(identity_seed, trusted_peer),
             lifecycle: SessionLifecycle::new() }
     }
@@ -84,13 +84,29 @@ mod tests {
     use super::*;
     use ed25519_dalek::SigningKey;
     use serde_json::json;
-    fn pubkey(seed: [u8;32]) -> [u8;32] { SigningKey::from_bytes(&seed).verifying_key().to_bytes() }
+    use base64::{engine::general_purpose::{STANDARD,URL_SAFE_NO_PAD},Engine};
+    use p256::{SecretKey,elliptic_curve::sec1::ToEncodedPoint};
+    use crate::crypto::ed25519_sign;
+    use crate::session::{Ed25519Jwk,P256Jwk,TrustedIdentity};
+    fn trusted(seed: [u8;32], scalar: u8) -> TrustedIdentity {
+        let sk=SigningKey::from_bytes(&seed);
+        let point=SecretKey::from_slice(&[scalar;32]).unwrap().public_key().to_encoded_point(false);
+        let ecdh=P256Jwk{crv:"P-256".into(),kty:"EC".into(),
+            x:URL_SAFE_NO_PAD.encode(point.x().unwrap()),y:URL_SAFE_NO_PAD.encode(point.y().unwrap())};
+        let signing=Ed25519Jwk{crv:"Ed25519".into(),kty:"OKP".into(),x:URL_SAFE_NO_PAD.encode(sk.verifying_key().to_bytes())};
+        let payload=json!({"protocol":"SUCP-IDENTITY-1","publicKey":ecdh,"signingPublicKey":signing});
+        let canonical=crate::canonical_json(&payload).unwrap();
+        let proof=json!({"algorithm":"Ed25519","publicKey":signing,
+            "signature":STANDARD.encode(ed25519_sign(&seed,canonical.as_bytes()))});
+        let fingerprint=TrustedIdentity::calculate_fingerprint(&ecdh,&signing).unwrap();
+        TrustedIdentity::from_signed_key_package(payload,proof,&fingerprint).unwrap()
+    }
 
     #[test]
     fn link_signals_complete_handshake_and_survive_transport_reconnect() {
-        let mut a = LinkSession::initiator([1;32], pubkey([2;32]),
+        let mut a = LinkSession::initiator([1;32], trusted([2;32],2),
             json!({"conversationId":"conv","initiatorDevice":"a","responderDevice":"b"}));
-        let mut b = LinkSession::responder([2;32], pubkey([1;32]));
+        let mut b = LinkSession::responder([2;32], trusted([1;32],1));
         let hello = a.start().unwrap();
         let answer = b.receive(hello).unwrap().unwrap();
         let finish = a.receive(answer).unwrap().unwrap();
