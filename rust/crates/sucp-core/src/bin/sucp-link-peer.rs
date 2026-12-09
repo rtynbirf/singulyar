@@ -78,6 +78,7 @@ fn handle_envelope(
             let mut session=LinkSession::initiator(*seed,trusted,context);
             let hello=session.start_link_message(&route)?;
             send(socket,hello)?;
+            emit(json!({"type":"hello_sent","to":route}));
             *link=Some(session);
         } else {
             *link=Some(LinkSession::responder(*seed,trusted));
@@ -172,12 +173,17 @@ fn main() -> Result<(), Box<dyn Error>> {
                 // unrelated WebRTC payloads are intentionally ignored.
                 if value["payload"].get("sucpHandshake").is_none() { continue; }
                 if let (Some(session),Some(route))=(link.as_mut(),peer_link_id.as_ref()) {
+                    let from_matches=value["from"].as_str()==Some(route.as_str());
+                    let received_kind=value["payload"]["sucpHandshake"]["kind"].as_str().unwrap_or("unknown");
                     emit(json!({"type":"signal_received","from":value["from"],"route":route,
-                        "kind":value["payload"]["sucpHandshake"]["kind"]}));
-                    if value["from"]==*route {
+                        "route_match":from_matches,"kind":received_kind}));
+                    if from_matches {
                         if let Some(next)=session.receive_link_message(&own_link_id,&value["payload"])? {
+                            let next_kind=next["payload"]["sucpHandshake"]["kind"].as_str().unwrap_or("unknown");
+                            emit(json!({"type":"signal_sent","kind":next_kind}));
                             send(&mut socket,next)?;
                         }
+                        emit(json!({"type":"signal_processed","kind":received_kind,"active":session.active()}));
                         if session.active() && !sent_record {
                             let metadata=json!({
                                 "conversation_id":conversation,
