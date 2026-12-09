@@ -48,7 +48,7 @@ pub struct SignedAnswer { pub answer: Answer, pub signature: String }
 
 /// A peer identity accepted only after its signed LINK key package and
 /// independently supplied fingerprint have both been verified.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrustedIdentity {
     pub ecdh_public_key: P256Jwk,
     pub signing_public_key: Ed25519Jwk,
@@ -81,6 +81,9 @@ impl TrustedIdentity {
         Ok(Self { ecdh_public_key: ecdh, signing_public_key: signing, signing_bytes, fingerprint })
     }
     pub fn fingerprint(&self) -> &str { &self.fingerprint }
+    pub fn calculate_fingerprint(ecdh: &P256Jwk, signing: &Ed25519Jwk) -> Result<String, SessionError> {
+        fingerprint_for_keys(ecdh, signing)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -292,7 +295,6 @@ mod tests {
     use super::*;
     use ed25519_dalek::SigningKey;
 
-    fn pubkey(seed: [u8; 32]) -> [u8; 32] { SigningKey::from_bytes(&seed).verifying_key().to_bytes() }
     fn trusted_identity(seed: [u8;32], scalar: u8) -> TrustedIdentity {
         let secret = SecretKey::from_slice(&[scalar;32]).unwrap();
         let ecdh = p256_jwk(&secret).unwrap();
@@ -386,8 +388,8 @@ mod tests {
 
     #[test]
     fn invalid_finish_and_ack_are_rejected() {
-        let mut a = Session::new_initiator([1;32], pubkey([2;32]), json!({"conversationId":"x"}));
-        let mut b = Session::new_responder([2;32], pubkey([1;32]));
+        let mut a = Session::new_initiator([1;32], trusted_identity([2;32],2), json!({"conversationId":"x"}));
+        let mut b = Session::new_responder([2;32], trusted_identity([1;32],1));
         let offer = a.create_offer().unwrap();
         let (answer, finish) = b.accept_offer(offer).unwrap();
         let mut bad = finish.into_bytes(); bad[0] = if bad[0] == b'A' { b'B' } else { b'A' };
