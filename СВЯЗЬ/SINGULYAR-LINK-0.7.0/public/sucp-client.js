@@ -99,7 +99,8 @@ class SUCPClient {
   async onMessage(m){
     if(m.type==="joined"){this.linkId=m.id;this.status("SUCP подключён · синхронизация");this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});await this.publishKey();return;}
     if(m.type==="sucp:event"){await this.receive(m.envelope,m.cursor);return;}
-    if(m.type==="signal" && m.payload?.sucpHandshake){await this.onHandshakeSignal(m.from,m.payload.sucpHandshake);return;}\n    if(m.type==="signal" && m.payload?.sucpRtc){await this.onRtcSignal(m.from,m.payload.sucpRtc);return;}
+    if(m.type==="signal" && m.payload?.sucpHandshake){await this.onHandshakeSignal(m.from,m.payload.sucpHandshake);return;}
+    if(m.type==="signal" && m.payload?.sucpRtc){await this.onRtcSignal(m.from,m.payload.sucpRtc);return;}
     if(m.type==="sucp:sync-result"){for(const item of m.events||[])await this.receive(item.envelope,item.cursor);this.status("SUCP готов · "+this.peers.size+" ключ(ей) обнаружено");return;}
     if(m.type==="sucp:accepted"){const p=this.pending.get(m.event_id);if(p){this.pending.delete(m.event_id);this.status("Зашифрованное событие принято релеем · курсор "+m.cursor);}}
     if(m.type==="sucp:error"||m.type==="error")this.status("SUCP: "+(m.error||m.message));
@@ -189,7 +190,8 @@ class SUCPClient {
       this.status("SUCP: аутентифицированная сессия активна · "+peer.name);
     }
   }
-\n  async startRtc(peer){
+
+  async startRtc(peer){
     if(!window.RTCPeerConnection || !peer?.linkId || !peer.verified || this.rtc.has(peer.device) || this.rtcStarting.has(peer.device))return;
     // Deterministic initiator avoids simultaneous-offer glare.
     if(this.device.localeCompare(peer.device)>0)return;
