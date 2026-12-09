@@ -1,4 +1,4 @@
-//! Transport-neutral primitives shared by native and WebAssembly SUCP clients.
+//! Transport-neutral primitives shared by native and WebAssembly SUCP clients.\n\npub mod crypto;
 //!
 //! This crate deliberately does not claim to implement cryptography yet. The
 //! payload is ciphertext produced by the authenticated session layer; this
