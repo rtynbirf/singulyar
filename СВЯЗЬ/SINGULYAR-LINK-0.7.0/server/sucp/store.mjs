@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 const ID = /^[A-Za-z0-9_-]{16,128}$/;
 const DEVICE = /^[A-Za-z0-9_-]{8,128}$/;
 const MAX_CIPHERTEXT = 256 * 1024;
@@ -21,13 +24,45 @@ export function validateEnvelope(e) {
 }
 
 /**
- * Prototype relay store: stores opaque envelopes only.
- * Production persistence, authenticated sender signatures and key directory
- * are intentionally separate gates and are NOT implied by this in-memory store.
+ * Opaque ciphertext mailbox with optional atomic disk persistence.
+ * Persistence is opt-in via filePath; the default remains memory-only for tests.
+ * This is not a production queue until quotas, retention, authentication and
+ * operational backup/restore are configured by the deployment.
  */
-export function createSUCPStore({ maxPerConversation = 500 } = {}) {
+export function createSUCPStore({ maxPerConversation = 500, filePath = null } = {}) {
   const conversations = new Map();
   const ids = new Map();
+  let persistError = null;
+
+  function indexItem(item) {
+    ids.set(item.envelope.event_id, {
+      conversation_id: item.envelope.conversation_id,
+      ciphertext: item.envelope.ciphertext,
+      cursor: item.cursor
+    });
+  }
+  function persist() {
+    if (!filePath) return;
+    const dir = path.dirname(filePath);
+    fs.mkdirSync(dir, { recursive: true });
+    const data = JSON.stringify({ version: 1, conversations: [...conversations.entries()] });
+    const tmp = filePath + ".tmp";
+    const fd = fs.openSync(tmp, "w", 0o600);
+    try { fs.writeFileSync(fd, data, "utf8"); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, filePath);
+    persistError = null;
+  }
+  if (filePath && fs.existsSync(filePath)) {
+    const saved = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    if (saved.version !== 1 || !Array.isArray(saved.conversations)) throw new Error("Unsupported SUCP mailbox snapshot");
+    for (const [conversationId, items] of saved.conversations) {
+      if (!ID.test(conversationId) || !Array.isArray(items)) continue;
+      const valid = items.filter(x => x && Number.isSafeInteger(x.cursor) && !validateEnvelope(x.envelope)).slice(-maxPerConversation);
+      conversations.set(conversationId, valid.map(x => structuredClone(x)));
+      for (const item of valid) indexItem(item);
+    }
+  }
 
   function publish(envelope) {
     const error = validateEnvelope(envelope);
@@ -47,7 +82,15 @@ export function createSUCPStore({ maxPerConversation = 500 } = {}) {
       ids.delete(removed.envelope.event_id);
     }
     conversations.set(envelope.conversation_id, list);
-    ids.set(envelope.event_id, { conversation_id: envelope.conversation_id, ciphertext: envelope.ciphertext, cursor: item.cursor });
+    indexItem(item);
+    try { persist(); }
+    catch (e) {
+      list.pop();
+      ids.delete(envelope.event_id);
+      if (!list.length) conversations.delete(envelope.conversation_id);
+      persistError = e.message;
+      return { ok: false, error: "durable mailbox write failed" };
+    }
     return { ok: true, duplicate: false, cursor: item.cursor };
   }
 
@@ -61,5 +104,5 @@ export function createSUCPStore({ maxPerConversation = 500 } = {}) {
       .map(x => structuredClone(x));
   }
 
-  return { publish, sync, validateEnvelope };
+  return { publish, sync, validateEnvelope, get persistError() { return persistError; } };
 }
