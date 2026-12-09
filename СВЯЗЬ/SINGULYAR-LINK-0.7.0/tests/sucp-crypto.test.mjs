@@ -127,3 +127,26 @@ test("SUCP session records use directional traffic keys, sequence nonces and rej
   assert.equal(fromAlice.sequence, 0);
   assert.equal(fromBob.sequence, 0);
 });
+
+
+test("SUCP concurrent sends allocate unique monotonic nonces per direction", async () => {
+  const alice = await createIdentity();
+  const bob = await createIdentity();
+  const offer = await createSessionOffer(alice, { conversationId:"conv_concurrent", initiatorDevice:"alice", responderDevice:"bob" });
+  const accepted = await acceptSessionOffer(bob, alice.signingPublicKey, offer);
+  const finished = await finishSessionOffer(alice, bob.signingPublicKey, offer, accepted.signedAnswer, accepted.confirmation);
+  assert.equal(await verifySessionConfirmation(accepted.session, finished.confirmation), true);
+  const records = await Promise.all(Array.from({length:64}, (_,i) =>
+    encryptSessionRecord(finished.session, {
+      conversation_id:"conv_concurrent", event_id:"evt_"+i,
+      sender_account:"alice", sender_device:"alice", event_type:"message",
+      content_type:"text/plain"
+    }, "message "+i)
+  ));
+  const sequences = records.map(x=>x.sequence).sort((a,b)=>a-b);
+  assert.deepEqual(sequences, Array.from({length:64},(_,i)=>i));
+  assert.equal(new Set(records.map(x=>x.nonce)).size, 64);
+  const plaintexts = await Promise.all(records.map(x=>decryptSessionRecord(accepted.session,x)));
+  assert.equal(new Set(plaintexts).size,64);
+  assert.equal(accepted.session.rxSeen.size,64);
+});
