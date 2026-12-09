@@ -25,12 +25,10 @@ assert.equal((sw.match(/'\.\/СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА\.ht
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА\.html'/,
   'human communication page must be mandatory for a valid offline install');
 for (const asset of ['js/singulyar_crypto.js', 'js/indexeddb_store.js', 'js/qr-token.js']) {
-  const escaped = asset.replace(/[.*+?^${}()|[\]\\]/g, '\\assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/СИНГУЛЯР_22_СВЯЗЬ\.html'/,
-  'communication page must be mandatory for a valid offline install');
-');
-  assert.equal((sw.match(new RegExp("'\\./" + escaped + "'", 'g')) || []).length, 2,
+  const token = "'./" + asset + "'";
+  assert.equal(sw.split(token).length - 1, 2,
     asset + ' must be in both S15_CORE and mandatory offline shell');
-  assert.ok(sw.slice(sw.indexOf('var S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ = [')).includes("'./" + asset + "'"),
+  assert.ok(sw.slice(sw.indexOf('var S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ = [')).includes(token),
     asset + ' must be mandatory for a valid offline install');
 }
 const satellite = fs.readFileSync(path.join(root, 'снг-спутник.js'), 'utf8');
