@@ -3,6 +3,7 @@
 
 pub mod crypto;
 pub mod session;
+pub mod link;
 
 use std::collections::{HashSet, VecDeque};
 use std::fmt;
