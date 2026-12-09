@@ -160,7 +160,7 @@ async function deriveSessionMaterial(privateKey, peerPublicKey, transcript) {
 }
 export async function createSessionOffer(identity, context) {
   const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
-  const offer = { protocol: "SUCP-SESSION-1", sessionId: b64(crypto.getRandomValues(new Uint8Array(24))), nonce: b64(crypto.getRandomValues(new Uint8Array(32))), context, ephemeralPublicKey: await crypto.subtle.exportKey("jwk", ephemeral.publicKey), signingPublicKey: identity.signingPublicKey };
+  const offer = { protocol: "SUCP-SESSION-1", sessionId: b64(crypto.getRandomValues(new Uint8Array(24))).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, ""), nonce: b64(crypto.getRandomValues(new Uint8Array(32))), context, ephemeralPublicKey: await crypto.subtle.exportKey("jwk", ephemeral.publicKey), signingPublicKey: identity.signingPublicKey };
   return { offer, signature: await signBytes(identity, enc.encode(canonical(offer))), ephemeralPrivateKey: await crypto.subtle.exportKey("jwk", ephemeral.privateKey) };
 }
 export async function acceptSessionOffer(identity, trustedSigningKey, signedOffer) {
