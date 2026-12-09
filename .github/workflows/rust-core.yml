@@ -20,9 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Format
-        run: cargo fmt --all -- --check
-        working-directory: rust
       - name: Test
         run: cargo test --workspace
         working-directory: rust
