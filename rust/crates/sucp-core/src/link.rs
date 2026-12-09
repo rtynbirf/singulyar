@@ -222,8 +222,8 @@ mod tests {
         let answer = SignedAnswer {
             answer:crate::session::Answer {
                 protocol:"SUCP-SESSION-1".into(),session_id:"sid".into(),offer_nonce:"nonce".into(),nonce:"nonce2".into(),
-                ephemeral_public_key:P256Jwk{crv:"P-256".into(),kty:"EC".into(),x:"x".into(),y:"y".into()},
-                signing_public_key:Ed25519Jwk{crv:"Ed25519".into(),kty:"OKP".into(),x:"x".into()},
+                ephemeral_public_key:P256Jwk{crv:"P-256".into(),kty:"EC".into(),x:"x".into(),y:"y".into(),key_ops:None,ext:None},
+                signing_public_key:Ed25519Jwk{crv:"Ed25519".into(),kty:"OKP".into(),x:"x".into(),key_ops:None,ext:None},
             }, signature:"sig".into()
         };
         let answer_json=serde_json::to_value(HandshakeSignal::Answer{signed_answer:answer,confirmation:"confirm".into()}).unwrap();
