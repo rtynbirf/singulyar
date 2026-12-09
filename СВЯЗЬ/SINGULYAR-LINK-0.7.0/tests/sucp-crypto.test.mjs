@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, canonicalize, canonicalBytes, securityStatus } from "../public/sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, encryptSessionRecord, decryptSessionRecord, canonicalize, canonicalBytes, securityStatus } from "../public/sucp-crypto.js";
 
 test("SUCP crypto prototype: two identities derive matching key and authenticate ciphertext", async () => {
   const alice = await createIdentity();
@@ -103,4 +103,27 @@ test("SUCP canonical transcript encoding is key-order independent and rejects no
   const cyclic = {}; cyclic.self = cyclic;
   assert.throws(() => canonicalize(cyclic), /cyclic/);
   assert.throws(() => canonicalize(new Date()), /plain objects/);
+});
+
+
+test("SUCP session records use directional traffic keys, sequence nonces and reject replay/tampering", async () => {
+  const alice = await createIdentity();
+  const bob = await createIdentity();
+  const offer = await createSessionOffer(alice, { conversationId: "conv_records", initiatorDevice: "alice", responderDevice: "bob" });
+  const accepted = await acceptSessionOffer(bob, alice.signingPublicKey, offer);
+  const finished = await finishSessionOffer(alice, bob.signingPublicKey, offer, accepted.signedAnswer, accepted.confirmation);
+  assert.equal(await verifySessionConfirmation(accepted.session, finished.confirmation), true);
+  const metaA = { conversation_id:"conv_records", event_id:"evt_1", sender_account:"alice", sender_device:"alice", event_type:"message", content_type:"text/plain" };
+  const metaB = { conversation_id:"conv_records", event_id:"evt_2", sender_account:"bob", sender_device:"bob", event_type:"message", content_type:"text/plain" };
+  const fromAlice = await encryptSessionRecord(finished.session, metaA, "hello bob");
+  const fromBob = await encryptSessionRecord(accepted.session, metaB, "hello alice");
+  assert.equal(await decryptSessionRecord(accepted.session, fromAlice), "hello bob");
+  assert.equal(await decryptSessionRecord(finished.session, fromBob), "hello alice");
+  await assert.rejects(() => decryptSessionRecord(accepted.session, fromAlice), /replay/);
+  const altered = { ...fromBob, event_id:"evt_tampered" };
+  await assert.rejects(() => decryptSessionRecord(finished.session, altered));
+  assert.equal(fromAlice.direction, "a2b");
+  assert.equal(fromBob.direction, "b2a");
+  assert.equal(fromAlice.sequence, 0);
+  assert.equal(fromBob.sequence, 0);
 });
