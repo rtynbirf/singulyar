@@ -178,7 +178,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     emit(json!({"type":"signal_received","from":value["from"],"route":route,
                         "route_match":from_matches,"kind":received_kind}));
                     if from_matches {
-                        if let Some(next)=session.receive_link_message(&own_link_id,&value["payload"])? {
+                        if let Some(next)=session.receive_link_message(route,&value["payload"])? {
                             let next_kind=next["payload"]["sucpHandshake"]["kind"].as_str().unwrap_or("unknown");
                             emit(json!({"type":"signal_sent","kind":next_kind}));
                             send(&mut socket,next)?;
