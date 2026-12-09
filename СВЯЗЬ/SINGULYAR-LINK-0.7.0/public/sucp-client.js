@@ -30,6 +30,25 @@ class LocalVault {
     if (!this.db) return [];
     return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").getAll();q.onsuccess=()=>resolve(q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value));q.onerror=()=>reject(q.error);});
   }
+  async claimReplay(sessionId, epoch, senderDevice, sequence) {
+    if (!this.db) throw new Error("Persistent replay protection requires IndexedDB");
+    const key="replay:"+[sessionId,epoch,senderDevice,sequence].join(":");
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readwrite");
+      const store=t.objectStore("records");
+      const q=store.get(key);
+      let claimed=false;
+      q.onsuccess=()=>{
+        if(q.result) return;
+        store.put({key,value:{sessionId,epoch,senderDevice,sequence,claimedAt:Date.now()}});
+        claimed=true;
+      };
+      q.onerror=()=>reject(q.error);
+      t.oncomplete=()=>resolve(claimed);
+      t.onerror=()=>reject(t.error);
+      t.onabort=()=>reject(t.error||new Error("Replay claim transaction aborted"));
+    });
+  }
 }
 function addStyle() {
   if ($("sucp-style")) return;
@@ -148,6 +167,8 @@ class SUCPClient {
       if(envelope.protocol==="sucp-session"){
         const session=this.sessions.get(peer.device);if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для record");
         text=await decryptSessionRecord(session,envelope);
+        const claimed=await this.vault.claimReplay(envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence);
+        if(!claimed)throw new Error("Persistent SUCP replay rejected");
       }else{
         // Legacy static-ECDH envelopes are deliberately rejected after session rollout.
         throw new Error("Статический ECDH envelope запрещён: требуется SUCP session");
