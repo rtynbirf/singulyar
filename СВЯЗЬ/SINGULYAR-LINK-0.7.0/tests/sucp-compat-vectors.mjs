@@ -58,3 +58,10 @@ for (const [message, expected] of [
   assert.equal(Buffer.from(actual).toString("hex"),expected,message);
 }
 console.log(`SUCP JS/Rust compatibility vectors: ${fixture.canonical_json.length} canonical + P-256 ECDH + 3 HKDF labels passed`);
+
+const ed = fixture.session_crypto.ed25519;
+const edPrivate = await crypto.subtle.importKey("jwk",{
+  kty:"OKP",crv:"Ed25519",x:ed.public_key_base64url,d:ed.seed_base64url
+},{name:"Ed25519"},false,["sign"]);
+const edSignature = new Uint8Array(await crypto.subtle.sign("Ed25519",edPrivate,new TextEncoder().encode(ed.message_utf8)));
+assert.equal(Buffer.from(edSignature).toString("base64"),ed.signature_base64);
