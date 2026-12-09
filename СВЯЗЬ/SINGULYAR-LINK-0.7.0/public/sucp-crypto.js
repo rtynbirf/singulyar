@@ -4,11 +4,32 @@
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-function canonical(value) {
-  if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
-  if (value && typeof value === "object") return "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
-  return JSON.stringify(value);
+// SUCP canonical JSON profile: RFC 8785-compatible JSON data model.
+// Reject values that JSON.stringify would silently omit or coerce.
+function canonical(value, stack = new Set()) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("SUCP canonical JSON rejects non-finite numbers");
+    return JSON.stringify(value); // ECMAScript number serialization; -0 canonicalizes to 0.
+  }
+  if (typeof value !== "object") throw new TypeError("SUCP canonical JSON accepts JSON values only");
+  if (stack.has(value)) throw new TypeError("SUCP canonical JSON rejects cyclic values");
+  stack.add(value);
+  try {
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        if (!(i in value)) throw new TypeError("SUCP canonical JSON rejects sparse arrays");
+      }
+      return "[" + value.map(v => canonical(v, stack)).join(",") + "]";
+    }
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) throw new TypeError("SUCP canonical JSON accepts plain objects only");
+    const keys = Object.keys(value).sort(); // UTF-16 code-unit ordering, as required by JCS.
+    return "{" + keys.map(k => JSON.stringify(k) + ":" + canonical(value[k], stack)).join(",") + "}";
+  } finally { stack.delete(value); }
 }
+export function canonicalize(value) { return canonical(value); }
+export function canonicalBytes(value) { return enc.encode(canonical(value)); }
 function b64(bytes) {
   let s = "";
   for (const x of new Uint8Array(bytes)) s += String.fromCharCode(x);
