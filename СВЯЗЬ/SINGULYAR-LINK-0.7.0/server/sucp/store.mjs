@@ -2,13 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ID = /^[A-Za-z0-9_-]{16,128}$/;
+const EVENT_ID = /^[A-Za-z0-9_-]{22,128}$/; // 128+ бит по envelope.schema.json
 const DEVICE = /^[A-Za-z0-9_-]{8,128}$/;
 const MAX_CIPHERTEXT = 256 * 1024;
 
 export function validateEnvelope(e) {
   if (!e || typeof e !== "object" || Array.isArray(e)) return "envelope must be an object";
   if (e.protocol !== "sucp" || e.version !== 1) return "unsupported protocol version";
-  if (!ID.test(e.conversation_id || "") || !ID.test(e.event_id || "")) return "invalid conversation_id/event_id";
+  if (!ID.test(e.conversation_id || "")) return "invalid conversation_id";
+  if (!EVENT_ID.test(e.event_id || "")) return "invalid event_id (must carry 128+ bits, length >= 22)";
   if (!ID.test(e.sender_account || "") || !DEVICE.test(e.sender_device || "")) return "invalid sender identity";
   if (!["device", "account", "group"].includes(e.scope?.kind)) return "invalid recipient scope";
   if (e.scope.kind === "device" && !DEVICE.test(e.scope.recipient_device || "")) return "invalid recipient device";
