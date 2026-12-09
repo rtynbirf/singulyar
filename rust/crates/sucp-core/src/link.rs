@@ -151,6 +151,39 @@ mod tests {
         assert!(a.active() && b.active());
         assert_eq!(a.traffic_keys().unwrap().0, b.traffic_keys().unwrap().1);
 
+        let metadata_a = json!({
+            "conversation_id":"conversation_sucp_link_test_01",
+            "event_id":"evt_rust_sender_000000000001",
+            "sender_account":"account_rust_client_0001",
+            "sender_device":"device_rust_0001",
+            "scope":{"kind":"group","group_id":"conversation_sucp_link_test_01","epoch":0},
+            "event_type":"message","content_type":"text/plain; charset=utf-8",
+            "created_at":1700000000000u64
+        });
+        let metadata_b = json!({
+            "conversation_id":"conversation_sucp_link_test_01",
+            "event_id":"evt_js_sender_000000000001",
+            "sender_account":"account_js_client_0001",
+            "sender_device":"device_js_0001",
+            "scope":{"kind":"group","group_id":"conversation_sucp_link_test_01","epoch":0},
+            "event_type":"message","content_type":"text/plain; charset=utf-8",
+            "created_at":1700000000001u64
+        });
+        let rust_record = a.encrypt_record(metadata_a,b"Rust says hello to JS").unwrap();
+        let js_record = b.encrypt_record(metadata_b,b"JS says hello to Rust").unwrap();
+        assert_eq!(rust_record["protocol"],"sucp-session");
+        assert_eq!(rust_record["direction"],"a2b");
+        assert_eq!(rust_record["sequence"],0);
+        assert_eq!(js_record["direction"],"b2a");
+        assert_eq!(js_record["sequence"],0);
+        let mut tampered = rust_record.clone();
+        tampered["event_id"] = json!("evt_tampered_000000000001");
+        assert!(b.decrypt_record(&tampered).is_err());
+        assert_eq!(b.decrypt_record(&rust_record).unwrap(),b"Rust says hello to JS");
+        assert!(b.decrypt_record(&rust_record).is_err());
+        assert_eq!(a.decrypt_record(&js_record).unwrap(),b"JS says hello to Rust");
+        assert!(a.decrypt_record(&js_record).is_err());
+
         let sid = a.session_id().unwrap().to_owned();
         a.switch_transport(TransportKind::PeerToPeer).unwrap();
         b.switch_transport(TransportKind::PeerToPeer).unwrap();
