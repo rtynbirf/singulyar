@@ -37,3 +37,10 @@ test('service worker cache uses relative paths and a new cache version', () => {
   assert.ok(sw.includes('singulyar-link-5'));
   assert.ok(sw.includes('"./"'));
 });
+
+test('production container installs locked dependencies before start', () => {
+  const dockerfile = read('../Dockerfile');
+  assert.ok(dockerfile.includes('COPY package*.json ./'));
+  assert.ok(dockerfile.includes('RUN npm ci --omit=dev'));
+  assert.ok(dockerfile.includes('node server/index.mjs'));
+});
