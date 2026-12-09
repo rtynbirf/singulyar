@@ -223,7 +223,10 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const app = createApp();
   const port = await app.listen();
-  console.log(`СИНГУЛЯР · ЕДИНОЕ ОКНО → http://localhost:${port}`);
-  console.log(`Для семьи нужен публичный HTTPS-адрес: ./start-public.sh`);
+  const publicUrl = process.env.RENDER_EXTERNAL_URL;
+  console.log(publicUrl
+    ? `СИНГУЛЯР · ЕДИНОЕ ОКНО → ${publicUrl} (слушаю порт ${port})`
+    : `СИНГУЛЯР · ЕДИНОЕ ОКНО → http://localhost:${port} (слушаю все интерфейсы)`);
   process.on("SIGINT", async () => { await app.close(); process.exit(0); });
+  process.on("SIGTERM", async () => { await app.close(); process.exit(0); });
 }
