@@ -1,4 +1,4 @@
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, encryptSessionRecord, decryptSessionRecord, securityStatus } from "./sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, securityStatus } from "./sucp-crypto.js";
 
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder();
@@ -178,16 +178,26 @@ class SUCPClient {
     if(payload.kind==="answer"){
       const local=this.sessionOffers.get(peer.device);if(!local)throw new Error("Неожиданный ответ handshake");
       const finished=await finishSessionOffer(this.identity,peer.signingPublicKey,local,payload.signedAnswer,payload.confirmation);
-      this.sessions.set(peer.device,finished.session);this.sessionOffers.delete(peer.device);
+      this.sessionPending.set(peer.device,{session:finished.session,phase:"await-finish-ack"});
+      this.sessionOffers.delete(peer.device);
       this.signalPeer(peer,{kind:"finish",confirmation:finished.confirmation});
-      this.status("SUCP: аутентифицированная сессия активна · "+peer.name);
+      this.status("SUCP: FINISH отправлен · ожидается подтверждение собеседника");
       return;
     }
     if(payload.kind==="finish"){
       const pending=this.sessionPending.get(peer.device);if(!pending||pending.phase!=="await-finish")throw new Error("Неожиданный FINISH");
       if(!(await verifySessionConfirmation(pending.session,payload.confirmation)))throw new Error("Инициатор не подтвердил общий секрет");
+      const acknowledgement=await createSessionFinishAck(pending.session);
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
-      this.status("SUCP: аутентифицированная сессия активна · "+peer.name);
+      this.signalPeer(peer,{kind:"finish-ack",acknowledgement});
+      this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
+      return;
+    }
+    if(payload.kind==="finish-ack"){
+      const pending=this.sessionPending.get(peer.device);if(!pending||pending.phase!=="await-finish-ack")throw new Error("Неожиданный FINISH_ACK");
+      if(!(await verifySessionFinishAck(pending.session,payload.acknowledgement)))throw new Error("Неверный FINISH_ACK");
+      this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
+      this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
     }
   }
 
