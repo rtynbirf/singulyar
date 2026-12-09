@@ -151,7 +151,10 @@ try {
 
   // Simulate recipient network loss: sender queues ciphertext at Relay while Bob is offline.
   await bob.context().setOffline(true);
-  await bob.waitForFunction(() => window.__singulyarSUCP.ws?.readyState !== WebSocket.OPEN, null, { timeout: 10000 });
+  // Browsers may keep an established WebSocket half-open after offline emulation.
+  // Close the live socket after disabling the network so the client exercises its real reconnect path.
+  await bob.evaluate(() => window.__singulyarSUCP.ws?.close(4001, "e2e-network-outage"));
+  await bob.waitForFunction(() => window.__singulyarSUCP.ws?.readyState === WebSocket.CLOSED, null, { timeout: 5000 });
   const queuedPayload = "SUCP-AFTER-OUTAGE-" + crypto.randomUUID();
   await alice.fill("#sucpText", queuedPayload);
   await alice.locator("#sucpForm button[type=submit]").click();
