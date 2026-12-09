@@ -125,7 +125,7 @@ impl Session {
         Ok(FinishAck{role:role.into(),finished:hex(&finished)})
     }
     pub fn receive_finish_ack(&mut self, ack:FinishAck)->Result<(),SessionError>{
-        if !matches!(self.state,State::AuthSent|State::FinishSent) {return Err(SessionError::State)}
+        if !matches!(self.state,State::AuthReceived|State::FinishSent) {return Err(SessionError::State)}
         let expected=if self.role==Role::Initiator {"responder"} else {"initiator"};
         if ack.role!=expected {return Err(SessionError::Authentication)}
         let mut data=self.transcript.clone(); data.extend_from_slice(b"FINISH_ACK"); data.extend_from_slice(expected.as_bytes());
