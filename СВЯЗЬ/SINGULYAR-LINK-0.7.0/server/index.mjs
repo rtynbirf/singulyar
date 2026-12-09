@@ -142,8 +142,10 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
         case "sucp:publish": {
           if (!room) return;
           const conversationId = String(m.envelope?.conversation_id || "");
-          const boundRoom = sucpRooms.get(conversationId);
+          const boundRoom = sucp.getRoom(conversationId) || sucpRooms.get(conversationId);
           if (boundRoom && boundRoom !== c.room) return send(ws, { type: "sucp:error", error: "conversation room mismatch" });
+          if (sucp.validateEnvelope(m.envelope)) return send(ws, { type: "sucp:error", error: sucp.validateEnvelope(m.envelope) });
+          if (!sucp.bindRoom(conversationId, c.room)) return send(ws, { type: "sucp:error", error: "conversation room binding failed" });
           const result = sucp.publish(m.envelope);
           if (!result.ok) return send(ws, { type: "sucp:error", error: result.error });
           sucpRooms.set(conversationId, c.room);
@@ -154,7 +156,8 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
         case "sucp:sync": {
           if (!room) return;
           const conversationId = String(m.conversation_id || "");
-          if (sucpRooms.get(conversationId) !== c.room) return send(ws, { type: "sucp:error", error: "conversation not available in this room" });
+          const boundRoom = sucp.getRoom(conversationId) || sucpRooms.get(conversationId);
+          if (boundRoom !== c.room) return send(ws, { type: "sucp:error", error: "conversation not available in this room" });
           const events = sucp.sync(conversationId, m.after || 0, m.limit || 100);
           return send(ws, { type: "sucp:sync-result", conversation_id: conversationId, events });
         }
