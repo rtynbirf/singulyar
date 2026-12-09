@@ -59,6 +59,22 @@ export async function verifyIdentitySignature(payload, proof) {
     return await crypto.subtle.verify("Ed25519", key, unb64(proof.signature), enc.encode(canonical(payload)));
   } catch { return false; }
 }
+
+export async function signEnvelope(identity, envelope) {
+  const { auth, ...unsigned } = envelope;
+  const key = await crypto.subtle.importKey("jwk", identity.signingPrivateKey, { name: "Ed25519" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("Ed25519", key, enc.encode(canonical(unsigned)));
+  return { ...unsigned, auth: { algorithm: "Ed25519", signature: b64(signature) } };
+}
+export async function verifyEnvelope(envelope, signingPublicKey) {
+  try {
+    if (envelope?.auth?.algorithm !== "Ed25519" || !envelope.auth.signature || !signingPublicKey) return false;
+    const jwk = { ...signingPublicKey }; delete jwk.d;
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, false, ["verify"]);
+    const { auth, ...unsigned } = envelope;
+    return await crypto.subtle.verify("Ed25519", key, unb64(auth.signature), enc.encode(canonical(unsigned)));
+  } catch { return false; }
+}
 export async function fingerprint(publicJwk, signingPublicJwk = null) {
   const clean = { ecdh: { crv: publicJwk.crv, kty: publicJwk.kty, x: publicJwk.x, y: publicJwk.y }, signing: signingPublicJwk ? { crv: signingPublicJwk.crv, kty: signingPublicJwk.kty, x: signingPublicJwk.x } : null };
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(canonical(clean))))]
@@ -100,7 +116,7 @@ export async function decryptMessage({ privateKey, peerPublicKey, envelope }) {
 export const securityStatus = Object.freeze({
   status: "experimental",
   forwardSecrecy: false,
-  authenticatedIdentity: true,
+  authenticatedIdentity: true,\n  authenticatedMessages: true,\n  sessionHandshake: false,
   fingerprintVerificationRequired: true,
   note: "Ed25519 signed identity packages plus experimental static ECDH. No forward secrecy or ratchet; not production-ready."
 });
