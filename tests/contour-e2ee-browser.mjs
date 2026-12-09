@@ -117,6 +117,7 @@ try {
   await b.waitForFunction(() => !document.querySelector('#k13-отправить').disabled);
   await a.locator('#k13-отправить').click();
   await b.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('Объект принят шифром'), null, { timeout: 15000 });
+  assert.ok((await b.locator('#k13-лог').textContent()).includes(secretText), 'receiver renders decrypted message text after SAS verification');
   await a.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('ACK (шифр) получен'), null, { timeout: 15000 });
   const wire = await a.evaluate(() => window.__sngWire || []);
   assert.ok(wire.length > 0, 'DataChannel carried at least one packet');
