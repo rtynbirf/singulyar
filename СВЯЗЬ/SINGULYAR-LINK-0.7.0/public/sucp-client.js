@@ -110,6 +110,8 @@ class SUCPClient {
     const payload={account:this.account,device:this.device,name:this.name,publicKey:this.identity.publicKey,fingerprint:this.fingerprint};
     const envelope={protocol:"sucp",version:1,...meta,crypto:{suite:"public-key-package-v1",nonce:"key-package-nonce"},ciphertext:b64(enc.encode(JSON.stringify(payload)))};
     this.send({type:"sucp:publish",envelope});
+    // Publish first so the relay binds the conversation, then sync again to close join races.
+    this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});
   }
   async receive(envelope,cursor){
     if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return;
