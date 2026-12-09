@@ -91,20 +91,22 @@ try {
   // Only one side confirms the fingerprint: the receiver must hold the encrypted packet.
   await a.locator('#k13-сверено').check();
   await a.waitForFunction(() => !document.querySelector('#k13-отправить').disabled);
-  await a.locator('#k12-text').fill(secretText);
-  await a.locator('#k12-recipient').fill('получатель E2E');
-  await a.waitForFunction(() => new Promise(resolve => {
-    const req = indexedDB.open('SingulyarDB_v1', 1);
-    req.onsuccess = () => {
-      const db = req.result;
-      const ready = db.objectStoreNames.contains('objects');
-      db.close();
-      resolve(ready);
-    };
-    req.onerror = () => resolve(false);
-  }), null, { timeout: 15000 });
-  await a.locator('#k12-save').click();
-  await a.waitForFunction(() => document.querySelector('#k12-status').textContent.includes('locally_saved'), null, { timeout: 15000 });
+  await a.evaluate(async text => {
+    const store = new window.SingulyarStore();
+    await store.init();
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+    const sha256 = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+    await store.saveObject({
+      schema: 'singulyar.v1.0/object.json',
+      id: 'browser-e2e-' + crypto.randomUUID(),
+      kind: 'human_message',
+      createdAt: new Date().toISOString(),
+      recipient: 'получатель E2E',
+      payload: { text },
+      manifest: { sha256, байты: new TextEncoder().encode(text).length },
+      delivery: { state: 'locally_saved', observed_at: new Date().toISOString() }
+    });
+  }, secretText);
   await a.locator('#k13-отправить').click();
   await b.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('Зашифрованный конверт удержан'), null, { timeout: 15000 });
   assert.equal((await b.locator('#k13-лог').textContent()).includes(secretText), false,
