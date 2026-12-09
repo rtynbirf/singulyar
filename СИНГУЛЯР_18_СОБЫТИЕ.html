@@ -3,14 +3,29 @@
 <head>
 <!--СНГ:КОРД--><script src="./cord.js"></script><!-- страховочный корд дома — общий файл --><!--/СНГ:КОРД-->
 <script id="sg-dislocation-loader">
-/* Загружаем фактический замер релеев; отсутствие/ошибка остаётся видимой ошибкой, не подменяем каноном. */
-fetch('./data/дислокация.json', {cache:'no-store'})
-  .then(r => { if (!r.ok) throw new Error('дислокация.json HTTP ' + r.status); return r.json(); })
-  .then(d => {
-    if (d?.схема !== 1 || !Array.isArray(d.релеи)) throw new Error('дислокация.json: invalid schema');
-    window.SG_ДИСЛОКАЦИЯ = d;
+/* Наблюдаем всю цепочку: источник → приложение. Никаких тихих fallback и устаревших PASS. */
+window.SG_ДИСЛОКАЦИЯ_СТАТУС = { state: 'loading', checkedAt: new Date().toISOString() };
+fetch('./data/дислокация.json', { cache: 'no-store' })
+  .then(async r => {
+    window.SG_ДИСЛОКАЦИЯ_СТАТУС.httpStatus = r.status;
+    if (!r.ok) throw new Error('дислокация.json HTTP ' + r.status);
+    return r.json();
   })
-  .catch(e => { console.error('SG_ДИСЛОКАЦИЯ load failed:', e); });
+  .then(d => {
+    const age = Math.floor((Date.now() - Date.parse(d?.генерация || '')) / 1000);
+    if (d?.схема !== 1 || !Array.isArray(d.релеи) || !d.релеи.length) throw new Error('invalid schema/empty relays');
+    if (!/^[0-9a-f]{40}$/i.test(d.источник_sha || '')) throw new Error('missing source SHA');
+    if (!/^\\d+$/.test(String(d.run_id || ''))) throw new Error('missing producer run ID');
+    if (!Number.isFinite(age) || age < -60 || age > 3600) throw new Error('stale producer data: ' + age + 's');
+    window.SG_ДИСЛОКАЦИЯ = d;
+    window.SG_ДИСЛОКАЦИЯ_СТАТУС = { state: 'healthy', httpStatus: 200, ageSeconds: age, sourceSha: d.источник_sha, runId: String(d.run_id), relayCount: d.релеи.length, checkedAt: new Date().toISOString() };
+    window.dispatchEvent(new CustomEvent('sg:dislocation-status', { detail: window.SG_ДИСЛОКАЦИЯ_СТАТУС }));
+  })
+  .catch(e => {
+    window.SG_ДИСЛОКАЦИЯ_СТАТУС = { state: 'unhealthy', error: String(e), checkedAt: new Date().toISOString() };
+    console.error('SG_ДИСЛОКАЦИЯ load failed:', e);
+    window.dispatchEvent(new CustomEvent('sg:dislocation-status', { detail: window.SG_ДИСЛОКАЦИЯ_СТАТУС }));
+  });
 </script>
 
 <meta charset="utf-8">
