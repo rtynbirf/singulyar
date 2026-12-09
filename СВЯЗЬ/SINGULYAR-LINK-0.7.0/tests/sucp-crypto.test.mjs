@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, securityStatus } from "../public/sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, securityStatus } from "../public/sucp-crypto.js";
 
 test("SUCP crypto prototype: two identities derive matching key and authenticate ciphertext", async () => {
   const alice = await createIdentity();
@@ -70,4 +70,23 @@ test("SUCP envelope: Ed25519 authenticates ciphertext and rejects metadata/ciphe
   assert.equal(await verifyEnvelope(tampered, alice.signingPublicKey), false);
   const changedMetadata = { ...signed, event_id: "evt_replayed_as_new" };
   assert.equal(await verifyEnvelope(changedMetadata, alice.signingPublicKey), false);
+});
+
+test("SUCP session handshake: signed ephemeral ECDH transcript and mutual key confirmation", async () => {
+  const alice = await createIdentity();
+  const bob = await createIdentity();
+  const context = { conversationId: "conv_session_test", initiatorDevice: "alice-device", responderDevice: "bob-device" };
+  const offer = await createSessionOffer(alice, context);
+  const accepted = await acceptSessionOffer(bob, alice.signingPublicKey, offer);
+  const finished = await finishSessionOffer(alice, bob.signingPublicKey, offer, accepted.signedAnswer, accepted.confirmation);
+  assert.equal(await verifySessionConfirmation(accepted.session, finished.confirmation), true);
+  assert.equal(accepted.session.transcriptHash, finished.session.transcriptHash);
+  assert.equal(accepted.session.role, "responder");
+  assert.equal(finished.session.role, "initiator");
+  await assert.rejects(() => finishSessionOffer(alice, bob.signingPublicKey, offer, accepted.signedAnswer, btoa("invalid")));
+  const altered = structuredClone(accepted.signedAnswer);
+  altered.answer.nonce = "replayed-or-tampered";
+  await assert.rejects(() => finishSessionOffer(alice, bob.signingPublicKey, offer, altered, accepted.confirmation));
+  const otherIdentity = await createIdentity();
+  await assert.rejects(() => acceptSessionOffer(bob, otherIdentity.signingPublicKey, offer));
 });
