@@ -82,7 +82,15 @@ The existing session record header is:
 The canonicalized header excluding nonce and ciphertext is AES-GCM AAD.
 Sequence is allocated by incrementing the session transmit counter.
 
-## 5. Known gaps / interoperability blockers
+## 5. Rust compatibility implementation and verified vectors
+
+`rust/crates/sucp-core/src/session.rs` implements the same four-message SUCP-SESSION-1 profile: the JWK wire shapes, base64/base64url encodings, Ed25519 signature inputs, canonical `{ protocol, offer, answer }` transcript, HKDF labels, responder/initiator confirmation strings and responder FINISH_ACK. Rust's `TrustedIdentity::from_signed_key_package` verifies the Ed25519-signed SUCP-IDENTITY-1 key package and requires the complete JS-compatible SHA-256 fingerprint supplied out of band. It rejects a package with a changed fingerprint or invalid signature.
+
+`rust/crates/sucp-core/src/link.rs` maps the Rust session to the existing LINK `sucpHandshake` signal names and fields. It starts over Relay, supports Relay/P2P transport switching, suspends on transport loss, and resumes the same established crypto session after transport reconnection.
+
+Shared vectors in `tests/fixtures/sucp-js-v1.json` are consumed by both JS and Rust tests. They cover canonical transcript bytes, a fixed P-256 ECDH result, transcript SHA-256 and all three HKDF outputs. The CI job runs the JS WebCrypto side and `cargo test --workspace` against the same fixture.
+
+## 6. Known gaps / interoperability blockers
 
 These are visible in the current JS implementation and must not be papered over
 by a Rust parser:
@@ -105,10 +113,9 @@ by a Rust parser:
    formal normative specification. Canonicalization, field constraints, limits,
    error behavior and version negotiation need frozen cross-language vectors.
 
-## 6. Rust implementation rule
+## 7. Rust implementation rule
 
 Do not silently reinterpret, normalize, or "improve" version 1 while claiming
-wire compatibility. First add captured, non-secret test vectors from the JS
-implementation and make Rust parse/validate the exact bytes. Security upgrades
+wire compatibility. The shared non-secret JS/Rust vectors now exist for canonicalization, P-256 ECDH and HKDF. Extend them for every new wire field and crypto operation before changing the profile. Security upgrades
 that alter transcript, nonce, event or key derivation rules require an explicit
 protocol version / suite negotiation and migration plan.
