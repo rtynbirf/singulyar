@@ -102,7 +102,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     });
   });
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
   server.on("upgrade", (req, socket, head) => {
     if (new URL(req.url, "http://x").pathname !== "/ws") return socket.destroy();
     wss.handleUpgrade(req, socket, head, ws => wss.emit("connection", ws));
