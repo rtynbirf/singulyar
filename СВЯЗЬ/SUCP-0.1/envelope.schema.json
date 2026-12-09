@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://singulyar.link/protocol/sucp/0.1/envelope.schema.json",
+  "title": "SUCP v1 logical envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "version", "conversation_id", "event_id", "sender_account", "sender_device", "scope", "event_type", "content_type", "crypto", "ciphertext"],
+  "properties": {
+    "protocol": { "const": "sucp" },
+    "version": { "const": 1 },
+    "conversation_id": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[A-Za-z0-9_-]+$" },
+    "event_id": { "type": "string", "minLength": 22, "maxLength": 128, "pattern": "^[A-Za-z0-9_-]+$" },
+    "sender_account": { "type": "string", "minLength": 16, "maxLength": 128 },
+    "sender_device": { "type": "string", "minLength": 8, "maxLength": 128 },
+    "scope": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["kind", "recipient_device"], "properties": { "kind": { "const": "device" }, "recipient_device": { "type": "string", "minLength": 8, "maxLength": 128 } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "recipient_account"], "properties": { "kind": { "const": "account" }, "recipient_account": { "type": "string", "minLength": 16, "maxLength": 128 } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "group_id", "epoch"], "properties": { "kind": { "const": "group" }, "group_id": { "type": "string", "minLength": 16, "maxLength": 128 }, "epoch": { "type": "integer", "minimum": 0 } } }
+      ]
+    },
+    "event_type": { "enum": ["message", "attachment", "receipt", "key-package", "device-manifest", "call-control", "system"] },
+    "created_at": { "type": "integer", "minimum": 0 },
+    "expires_at": { "type": "integer", "minimum": 0 },
+    "content_type": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "crypto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suite", "nonce"],
+      "properties": {
+        "suite": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nonce": { "type": "string", "minLength": 8, "maxLength": 256 },
+        "session_ref": { "type": "string", "maxLength": 256 },
+        "signature": { "type": "string", "maxLength": 2048 }
+      }
+    },
+    "ciphertext": { "type": "string", "minLength": 1, "maxLength": 10485760 },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "client_sequence": { "type": "integer", "minimum": 0 },
+        "ack_stage": { "enum": ["queued", "relay_accepted", "device_delivered", "read"] }
+      }
+    }
+  }
+}
