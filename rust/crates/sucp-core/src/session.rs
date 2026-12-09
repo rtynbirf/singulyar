@@ -308,6 +308,16 @@ mod tests {
     }
 
     #[test]
+    fn identity_fingerprint_matches_javascript_golden_vector() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
+        )).unwrap();
+        let ecdh: P256Jwk = serde_json::from_value(fixture["identity_fingerprint"]["ecdh"].clone()).unwrap();
+        let signing: Ed25519Jwk = serde_json::from_value(fixture["identity_fingerprint"]["signing"].clone()).unwrap();
+        assert_eq!(fingerprint_for_keys(&ecdh,&signing).unwrap(),fixture["identity_fingerprint"]["expected"].as_str().unwrap());
+    }
+
+    #[test]
     fn fingerprint_pin_rejects_wrong_fingerprint_and_tampered_identity_package() {
         let secret = SecretKey::from_slice(&[2u8;32]).unwrap();
         let ecdh = p256_jwk(&secret).unwrap();
