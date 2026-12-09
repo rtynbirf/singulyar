@@ -74,3 +74,22 @@ A new CI run is triggered by each commit. Treat it as pending until the run for 
 - Static ECDH remains experimental and does not provide forward secrecy or replay-resistant ratcheting. Do not treat this as production-secure messaging.
 
 CI for commit `ec36de0387a5893c7a025d29cd37b9253ae079a0` was observed in progress when this note was written; no passing result is claimed.
+
+
+## WebRTC transport integration slice (experimental, not production-ready)
+
+- LINK's existing `signal` message now has explicit SUCP WebRTC offer/answer/ICE coverage in `tests/hub.test.mjs`.
+- SUCP browser client loads the server-provided ICE configuration from `/config`, including configured STUN/TURN entries.
+- WebRTC offerer is selected deterministically by device identifier to reduce simultaneous-offer glare.
+- ICE candidates arriving before remote description are queued and applied after offer/answer negotiation.
+- Both initiator and responder monitor connection state; failed/disconnected/closed DataChannels fall back to relay.
+- Messages are sent over an open DataChannel opportunistically AND published to the opaque Relay mailbox. This intentionally trades bandwidth for offline delivery/recovery; the same event_id is deduplicated at the relay and client.
+- Client-side event dedup checks persistent IndexedDB before decrypting/rendering, and only marks events seen after successful handling, so an early P2P attempt cannot suppress a later relay retry.
+
+### Remaining security and verification gates
+
+- Key packages are currently unsigned public metadata. Manual fingerprint comparison is not equivalent to cryptographic proof-of-possession. A signed identity/key-package protocol and replay-resistant authenticated session establishment are still required.
+- Current static ECDH prototype has no forward secrecy, ratchet, key rotation, or robust multi-device trust model.
+- No real browser-to-browser DataChannel test has yet been reported. Server-side tests verify LINK signaling relay and envelope dedup only; they do not prove ICE connectivity or TURN traversal.
+- Relay persistence requires `SUCP_STORE_PATH` on a persistent volume and still needs production retention, quotas, multi-process locking, backup and restore.
+- Network interruption/reconnection, different NAT types, TURN-only connectivity and real-device interoperability remain unverified.
