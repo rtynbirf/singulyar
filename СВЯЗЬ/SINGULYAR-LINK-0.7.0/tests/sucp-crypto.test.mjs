@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, securityStatus } from "../public/sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, securityStatus } from "../public/sucp-crypto.js";
 
 test("SUCP crypto prototype: two identities derive matching key and authenticate ciphertext", async () => {
   const alice = await createIdentity();
@@ -28,7 +28,7 @@ test("SUCP crypto prototype: two identities derive matching key and authenticate
     privateKey: bob.privateKey, peerPublicKey: alice.publicKey, envelope: tampered
   }));
   assert.equal(securityStatus.forwardSecrecy, false);
-  assert.equal(securityStatus.authenticatedIdentity, false);
+  assert.equal(securityStatus.authenticatedIdentity, true);
 });
 
 test("SUCP identity: Ed25519 signatures authenticate key packages and reject tampering", async () => {
@@ -51,4 +51,23 @@ test("SUCP identity: Ed25519 signatures authenticate key packages and reject tam
   assert.notDeepEqual(forged.publicKey, alice.signingPublicKey);
   assert.notEqual(await fingerprint(alice.publicKey, alice.signingPublicKey), await fingerprint(alice.publicKey, mallory.signingPublicKey));
   assert.equal(securityStatus.authenticatedIdentity, true);
+});
+
+test("SUCP envelope: Ed25519 authenticates ciphertext and rejects metadata/ciphertext changes", async () => {
+  const alice = await createIdentity();
+  const bob = await createIdentity();
+  const envelope = {
+    protocol: "sucp", version: 1, conversation_id: "conv_signed_0001",
+    event_id: "evt_signed_0000000001", sender_account: "acct_alice_0001",
+    sender_device: "device_alice_001", scope: { kind: "group", group_id: "conv_signed_0001", epoch: 0 },
+    event_type: "message", content_type: "application/octet-stream",
+    crypto: { suite: "test", nonce: "nonce" }, ciphertext: "opaque-ciphertext"
+  };
+  const signed = await signEnvelope(alice, envelope);
+  assert.equal(await verifyEnvelope(signed, alice.signingPublicKey), true);
+  assert.equal(await verifyEnvelope(signed, bob.signingPublicKey), false);
+  const tampered = { ...signed, ciphertext: "replaced-ciphertext" };
+  assert.equal(await verifyEnvelope(tampered, alice.signingPublicKey), false);
+  const changedMetadata = { ...signed, event_id: "evt_replayed_as_new" };
+  assert.equal(await verifyEnvelope(changedMetadata, alice.signingPublicKey), false);
 });
