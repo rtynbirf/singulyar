@@ -459,7 +459,8 @@ $("btnPhone").onclick = () => {
 /* ---------- приглашения ---------- */
 function openInvite() {
   const url = joinUrl();
-  const text = `Присоединяйся к разговору${S.title ? " «" + S.title + "»" : ""}. Нажми ссылку — ничего устанавливать не нужно:\n${url}`;
+  const text = `Присоединяйся к разговору${S.title ? " «" + S.title + "»" : ""}. Нажми ссылку — ничего устанавливать не нужно:
+${url}`;
   const e = encodeURIComponent;
   $("inviteUrl").value = url;
   try { const qr = qrcode(0, "M"); qr.addData(url); qr.make(); $("qr").innerHTML = qr.createSvgTag({ scalable: true, margin: 0, cellSize: 4 }); } catch { $("qr").textContent = ""; }
@@ -665,7 +666,8 @@ function openLetter() {
   if (!w) return toast("Браузер закрыл окно: разреши всплывающие окна");
   const rows = [...$("messages").querySelectorAll(".msg")]
     .filter(el => !el.classList.contains("sys"))
-    .map(el => "<p>" + escHtml(el.textContent) + "</p>").join("\n");
+    .map(el => "<p>" + escHtml(el.textContent) + "</p>").join("
+");
   w.document.write(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Письмо — ${escHtml(S.title || "пространство")}</title>
   <style>body{font:16pt/1.7 Georgia,serif;margin:3cm}h1{font-size:20pt}p{margin:0 0 .6em}.who{color:#555}
   @page{margin:2cm}</style>
