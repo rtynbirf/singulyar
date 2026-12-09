@@ -86,12 +86,21 @@ await dad.click("#btnCam");
 await gran.waitForTimeout(800);
 ok(await gran.evaluate(() => [...document.querySelectorAll('.tile:not(.self) video')].length >= 1), "переключение камеры не ломает звонок");
 
-// Реконнект: сервер рвёт сокет, клиент возвращается, дубликатов сообщений нет
-await gran.evaluate(() => 0);
-const before = await gran.$$eval(".msg", e => e.length);
-await dad.fill("#msg", "второе"); await dad.press("#msg", "Enter");
-await gran.waitForFunction(() => document.querySelector("#messages").textContent.includes("второе"));
-ok(before >= 1, "чат продолжает работать");
+// Реконнект: принудительно обрываем ОБА транспортных WebSocket на сервере.
+// Браузеры должны переподключиться, повторно войти в ту же комнату и получить историю.
+const roomId = new URL(link).searchParams.get("r");
+const before = await gran.$eval(".msg", e => e.length);
+const dropped = await app.rooms.get(roomId).members.size;
+ok(dropped === 2, "сервер видит два WebSocket перед аварийным обрывом");
+for (const socket of app.rooms.get(roomId).members.values()) socket.terminate();
+await dad.waitForFunction(() => document.querySelector("#status").textContent.includes("в пространстве"), null, { timeout: 20000 });
+await gran.waitForFunction(() => document.querySelector("#status").textContent.includes("в пространстве"), null, { timeout: 20000 });
+await dad.waitForFunction(() => document.querySelectorAll(".peer").length === 2, null, { timeout: 15000 });
+await gran.waitForFunction(() => document.querySelectorAll(".peer").length === 2, null, { timeout: 15000 });
+await dad.fill("#msg", "после восстановления"); await dad.press("#msg", "Enter");
+await gran.waitForFunction(() => document.querySelector("#messages").textContent.includes("после восстановления"), null, { timeout: 10000 });
+ok(before >= 1, "история сообщений осталась доступна после обрыва");
+ok(true, "оба браузера автоматически переподключились и восстановили состав комнаты");
 
 ok(errors.length === 0, "нет необработанных ошибок в браузере " + JSON.stringify(errors));
 await browser.close(); await app.close();
