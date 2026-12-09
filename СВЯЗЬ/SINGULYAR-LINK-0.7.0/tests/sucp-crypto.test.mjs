@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, encryptSessionRecord, decryptSessionRecord, canonicalize, canonicalBytes, securityStatus } from "../public/sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, canonicalize, canonicalBytes, securityStatus } from "../public/sucp-crypto.js";
 
 test("SUCP crypto prototype: two identities derive matching key and authenticate ciphertext", async () => {
   const alice = await createIdentity();
@@ -149,4 +149,22 @@ test("SUCP concurrent sends allocate unique monotonic nonces per direction", asy
   const plaintexts = await Promise.all(records.map(x=>decryptSessionRecord(accepted.session,x)));
   assert.equal(new Set(plaintexts).size,64);
   assert.equal(accepted.session.rxSeen.size,64);
+});
+
+
+test("SUCP FINISH_ACK: initiator stays pending until responder proves receipt of FINISH", async () => {
+  const alice = await createIdentity();
+  const bob = await createIdentity();
+  const offer = await createSessionOffer(alice, { conversationId:"conv_finish_ack", initiatorDevice:"alice", responderDevice:"bob" });
+  const accepted = await acceptSessionOffer(bob, alice.signingPublicKey, offer);
+  const finished = await finishSessionOffer(alice, bob.signingPublicKey, offer, accepted.signedAnswer, accepted.confirmation);
+  assert.equal(await verifySessionConfirmation(accepted.session, finished.confirmation), true);
+  assert.equal(await verifySessionFinishAck(finished.session, "invalid"), false);
+  const ack = await createSessionFinishAck(accepted.session);
+  assert.equal(await verifySessionFinishAck(finished.session, ack), true);
+  assert.equal(await verifySessionFinishAck(accepted.session, ack), false);
+  const altered = await createSessionOffer(alice, { conversationId:"other", initiatorDevice:"alice", responderDevice:"bob" });
+  const otherAccepted = await acceptSessionOffer(bob, alice.signingPublicKey, altered);
+  const otherFinished = await finishSessionOffer(alice, bob.signingPublicKey, altered, otherAccepted.signedAnswer, otherAccepted.confirmation);
+  assert.equal(await verifySessionFinishAck(otherFinished.session, ack), false);
 });
