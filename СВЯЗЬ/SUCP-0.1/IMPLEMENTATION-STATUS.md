@@ -32,3 +32,11 @@ This is the first opaque relay/store-and-forward slice, NOT a complete secure me
 ## Verification
 
 A new CI run is triggered by each commit. Treat it as pending until the run for the exact latest main SHA completes successfully. The automated test proves two WebSocket clients against one local server process; it does not prove physical-device interoperability or internet/NAT traversal.
+
+## Experimental client cryptography adapter added
+
+- `LINK 0.7.0/public/sucp-crypto.js` implements browser WebCrypto P-256 ECDH, HKDF-SHA-256 and AES-256-GCM encrypt/decrypt, plus SHA-256 public-key fingerprint display.
+- `tests/sucp-crypto.test.mjs` checks two independent generated identities derive compatible keys, decrypt the message and reject authenticated-metadata tampering.
+- The package test and syntax-check scripts include this module.
+
+**Security boundary:** this is a cryptographic interoperability spike, not production E2EE. It uses static ECDH and therefore has no forward secrecy; identity keys are not authenticated or persisted by this module; fingerprints require independent out-of-band verification; there is no replay protection, ratchet, signed prekey, key transparency, or device revocation. The adapter is not yet wired into the visible chat composer or message receive path. Do not send sensitive/real user messages through it or label LINK as end-to-end encrypted.
