@@ -150,7 +150,8 @@ class SUCPClient {
     this.renderMessage("Вы",text,true);$("sucpText").value="";
   }
   async restore(){
-    this.cursor=await this.vault.get("cursor:"+this.conversationId)||0;\n    const records=await this.vault.getAll("message:");
+    this.cursor=await this.vault.get("cursor:"+this.conversationId)||0;
+    const records=await this.vault.getAll("message:");
     for(const m of records.sort((a,b)=>a.at-b.at))this.renderMessage(m.from,m.text,m.from==="Вы");
     const peers=await this.vault.getAll("peer:");
     for(const p of peers)this.peers.set(p.device,{...p,verified:false});
