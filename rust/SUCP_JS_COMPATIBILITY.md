@@ -1,9 +1,11 @@
 # SUCP JavaScript ↔ Rust compatibility contract (working draft)
 
-This document records the wire format observed in the existing
-`СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-client.js` and
-`sucp-crypto.js` on `main`. It is a compatibility inventory, not a claim that
-the Rust implementation already interoperates.
+This document records the wire contract implemented by the existing
+`СВЯЗЬ/SINGУЛЯР-LINK-0.7.0/public/sucp-client.js` and `sucp-crypto.js`, and
+the corresponding Rust session and LINK signaling adapter. Shared golden
+vectors are executed by both JavaScript WebCrypto and RustCrypto tests. This
+does not claim a complete mixed-runtime LINK relay/WebRTC deployment or
+production-ready E2EE.
 
 ## 1. Relay control messages
 
@@ -88,7 +90,7 @@ Sequence is allocated by incrementing the session transmit counter.
 
 `rust/crates/sucp-core/src/link.rs` maps the Rust session to the existing LINK `sucpHandshake` signal names and fields. It starts over Relay, supports Relay/P2P transport switching, suspends on transport loss, and resumes the same established crypto session after transport reconnection.
 
-Shared vectors in `tests/fixtures/sucp-js-v1.json` are consumed by both JS and Rust tests. They cover canonical transcript bytes, a fixed P-256 ECDH result, transcript SHA-256 and all three HKDF outputs. The CI job runs the JS WebCrypto side and `cargo test --workspace` against the same fixture.
+Shared vectors in `tests/fixtures/sucp-js-v1.json` are consumed by both JS and Rust tests. They cover canonical transcript bytes, a fixed P-256 ECDH result, identity fingerprint, transcript SHA-256, all three HKDF outputs and the responder/initiator/FINISH_ACK HMACs. The CI job runs the JS WebCrypto side and `cargo test --workspace` against the same fixture.
 
 ## 6. Known gaps / interoperability blockers
 
