@@ -113,7 +113,7 @@ class SUCPClient {
   }
   async receive(envelope,cursor){
     if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return;
-    this.cursor=Math.max(this.cursor,cursor||0);
+    this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);
     if(envelope.event_type==="key-package"){
       try{
         const raw=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
@@ -150,7 +150,7 @@ class SUCPClient {
     this.renderMessage("Вы",text,true);$("sucpText").value="";
   }
   async restore(){
-    const records=await this.vault.getAll("message:");
+    this.cursor=await this.vault.get("cursor:"+this.conversationId)||0;\n    const records=await this.vault.getAll("message:");
     for(const m of records.sort((a,b)=>a.at-b.at))this.renderMessage(m.from,m.text,m.from==="Вы");
     const peers=await this.vault.getAll("peer:");
     for(const p of peers)this.peers.set(p.device,{...p,verified:false});
