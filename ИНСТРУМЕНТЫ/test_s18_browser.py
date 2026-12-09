@@ -33,14 +33,51 @@ with sync_playwright() as p:
                                       '--use-fake-device-for-media-stream'])
     ctx = browser.new_context()
     ошибки_консоли = []
+    ответы_http = []
     A = ctx.new_page()
     A.on('console', lambda m: ошибки_консоли.append(m.text) if m.type == 'error' else None)
+    A.on('response', lambda r: (ответы_http.append((r.status, r.url)), ошибки_консоли.append(f'HTTP {r.status} {r.url}') if r.status >= 400 else None))
     A.on('pageerror', lambda e: ошибки_консоли.append(str(e)))
 
     print('— ЭКРАН МЕНЮ: создание зала')
     A.goto(URL)
     A.wait_for_selector('#scMenu.on')
     ок('меню отрисовалось', True)
+    A.wait_for_function("window.SG_ДИСЛОКАЦИЯ_СТАТУС && window.SG_ДИСЛОКАЦИЯ_СТАТУС.state === 'healthy'", timeout=8000)
+    статус_дислокации = A.evaluate("window.SG_ДИСЛОКАЦИЯ_СТАТУС")
+    ок('дислокация.json получен по HTTP 200', статус_дислокации.get('httpStatus') == 200 and any(status == 200 and 'дислокация.json' in url for status, url in ответы_http))
+    ок('производитель подтверждён SHA + run ID', len(статус_дислокации.get('sourceSha', '')) == 40 and bool(статус_дислокации.get('runId')))
+    ок('runtime отвергает устаревшие данные', 0 <= статус_дислокации.get('ageSeconds', 999999) <= 3600)
+
+    print('— ОТКАЗ И ВОССТАНОВЛЕНИЕ: производитель остановился, Pages отдаёт старую публикацию')
+    with open(os.path.join(REPO, 'data', 'дислокация.json'), encoding='utf-8') as probe_file:
+        устаревший_замер = json.load(probe_file)
+    устаревший_замер['генерация'] = '2000-01-01T00:00:00+00:00'
+    def остановить_производителя(route):
+        route.fulfill(status=200, content_type='application/json', body=json.dumps(устаревший_замер, ensure_ascii=False))
+    A.route('**/data/дислокация.json', остановить_производителя)
+    A.reload()
+    A.wait_for_function("window.SG_ДИСЛОКАЦИЯ_СТАТУС && window.SG_ДИСЛОКАЦИЯ_СТАТУС.state === 'unhealthy'", timeout=8000)
+    остановка = A.evaluate("window.SG_ДИСЛОКАЦИЯ_СТАТУС")
+    ок('остановка производителя обнаружена по возрасту данных', остановка.get('httpStatus') == 200 and 'stale' in остановка.get('error', '').lower())
+    A.unroute('**/data/дислокация.json', остановить_производителя)
+    A.reload()
+    A.wait_for_function("window.SG_ДИСЛОКАЦИЯ_СТАТУС && window.SG_ДИСЛОКАЦИЯ_СТАТУС.state === 'healthy'", timeout=8000)
+    ок('после возобновления производителя HEALTHY', A.evaluate("window.SG_ДИСЛОКАЦИЯ_СТАТУС.state") == 'healthy')
+
+    print('— ОТКАЗ И ВОССТАНОВЛЕНИЕ: приложение потеряло доступ к опубликованному ресурсу')
+    def оборвать_источник(route):
+        route.fulfill(status=503, content_type='application/json', body='{"error":"injected outage"}')
+    A.route('**/data/дислокация.json', оборвать_источник)
+    A.reload()
+    A.wait_for_function("window.SG_ДИСЛОКАЦИЯ_СТАТУС && window.SG_ДИСЛОКАЦИЯ_СТАТУС.state === 'unhealthy'", timeout=8000)
+    отказ = A.evaluate("window.SG_ДИСЛОКАЦИЯ_СТАТУС")
+    ок('потеря источника обнаружена как UNHEALTHY', отказ.get('httpStatus') == 503)
+    A.unroute('**/data/дислокация.json', оборвать_источник)
+    A.reload()
+    A.wait_for_function("window.SG_ДИСЛОКАЦИЯ_СТАТУС && window.SG_ДИСЛОКАЦИЯ_СТАТУС.state === 'healthy'", timeout=8000)
+    восстановление = A.evaluate("window.SG_ДИСЛОКАЦИЯ_СТАТУС")
+    ок('после восстановления источник снова HEALTHY', восстановление.get('httpStatus') == 200 and len(восстановление.get('sourceSha', '')) == 40)
     ок('каталог 62 песни', A.evaluate('document.querySelectorAll("#songSel option").length') == 62)
     A.select_option('#transportHost', 'channel')
     A.fill('#hostName', 'Бабушка')
@@ -64,7 +101,7 @@ with sync_playwright() as p:
     B.wait_for_selector('#scRoom.on')
 
     # ждём синхронизацию (HB 1.1 с)
-    A.wait_for_function('document.querySelectorAll("#roomChips .chip").length >= 2', timeout=10000)
+    A.locator("#roomChips .chip").nth(1).wait_for(state="visible", timeout=10000)
     ок('гость виден у хоста', True)
     ок('хост виден у гостя', B.evaluate('document.querySelectorAll("#roomChips .chip").length') >= 2)
     ок('готовность: гость жмёт ✋', True)
