@@ -153,9 +153,10 @@ async function deriveSessionMaterial(privateKey, peerPublicKey, transcript) {
   const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: peer }, own, 256);
   const material = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey", "deriveBits"]);
   const salt = await crypto.subtle.digest("SHA-256", enc.encode(transcript));
-  const key = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: enc.encode("SUCP/SESSION/1/AES-GCM") }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const deriveTraffic = (label) => crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: enc.encode("SUCP/SESSION/1/" + label) }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const [aToB, bToA] = await Promise.all([deriveTraffic("A_TO_B"), deriveTraffic("B_TO_A")]);
   const confirmKey = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: enc.encode("SUCP/SESSION/1/CONFIRM") }, material, { name: "HMAC", hash: "SHA-256", length: 256 }, false, ["sign", "verify"]);
-  return { key, confirmKey, transcriptHash: b64(salt) };
+  return { aToB, bToA, confirmKey, transcriptHash: b64(salt) };
 }
 export async function createSessionOffer(identity, context) {
   const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
@@ -170,7 +171,7 @@ export async function acceptSessionOffer(identity, trustedSigningKey, signedOffe
   const transcript = sessionTranscript(offer, answer);
   const material = await deriveSessionMaterial(await crypto.subtle.exportKey("jwk", ephemeral.privateKey), offer.ephemeralPublicKey, transcript);
   const confirmation = b64(await crypto.subtle.sign("HMAC", material.confirmKey, enc.encode("responder|" + material.transcriptHash)));
-  return { signedAnswer: { answer, signature: await signBytes(identity, enc.encode(canonical({ offer, answer }))) }, session: { ...material, role: "responder" }, confirmation };
+  return { signedAnswer: { answer, signature: await signBytes(identity, enc.encode(canonical({ offer, answer }))) }, session: { ...material, role: "responder", txKey: material.bToA, rxKey: material.aToB, txSeq: 0, rxSeen: new Set() }, confirmation };
 }
 export async function finishSessionOffer(identity, trustedSigningKey, localOffer, signedAnswer, confirmation) {
   const { offer, ephemeralPrivateKey } = localOffer;
@@ -181,8 +182,37 @@ export async function finishSessionOffer(identity, trustedSigningKey, localOffer
   const valid = await crypto.subtle.verify("HMAC", material.confirmKey, unb64(confirmation), enc.encode("responder|" + material.transcriptHash));
   if (!valid) throw new Error("SUCP session key confirmation failed");
   const initiatorConfirmation = b64(await crypto.subtle.sign("HMAC", material.confirmKey, enc.encode("initiator|" + material.transcriptHash)));
-  return { session: { ...material, role: "initiator" }, confirmation: initiatorConfirmation };
+  return { session: { ...material, role: "initiator", txKey: material.aToB, rxKey: material.bToA, txSeq: 0, rxSeen: new Set() }, confirmation: initiatorConfirmation };
 }
+
+const sessionNonce = (seq) => {
+  if (!Number.isSafeInteger(seq) || seq < 0 || seq > 0xffffffff) throw new Error("SUCP sequence exhausted; re-handshake required");
+  const nonce = new Uint8Array(12);
+  new DataView(nonce.buffer).setBigUint64(4, BigInt(seq), false);
+  return nonce;
+};
+export async function encryptSessionRecord(session, metadata, plaintext) {
+  if (!session?.txKey || !session.sessionId) throw new Error("SUCP session is not active");
+  const seq = session.txSeq++;
+  const header = { protocol:"sucp-session", version:1, session_id:session.sessionId, epoch:0, direction:session.role==="initiator"?"a2b":"b2a", sequence:seq, metadata };
+  const nonce = sessionNonce(seq);
+  const bytes = typeof plaintext === "string" ? enc.encode(plaintext) : enc.encode(JSON.stringify(plaintext));
+  const ciphertext = await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,additionalData:enc.encode(canonical(header)),tagLength:128},session.txKey,bytes);
+  return {...header,nonce:b64(nonce),ciphertext:b64(ciphertext)};
+}
+export async function decryptSessionRecord(session, record) {
+  if (!session?.rxKey || !record || record.protocol!=="sucp-session" || record.version!==1 || record.session_id!==session.sessionId || record.epoch!==0) throw new Error("Wrong SUCP session/epoch");
+  const expectedDirection=session.role==="initiator"?"b2a":"a2b";
+  if(record.direction!==expectedDirection || !Number.isSafeInteger(record.sequence) || record.sequence<0 || record.sequence>0xffffffff) throw new Error("Invalid SUCP direction/sequence");
+  if(session.rxSeen.has(record.sequence)) throw new Error("SUCP replay rejected");
+  const nonce=sessionNonce(record.sequence);
+  if(b64(nonce)!==record.nonce) throw new Error("SUCP nonce/sequence mismatch");
+  const {nonce:ignored,ciphertext,...header}=record;
+  const plaintext=await crypto.subtle.decrypt({name:"AES-GCM",iv:nonce,additionalData:enc.encode(canonical(header)),tagLength:128},session.rxKey,unb64(record.ciphertext));
+  session.rxSeen.add(record.sequence);
+  return dec.decode(plaintext);
+}
+
 export async function verifySessionConfirmation(session, confirmation) {
   return crypto.subtle.verify("HMAC", session.confirmKey, unb64(confirmation), enc.encode("initiator|" + session.transcriptHash));
 }
@@ -193,6 +223,7 @@ export const securityStatus = Object.freeze({
   authenticatedIdentity: true,
   authenticatedMessages: true,
   sessionHandshake: "experimental-ephemeral-p256-ed25519-hmac-confirmation",
+  directionalTrafficKeys: true,
   fingerprintVerificationRequired: true,
   note: "Ed25519 signed identity packages plus experimental static ECDH. No forward secrecy or ratchet; not production-ready."
 });
