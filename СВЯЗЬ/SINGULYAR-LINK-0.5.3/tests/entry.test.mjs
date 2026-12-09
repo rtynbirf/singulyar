@@ -9,12 +9,9 @@ const manifest = JSON.parse(read('../public/manifest.webmanifest'));
 const compat = read('../public/compat.js');
 
 test('static entry uses subpath-safe local asset URLs', () => {
-  for (const attr of ['href', 'src']) {
-    const re = new RegExp(attr + '=\\"/(?!/)');
-    assert.equal(re.test(html), false, 'absolute root asset URL found in HTML');
-  }
-  assert.match(html, /\\.\\/compat\\.js/);
-  assert.match(sw, /\\.\\/compat\\.js/);
+  for (const attr of ['href', 'src']) assert.equal(html.includes(attr + '="/'), false, 'absolute root asset URL found in HTML');
+  assert.ok(html.includes('./compat.js'));
+  assert.ok(sw.includes('./compat.js'));
 });
 
 test('PWA scope and icons are relative to the installed subpath', () => {
@@ -25,18 +22,18 @@ test('PWA scope and icons are relative to the installed subpath', () => {
 });
 
 test('direct mode opens the serverless peer-to-peer panel', () => {
-  assert.match(app, /get\\(\"mode\"\\) === \"direct\"/);
-  assert.match(app, /direct\\.open = true/);
-  assert.match(html, /id=\\"duet\\"/);
+  assert.ok(app.includes('get("mode") === "direct"'));
+  assert.ok(app.includes('direct.open = true'));
+  assert.ok(html.includes('id="duet"'));
 });
 
 test('capability detection is local and does not transmit a device fingerprint', () => {
-  assert.match(compat, /RTCPeerConnection/);
-  assert.match(compat, /navigator\\.mediaDevices/);
-  assert.doesNotMatch(compat, /fetch\\(|XMLHttpRequest|sendBeacon|WebSocket/);
+  assert.ok(compat.includes('RTCPeerConnection'));
+  assert.ok(compat.includes('navigator.mediaDevices'));
+  for (const forbidden of ['fetch(', 'XMLHttpRequest', 'sendBeacon', 'WebSocket']) assert.equal(compat.includes(forbidden), false);
 });
 
 test('service worker cache uses relative paths and a new cache version', () => {
-  assert.match(sw, /singulyar-link-5/);
-  assert.match(sw, /\\[\\"\\.\\/\\"/);
+  assert.ok(sw.includes('singulyar-link-5'));
+  assert.ok(sw.includes('"./"'));
 });
