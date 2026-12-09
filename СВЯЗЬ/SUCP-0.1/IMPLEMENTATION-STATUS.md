@@ -114,3 +114,19 @@ CI for commit `ec36de0387a5893c7a025d29cd37b9253ae079a0` was observed in progres
 
 - Ed25519 signature tests have been added to the normal SUCP crypto test file.
 - GitHub Actions for commit `a8608898e21e` were still running when this note was written. No passing result is claimed until the run completes.
+
+
+## Authenticated ciphertext envelopes (experimental)
+
+- SUCP message ciphertext envelopes are now signed with the sender device's Ed25519 identity key.
+- Receivers verify the signature against the previously fingerprint-verified peer signing key before attempting decryption.
+- Signature coverage includes the full envelope (conversation/event IDs, sender identifiers, scope, event type, crypto metadata, nonce and ciphertext). Mutating ciphertext or routing metadata invalidates the signature.
+- The local sync cursor is advanced only after a key package or message has passed its relevant validation/decryption path, avoiding cursor advancement on a failed message verification.
+- Added tests for valid signatures, wrong signing key, ciphertext tampering and event metadata tampering.
+
+### Explicit remaining boundary
+
+- This is per-message sender authentication, not an authenticated session handshake. There is still no fresh challenge/response, transcript-bound ephemeral DH, key confirmation, replay window/sequence protocol, forward secrecy or ratchet.
+- Static ECDH + HKDF + AES-GCM remains an experimental key agreement design. Do not treat this implementation as production-grade E2EE.
+- A real browser-to-browser DataChannel test with induced packet loss/network disconnection has not yet been implemented or executed. LINK signaling unit tests are not evidence of successful ICE connectivity.
+- GitHub Actions for commit `80c7ce5d79735e49c95074d633f2c5c116dd2433` were still running at the time of this update.
