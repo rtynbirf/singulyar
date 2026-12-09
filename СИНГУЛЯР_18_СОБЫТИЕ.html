@@ -15,7 +15,7 @@ fetch('./data/дислокация.json', { cache: 'no-store' })
     const age = Math.floor((Date.now() - Date.parse(d?.генерация || '')) / 1000);
     if (d?.схема !== 1 || !Array.isArray(d.релеи) || !d.релеи.length) throw new Error('invalid schema/empty relays');
     if (!/^[0-9a-f]{40}$/i.test(d.источник_sha || '')) throw new Error('missing source SHA');
-    if (!/^\\d+$/.test(String(d.run_id || ''))) throw new Error('missing producer run ID');
+    if (!/^\d+$/.test(String(d.run_id || ''))) throw new Error('missing producer run ID');
     if (!Number.isFinite(age) || age < -60 || age > 3600) throw new Error('stale producer data: ' + age + 's');
     window.SG_ДИСЛОКАЦИЯ = d;
     window.SG_ДИСЛОКАЦИЯ_СТАТУС = { state: 'healthy', httpStatus: 200, ageSeconds: age, sourceSha: d.источник_sha, runId: String(d.run_id), relayCount: d.релеи.length, checkedAt: new Date().toISOString() };
