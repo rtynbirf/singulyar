@@ -94,11 +94,11 @@ mod tests {
         let ecdh=P256Jwk{crv:"P-256".into(),kty:"EC".into(),
             x:URL_SAFE_NO_PAD.encode(point.x().unwrap()),y:URL_SAFE_NO_PAD.encode(point.y().unwrap())};
         let signing=Ed25519Jwk{crv:"Ed25519".into(),kty:"OKP".into(),x:URL_SAFE_NO_PAD.encode(sk.verifying_key().to_bytes())};
-        let payload=json!({"protocol":"SUCP-IDENTITY-1","publicKey":ecdh,"signingPublicKey":signing});
+        let fingerprint=TrustedIdentity::calculate_fingerprint(&ecdh,&signing).unwrap();
+        let payload=json!({"protocol":"SUCP-IDENTITY-1","publicKey":ecdh,"signingPublicKey":signing,"fingerprint":fingerprint});
         let canonical=crate::canonical_json(&payload).unwrap();
         let proof=json!({"algorithm":"Ed25519","publicKey":signing,
             "signature":STANDARD.encode(ed25519_sign(&seed,canonical.as_bytes()))});
-        let fingerprint=TrustedIdentity::calculate_fingerprint(&ecdh,&signing).unwrap();
         TrustedIdentity::from_signed_key_package(payload,proof,&fingerprint).unwrap()
     }
 
