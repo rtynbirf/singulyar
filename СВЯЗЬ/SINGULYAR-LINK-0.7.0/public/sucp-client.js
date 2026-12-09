@@ -124,7 +124,13 @@ class SUCPClient {
     this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);
     if(envelope.event_type==="key-package"){
       try{
-        const pkg=JSON.parse(dec.decode(unb64(envelope.ciphertext)));\n        const raw=pkg.payload;\n        if(!raw || !(await verifyIdentitySignature(raw,pkg.proof)) || JSON.stringify(raw.signingPublicKey)!==JSON.stringify(pkg.proof.publicKey)) { this.status("ОТКЛОНЕНО: подпись идентичности SUCP недействительна"); return; }\n        const expectedFingerprint=await fingerprint(raw.publicKey,raw.signingPublicKey);\n        if(raw.fingerprint!==expectedFingerprint){this.status("ОТКЛОНЕНО: fingerprint не соответствует ключам");return;}\n        if(raw.device===this.device)return;\n        const prior=this.peers.get(raw.device);
+        const pkg=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
+        const raw=pkg.payload;
+        if(!raw || !(await verifyIdentitySignature(raw,pkg.proof)) || JSON.stringify(raw.signingPublicKey)!==JSON.stringify(pkg.proof.publicKey)) { this.status("ОТКЛОНЕНО: подпись идентичности SUCP недействительна"); return; }
+        const expectedFingerprint=await fingerprint(raw.publicKey,raw.signingPublicKey);
+        if(raw.fingerprint!==expectedFingerprint){this.status("ОТКЛОНЕНО: fingerprint не соответствует ключам");return;}
+        if(raw.device===this.device)return;
+        const prior=this.peers.get(raw.device);
         if(prior && prior.fingerprint!==raw.fingerprint){this.status("ОТКЛОНЕНО: ключ устройства изменился; требуется повторная проверка");this.peers.set(raw.device,{...raw,verified:false});}
         else this.peers.set(raw.device,{...raw,verified:!!prior?.verified});
         await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.renderPeers();
