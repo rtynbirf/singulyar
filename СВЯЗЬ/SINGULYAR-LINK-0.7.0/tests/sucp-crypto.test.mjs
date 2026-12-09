@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, canonicalize, canonicalBytes, securityStatus } from "../public/sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, ed25519Supported, canonicalize, canonicalBytes, securityStatus } from "../public/sucp-crypto.js";
 
 test("SUCP crypto prototype: two identities derive matching key and authenticate ciphertext", async () => {
   const alice = await createIdentity();
@@ -128,7 +128,6 @@ test("SUCP session records use directional traffic keys, sequence nonces and rej
   assert.equal(fromBob.sequence, 0);
 });
 
-
 test("SUCP concurrent sends allocate unique monotonic nonces per direction", async () => {
   const alice = await createIdentity();
   const bob = await createIdentity();
@@ -167,4 +166,10 @@ test("SUCP FINISH_ACK: initiator stays pending until responder proves receipt of
   const otherAccepted = await acceptSessionOffer(bob, alice.signingPublicKey, altered);
   const otherFinished = await finishSessionOffer(alice, bob.signingPublicKey, altered, otherAccepted.signedAnswer, otherAccepted.confirmation);
   assert.equal(await verifySessionFinishAck(otherFinished.session, ack), false);
+});
+
+test("SUCP crypto: Ed25519 support probe honest — boolean, true in supporting runtime", async () => {
+  const ok = await ed25519Supported();
+  assert.equal(typeof ok, "boolean");
+  assert.equal(ok, true); // Node 24 webcrypto поддерживает Ed25519; браузер-гейт клиента опирается на этот детектор
 });
