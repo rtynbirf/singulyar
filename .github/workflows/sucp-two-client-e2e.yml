@@ -16,8 +16,12 @@ concurrency:
 
 jobs:
   two-client:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
@@ -32,13 +36,15 @@ jobs:
           cache-dependency-path: СВЯЗЬ/SINGULYAR-LINK-0.7.0/package-lock.json
       - name: Install project dependencies
         run: npm install
-      - name: Install Playwright Chromium
+      - name: Install Playwright browser
         run: |
           npm install --no-save playwright@1.57.0
-          npx playwright install chromium
+          npx playwright install --with-deps ${{ matrix.browser }}
       - name: Syntax and existing protocol tests
         run: |
           npm run check
           npm test
-      - name: Two isolated SUCP clients through real LINK and local Relay
+      - name: Two isolated SUCP clients through real LINK, DataChannel and Relay fallback
+        env:
+          SG_ENGINE: ${{ matrix.browser }}
         run: npm run test:e2e:sucp
