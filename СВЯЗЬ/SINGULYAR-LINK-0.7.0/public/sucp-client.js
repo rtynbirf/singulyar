@@ -162,7 +162,7 @@ class SUCPClient {
     if(this.device.localeCompare(peer.device)>0)return;
     const local=await createSessionOffer(this.identity,{conversationId:this.conversationId,initiatorDevice:this.device,responderDevice:peer.device});
     this.sessionOffers.set(peer.device,local);
-    this.signalPeer(peer,{kind:"hello",signedOffer:local});
+    this.signalPeer(peer,{kind:"hello",signedOffer:{offer:local.offer,signature:local.signature}});
     this.status("SUCP: ожидается аутентифицированный ответ собеседника");
   }
   async onHandshakeSignal(from,payload){
