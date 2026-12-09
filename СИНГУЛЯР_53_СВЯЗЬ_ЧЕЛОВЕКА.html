@@ -593,6 +593,7 @@ $('k13-accept').addEventListener('click', async function () {
   try {
     var сыр = $('k13-токен').value.trim();
     if (!сыр) { сказать('Вставьте SDP Offer собеседника в поле.'); return; }
+    сброситьПроверку('Принимается новый SDP Offer. SAS нужно подтвердить заново.');
     соед = new RTCPeerConnection({ iceServers: [] });
     соед.onicecandidate = function (e) {
       if (!e.candidate) {
