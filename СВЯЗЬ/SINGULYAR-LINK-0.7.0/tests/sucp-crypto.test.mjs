@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, securityStatus } from "../public/sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, canonicalize, canonicalBytes, securityStatus } from "../public/sucp-crypto.js";
 
 test("SUCP crypto prototype: two identities derive matching key and authenticate ciphertext", async () => {
   const alice = await createIdentity();
@@ -89,4 +89,18 @@ test("SUCP session handshake: signed ephemeral ECDH transcript and mutual key co
   await assert.rejects(() => finishSessionOffer(alice, bob.signingPublicKey, offer, altered, accepted.confirmation));
   const otherIdentity = await createIdentity();
   await assert.rejects(() => acceptSessionOffer(bob, otherIdentity.signingPublicKey, offer));
+});
+
+
+test("SUCP canonical transcript encoding is key-order independent and rejects non-JSON values", () => {
+  const a = { z: 1, nested: { beta: true, alpha: "связь" }, list: [1, null, "x"] };
+  const b = { list: [1, null, "x"], nested: { alpha: "связь", beta: true }, z: 1 };
+  assert.equal(canonicalize(a), canonicalize(b));
+  assert.deepEqual(canonicalBytes(a), canonicalBytes(b));
+  assert.equal(canonicalize(-0), "0");
+  assert.throws(() => canonicalize({ bad: undefined }), /JSON values only/);
+  assert.throws(() => canonicalize({ bad: Number.NaN }), /non-finite/);
+  const cyclic = {}; cyclic.self = cyclic;
+  assert.throws(() => canonicalize(cyclic), /cyclic/);
+  assert.throws(() => canonicalize(new Date()), /plain objects/);
 });
