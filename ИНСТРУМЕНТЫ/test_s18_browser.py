@@ -33,15 +33,18 @@ with sync_playwright() as p:
                                       '--use-fake-device-for-media-stream'])
     ctx = browser.new_context()
     ошибки_консоли = []
+    ответы_http = []
     A = ctx.new_page()
     A.on('console', lambda m: ошибки_консоли.append(m.text) if m.type == 'error' else None)
-    A.on('response', lambda r: ошибки_консоли.append(f'HTTP {r.status} {r.url}') if r.status >= 400 else None)
+    A.on('response', lambda r: (ответы_http.append((r.status, r.url)), ошибки_консоли.append(f'HTTP {r.status} {r.url}') if r.status >= 400 else None))
     A.on('pageerror', lambda e: ошибки_консоли.append(str(e)))
 
     print('— ЭКРАН МЕНЮ: создание зала')
     A.goto(URL)
     A.wait_for_selector('#scMenu.on')
     ок('меню отрисовалось', True)
+    A.wait_for_function("window.SG_ДИСЛОКАЦИЯ && Array.isArray(window.SG_ДИСЛОКАЦИЯ.релеи)", timeout=8000)
+    ок('дислокация.json получен по HTTP 200', any(status == 200 and 'дислокация.json' in url for status, url in ответы_http))
     ок('каталог 62 песни', A.evaluate('document.querySelectorAll("#songSel option").length') == 62)
     A.select_option('#transportHost', 'channel')
     A.fill('#hostName', 'Бабушка')
