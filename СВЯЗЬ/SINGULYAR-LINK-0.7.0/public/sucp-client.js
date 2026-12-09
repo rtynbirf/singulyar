@@ -134,7 +134,7 @@ class SUCPClient {
         const samePinnedKey=!!prior && prior.fingerprint===raw.fingerprint;
         this.peers.set(raw.device,{...raw,verified:samePinnedKey && !!prior.verified});
         await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderPeers();
-        if(this.peers.get(raw.device).verified){this.startRtc(this.peers.get(raw.device)).catch(e=>this.status("P2P: "+e.message));}
+        if(this.peers.get(raw.device).verified){this.startSession(this.peers.get(raw.device)).catch(e=>this.status("SUCP handshake: "+e.message));this.startRtc(this.peers.get(raw.device)).catch(e=>this.status("P2P: "+e.message));}
       }catch{}
       return;
     }
