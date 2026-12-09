@@ -180,7 +180,7 @@ pub fn canonical_json(value: &serde_json::Value) -> Result<String, ProtocolError
         }
         Value::Object(map) => {
             let mut keys = map.keys().collect::<Vec<_>>();
-            keys.sort();
+            keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
             let mut fields = Vec::with_capacity(keys.len());
             for key in keys {
                 let k = serde_json::to_string(key).map_err(|_| ProtocolError::InvalidWireData)?;
