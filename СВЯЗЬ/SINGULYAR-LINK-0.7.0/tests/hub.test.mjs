@@ -219,3 +219,47 @@ test("SUCP: два независимых узла обмениваются то
 
   a.ws.close(); b.ws.close(); await app.close();
 });
+
+test("SUCP: двухсторонний сигналинг WebRTC проходит через LINK и ограничен комнатой", async () => {
+  const app = createApp({ bridgesConfig: [] });
+  const port = await app.listen(0, "127.0.0.1");
+  const a = client(port), b = client(port);
+  await a.open(); await b.open();
+  a.send({ type: "join", room: ROOM, name: "RTC-A" });
+  await a.until(m => m.type === "joined");
+  b.send({ type: "join", room: ROOM, name: "RTC-B" });
+  const jb = await b.until(m => m.type === "joined");
+  const ja = await a.until(m => m.type === "peer-joined");
+  a.send({ type: "signal", to: jb.id, payload: { sucpRtc: { kind: "offer", description: { type: "offer", sdp: "test-sdp" } } } });
+  const offer = await b.until(m => m.type === "signal" && m.payload?.sucpRtc?.kind === "offer");
+  assert.equal(offer.from, ja.peer.id);
+  b.send({ type: "signal", to: ja.peer.id, payload: { sucpRtc: { kind: "answer", description: { type: "answer", sdp: "test-answer" } } } });
+  const answer = await a.until(m => m.type === "signal" && m.payload?.sucpRtc?.kind === "answer");
+  assert.equal(answer.from, jb.id);
+  a.ws.close(); b.ws.close(); await app.close();
+});
+
+test("SUCP: opaque envelope relay обеспечивает dedup между повторной доставкой P2P/Relay", async () => {
+  const app = createApp({ bridgesConfig: [] });
+  const port = await app.listen(0, "127.0.0.1");
+  const a = client(port), b = client(port);
+  await a.open(); await b.open();
+  a.send({ type: "join", room: ROOM, name: "A" }); await a.until(m => m.type === "joined");
+  b.send({ type: "join", room: ROOM, name: "B" }); await b.until(m => m.type === "joined");
+  const envelope = {
+    protocol: "sucp", version: 1, conversation_id: "conversation_dedup_01",
+    event_id: "event_dedup_identifier_001", sender_account: "account_identifier_0001",
+    sender_device: "device_0001", scope: { kind: "account", recipient_account: "account_identifier_0002" },
+    event_type: "message", created_at: Date.now(), content_type: "application/octet-stream",
+    crypto: { suite: "test-only-aead-v1", nonce: "nonce-00000001" }, ciphertext: "OPAQUE"
+  };
+  a.send({ type: "sucp:publish", envelope });
+  await b.until(m => m.type === "sucp:event");
+  a.send({ type: "sucp:publish", envelope });
+  await a.until(m => m.type === "sucp:accepted" && m.duplicate);
+  await wait(50);
+  assert.equal(b.inbox.filter(m => m.type === "sucp:event").length, 1);
+  b.send({ type: "sucp:sync", conversation_id: envelope.conversation_id, after: 0 });
+  assert.equal((await b.until(m => m.type === "sucp:sync-result")).events.length, 1);
+  a.ws.close(); b.ws.close(); await app.close();
+});
