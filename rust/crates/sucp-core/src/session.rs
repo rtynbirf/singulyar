@@ -46,6 +46,43 @@ pub struct SignedOffer { pub offer: Offer, pub signature: String }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct SignedAnswer { pub answer: Answer, pub signature: String }
 
+/// A peer identity accepted only after its signed LINK key package and
+/// independently supplied fingerprint have both been verified.
+#[derive(Clone, Debug)]
+pub struct TrustedIdentity {
+    pub ecdh_public_key: P256Jwk,
+    pub signing_public_key: Ed25519Jwk,
+    signing_bytes: [u8; 32],
+    fingerprint: String,
+}
+impl TrustedIdentity {
+    /// Verify the signed SUCP-IDENTITY-1 package and pin its full JS-compatible
+    /// SHA-256 fingerprint. The expected fingerprint must come from an
+    /// independent trusted channel (QR, voice, in-person comparison, etc.).
+    pub fn from_signed_key_package(payload: Value, proof: Value, expected_fingerprint: &str) -> Result<Self, SessionError> {
+        if payload["protocol"] != "SUCP-IDENTITY-1" || proof["algorithm"] != "Ed25519" {
+            return Err(SessionError::InvalidMessage);
+        }
+        let ecdh: P256Jwk = serde_json::from_value(payload["publicKey"].clone())
+            .map_err(|_| SessionError::InvalidMessage)?;
+        let signing: Ed25519Jwk = serde_json::from_value(payload["signingPublicKey"].clone())
+            .map_err(|_| SessionError::InvalidMessage)?;
+        let proof_key: Ed25519Jwk = serde_json::from_value(proof["publicKey"].clone())
+            .map_err(|_| SessionError::InvalidMessage)?;
+        if signing != proof_key { return Err(SessionError::Authentication); }
+        let signing_bytes = decode_url32(&signing.x)?;
+        verify_peer_jwk(&signing, &signing_bytes)?;
+        let signature = proof["signature"].as_str().ok_or(SessionError::InvalidMessage)?;
+        verify_sig(&signing_bytes, &canonical(&payload)?, signature)?;
+        peer_sec1(&ecdh)?;
+        let fingerprint = fingerprint_for_keys(&ecdh, &signing)?;
+        let supplied: String = expected_fingerprint.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect();
+        if supplied != fingerprint.replace(' ', "") { return Err(SessionError::Authentication); }
+        Ok(Self { ecdh_public_key: ecdh, signing_public_key: signing, signing_bytes, fingerprint })
+    }
+    pub fn fingerprint(&self) -> &str { &self.fingerprint }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Role { Initiator, Responder }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,7 +92,7 @@ pub struct Session {
     role: Role,
     state: State,
     identity_seed: [u8; 32],
-    trusted_peer: [u8; 32],
+    trusted_peer: TrustedIdentity,
     context: Option<Value>,
     ephemeral: Option<SecretKey>,
     offer: Option<Offer>,
@@ -106,6 +143,15 @@ fn verify_peer_jwk(jwk: &Ed25519Jwk, trusted: &[u8; 32]) -> Result<(), SessionEr
     }
     Ok(())
 }
+fn fingerprint_for_keys(ecdh: &P256Jwk, signing: &Ed25519Jwk) -> Result<String, SessionError> {
+    let clean = json!({
+        "ecdh": {"crv":ecdh.crv,"kty":ecdh.kty,"x":ecdh.x,"y":ecdh.y},
+        "signing": {"crv":signing.crv,"kty":signing.kty,"x":signing.x}
+    });
+    let digest = Sha256::digest(canonical(&clean)?);
+    let compact = digest.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    Ok(compact.as_bytes().chunks(4).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join(" "))
+}
 fn sign_seed(seed: &[u8; 32], bytes: &[u8]) -> String { STANDARD.encode(ed25519_sign(seed, bytes)) }
 fn verify_sig(key: &[u8; 32], bytes: &[u8], signature: &str) -> Result<(), SessionError> {
     let raw = STANDARD.decode(signature).map_err(|_| SessionError::InvalidMessage)?;
@@ -114,13 +160,13 @@ fn verify_sig(key: &[u8; 32], bytes: &[u8], signature: &str) -> Result<(), Sessi
 }
 
 impl Session {
-    pub fn new_initiator(identity_seed: [u8; 32], trusted_peer_ed25519: [u8; 32], context: Value) -> Self {
-        Self::new(identity_seed, trusted_peer_ed25519, Role::Initiator, Some(context))
+    pub fn new_initiator(identity_seed: [u8; 32], trusted_peer: TrustedIdentity, context: Value) -> Self {
+        Self::new(identity_seed, trusted_peer, Role::Initiator, Some(context))
     }
-    pub fn new_responder(identity_seed: [u8; 32], trusted_peer_ed25519: [u8; 32]) -> Self {
-        Self::new(identity_seed, trusted_peer_ed25519, Role::Responder, None)
+    pub fn new_responder(identity_seed: [u8; 32], trusted_peer: TrustedIdentity) -> Self {
+        Self::new(identity_seed, trusted_peer, Role::Responder, None)
     }
-    fn new(identity_seed: [u8; 32], trusted_peer: [u8; 32], role: Role, context: Option<Value>) -> Self {
+    fn new(identity_seed: [u8; 32], trusted_peer: TrustedIdentity, role: Role, context: Option<Value>) -> Self {
         Self { role, state: State::New, identity_seed, trusted_peer, context, ephemeral: None,
             offer: None, answer: None, transcript: Vec::new(), tx_key: None, rx_key: None,
             confirm_key: None, transcript_hash: None, session_id: None }
@@ -148,8 +194,8 @@ impl Session {
         if self.role != Role::Responder || self.state != State::New { return Err(SessionError::State); }
         let offer = signed.offer;
         if offer.protocol != "SUCP-SESSION-1" || offer.session_id.is_empty() { return Err(SessionError::InvalidMessage); }
-        verify_peer_jwk(&offer.signing_public_key, &self.trusted_peer)?;
-        verify_sig(&self.trusted_peer, &canonical(&offer)?, &signed.signature)?;
+        verify_peer_jwk(&offer.signing_public_key, &self.trusted_peer.signing_bytes)?;
+        verify_sig(&self.trusted_peer.signing_bytes, &canonical(&offer)?, &signed.signature)?;
         peer_sec1(&offer.ephemeral_public_key)?;
         let ephemeral = SecretKey::random(&mut OsRng);
         let mut nonce = [0u8; 32]; OsRng.fill_bytes(&mut nonce);
@@ -178,9 +224,9 @@ impl Session {
         if answer.protocol != "SUCP-SESSION-1" || answer.session_id != offer.session_id || answer.offer_nonce != offer.nonce {
             return Err(SessionError::InvalidMessage);
         }
-        verify_peer_jwk(&answer.signing_public_key, &self.trusted_peer)?;
+        verify_peer_jwk(&answer.signing_public_key, &self.trusted_peer.signing_bytes)?;
         let signed_bytes = canonical(&json!({"offer":offer,"answer":answer}))?;
-        verify_sig(&self.trusted_peer, &signed_bytes, &signed.signature)?;
+        verify_sig(&self.trusted_peer.signing_bytes, &signed_bytes, &signed.signature)?;
         let transcript = canonical(&json!({"protocol":"SUCP-SESSION-1","offer":offer,"answer":answer}))?;
         let ephemeral = self.ephemeral.as_ref().ok_or(SessionError::State)?;
         let own_bytes: [u8; 32] = ephemeral.to_bytes().into();
