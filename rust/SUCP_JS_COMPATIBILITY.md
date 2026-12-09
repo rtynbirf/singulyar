@@ -90,7 +90,7 @@ Sequence is allocated by incrementing the session transmit counter.
 
 `rust/crates/sucp-core/src/link.rs` maps the Rust session to the existing LINK `sucpHandshake` signal names and fields. It starts over Relay, supports Relay/P2P transport switching, suspends on transport loss, and resumes the same established crypto session after transport reconnection.
 
-Shared vectors in `tests/fixtures/sucp-js-v1.json` are consumed by both JS and Rust tests. They cover canonical transcript bytes, a fixed P-256 ECDH result, identity fingerprint, transcript SHA-256, all three HKDF outputs and the responder/initiator/FINISH_ACK HMACs. The CI job runs the JS WebCrypto side and `cargo test --workspace` against the same fixture.
+Shared vectors in `tests/fixtures/sucp-js-v1.json` are consumed by both JS and Rust tests. They cover canonical transcript bytes, a fixed Ed25519 signature and P-256 ECDH results, identity fingerprint, transcript SHA-256, all three HKDF outputs and the responder/initiator/FINISH_ACK HMACs. The CI job runs the JS WebCrypto side and `cargo test --workspace` against the same fixture.
 
 ## 6. Known gaps / interoperability blockers
 
