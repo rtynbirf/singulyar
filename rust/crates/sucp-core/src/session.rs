@@ -1,7 +1,7 @@
 //! SUCP-SESSION-1 wire-compatible authenticated ephemeral session.
 //! The wire transcript, JWK fields, signatures, HKDF labels and confirmation
 //! messages mirror СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-crypto.js.
-use crate::crypto::{ed25519_sign, ed25519_verify, p256_ecdh, p256_public_sec1, session_hkdf, CryptoError};
+use crate::crypto::{ed25519_sign, ed25519_verify, p256_ecdh, session_hkdf, CryptoError};
 use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
 use hmac::{Hmac, Mac};
 use p256::SecretKey;
