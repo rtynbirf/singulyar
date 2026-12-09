@@ -127,13 +127,19 @@ mod tests {
         let mut a = LinkSession::initiator([1;32], trusted([2;32],2),
             json!({"conversationId":"conv","initiatorDevice":"a","responderDevice":"b"}));
         let mut b = LinkSession::responder([2;32], trusted([1;32],1));
-        let hello = a.start().unwrap();
-        let answer = b.receive(hello).unwrap().unwrap();
-        let finish = a.receive(answer).unwrap().unwrap();
-        let ack = b.receive(finish).unwrap().unwrap();
+        let hello = a.start_link_message("link-b").unwrap();
+        assert_eq!(hello["type"],"signal");
+        assert_eq!(hello["to"],"link-b");
+        assert_eq!(hello["payload"]["sucpHandshake"]["kind"],"hello");
+        let answer = b.receive_link_message("link-a",&hello["payload"]).unwrap().unwrap();
+        assert_eq!(answer["payload"]["sucpHandshake"]["kind"],"answer");
+        let finish = a.receive_link_message("link-b",&answer["payload"]).unwrap().unwrap();
+        assert_eq!(finish["payload"]["sucpHandshake"]["kind"],"finish");
+        let ack = b.receive_link_message("link-a",&finish["payload"]).unwrap().unwrap();
+        assert_eq!(ack["payload"]["sucpHandshake"]["kind"],"finish-ack");
         assert!(b.active());
         assert_eq!(b.transport(), Some(TransportKind::Relay));
-        assert_eq!(a.receive(ack).unwrap(), None);
+        assert_eq!(a.receive_link_message("link-b",&ack["payload"]).unwrap(), None);
         assert!(a.active() && b.active());
         assert_eq!(a.traffic_keys().unwrap().0, b.traffic_keys().unwrap().1);
 
