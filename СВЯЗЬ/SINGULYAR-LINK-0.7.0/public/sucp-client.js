@@ -22,7 +22,11 @@ class LocalVault {
     if (!this.db) return;
     await new Promise((resolve,reject)=>{const t=this.db.transaction("records","readwrite");t.objectStore("records").put({key,value});t.oncomplete=resolve;t.onerror=()=>reject(t.error);});
   }
-  async get(key) {\n    if (!this.db) return null;\n    return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").get(key);q.onsuccess=()=>resolve(q.result?.value ?? null);q.onerror=()=>reject(q.error);});\n  }\n  async getAll(prefix) {
+  async get(key) {
+    if (!this.db) return null;
+    return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").get(key);q.onsuccess=()=>resolve(q.result?.value ?? null);q.onerror=()=>reject(q.error);});
+  }
+  async getAll(prefix) {
     if (!this.db) return [];
     return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").getAll();q.onsuccess=()=>resolve(q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value));q.onerror=()=>reject(q.error);});
   }
