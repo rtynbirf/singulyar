@@ -338,6 +338,20 @@ mod tests {
     }
 
     #[test]
+    fn ed25519_signature_matches_javascript_golden_vector() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
+        )).unwrap();
+        let vector = &fixture["session_crypto"]["ed25519"];
+        let seed: [u8;32] = URL_SAFE_NO_PAD.decode(vector["seed_base64url"].as_str().unwrap()).unwrap().try_into().unwrap();
+        assert_eq!(STANDARD.encode(ed25519_sign(&seed,vector["message_utf8"].as_str().unwrap().as_bytes())),
+            vector["signature_base64"].as_str().unwrap());
+        let public: [u8;32] = URL_SAFE_NO_PAD.decode(vector["public_key_base64url"].as_str().unwrap()).unwrap().try_into().unwrap();
+        let signature: [u8;64] = STANDARD.decode(vector["signature_base64"].as_str().unwrap()).unwrap().try_into().unwrap();
+        ed25519_verify(&public,vector["message_utf8"].as_str().unwrap().as_bytes(),&signature).unwrap();
+    }
+
+    #[test]
     fn handshake_confirmation_hmacs_match_javascript_golden_vectors() {
         let fixture: Value = serde_json::from_str(include_str!(
             "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
