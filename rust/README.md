@@ -16,8 +16,8 @@ the existing JavaScript `SUCP-SESSION-1` handshake profile.
   `finish`, `finish-ack`).
 - Relay/P2P transport switching and suspend/reconnect lifecycle without
   changing established session traffic keys.
-- Shared JavaScript/Rust golden vectors for canonical transcript encoding,
-  P-256 ECDH, identity fingerprint and all SUCP session HKDF labels.
+- Shared JavaScript/Rust golden vectors for canonical transcript encoding, Ed25519 signatures,
+  P-256 ECDH, identity fingerprint, SUCP session HKDF labels and confirmation HMACs.
 - In-memory sliding replay window and bounded event-ID deduplication.
 
 ## Explicit non-claims and remaining work
