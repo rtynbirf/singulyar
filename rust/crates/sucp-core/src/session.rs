@@ -365,6 +365,13 @@ mod tests {
     }
 
     #[test]
+    fn rejects_off_curve_p256_identity_points() {
+        let invalid = P256Jwk { crv:"P-256".into(), kty:"EC".into(),
+            x:URL_SAFE_NO_PAD.encode([0u8;32]), y:URL_SAFE_NO_PAD.encode([0u8;32]) };
+        assert_eq!(peer_sec1(&invalid),Err(SessionError::InvalidMessage));
+    }
+
+    #[test]
     fn fingerprint_pin_rejects_wrong_fingerprint_and_tampered_identity_package() {
         let secret = SecretKey::from_slice(&[2u8;32]).unwrap();
         let ecdh = p256_jwk(&secret).unwrap();
