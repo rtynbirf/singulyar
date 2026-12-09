@@ -64,7 +64,7 @@ with sync_playwright() as p:
     B.wait_for_selector('#scRoom.on')
 
     # ждём синхронизацию (HB 1.1 с)
-    A.wait_for_function('document.querySelectorAll("#roomChips .chip").length >= 2', timeout=10000)
+    A.locator("#roomChips .chip").nth(1).wait_for(state="visible", timeout=10000)
     ок('гость виден у хоста', True)
     ок('хост виден у гостя', B.evaluate('document.querySelectorAll("#roomChips .chip").length') >= 2)
     ок('готовность: гость жмёт ✋', True)
