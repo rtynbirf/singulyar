@@ -58,12 +58,12 @@ assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
 assert.equal(versions.дом.версия, '11.81', 'registry release must match spatial increment');
 assert.equal(versions.дом.такт, 'СВЯЗЬ БЕЗ ПОДМЕНЫ');
 assert.equal(versions.дом.поколение_кэша, 'v264');
-assert.ok(communication.includes('data-реестр="версия">11.80'), 'communication page release label matches registry');
-assert.ok(communication.includes('data-реестр="такт">ПРОСТРАНСТВО СВЯЗИ'), 'communication page release name matches registry');
-assert.ok(communication.includes('data-реестр="кэш">v263'), 'communication page cache label matches registry');
-assert.ok(html.includes('data-реестр="версия">11.80'), 'static home release label matches registry');
-assert.ok(html.includes('data-реестр="такт">ПРОСТРАНСТВО СВЯЗИ'), 'static home release name matches registry');
-assert.ok(html.includes('data-реестр="кэш">v263'), 'static home cache label matches registry');
+assert.ok(communication.includes('data-реестр="версия">11.81'), 'communication page release label matches registry');
+assert.ok(communication.includes('data-реестр="такт">СВЯЗЬ БЕЗ ПОДМЕНЫ'), 'communication page release name matches registry');
+assert.ok(communication.includes('data-реестр="кэш">v264'), 'communication page cache label matches registry');
+assert.ok(html.includes('data-реестр="версия">11.81'), 'static home release label matches registry');
+assert.ok(html.includes('data-реестр="такт">СВЯЗЬ БЕЗ ПОДМЕНЫ'), 'static home release name matches registry');
+assert.ok(html.includes('data-реестр="кэш">v264'), 'static home cache label matches registry');
 assert.equal((sw.match(/'\.\/singulyar-spatial-v1\.css'/g) || []).length, 2,
   'spatial stylesheet must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-spatial-v1\.css'/,
