@@ -33,7 +33,7 @@ try {
   if (payload?.схема !== 1) throw new Error('unsupported schema');
   if (!Array.isArray(payload.релеи) || payload.релеи.length === 0) throw new Error('relay list is empty');
   if (!payload.источник_sha || !/^[0-9a-f]{40}$/i.test(payload.источник_sha)) throw new Error('missing/invalid source SHA');
-  if (!payload.run_id || !/^\\d+$/.test(String(payload.run_id))) throw new Error('missing workflow run ID');
+  if (!payload.run_id || !/^\d+$/.test(String(payload.run_id))) throw new Error('missing workflow run ID');
   if (!payload.генерация || !Number.isFinite(Date.parse(payload.генерация))) throw new Error('invalid generation timestamp');
   const age = Math.floor((Date.now() - Date.parse(payload.генерация)) / 1000);
   if (age < -60 || age > maxAge) throw new Error('stale/future payload: age=' + age + 's max=' + maxAge + 's');
