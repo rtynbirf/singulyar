@@ -1,0 +1,191 @@
+//! Minimal native Rust peer used by the real LINK mixed-runtime integration test.
+//! It joins the existing LINK WebSocket relay, publishes a JS-compatible identity,
+//! completes SUCP-SESSION-1 with a pinned JS peer and exchanges encrypted records.
+use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
+use rand_core::{OsRng, RngCore};
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::error::Error;
+use std::io::{self, Write};
+use std::time::{SystemTime, UNIX_EPOCH};
+use sucp_core::link::LinkSession;
+use sucp_core::session::{create_identity_key_package, TrustedIdentity};
+use tungstenite::{connect, Message};
+
+fn emit(value: Value) {
+    println!("{}", value);
+    let _ = io::stdout().flush();
+}
+fn send(socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>, value: Value)
+    -> Result<(), Box<dyn Error>> {
+    socket.send(Message::Text(value.to_string()))?;
+    Ok(())
+}
+fn random_url(bytes: usize) -> String {
+    let mut raw = vec![0u8; bytes];
+    OsRng.fill_bytes(&mut raw);
+    URL_SAFE_NO_PAD.encode(raw)
+}
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+fn decode_package(envelope: &Value) -> Result<(Value, Value), Box<dyn Error>> {
+    let raw = STANDARD.decode(envelope["ciphertext"].as_str().ok_or("missing key package ciphertext")?)?;
+    let package: Value = serde_json::from_slice(&raw)?;
+    Ok((package["payload"].clone(), package["proof"].clone()))
+}
+fn publish_key_package(
+    socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
+    conversation: &str, account: &str, device: &str, link_id: &str,
+    seed: &[u8;32], name: &str
+) -> Result<String, Box<dyn Error>> {
+    let (payload, proof) = create_identity_key_package(seed,account,device,name,link_id,now_ms())?;
+    let fingerprint = payload["fingerprint"].as_str().ok_or("identity fingerprint missing")?.to_owned();
+    let mut random = [0u8;20]; OsRng.fill_bytes(&mut random);
+    let event_id = format!("evt_{}",URL_SAFE_NO_PAD.encode(random));
+    let envelope = json!({
+        "protocol":"sucp","version":1,"conversation_id":conversation,"event_id":event_id,
+        "sender_account":account,"sender_device":device,
+        "scope":{"kind":"group","group_id":conversation,"epoch":0},
+        "event_type":"key-package","content_type":"application/octet-stream",
+        "crypto":{"suite":"public-key-package-v1","nonce":"key-package-nonce"},
+        "ciphertext":STANDARD.encode(serde_json::to_vec(&json!({"payload":payload,"proof":proof}))?)
+    });
+    send(socket,json!({"type":"sucp:publish","envelope":envelope}))?;
+    send(socket,json!({"type":"sucp:sync","conversation_id":conversation,"after":0,"limit":100}))?;
+    Ok(fingerprint)
+}
+fn handle_envelope(
+    envelope: &Value, own_device: &str, expected_peer_device: &str, expected_fingerprint: &str,
+    seed: &[u8;32], conversation: &str, own_link_id: &str, own_device_id: &str,
+    peer_link_id: &mut Option<String>, link: &mut Option<LinkSession>, seen: &mut HashSet<String>,
+    socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
+    sent_record: &mut bool, sync_requested: &mut bool
+) -> Result<(), Box<dyn Error>> {
+    if envelope["sender_device"] == own_device { return Ok(()); }
+    let event_id = envelope["event_id"].as_str().unwrap_or("").to_owned();
+    if envelope["event_type"] == "key-package" {
+        if link.is_some() { return Ok(()); }
+        let (payload,proof)=decode_package(envelope)?;
+        if payload["device"] != expected_peer_device { return Ok(()); }
+        let trusted=TrustedIdentity::from_signed_key_package(payload.clone(),proof,expected_fingerprint)?;
+        let peer=payload["device"].as_str().ok_or("peer device missing")?.to_owned();
+        let route=payload["linkId"].as_str().ok_or("peer LINK id missing")?.to_owned();
+        *peer_link_id=Some(route.clone());
+        let context=json!({"conversationId":conversation,"initiatorDevice":own_device_id,"responderDevice":peer});
+        if own_device_id < peer.as_str() {
+            let mut session=LinkSession::initiator(*seed,trusted,context);
+            let hello=session.start_link_message(&route)?;
+            send(socket,hello)?;
+            *link=Some(session);
+        } else {
+            *link=Some(LinkSession::responder(*seed,trusted));
+        }
+        seen.insert(event_id);
+        emit(json!({"type":"peer_pinned","device":peer,"fingerprint":expected_fingerprint}));
+        return Ok(());
+    }
+    if envelope["event_type"] != "message" || envelope["protocol"] != "sucp-session" { return Ok(()); }
+    if !seen.insert(event_id.clone()) {
+        emit(json!({"type":"duplicate_suppressed","event_id":event_id}));
+        return Ok(());
+    }
+    let session=link.as_mut().ok_or("encrypted record arrived before session")?;
+    let plaintext=session.decrypt_record(envelope)?;
+    let text=String::from_utf8(plaintext)?;
+    emit(json!({"type":"received","event_id":event_id,"text":text}));
+    if !*sync_requested {
+        *sync_requested=true;
+        send(socket,json!({"type":"sucp:sync","conversation_id":conversation,"after":0,"limit":100}))?;
+    }
+    let _ = (own_link_id, sent_record);
+    Ok(())
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len()!=8 {
+        return Err("usage: sucp-link-peer <ws-url> <room> <conversation-id> <peer-device> <peer-fingerprint> <own-device> <name>".into());
+    }
+    let (url,room,conversation,peer_device,peer_fingerprint,device,name)=
+        (&args[1],&args[2],&args[3],&args[4],&args[5],&args[6],&args[7]);
+    let seed: [u8;32] = { let mut b=[0u8;32]; OsRng.fill_bytes(&mut b); b };
+    let account=random_url(20);
+    let (mut socket,_)=connect(url.as_str())?;
+    send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;
+    let mut own_link_id=String::new();
+    let mut own_fingerprint=String::new();
+    let mut link: Option<LinkSession>=None;
+    let mut peer_link_id: Option<String>=None;
+    let mut seen=HashSet::new();
+    let mut sent_record=false;
+    let mut sync_requested=false;
+    loop {
+        let message=socket.read()?;
+        let text=match message { Message::Text(s)=>s, Message::Close(_)=>return Err("LINK socket closed".into()), _=>continue };
+        let value: Value=serde_json::from_str(&text)?;
+        match value["type"].as_str().unwrap_or("") {
+            "welcome" => {},
+            "joined" => {
+                own_link_id=value["id"].as_str().ok_or("LINK id missing")?.to_owned();
+                own_fingerprint=publish_key_package(&mut socket,conversation,&account,device,&own_link_id,&seed,name)?;
+                emit(json!({"type":"identity","device":device,"fingerprint":own_fingerprint,"link_id":own_link_id}));
+            },
+            "sucp:event" => {
+                if let Some(envelope)=value.get("envelope") {
+                    handle_envelope(envelope,device,peer_device,peer_fingerprint,&seed,conversation,&own_link_id,device,
+                        &mut peer_link_id,&mut link,&mut seen,&mut socket,&mut sent_record,&mut sync_requested)?;
+                }
+            },
+            "sucp:sync-result" => {
+                if let Some(events)=value["events"].as_array() {
+                    for item in events {
+                        if let Some(envelope)=item.get("envelope") {
+                            handle_envelope(envelope,device,peer_device,peer_fingerprint,&seed,conversation,&own_link_id,device,
+                                &mut peer_link_id,&mut link,&mut seen,&mut socket,&mut sent_record,&mut sync_requested)?;
+                        }
+                    }
+                }
+                if sync_requested {
+                    emit(json!({"type":"sync_complete"}));
+                    return Ok(());
+                }
+            },
+            "signal" => {
+                if let (Some(session),Some(route))=(link.as_mut(),peer_link_id.as_ref()) {
+                    if value["from"]==*route {
+                        if let Some(next)=session.receive_link_message(&own_link_id,&value["payload"])? {
+                            send(&mut socket,next)?;
+                        }
+                        if session.active() && !sent_record {
+                            let metadata=json!({
+                                "conversation_id":conversation,
+                                "event_id":format!("evt_{}",random_url(20)),
+                                "sender_account":account,
+                                "sender_device":device,
+                                "scope":{"kind":"group","group_id":conversation,"epoch":0},
+                                "event_type":"message","content_type":"text/plain; charset=utf-8",
+                                "created_at":now_ms()
+                            });
+                            let record=session.encrypt_record(metadata,b"Rust client over real LINK")?;
+                            let event_id=record["event_id"].clone();
+                            send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
+                            // Re-publish identical ciphertext/event_id. LINK must ACK as duplicate
+                            // without broadcasting a second copy to the JS peer.
+                            send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
+                            sent_record=true;
+                            emit(json!({"type":"session_active","session_id":session.session_id(),"event_id":event_id}));
+                        }
+                    }
+                }
+            },
+            "sucp:accepted" if value["duplicate"]==true => {
+                emit(json!({"type":"duplicate_accepted","event_id":value["event_id"]}));
+            },
+            "sucp:error" | "error" => {
+                emit(json!({"type":"link_error","message":value["error"].as_str().or(value["message"].as_str()).unwrap_or("unknown")}));
+            },
+            _ => {}
+        }
+    }
+}
