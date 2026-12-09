@@ -428,12 +428,26 @@ mod tests {
     }
 
     #[test]
-    fn invalid_finish_and_ack_are_rejected() {
+    fn invalid_finish_and_ack_fail_closed_and_require_fresh_session() {
         let mut a = Session::new_initiator([1;32], trusted_identity([2;32],2), json!({"conversationId":"x"}));
         let mut b = Session::new_responder([2;32], trusted_identity([1;32],1));
         let offer = a.create_offer().unwrap();
         let (answer, finish) = b.accept_offer(offer).unwrap();
+        let retry_answer = answer.clone();
         let mut bad = finish.into_bytes(); bad[0] = if bad[0] == b'A' { b'B' } else { b'A' };
         assert_eq!(a.finish_offer(answer, std::str::from_utf8(&bad).unwrap()), Err(SessionError::Authentication));
+        assert_eq!(a.finish_offer(retry_answer, "AA=="), Err(SessionError::State));
+        assert!(!a.active());
+
+        let mut a2 = Session::new_initiator([1;32], trusted_identity([2;32],2), json!({"conversationId":"y"}));
+        let mut b2 = Session::new_responder([2;32], trusted_identity([1;32],1));
+        let offer2 = a2.create_offer().unwrap();
+        let (answer2, responder_finish) = b2.accept_offer(offer2).unwrap();
+        let initiator_finish = a2.finish_offer(answer2, &responder_finish).unwrap();
+        let mut ack = b2.create_finish_ack(&initiator_finish).unwrap().into_bytes();
+        ack[0] = if ack[0] == b'A' { b'B' } else { b'A' };
+        assert_eq!(a2.verify_finish_ack(std::str::from_utf8(&ack).unwrap()), Err(SessionError::Authentication));
+        assert_eq!(a2.verify_finish_ack("AA=="), Err(SessionError::State));
+        assert!(!a2.active());
     }
 }
