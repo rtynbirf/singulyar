@@ -128,5 +128,61 @@
       "x": "Aw"
     },
     "expected": "5567 9786 0067 80b1 45a7 bd07 c7fc 0986 9b06 fd3f c25a f34b 159e 04b7 bff9 aa7f"
+  },
+  "session_record": {
+    "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "session_id": "fixture-session-id",
+    "sequence": 7,
+    "metadata": {
+      "conversation_id": "conversation_sucp_fixture_0001",
+      "event_id": "evt_shared_fixture_000000000001",
+      "sender_account": "account_fixture_00000001",
+      "sender_device": "device_fixture_0001",
+      "scope": {
+        "kind": "group",
+        "group_id": "conversation_sucp_fixture_0001",
+        "epoch": 0
+      },
+      "event_type": "message",
+      "content_type": "text/plain; charset=utf-8",
+      "created_at": 1700000000007
+    },
+    "plaintext": "JS and Rust share this encrypted record.",
+    "record": {
+      "protocol": "sucp-session",
+      "version": 1,
+      "session_id": "fixture-session-id",
+      "epoch": 0,
+      "direction": "a2b",
+      "sequence": 7,
+      "conversation_id": "conversation_sucp_fixture_0001",
+      "event_id": "evt_shared_fixture_000000000001",
+      "sender_account": "account_fixture_00000001",
+      "sender_device": "device_fixture_0001",
+      "scope": {
+        "kind": "group",
+        "group_id": "conversation_sucp_fixture_0001",
+        "epoch": 0
+      },
+      "event_type": "message",
+      "content_type": "text/plain; charset=utf-8",
+      "created_at": 1700000000007,
+      "metadata": {
+        "conversation_id": "conversation_sucp_fixture_0001",
+        "event_id": "evt_shared_fixture_000000000001",
+        "sender_account": "account_fixture_00000001",
+        "sender_device": "device_fixture_0001",
+        "scope": {
+          "kind": "group",
+          "group_id": "conversation_sucp_fixture_0001",
+          "epoch": 0
+        },
+        "event_type": "message",
+        "content_type": "text/plain; charset=utf-8",
+        "created_at": 1700000000007
+      },
+      "nonce": "AAAAAAAAAAAAAAAH",
+      "ciphertext": "qj4zfnlzfqixLJsPQDzQFh4gtO4CFgWDq4n3mOYr2vnsxXbYF6m+CxgnNJt4EgCgqOMIi2wfhW4="
+    }
   }
 }
