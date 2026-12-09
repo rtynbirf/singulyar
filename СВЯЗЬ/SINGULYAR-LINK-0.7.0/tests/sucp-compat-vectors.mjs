@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
-import { canonicalize, fingerprint } from "../public/sucp-crypto.js";
+import { canonicalize, fingerprint, encryptSessionRecord, decryptSessionRecord } from "../public/sucp-crypto.js";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const fixtureUrl = new URL("./fixtures/sucp-js-v1.json", import.meta.url);
@@ -65,3 +65,14 @@ const edPrivate = await crypto.subtle.importKey("jwk",{
 const edSignature = new Uint8Array(await crypto.subtle.sign("Ed25519",edPrivate,new TextEncoder().encode(ed.message_utf8)));
 assert.equal(Buffer.from(edSignature).toString("base64"),ed.signature_base64);
 console.log(`SUCP JS/Rust compatibility vectors: ${fixture.canonical_json.length} canonical + Ed25519 + P-256 ECDH + identity fingerprint + HKDF + HMAC confirmation vectors passed`);
+
+const recordVector = fixture.session_record;
+const recordKey = await crypto.subtle.importKey("raw",hexBytes(recordVector.key_hex),{name:"AES-GCM"},false,["encrypt","decrypt"]);
+const generatedRecord = await encryptSessionRecord({
+  txKey:recordKey, sessionId:recordVector.session_id, role:"initiator", txSeq:recordVector.sequence
+},recordVector.metadata,recordVector.plaintext);
+assert.deepEqual(generatedRecord,recordVector.record,"JS session-record encryption must match the shared Rust vector");
+const openedRecord = await decryptSessionRecord({
+  rxKey:recordKey, sessionId:recordVector.session_id, role:"responder", rxSeen:new Set()
+},recordVector.record);
+assert.equal(openedRecord,recordVector.plaintext,"JS must decrypt the shared Rust-compatible session record");
