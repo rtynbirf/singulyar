@@ -296,9 +296,15 @@ impl Session {
         if answer.protocol != "SUCP-SESSION-1" || answer.session_id != offer.session_id || answer.offer_nonce != offer.nonce {
             return Err(SessionError::InvalidMessage);
         }
-        verify_peer_jwk(&answer.signing_public_key, &self.trusted_peer.signing_bytes)?;
+        if let Err(error)=verify_peer_jwk(&answer.signing_public_key, &self.trusted_peer.signing_bytes) {
+            eprintln!("SUCP finish_offer: answer signing JWK does not match pinned peer");
+            return Err(error);
+        }
         let signed_bytes = canonical(&json!({"offer":offer,"answer":answer}))?;
-        verify_sig(&self.trusted_peer.signing_bytes, &signed_bytes, &signed.signature)?;
+        if let Err(error)=verify_sig(&self.trusted_peer.signing_bytes, &signed_bytes, &signed.signature) {
+            eprintln!("SUCP finish_offer: answer signature verification failed");
+            return Err(error);
+        }
         let transcript = canonical(&json!({"protocol":"SUCP-SESSION-1","offer":offer,"answer":answer}))?;
         let ephemeral = self.ephemeral.as_ref().ok_or(SessionError::State)?;
         let own_bytes: [u8; 32] = ephemeral.to_bytes().into();
@@ -307,7 +313,10 @@ impl Session {
         self.derive(&shared, &transcript, true)?;
         let expected = self.confirm_message(&format!("responder|{}", self.transcript_hash.as_ref().unwrap()))?;
         let received = STANDARD.decode(responder_confirmation).map_err(|_| SessionError::InvalidMessage)?;
-        if received.as_slice() != expected.as_slice() { return Err(SessionError::Authentication); }
+        if received.as_slice() != expected.as_slice() {
+            eprintln!("SUCP finish_offer: responder key confirmation mismatch");
+            return Err(SessionError::Authentication);
+        }
         let finish = self.confirm_message(&format!("initiator|{}", self.transcript_hash.as_ref().unwrap()))?;
         self.answer = Some(answer); self.transcript = transcript; self.state = State::AwaitingFinishAck;
         Ok(STANDARD.encode(finish))
