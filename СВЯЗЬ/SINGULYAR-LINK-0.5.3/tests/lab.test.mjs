@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { WebSocket } from "ws";
 import { createApp } from "../server/index.mjs";
 
@@ -83,4 +84,19 @@ test("LAB: reconnection after transport loss restores room membership", async t 
   const restored = await b2.waitFor(m => m.type === "joined");
   assert.equal(restored.peers.length, 1);
   assert.equal(restored.peers[0].name, "Узел A");
+});
+
+test("LAB: TURN uses short-lived Coturn REST credentials, never the shared secret", async t => {
+  const secret = "laboratory-only-turn-shared-secret";
+  const app = createApp({ bridgesConfig: [], env: { PORT: "0", HOST: "127.0.0.1", STUN_URL: "stun:stun.example.test:3478", TURN_URL: "turn:turn.example.test:3478?transport=udp,turns:turn.example.test:5349", TURN_SECRET: secret } });
+  const port = await app.listen(0, "127.0.0.1");
+  t.after(() => app.close());
+  const config = await (await fetch(`http://127.0.0.1:${port}/config`)).json();
+  const turn = config.iceServers.find(x => x.urls.some(u => u.startsWith("turn:")));
+  assert.ok(turn, "TURN server is advertised");
+  assert.match(turn.username, /^\\d+:singulyar$/);
+  assert.ok(Number(turn.username.split(":")[0]) > Math.floor(Date.now()/1000));
+  assert.equal(turn.credential, crypto.createHmac("sha1", secret).update(turn.username).digest("base64"));
+  assert.equal(JSON.stringify(config).includes(secret), false, "shared secret is never returned to browsers");
+  assert.equal(turn.urls.length, 2, "UDP and TLS/TCP TURN endpoints are both exposed");
 });
