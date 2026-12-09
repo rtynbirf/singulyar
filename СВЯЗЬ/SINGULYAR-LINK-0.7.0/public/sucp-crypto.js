@@ -171,7 +171,7 @@ export async function acceptSessionOffer(identity, trustedSigningKey, signedOffe
   const transcript = sessionTranscript(offer, answer);
   const material = await deriveSessionMaterial(await crypto.subtle.exportKey("jwk", ephemeral.privateKey), offer.ephemeralPublicKey, transcript);
   const confirmation = b64(await crypto.subtle.sign("HMAC", material.confirmKey, enc.encode("responder|" + material.transcriptHash)));
-  return { signedAnswer: { answer, signature: await signBytes(identity, enc.encode(canonical({ offer, answer }))) }, session: { ...material, role: "responder", txKey: material.bToA, rxKey: material.aToB, txSeq: 0, rxSeen: new Set() }, confirmation };
+  return { signedAnswer: { answer, signature: await signBytes(identity, enc.encode(canonical({ offer, answer }))) }, session: { ...material, sessionId: offer.sessionId, role: "responder", txKey: material.bToA, rxKey: material.aToB, txSeq: 0, rxSeen: new Set() }, confirmation };
 }
 export async function finishSessionOffer(identity, trustedSigningKey, localOffer, signedAnswer, confirmation) {
   const { offer, ephemeralPrivateKey } = localOffer;
@@ -182,7 +182,7 @@ export async function finishSessionOffer(identity, trustedSigningKey, localOffer
   const valid = await crypto.subtle.verify("HMAC", material.confirmKey, unb64(confirmation), enc.encode("responder|" + material.transcriptHash));
   if (!valid) throw new Error("SUCP session key confirmation failed");
   const initiatorConfirmation = b64(await crypto.subtle.sign("HMAC", material.confirmKey, enc.encode("initiator|" + material.transcriptHash)));
-  return { session: { ...material, role: "initiator", txKey: material.aToB, rxKey: material.bToA, txSeq: 0, rxSeen: new Set() }, confirmation: initiatorConfirmation };
+  return { session: { ...material, sessionId: offer.sessionId, role: "initiator", txKey: material.aToB, rxKey: material.bToA, txSeq: 0, rxSeen: new Set() }, confirmation: initiatorConfirmation };
 }
 
 const sessionNonce = (seq) => {
