@@ -164,8 +164,11 @@ try {
   await bob.waitForFunction(() => window.__singulyarSUCP.ws?.readyState === WebSocket.OPEN, null, { timeout: 20000 });
   await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), queuedPayload, { timeout: 20000 });
   await bob.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), queuedEventId, { timeout: 10000 });
-  const receivedCount = await bob.evaluate(id => window.__singulyarSUCP.__e2eReceived.filter(x => x === id).length, queuedEventId);
-  check(receivedCount === 1, "reconnect sync restores the queued event exactly once");
+  const displayedCount = await bob.locator("#sucpMessages p").evaluateAll((nodes,value) =>
+    nodes.filter(node => node.textContent.includes(value)).length, queuedPayload);
+  const persisted = await bob.evaluate(id => window.__singulyarSUCP.vault.get("message:"+id), queuedEventId);
+  check(displayedCount === 1 && persisted?.id === queuedEventId,
+    "reconnect sync persists and displays the queued event exactly once (duplicate sync attempts are deduplicated)");
 
   // The LINK server stores ciphertext events; verify the relay has a persisted event.
   const stored = app.sucp.sync(await alice.evaluate(() => window.__singulyarSUCP.conversationId), 0, 100);
