@@ -49,7 +49,23 @@ with sync_playwright() as p:
     ок('производитель подтверждён SHA + run ID', len(статус_дислокации.get('sourceSha', '')) == 40 and bool(статус_дислокации.get('runId')))
     ок('runtime отвергает устаревшие данные', 0 <= статус_дислокации.get('ageSeconds', 999999) <= 3600)
 
-    print('— ОТКАЗ И ВОССТАНОВЛЕНИЕ: опубликованный источник недоступен → снова доступен')
+    print('— ОТКАЗ И ВОССТАНОВЛЕНИЕ: производитель остановился, Pages отдаёт старую публикацию')
+    with open(os.path.join(REPO, 'data', 'дислокация.json'), encoding='utf-8') as probe_file:
+        устаревший_замер = json.load(probe_file)
+    устаревший_замер['генерация'] = '2000-01-01T00:00:00+00:00'
+    def остановить_производителя(route):
+        route.fulfill(status=200, content_type='application/json', body=json.dumps(устаревший_замер, ensure_ascii=False))
+    A.route('**/data/дислокация.json', остановить_производителя)
+    A.reload()
+    A.wait_for_function("window.SG_ДИСЛОКАЦИЯ_СТАТУС && window.SG_ДИСЛОКАЦИЯ_СТАТУС.state === 'unhealthy'", timeout=8000)
+    остановка = A.evaluate("window.SG_ДИСЛОКАЦИЯ_СТАТУС")
+    ок('остановка производителя обнаружена по возрасту данных', остановка.get('httpStatus') == 200 and 'stale' in остановка.get('error', '').lower())
+    A.unroute('**/data/дислокация.json', остановить_производителя)
+    A.reload()
+    A.wait_for_function("window.SG_ДИСЛОКАЦИЯ_СТАТУС && window.SG_ДИСЛОКАЦИЯ_СТАТУС.state === 'healthy'", timeout=8000)
+    ок('после возобновления производителя HEALTHY', A.evaluate("window.SG_ДИСЛОКАЦИЯ_СТАТУС.state") == 'healthy')
+
+    print('— ОТКАЗ И ВОССТАНОВЛЕНИЕ: приложение потеряло доступ к опубликованному ресурсу')
     def оборвать_источник(route):
         route.fulfill(status=503, content_type='application/json', body='{"error":"injected outage"}')
     A.route('**/data/дислокация.json', оборвать_источник)
