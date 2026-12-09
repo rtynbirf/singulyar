@@ -337,6 +337,23 @@ mod tests {
     }
 
     #[test]
+    fn handshake_confirmation_hmacs_match_javascript_golden_vectors() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
+        )).unwrap();
+        let k = &fixture["session_crypto"]["hkdf"];
+        let decode = |s: &str| -> Vec<u8> {
+            (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i+2],16).unwrap()).collect()
+        };
+        let key: [u8;32] = decode(k["confirm_hex"].as_str().unwrap()).try_into().unwrap();
+        let transcript_hash = STANDARD.encode(decode(k["transcript_sha256_hex"].as_str().unwrap()));
+        let vectors = &fixture["session_crypto"]["confirmations"];
+        assert_eq!(hex(&mac(&key,format!("responder|{transcript_hash}").as_bytes())),vectors["responder_hex"].as_str().unwrap());
+        assert_eq!(hex(&mac(&key,format!("initiator|{transcript_hash}").as_bytes())),vectors["initiator_hex"].as_str().unwrap());
+        assert_eq!(hex(&mac(&key,format!("finish-ack|responder|{transcript_hash}").as_bytes())),vectors["finish_ack_hex"].as_str().unwrap());
+    }
+
+    #[test]
     fn identity_fingerprint_matches_javascript_golden_vector() {
         let fixture: Value = serde_json::from_str(include_str!(
             "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
