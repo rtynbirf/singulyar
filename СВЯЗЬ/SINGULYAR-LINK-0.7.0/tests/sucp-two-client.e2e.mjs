@@ -155,6 +155,9 @@ try {
   // Close the live socket after disabling the network so the client exercises its real reconnect path.
   await bob.evaluate(() => window.__singulyarSUCP.ws?.close(4001, "e2e-network-outage"));
   await bob.waitForFunction(() => window.__singulyarSUCP.ws?.readyState === WebSocket.CLOSED, null, { timeout: 5000 });
+  // Wait for the close event handler itself (not just readyState=CLOSED) to
+  // schedule the reconnect timer before network emulation is lifted.
+  await bob.waitForFunction(() => document.querySelector("#sucpStatus")?.textContent.includes("SUCP отключён; повторное подключение"), null, { timeout: 5000 });
   const queuedPayload = "SUCP-AFTER-OUTAGE-" + crypto.randomUUID();
   await alice.fill("#sucpText", queuedPayload);
   await alice.locator("#sucpForm button[type=submit]").click();
