@@ -33,6 +33,7 @@ pub struct P256Jwk {
     pub crv: String, pub kty: String, pub x: String, pub y: String,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub key_ops: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub ext: Option<bool>,
+    #[serde(flatten)] pub extra: BTreeMap<String, Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
