@@ -97,6 +97,14 @@ impl LinkSession {
         self.session.traffic_keys()
     }
     pub fn session_id(&self) -> Option<&str> { self.session.session_id() }
+    pub fn encrypt_record(&mut self, metadata: Value, plaintext: &[u8]) -> Result<Value, SessionError> {
+        if !self.active() { return Err(SessionError::State); }
+        self.session.encrypt_record(metadata,plaintext)
+    }
+    pub fn decrypt_record(&mut self, record: &Value) -> Result<Vec<u8>, SessionError> {
+        if !self.active() { return Err(SessionError::State); }
+        self.session.decrypt_record(record)
+    }
 }
 
 #[cfg(test)]
