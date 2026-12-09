@@ -156,8 +156,16 @@ jobs:
 
       # collect: снять показания. Два прогона — чтобы отсечь шум первого
       # замера; аудит по категориям performance и pwa (совет 8).
+      # Латка К22-в-main / К24-в-rumu (улика runs 58–64, 2026-12-09): флага
+      # --config-file у LHCI не существует (есть --config + --no-lighthouserc)
+      # — оба шага МОЛЧА его игнорировали, LHCI бежал на дефолтах:
+      # autodiscover первых 5 html в корне репо (рандомный порт 33749/41873)
+      # и дефолтный пол категорий 0.9 → палата жёстко судила страницы дома
+      # вместо калибровки оболочки, каждая выкладка красная. Пробы локально:
+      # с мёртвым флагом — свой сервер на 41873 (проба B), с живым --config —
+      # ровно http://127.0.0.1:8080/ (проба C).
       - name: lighthouse collect (снять показания)
-        run: npx lhci collect --config-file palata/lhci.config.json
+        run: npx lhci collect --no-lighthouserc --config palata/lhci.config.json
 
       # assert: первый прогон КАЛИБРОВОЧНЫЙ — жёстких порогов нет.
       # Пороги категорий minScore: 0 (никогда не роняет), а установочность
@@ -165,7 +173,7 @@ jobs:
       # калибровочные, их судьбу решает witness после сбора истории прогонов.
       # Установочность и офлайн уже жёстко судит матрица (проверки 2–4).
       - name: lighthouse assert (калибровочный, без жёстких порогов)
-        run: npx lhci assert --config-file palata/lhci.config.json
+        run: npx lhci assert --no-lighthouserc --config palata/lhci.config.json
 
       # Артефакт lhci/ — сырые JSON-отчёты Lighthouse: база для калибровки
       # настоящих порогов в следующей волне.
