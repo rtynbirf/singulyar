@@ -60,3 +60,17 @@ A new CI run is triggered by each commit. Treat it as pending until the run for 
 
 - Two-WebSocket-node relay tests cover one server process. Store restart tests cover durable snapshot reload.
 - WebRTC DataChannel, automatic P2P/relay failover, robust authenticated key packages, replay-resistant ratchet and physical-device/cross-network validation remain incomplete.
+
+
+## WebRTC transport slice (experimental; browser runtime not yet certified)
+
+- `public/sucp-client.js` now negotiates RTCPeerConnection through the existing LINK `signal` message path.
+- SUCP key packages carry the current LINK connection id so a peer can address SDP/ICE signaling.
+- A deterministic device-id comparison chooses the offerer to reduce offer glare.
+- An ordered `sucp-v1` DataChannel carries the same encrypted SUCP envelope; inbound packets pass through the existing decrypt/dedup receive path.
+- If the DataChannel is not open or closes/fails, outgoing messages use the opaque SUCP Relay publish path. Connection status reflects P2P versus Relay.
+- This implementation currently uses a public STUN server and depends on browser RTCPeerConnection. TURN is still read by server `/config` but is not yet fetched/applied by this browser client. Candidate buffering, ICE restart, authenticated signaling, TURN credential provisioning, and physical-device NAT tests remain to be done.
+- P2P sends are not durably queued on the relay unless the sender chooses Relay; offline delivery therefore still requires a relay-published event.
+- Static ECDH remains experimental and does not provide forward secrecy or replay-resistant ratcheting. Do not treat this as production-secure messaging.
+
+CI for commit `ec36de0387a5893c7a025d29cd37b9253ae079a0` was observed in progress when this note was written; no passing result is claimed.
