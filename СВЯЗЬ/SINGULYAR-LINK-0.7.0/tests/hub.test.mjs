@@ -172,3 +172,48 @@ test("мост webhook: вход по токену, чужой токен отк
   assert.equal(m.msg.via, "Matrix");
   a.ws.close(); await app.close();
 });
+
+
+test("SUCP: два независимых узла обмениваются только opaque envelopes; sync и dedup работают", async () => {
+  const app = createApp({ bridgesConfig: [] });
+  const port = await app.listen(0, "127.0.0.1");
+  const a = client(port), b = client(port);
+  await a.open(); await b.open();
+  a.send({ type: "join", room: ROOM, name: "SUCP-A" });
+  await a.until(m => m.type === "joined");
+  b.send({ type: "join", room: ROOM, name: "SUCP-B" });
+  await b.until(m => m.type === "joined");
+
+  const envelope = {
+    protocol: "sucp", version: 1,
+    conversation_id: "conversation_0001",
+    event_id: "event_identifier_000001",
+    sender_account: "account_identifier_0001",
+    sender_device: "device_0001",
+    scope: { kind: "account", recipient_account: "account_identifier_0002" },
+    event_type: "message", created_at: Date.now(),
+    content_type: "application/octet-stream",
+    crypto: { suite: "test-only-aead-v1", nonce: "nonce-00000001" },
+    ciphertext: "BASE64_CIPHERTEXT_NOT_PLAINTEXT"
+  };
+  a.send({ type: "sucp:publish", envelope });
+  const delivered = await b.until(m => m.type === "sucp:event");
+  assert.deepEqual(delivered.envelope, envelope);
+  const accepted = await a.until(m => m.type === "sucp:accepted");
+  assert.equal(accepted.duplicate, false);
+
+  a.send({ type: "sucp:publish", envelope });
+  const duplicate = await a.until(m => m.type === "sucp:accepted" && m.duplicate === true);
+  assert.equal(duplicate.cursor, accepted.cursor);
+
+  b.send({ type: "sucp:sync", conversation_id: envelope.conversation_id, after: 0 });
+  const history = await b.until(m => m.type === "sucp:sync-result");
+  assert.equal(history.events.length, 1);
+  assert.equal(history.events[0].envelope.ciphertext, envelope.ciphertext);
+
+  // Invalid plaintext-shaped or malformed payloads are rejected, never stored.
+  a.send({ type: "sucp:publish", envelope: { ...envelope, event_id: "event_identifier_000002", ciphertext: "" } });
+  assert.match((await a.until(m => m.type === "sucp:error")).error, /ciphertext/);
+
+  a.ws.close(); b.ws.close(); await app.close();
+});
