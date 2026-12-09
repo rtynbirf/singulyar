@@ -406,6 +406,37 @@ mod tests {
     }
 
     #[test]
+    fn session_record_aes_gcm_wire_bytes_match_javascript_golden_vector() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
+        )).unwrap();
+        let vector = &fixture["session_record"];
+        let decode = |s: &str| -> Vec<u8> {
+            (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i+2],16).unwrap()).collect()
+        };
+        let key: [u8;32] = decode(vector["key_hex"].as_str().unwrap()).try_into().unwrap();
+        let sid = vector["session_id"].as_str().unwrap().to_owned();
+        let metadata = vector["metadata"].clone();
+        let mut sender = Session {
+            role:Role::Initiator,state:State::Active,identity_seed:[0;32],
+            trusted_peer:trusted_identity([2;32],2),context:None,ephemeral:None,offer:None,answer:None,
+            transcript:Vec::new(),tx_key:Some(key),rx_key:None,confirm_key:None,transcript_hash:None,
+            session_id:Some(sid.clone()),tx_sequence:vector["sequence"].as_u64().unwrap(),
+            rx_seen:HashSet::new()
+        };
+        let actual = sender.encrypt_record(metadata,vector["plaintext"].as_str().unwrap().as_bytes()).unwrap();
+        assert_eq!(actual,vector["record"]);
+        let mut receiver = Session {
+            role:Role::Responder,state:State::Active,identity_seed:[0;32],
+            trusted_peer:trusted_identity([1;32],1),context:None,ephemeral:None,offer:None,answer:None,
+            transcript:Vec::new(),tx_key:None,rx_key:Some(key),confirm_key:None,transcript_hash:None,
+            session_id:Some(sid),tx_sequence:0,rx_seen:HashSet::new()
+        };
+        assert_eq!(receiver.decrypt_record(&actual).unwrap(),vector["plaintext"].as_str().unwrap().as_bytes());
+        assert!(receiver.decrypt_record(&actual).is_err(),"record replay must be rejected");
+    }
+
+    #[test]
     fn ed25519_signature_matches_javascript_golden_vector() {
         let fixture: Value = serde_json::from_str(include_str!(
             "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
