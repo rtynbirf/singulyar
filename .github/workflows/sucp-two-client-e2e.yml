@@ -55,3 +55,31 @@ jobs:
       - name: Existing protocol unit tests (bounded)
         timeout-minutes: 6
         run: timeout --signal=TERM --kill-after=15s 5m npm test
+
+  rust-js:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: СВЯЗЬ/SINGULYAR-LINK-0.7.0/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install project dependencies
+        run: npm install
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Build native Rust LINK peer
+        run: cargo build --bin sucp-link-peer
+        working-directory: rust
+      - name: Mixed native Rust ↔ browser JavaScript over real LINK Relay
+        run: npm run test:e2e:sucp:rust
