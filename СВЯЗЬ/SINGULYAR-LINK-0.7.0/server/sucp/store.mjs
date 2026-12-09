@@ -8,7 +8,9 @@ const MAX_CIPHERTEXT = 256 * 1024;
 
 export function validateEnvelope(e) {
   if (!e || typeof e !== "object" || Array.isArray(e)) return "envelope must be an object";
-  if (e.protocol !== "sucp" || e.version !== 1) return "unsupported protocol version";
+  const isLegacyEnvelope = e.protocol === "sucp" && e.version === 1;
+  const isSessionEnvelope = e.protocol === "sucp-session" && e.version === 1;
+  if (!isLegacyEnvelope && !isSessionEnvelope) return "unsupported protocol version";
   if (!ID.test(e.conversation_id || "")) return "invalid conversation_id";
   if (!EVENT_ID.test(e.event_id || "")) return "invalid event_id (must carry 128+ bits, length >= 22)";
   if (!ID.test(e.sender_account || "") || !DEVICE.test(e.sender_device || "")) return "invalid sender identity";
@@ -18,8 +20,16 @@ export function validateEnvelope(e) {
   if (e.scope.kind === "group" && (!ID.test(e.scope.group_id || "") || !Number.isSafeInteger(e.scope.epoch) || e.scope.epoch < 0)) return "invalid group scope";
   if (!["message", "attachment", "receipt", "key-package", "device-manifest", "call-control", "system"].includes(e.event_type)) return "invalid event_type";
   if (typeof e.content_type !== "string" || !e.content_type.length || e.content_type.length > 128) return "invalid content_type";
-  if (!e.crypto || typeof e.crypto.suite !== "string" || e.crypto.suite.length > 128) return "invalid crypto suite";
-  if (typeof e.crypto.nonce !== "string" || e.crypto.nonce.length < 8 || e.crypto.nonce.length > 256) return "invalid nonce";
+  if (isLegacyEnvelope) {
+    if (!e.crypto || typeof e.crypto.suite !== "string" || e.crypto.suite.length > 128) return "invalid crypto suite";
+    if (typeof e.crypto.nonce !== "string" || e.crypto.nonce.length < 8 || e.crypto.nonce.length > 256) return "invalid nonce";
+  } else {
+    if (typeof e.session_id !== "string" || !ID.test(e.session_id)) return "invalid session_id";
+    if (!Number.isSafeInteger(e.epoch) || e.epoch < 0) return "invalid session epoch";
+    if (!["a2b", "b2a"].includes(e.direction)) return "invalid session direction";
+    if (!Number.isSafeInteger(e.sequence) || e.sequence < 0 || e.sequence > 0xffffffff) return "invalid session sequence";
+    if (typeof e.nonce !== "string" || e.nonce.length < 8 || e.nonce.length > 256) return "invalid session nonce";
+  }
   if (typeof e.ciphertext !== "string" || !e.ciphertext.length || e.ciphertext.length > MAX_CIPHERTEXT) return "invalid ciphertext";
   if (e.created_at !== undefined && (!Number.isSafeInteger(e.created_at) || e.created_at < 0)) return "invalid created_at";
   return null;
