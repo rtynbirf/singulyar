@@ -666,8 +666,7 @@ function openLetter() {
   if (!w) return toast("Браузер закрыл окно: разреши всплывающие окна");
   const rows = [...$("messages").querySelectorAll(".msg")]
     .filter(el => !el.classList.contains("sys"))
-    .map(el => "<p>" + escHtml(el.textContent) + "</p>").join("
-");
+    .map(el => "<p>" + escHtml(el.textContent) + "</p>").join("\n");
   w.document.write(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Письмо — ${escHtml(S.title || "пространство")}</title>
   <style>body{font:16pt/1.7 Georgia,serif;margin:3cm}h1{font-size:20pt}p{margin:0 0 .6em}.who{color:#555}
   @page{margin:2cm}</style>
