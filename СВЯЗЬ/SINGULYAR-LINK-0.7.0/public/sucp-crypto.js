@@ -113,10 +113,65 @@ export async function decryptMessage({ privateKey, peerPublicKey, envelope }) {
   }, key, unb64(envelope.ciphertext));
   return dec.decode(plaintext);
 }
+
+function sessionTranscript(offer, answer) {
+  return canonical({ protocol: "SUCP-SESSION-1", offer, answer });
+}
+async function signBytes(identity, bytes) {
+  const key = await crypto.subtle.importKey("jwk", identity.signingPrivateKey, { name: "Ed25519" }, false, ["sign"]);
+  return b64(await crypto.subtle.sign("Ed25519", key, bytes));
+}
+async function verifyBytes(publicJwk, bytes, signature) {
+  const jwk = { ...publicJwk }; delete jwk.d;
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, false, ["verify"]);
+  return crypto.subtle.verify("Ed25519", key, unb64(signature), bytes);
+}
+async function deriveSessionMaterial(privateKey, peerPublicKey, transcript) {
+  const own = await crypto.subtle.importKey("jwk", privateKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+  const peer = await importPeerPublic(peerPublicKey);
+  const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: peer }, own, 256);
+  const material = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey", "deriveBits"]);
+  const salt = await crypto.subtle.digest("SHA-256", enc.encode(transcript));
+  const key = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: enc.encode("SUCP/SESSION/1/AES-GCM") }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const confirmKey = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: enc.encode("SUCP/SESSION/1/CONFIRM") }, material, { name: "HMAC", hash: "SHA-256", length: 256 }, false, ["sign", "verify"]);
+  return { key, confirmKey, transcriptHash: b64(salt) };
+}
+export async function createSessionOffer(identity, context) {
+  const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const offer = { protocol: "SUCP-SESSION-1", sessionId: b64(crypto.getRandomValues(new Uint8Array(24))), nonce: b64(crypto.getRandomValues(new Uint8Array(32))), context, ephemeralPublicKey: await crypto.subtle.exportKey("jwk", ephemeral.publicKey), signingPublicKey: identity.signingPublicKey };
+  return { offer, signature: await signBytes(identity, enc.encode(canonical(offer))), ephemeralPrivateKey: await crypto.subtle.exportKey("jwk", ephemeral.privateKey) };
+}
+export async function acceptSessionOffer(identity, trustedSigningKey, signedOffer) {
+  const { offer } = signedOffer || {};
+  if (!offer || offer.protocol !== "SUCP-SESSION-1" || canonical(offer.signingPublicKey) !== canonical(trustedSigningKey) || !(await verifyBytes(trustedSigningKey, enc.encode(canonical(offer)), signedOffer.signature))) throw new Error("Unauthenticated SUCP session offer");
+  const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const answer = { protocol: "SUCP-SESSION-1", sessionId: offer.sessionId, offerNonce: offer.nonce, nonce: b64(crypto.getRandomValues(new Uint8Array(32))), ephemeralPublicKey: await crypto.subtle.exportKey("jwk", ephemeral.publicKey), signingPublicKey: identity.signingPublicKey };
+  const transcript = sessionTranscript(offer, answer);
+  const material = await deriveSessionMaterial(await crypto.subtle.exportKey("jwk", ephemeral.privateKey), offer.ephemeralPublicKey, transcript);
+  const confirmation = b64(await crypto.subtle.sign("HMAC", material.confirmKey, enc.encode("responder|" + material.transcriptHash)));
+  return { signedAnswer: { answer, signature: await signBytes(identity, enc.encode(canonical({ offer, answer }))) }, session: { ...material, role: "responder" }, confirmation };
+}
+export async function finishSessionOffer(identity, trustedSigningKey, localOffer, signedAnswer, confirmation) {
+  const { offer, ephemeralPrivateKey } = localOffer;
+  const { answer } = signedAnswer || {};
+  if (!answer || answer.protocol !== "SUCP-SESSION-1" || answer.sessionId !== offer.sessionId || answer.offerNonce !== offer.nonce || canonical(answer.signingPublicKey) !== canonical(trustedSigningKey) || !(await verifyBytes(trustedSigningKey, enc.encode(canonical({ offer, answer })), signedAnswer.signature))) throw new Error("Unauthenticated SUCP session answer");
+  const transcript = sessionTranscript(offer, answer);
+  const material = await deriveSessionMaterial(ephemeralPrivateKey, answer.ephemeralPublicKey, transcript);
+  const valid = await crypto.subtle.verify("HMAC", material.confirmKey, unb64(confirmation), enc.encode("responder|" + material.transcriptHash));
+  if (!valid) throw new Error("SUCP session key confirmation failed");
+  const initiatorConfirmation = b64(await crypto.subtle.sign("HMAC", material.confirmKey, enc.encode("initiator|" + material.transcriptHash)));
+  return { session: { ...material, role: "initiator" }, confirmation: initiatorConfirmation };
+}
+export async function verifySessionConfirmation(session, confirmation) {
+  return crypto.subtle.verify("HMAC", session.confirmKey, unb64(confirmation), enc.encode("initiator|" + session.transcriptHash));
+}
+
 export const securityStatus = Object.freeze({
   status: "experimental",
   forwardSecrecy: false,
-  authenticatedIdentity: true,\n  authenticatedMessages: true,\n  sessionHandshake: false,
+  authenticatedIdentity: true,
+  authenticatedMessages: true,
+  sessionHandshake: "experimental-ephemeral-p256-ed25519-hmac-confirmation",
   fingerprintVerificationRequired: true,
   note: "Ed25519 signed identity packages plus experimental static ECDH. No forward secrecy or ratchet; not production-ready."
 });
