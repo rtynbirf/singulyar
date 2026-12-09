@@ -19,6 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: dtolnay/rust-toolchain@stable
       - name: JavaScript compatibility vectors
         run: node --experimental-default-type=module СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/sucp-compat-vectors.mjs
