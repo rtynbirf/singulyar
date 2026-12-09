@@ -40,3 +40,23 @@ A new CI run is triggered by each commit. Treat it as pending until the run for 
 - The package test and syntax-check scripts include this module.
 
 **Security boundary:** this is a cryptographic interoperability spike, not production E2EE. It uses static ECDH and therefore has no forward secrecy; identity keys are not authenticated or persisted by this module; fingerprints require independent out-of-band verification; there is no replay protection, ratchet, signed prekey, key transparency, or device revocation. The adapter is not yet wired into the visible chat composer or message receive path. Do not send sensitive/real user messages through it or label LINK as end-to-end encrypted.
+
+
+## Durable relay mailbox slice added (experimental)
+
+- `server/sucp/store.mjs` now supports optional atomic JSON snapshot persistence via `SUCP_STORE_PATH`. Writes use a mode-0600 temporary file, fsync, then rename; stored records are opaque envelopes only.
+- Conversation-to-LINK-room bindings are included in the snapshot and restored after a server restart.
+- `server/index.mjs` accepts the configured store path and restores room binding checks from the durable store.
+- `tests/sucp-store.test.mjs` verifies that ciphertext, cursor, deduplication and room binding survive constructing a fresh store instance from the same file.
+- Configure `SUCP_STORE_PATH` to an absolute path on a persistent disk/volume. If unset, the store remains memory-only. The JSON snapshot is a prototype: no multi-process locking, retention/expiry, per-account quotas, encrypted-at-rest key management, backup/restore procedure, or production durability guarantee.
+
+## Browser client corrections
+
+- Client identity is stored in IndexedDB rather than localStorage.
+- Peer fingerprint input is matched against discovered peer fingerprints; verified status is persisted locally.
+- If a previously seen device advertises a different fingerprint, it is marked unverified and sending is blocked until manual re-verification.
+
+## Current gates
+
+- Two-WebSocket-node relay tests cover one server process. Store restart tests cover durable snapshot reload.
+- WebRTC DataChannel, automatic P2P/relay failover, robust authenticated key packages, replay-resistant ratchet and physical-device/cross-network validation remain incomplete.
