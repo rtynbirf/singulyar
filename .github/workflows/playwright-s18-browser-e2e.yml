@@ -7,6 +7,8 @@ on:
     paths:
       - "СИНГУЛЯР_18_СОБЫТИЕ.html"
       - "ИНСТРУМЕНТЫ/test_s18_browser.py"
+      - "ИНСТРУМЕНТЫ/verify_dislocation.mjs"
+      - "ИНСТРУМЕНТЫ/test_dislocation_contract.py"
       - "ИНСТРУМЕНТЫ/serve_repo.mjs"
       - ".github/workflows/playwright-s18-browser-e2e.yml"
 
@@ -47,6 +49,8 @@ jobs:
           print("DISLOCATION_AGE_SECONDS=" + str(int(age)))
           print("DISLOCATION_RELAY_COUNT=" + str(len(d["релеи"])))
           PY
+      - name: Test producer contract fail-closed behavior
+        run: python3 "ИНСТРУМЕНТЫ/test_dislocation_contract.py"
       - name: Install pinned Playwright runner
         run: |
           python -m pip install --disable-pip-version-check "playwright==1.56.0"
