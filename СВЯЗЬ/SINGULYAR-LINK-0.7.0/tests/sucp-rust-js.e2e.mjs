@@ -64,6 +64,9 @@ try{
   await js.evaluate(()=>{
     const client=window.__singulyarSUCP;
     client.__e2eReceived=[];
+    client.__e2eSent=[];
+    const transmit=client.transmitEnvelope.bind(client);
+    client.transmitEnvelope=(envelope,peer)=>{client.__e2eSent.push(envelope.event_id);return transmit(envelope,peer);};
     const receive=client.receive.bind(client);
     client.receive=async(envelope,cursor)=>{
       if(envelope?.event_type==="message")client.__e2eReceived.push(envelope.event_id);
@@ -82,11 +85,20 @@ try{
   check(receivedFromRust.length===1,"Relay duplicate publish is idempotent; JS receives one Rust event");
   check(rustSent.event_id===receivedFromRust[0],"same event_id is preserved from Rust sender to JS receiver");
 
+  // Rust deliberately drops its LINK socket. The JS peer sends while Rust is
+  // offline; Rust reconnects and recovers the ciphertext from the Relay mailbox.
+  await waitRust("disconnected");
   const jsText="JavaScript client over real LINK";
   await js.fill("#sucpText",jsText);
   await js.locator("#sucpForm button[type=submit]").click();
+  const jsEventId=await js.evaluate(()=>window.__singulyarSUCP.__e2eSent.at(-1));
+  check(!!jsEventId,"JS event has a stable event_id while Rust is disconnected");
+  const queuedAtRelay=app.sucp.sync(local.conversationId,0,100).some(x=>x.envelope.event_id===jsEventId);
+  check(queuedAtRelay,"LINK Relay persists the JS ciphertext before Rust reconnects");
+  await waitRust("reconnected");
   const rustReceived=await waitRust("received");
-  check(rustReceived.text===jsText,"Rust decrypts the JS AES-GCM session record");
+  check(rustReceived.text===jsText&&rustReceived.event_id===jsEventId,
+    "Rust reconnects and decrypts the queued JS AES-GCM session record");
   await waitRust("duplicate_suppressed");
   await waitRust("sync_complete");
   const stored=app.sucp.sync(local.conversationId,0,100);
