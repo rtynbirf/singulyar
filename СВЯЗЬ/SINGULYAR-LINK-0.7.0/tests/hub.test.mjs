@@ -1,12 +1,25 @@
-import test from "node:test";
+import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { WebSocket } from "ws";
-import { createApp } from "../server/index.mjs";
+import { createApp as createAppBase } from "../server/index.mjs";
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
+// Сетка очистки: упавший ассерт не должен оставлять живые серверы и сокеты,
+// иначе node --test ждёт опустошения цикла событий сотни секунд и вешает весь набор.
+const LIVE = new Set();
+async function drain() {
+  for (const x of [...LIVE]) {
+    LIVE.delete(x);
+    try { await x.close(); } catch {}
+  }
+  await wait(30);
+}
+afterEach(drain);
+const createApp = (...args) => { const app = createAppBase(...args); LIVE.add(app); return app; };
 function client(port) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  LIVE.add(ws);
   const inbox = [];
   ws.on("message", d => inbox.push(JSON.parse(d.toString())));
   const api = {
@@ -223,20 +236,25 @@ test("SUCP: два независимых узла обмениваются то
 test("SUCP: двухсторонний сигналинг WebRTC проходит через LINK и ограничен комнатой", async () => {
   const app = createApp({ bridgesConfig: [] });
   const port = await app.listen(0, "127.0.0.1");
-  const a = client(port), b = client(port);
-  await a.open(); await b.open();
+  const a = client(port), b = client(port), c = client(port);
+  await a.open(); await b.open(); await c.open();
   a.send({ type: "join", room: ROOM, name: "RTC-A" });
-  await a.until(m => m.type === "joined");
+  const jja = await a.until(m => m.type === "joined");   // свой id A
   b.send({ type: "join", room: ROOM, name: "RTC-B" });
   const jb = await b.until(m => m.type === "joined");
   const ja = await a.until(m => m.type === "peer-joined");
+  assert.equal(ja.peer.id, jb.id);                       // A узнал именно о B
+  c.send({ type: "join", room: "OTHER2026", name: "RTC-C" });
+  await c.until(m => m.type === "joined");
   a.send({ type: "signal", to: jb.id, payload: { sucpRtc: { kind: "offer", description: { type: "offer", sdp: "test-sdp" } } } });
   const offer = await b.until(m => m.type === "signal" && m.payload?.sucpRtc?.kind === "offer");
-  assert.equal(offer.from, ja.peer.id);
-  b.send({ type: "signal", to: ja.peer.id, payload: { sucpRtc: { kind: "answer", description: { type: "answer", sdp: "test-answer" } } } });
+  assert.equal(offer.from, jja.id);                      // offer пришёл именно от A
+  b.send({ type: "signal", to: offer.from, payload: { sucpRtc: { kind: "answer", description: { type: "answer", sdp: "test-answer" } } } });
   const answer = await a.until(m => m.type === "signal" && m.payload?.sucpRtc?.kind === "answer");
-  assert.equal(answer.from, jb.id);
-  a.ws.close(); b.ws.close(); await app.close();
+  assert.equal(answer.from, jb.id);                      // answer пришёл именно от B
+  await wait(80);
+  assert.equal(c.inbox.filter(m => m.type === "signal").length, 0); // другая комната сигналинг не слышит
+  a.ws.close(); b.ws.close(); c.ws.close(); await app.close();
 });
 
 test("SUCP: opaque envelope relay обеспечивает dedup между повторной доставкой P2P/Relay", async () => {

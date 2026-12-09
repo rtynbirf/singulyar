@@ -65,6 +65,12 @@ export async function createIdentity() {
     signingPrivateKey: await crypto.subtle.exportKey("jwk", signing.privateKey)
   };
 }
+export async function ed25519Supported() {
+  try {
+    const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    return !!(pair?.privateKey);
+  } catch { return false; }
+}
 export async function signIdentity(identity, payload) {
   if (!identity?.signingPrivateKey || !identity?.signingPublicKey) throw new Error("Identity signing key unavailable");
   const key = await crypto.subtle.importKey("jwk", identity.signingPrivateKey, { name: "Ed25519" }, false, ["sign"]);

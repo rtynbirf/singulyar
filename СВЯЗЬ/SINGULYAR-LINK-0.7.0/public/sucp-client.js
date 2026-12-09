@@ -1,4 +1,4 @@
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, securityStatus } from "./sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, ed25519Supported, securityStatus } from "./sucp-crypto.js";
 
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder();
@@ -94,7 +94,15 @@ class SUCPClient {
     makePanel();
     try { await this.vault.open(); } catch(e) { this.status("IndexedDB недоступна: "+e.message); }
     this.identity=await this.vault.get("identity:local");
-    if(!this.identity?.signingPrivateKey) { this.identity=await createIdentity(); await this.vault.put("identity:local",this.identity); }
+    if(!(await ed25519Supported())) {
+      this.status("Браузер не поддерживает Ed25519 в WebCrypto — SUCP недоступен (нужны Safari 17+, Firefox 129+, Chrome 113+ или новее). Идентичность не создаётся, зашифрованный канал отключён; обычный чат LINK продолжает работать.");
+      const t=$("sucpText"); if(t){ t.disabled=true; t.placeholder="SUCP недоступен в этом браузере"; }
+      return;
+    }
+    if(!this.identity?.signingPrivateKey) {
+      try { this.identity=await createIdentity(); await this.vault.put("identity:local",this.identity); }
+      catch(e) { this.status("Не удалось создать SUCP-идентичность: "+e.message); return; }
+    }
     this.fingerprint=await fingerprint(this.identity.publicKey,this.identity.signingPublicKey);
     $("sucpFingerprint").textContent=this.fingerprint;
     $("sucpVerify").onclick=async()=>{const v=$("sucpCompare").value.toLowerCase().replace(/\s+/g,"");const peer=[...this.peers.values()].find(p=>p.fingerprint.toLowerCase().replace(/\s+/g,"")===v);if(!peer){$("sucpVerifyResult").textContent="Совпадений нет. Вставь полный отпечаток обнаруженного собеседника, сверенный по независимому каналу.";return;}peer.verified=true;await this.vault.put("peer:"+peer.device,peer);$("sucpVerifyResult").textContent="Отпечаток совпал с ключом "+peer.name+". Устройство отмечено проверенным.";this.renderPeers();this.startSession(peer).catch(e=>this.status("SUCP handshake: "+e.message));this.startRtc(peer).catch(e=>this.status("P2P: "+e.message));};
