@@ -1,4 +1,4 @@
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, securityStatus } from "./sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, securityStatus } from "./sucp-crypto.js";
 
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder();
@@ -121,7 +121,6 @@ class SUCPClient {
   async receive(envelope,cursor){
     if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return;
     if(this.seenEvents.has(envelope.event_id)||await this.vault.get("message:"+envelope.event_id))return;
-    this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);
     if(envelope.event_type==="key-package"){
       try{
         const pkg=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
@@ -132,20 +131,20 @@ class SUCPClient {
         if(raw.device===this.device)return;
         const prior=this.peers.get(raw.device);
         if(prior && prior.fingerprint!==raw.fingerprint){this.status("ОТКЛОНЕНО: ключ устройства изменился; требуется повторная проверка");this.peers.set(raw.device,{...raw,verified:false});}
-        else this.peers.set(raw.device,{...raw,verified:!!prior?.verified});
-        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.renderPeers();
+        const samePinnedKey=!!prior && prior.fingerprint===raw.fingerprint;\n        this.peers.set(raw.device,{...raw,verified:samePinnedKey && !!prior.verified});\n        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderPeers();
         if(this.peers.get(raw.device).verified){this.startRtc(this.peers.get(raw.device)).catch(e=>this.status("P2P: "+e.message));}
       }catch{}
       return;
     }
     if(envelope.event_type!=="message")return;
     const peer=this.peers.get(envelope.sender_device);
-    if(!peer)return this.status("Получено сообщение от неизвестного ключа — отклонено");
+    if(!peer || !peer.verified)return this.status("Получено сообщение от неизвестного или непроверенного ключа — отклонено");
     try{
       if(await this.vault.get("message:"+envelope.event_id))return;
+      if(!(await verifyEnvelope(envelope,peer.signingPublicKey)))return this.status("Подпись сообщения недействительна — отклонено");
       const text=await decryptMessage({privateKey:this.identity.privateKey,peerPublicKey:peer.publicKey,envelope});
       await this.vault.put("message:"+envelope.event_id,{text,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id});
-      this.seenEvents.add(envelope.event_id);this.renderMessage(peer.name,text,false);
+      this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderMessage(peer.name,text,false);
     }catch{this.status("Не удалось расшифровать: ключ/метаданные не совпадают");}
   }
   async startRtc(peer){
@@ -187,7 +186,7 @@ class SUCPClient {
     const peer=[...this.peers.values()].find(p=>p.verified);if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
     const meta={...this.baseMeta("message"),content_type:"text/plain; charset=utf-8",created_at:Date.now()};
     const envelope=await encryptMessage({privateKey:this.identity.privateKey,peerPublicKey:peer.publicKey,metadata:meta,plaintext:text});
-    const via=this.transmitEnvelope(envelope,peer);
+    const authenticatedEnvelope=await signEnvelope(this.identity,envelope);\n    const via=this.transmitEnvelope(authenticatedEnvelope,peer);
     if(via==="relay")this.status("Сообщение поставлено в Relay · ожидание подтверждения");else this.status("Сообщение отправлено по P2P и поставлено в Relay для гарантии доставки");
     await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
     this.renderMessage("Вы",text,true);$("sucpText").value="";
