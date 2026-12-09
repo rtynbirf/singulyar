@@ -194,7 +194,7 @@ const sessionNonce = (seq) => {
 export async function encryptSessionRecord(session, metadata, plaintext) {
   if (!session?.txKey || !session.sessionId) throw new Error("SUCP session is not active");
   const seq = session.txSeq++;
-  const header = { protocol:"sucp-session", version:1, session_id:session.sessionId, epoch:0, direction:session.role==="initiator"?"a2b":"b2a", sequence:seq, metadata };
+  const header = { protocol:"sucp-session", version:1, session_id:session.sessionId, epoch:0, direction:session.role==="initiator"?"a2b":"b2a", sequence:seq, ...metadata, metadata };
   const nonce = sessionNonce(seq);
   const bytes = typeof plaintext === "string" ? enc.encode(plaintext) : enc.encode(JSON.stringify(plaintext));
   const ciphertext = await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,additionalData:enc.encode(canonical(header)),tagLength:128},session.txKey,bytes);
