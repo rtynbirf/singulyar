@@ -36,13 +36,31 @@ async function importPeerPublic(jwk) {
 }
 export async function createIdentity() {
   const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const signing = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   return {
     publicKey: await crypto.subtle.exportKey("jwk", pair.publicKey),
-    privateKey: await crypto.subtle.exportKey("jwk", pair.privateKey)
+    privateKey: await crypto.subtle.exportKey("jwk", pair.privateKey),
+    signingPublicKey: await crypto.subtle.exportKey("jwk", signing.publicKey),
+    signingPrivateKey: await crypto.subtle.exportKey("jwk", signing.privateKey)
   };
 }
-export async function fingerprint(publicJwk) {
-  const clean = { crv: publicJwk.crv, kty: publicJwk.kty, x: publicJwk.x, y: publicJwk.y };
+export async function signIdentity(identity, payload) {
+  if (!identity?.signingPrivateKey || !identity?.signingPublicKey) throw new Error("Identity signing key unavailable");
+  const key = await crypto.subtle.importKey("jwk", identity.signingPrivateKey, { name: "Ed25519" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("Ed25519", key, enc.encode(canonical(payload)));
+  return { algorithm: "Ed25519", publicKey: identity.signingPublicKey, signature: b64(signature) };
+}
+export async function verifyIdentitySignature(payload, proof) {
+  try {
+    if (proof?.algorithm !== "Ed25519" || !proof.publicKey || !proof.signature) return false;
+    const jwk = proof.publicKey;
+    if (jwk.kty !== "OKP" || jwk.crv !== "Ed25519" || jwk.d) return false;
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify("Ed25519", key, unb64(proof.signature), enc.encode(canonical(payload)));
+  } catch { return false; }
+}
+export async function fingerprint(publicJwk, signingPublicJwk = null) {
+  const clean = { ecdh: { crv: publicJwk.crv, kty: publicJwk.kty, x: publicJwk.x, y: publicJwk.y }, signing: signingPublicJwk ? { crv: signingPublicJwk.crv, kty: signingPublicJwk.kty, x: signingPublicJwk.x } : null };
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(canonical(clean))))]
     .map(x => x.toString(16).padStart(2, "0")).join("").match(/.{1,4}/g).join(" ");
 }
@@ -82,7 +100,7 @@ export async function decryptMessage({ privateKey, peerPublicKey, envelope }) {
 export const securityStatus = Object.freeze({
   status: "experimental",
   forwardSecrecy: false,
-  authenticatedIdentity: false,
+  authenticatedIdentity: true,
   fingerprintVerificationRequired: true,
-  note: "Prototype ECDH key agreement. Not Signal; verify fingerprints independently. Do not use for sensitive production communication."
+  note: "Ed25519 signed identity packages plus experimental static ECDH. No forward secrecy or ratchet; not production-ready."
 });
