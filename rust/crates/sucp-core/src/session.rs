@@ -249,6 +249,32 @@ mod tests {
     fn pubkey(seed: [u8; 32]) -> [u8; 32] { SigningKey::from_bytes(&seed).verifying_key().to_bytes() }
 
     #[test]
+    fn matches_shared_js_rust_p256_and_hkdf_vectors() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
+        )).unwrap();
+        let vector = &fixture["session_crypto"];
+        let decode = |s: &str| -> Vec<u8> {
+            (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i+2],16).unwrap()).collect()
+        };
+        let local: [u8;32] = decode(vector["ecdh"]["local_private_scalar_hex"].as_str().unwrap()).try_into().unwrap();
+        let px = decode(vector["ecdh"]["peer_public_x_hex"].as_str().unwrap());
+        let py = decode(vector["ecdh"]["peer_public_y_hex"].as_str().unwrap());
+        let mut point = vec![4]; point.extend(px); point.extend(py);
+        let shared = p256_ecdh(&local, &point).unwrap();
+        assert_eq!(shared.to_vec(), decode(vector["ecdh"]["shared_secret_hex"].as_str().unwrap()));
+
+        let transcript = fixture["canonical_json"].as_array().unwrap().iter()
+            .find(|v| v["name"] == vector["transcript_vector"]).unwrap()["canonical"].as_str().unwrap();
+        let k = &vector["hkdf"];
+        let ikm: [u8;32] = decode(k["ikm_hex"].as_str().unwrap()).try_into().unwrap();
+        assert_eq!(hex(&Sha256::digest(transcript.as_bytes())), k["transcript_sha256_hex"].as_str().unwrap());
+        assert_eq!(hex(&session_hkdf(&ikm, transcript.as_bytes(), "A_TO_B").unwrap()), k["a_to_b_hex"].as_str().unwrap());
+        assert_eq!(hex(&session_hkdf(&ikm, transcript.as_bytes(), "B_TO_A").unwrap()), k["b_to_a_hex"].as_str().unwrap());
+        assert_eq!(hex(&session_hkdf(&ikm, transcript.as_bytes(), "CONFIRM").unwrap()), k["confirm_hex"].as_str().unwrap());
+    }
+
+    #[test]
     fn two_peers_complete_js_profile_handshake_and_derive_opposite_traffic_keys() {
         let mut a = Session::new_initiator([1;32], pubkey([2;32]),
             json!({"conversationId":"conv_demo","initiatorDevice":"dev_a","responderDevice":"dev_b"}));
