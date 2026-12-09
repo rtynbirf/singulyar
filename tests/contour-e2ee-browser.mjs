@@ -84,7 +84,8 @@ try {
   ]);
   const fingerprint = text => text.match(/[A-F0-9]{32}/)?.[0];
   assert.ok(fingerprint(aStatus), 'initiator exposes full SAS fingerprint');
-  assert.equal(fingerprint(aStatus), fingerprint(bStatus), 'both peers derive the same SAS fingerprint');
+  const firstFingerprint = fingerprint(aStatus);
+  assert.equal(firstFingerprint, fingerprint(bStatus), 'both peers derive the same SAS fingerprint');
   assert.equal(await a.locator('#k13-отправить').isDisabled(), true, 'sending stays blocked before human SAS confirmation');
   assert.equal(await b.locator('#k13-отправить').isDisabled(), true, 'receiver sending stays blocked before human SAS confirmation');
 
@@ -133,6 +134,86 @@ try {
     document.querySelector('#k13-отправить').disabled,
     null, { timeout: 10000 }
   );
+
+  // Re-establish a fresh transport after a deliberate close; trust and keys must be renewed.
+  await a.locator('#k13-init').click();
+  await a.waitForFunction(() => {
+    try { return JSON.parse(document.querySelector('#k13-токен').value).type === 'offer'; }
+    catch (_) { return false; }
+  }, null, { timeout: 25000 });
+  const offer2 = await a.locator('#k13-токен').inputValue();
+  await b.locator('#k13-токен').fill(offer2);
+  await b.locator('#k13-accept').click();
+  await b.waitForFunction(() => {
+    try { return JSON.parse(document.querySelector('#k13-токен').value).type === 'answer'; }
+    catch (_) { return false; }
+  }, null, { timeout: 25000 });
+  const answer2 = await b.locator('#k13-токен').inputValue();
+  await a.locator('#k13-токен').fill(answer2);
+  await a.locator('#k13-handshake').click();
+  await Promise.all([
+    a.waitForFunction(() => document.querySelector('#k13-статус').textContent.includes('Канал v1.3 ОТКРЫТ'), null, { timeout: 30000 }),
+    b.waitForFunction(() => document.querySelector('#k13-статус').textContent.includes('Канал v1.3 ОТКРЫТ'), null, { timeout: 30000 })
+  ]);
+  assert.equal(await a.locator('#k13-отправить').isDisabled(), true, 'reconnected initiator must re-confirm SAS');
+  assert.equal(await b.locator('#k13-отправить').isDisabled(), true, 'reconnected receiver must re-confirm SAS');
+
+  await Promise.all([a.locator('#k13-ключи').click(), b.locator('#k13-ключи').click()]);
+  await Promise.all([
+    a.waitForFunction(() => document.querySelector('#k13-мойПуб').value.length > 40),
+    b.waitForFunction(() => document.querySelector('#k13-мойПуб').value.length > 40)
+  ]);
+  const [aPub2, bPub2] = await Promise.all([
+    a.locator('#k13-мойПуб').inputValue(),
+    b.locator('#k13-мойПуб').inputValue()
+  ]);
+  await Promise.all([
+    a.locator('#k13-чужПуб').fill(bPub2),
+    b.locator('#k13-чужПуб').fill(aPub2)
+  ]);
+  await Promise.all([
+    a.locator('#k13-сессияКнопка').click(),
+    b.locator('#k13-сессияКнопка').click()
+  ]);
+  await Promise.all([
+    a.waitForFunction(() => /[A-F0-9]{32}/.test(document.querySelector('#k13-сессияСтатус').textContent)),
+    b.waitForFunction(() => /[A-F0-9]{32}/.test(document.querySelector('#k13-сессияСтатус').textContent))
+  ]);
+  const [aStatus2, bStatus2] = await Promise.all([
+    a.locator('#k13-сессияСтатус').innerText(),
+    b.locator('#k13-сессияСтатус').innerText()
+  ]);
+  const recoveredFingerprint = fingerprint(aStatus2);
+  assert.ok(recoveredFingerprint);
+  assert.equal(recoveredFingerprint, fingerprint(bStatus2), 'reconnected peers derive matching SAS');
+  assert.notEqual(recoveredFingerprint, firstFingerprint, 'reconnection uses fresh ECDH keys and a new SAS');
+  assert.equal(await a.locator('#k13-отправить').isDisabled(), true, 'fresh session remains gated before human approval');
+  await Promise.all([
+    a.locator('#k13-сверено').check(),
+    b.locator('#k13-сверено').check()
+  ]);
+  await a.waitForFunction(() => !document.querySelector('#k13-отправить').disabled);
+  const recoveryText = 'СИНГУЛЯР reconnect round-trip · новый сеанс после обрыва';
+  await a.evaluate(async text => {
+    const store = new window.SingulyarStore();
+    await store.init();
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+    const sha256 = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+    await store.saveObject({
+      schema: 'singulyar.v1.0/object.json',
+      id: 'browser-recovery-' + crypto.randomUUID(),
+      kind: 'human_message',
+      createdAt: new Date().toISOString(),
+      recipient: 'получатель после восстановления',
+      payload: { text },
+      manifest: { sha256, байты: new TextEncoder().encode(text).length },
+      delivery: { state: 'locally_saved', observed_at: new Date().toISOString() }
+    });
+  }, recoveryText);
+  await a.locator('#k13-отправить').click();
+  await b.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('Объект принят шифром'), null, { timeout: 15000 });
+  assert.ok((await b.locator('#k13-лог').textContent()).includes(recoveryText), 'message is delivered after a fresh reconnect and SAS approval');
+  await a.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('ACK (шифр) получен'), null, { timeout: 15000 });
 
   // Editing the peer key invalidates the previous human approval.
   await a.locator('#k13-чужПуб').fill(aPub);
