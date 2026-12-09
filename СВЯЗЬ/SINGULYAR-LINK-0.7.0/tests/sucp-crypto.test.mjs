@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, securityStatus } from "../public/sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, securityStatus } from "../public/sucp-crypto.js";
 
 test("SUCP crypto prototype: two identities derive matching key and authenticate ciphertext", async () => {
   const alice = await createIdentity();
@@ -29,4 +29,26 @@ test("SUCP crypto prototype: two identities derive matching key and authenticate
   }));
   assert.equal(securityStatus.forwardSecrecy, false);
   assert.equal(securityStatus.authenticatedIdentity, false);
+});
+
+test("SUCP identity: Ed25519 signatures authenticate key packages and reject tampering", async () => {
+  const alice = await createIdentity();
+  const mallory = await createIdentity();
+  const payload = {
+    protocol: "SUCP-IDENTITY-1",
+    account: "account_0000000001",
+    device: "device_00000001",
+    publicKey: alice.publicKey,
+    signingPublicKey: alice.signingPublicKey,
+    issuedAt: 1700000000000
+  };
+  const proof = await signIdentity(alice, payload);
+  assert.equal(await verifyIdentitySignature(payload, proof), true);
+  assert.equal(proof.algorithm, "Ed25519");
+  assert.equal(await verifyIdentitySignature({ ...payload, device: "device_spoofed" }, proof), false);
+  const forged = await signIdentity(mallory, payload);
+  assert.equal(await verifyIdentitySignature(payload, forged), true);
+  assert.notDeepEqual(forged.publicKey, alice.signingPublicKey);
+  assert.notEqual(await fingerprint(alice.publicKey, alice.signingPublicKey), await fingerprint(alice.publicKey, mallory.signingPublicKey));
+  assert.equal(securityStatus.authenticatedIdentity, true);
 });
