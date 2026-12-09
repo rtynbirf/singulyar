@@ -90,7 +90,8 @@ impl Session {
     }
     fn derive_keys(&mut self)->Result<(),SessionError>{
         let peer=self.peer_hello.as_ref().ok_or(SessionError::State)?;
-        let ephemeral_bytes: [u8;32]=self.ephemeral.to_bytes().into();\n        let shared=p256_ecdh(&ephemeral_bytes,&unhex::<65>(&peer.ephemeral_p256)?)?;
+        let ephemeral_bytes: [u8;32]=self.ephemeral.to_bytes().into();
+        let shared=p256_ecdh(&ephemeral_bytes,&unhex::<65>(&peer.ephemeral_p256)?)?;
         let transcript_hash=Sha256::digest(&self.transcript);
         let master=session_hkdf(&shared,&transcript_hash,"MASTER").map_err(|_|SessionError::KeyDerivation)?;
         self.tx_key=Some(session_hkdf(&master,&self.transcript,if self.role==Role::Initiator {"I2R"} else {"R2I"})?);
