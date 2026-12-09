@@ -679,6 +679,6 @@ function openLetter() {
 }
 $("btnLetter").onclick = openLetter;
 
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register(new URL("sw.js", document.baseURI).href).catch(() => {});
 window.__sg = S; // отладочный доступ для тестов
 window.__sgUI = { addMsg, addSys, toast }; // двери для duet.js (прямая связь без дома)
