@@ -2,6 +2,16 @@
 <html lang="ru">
 <head>
 <!--СНГ:КОРД--><script src="./cord.js"></script><!-- страховочный корд дома — общий файл --><!--/СНГ:КОРД-->
+<script id="sg-dislocation-loader">
+/* Загружаем фактический замер релеев; отсутствие/ошибка остаётся видимой ошибкой, не подменяем каноном. */
+fetch('./data/дислокация.json', {cache:'no-store'})
+  .then(r => { if (!r.ok) throw new Error('дислокация.json HTTP ' + r.status); return r.json(); })
+  .then(d => {
+    if (d?.схема !== 1 || !Array.isArray(d.релеи)) throw new Error('дислокация.json: invalid schema');
+    window.SG_ДИСЛОКАЦИЯ = d;
+  })
+  .catch(e => { console.error('SG_ДИСЛОКАЦИЯ load failed:', e); });
+</script>
 
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; manifest-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; connect-src 'self' wss:">
