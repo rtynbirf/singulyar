@@ -35,6 +35,7 @@ with sync_playwright() as p:
     ошибки_консоли = []
     A = ctx.new_page()
     A.on('console', lambda m: ошибки_консоли.append(m.text) if m.type == 'error' else None)
+    A.on('response', lambda r: ошибки_консоли.append(f'HTTP {r.status} {r.url}') if r.status >= 400 else None)
     A.on('pageerror', lambda e: ошибки_консоли.append(str(e)))
 
     print('— ЭКРАН МЕНЮ: создание зала')
