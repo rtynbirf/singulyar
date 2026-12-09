@@ -260,13 +260,40 @@ class SUCPClient {
   }
   attachDataChannel(state,dc){state.channel=dc;dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");};dc.onclose=()=>{state.channel=null;this.transport="relay";this.status("P2P потерян · Relay активен");};dc.onerror=()=>{state.channel=null;this.transport="relay";};dc.onmessage=e=>{try{const packet=JSON.parse(e.data);if(packet.kind==="envelope")this.receive(packet.envelope,0).catch(err=>this.status(err.message));}catch{}};}
   async onRtcSignal(from,payload){
+    if(!payload?.kind)return;
     const peer=[...this.peers.values()].find(p=>p.linkId===from);if(!peer)return;
     let state=this.rtc.get(peer.device);
+    if(payload.kind==="ice"){
+      // Trickle ICE can overtake the offer on the signaling path. Retain candidates
+      // even before a PeerConnection exists; never silently discard early candidates.
+      if(!state){
+        const queue=this.iceQueues.get(peer.device)||[];
+        if(queue.length<256)queue.push(payload.candidate);
+        this.iceQueues.set(peer.device,queue);
+        return;
+      }
+      if(state.remoteReady){try{await state.pc.addIceCandidate(payload.candidate);}catch(error){this.status("ICE candidate rejected: "+error.message);}}
+      else if(state.iceQueue.length<256)state.iceQueue.push(payload.candidate);
+      return;
+    }
     if(payload.kind==="offer"){
-      if(!state){const pc=new RTCPeerConnection(this.rtcConfig());state={pc,channel:null,peer,remoteReady:false,iceQueue:[]};this.rtc.set(peer.device,state);pc.ondatachannel=e=>this.attachDataChannel(state,e.channel);pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:from,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P канал активен");}else if(["failed","closed"].includes(pc.connectionState)){state.channel=null;this.transport="relay";this.status("P2P недоступен · Relay активен");}};}
-      await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;for(const candidate of state.iceQueue.splice(0))await state.pc.addIceCandidate(candidate).catch(()=>{});const answer=await state.pc.createAnswer();await state.pc.setLocalDescription(answer);this.send({type:"signal",to:from,payload:{sucpRtc:{kind:"answer",description:state.pc.localDescription}}});
-    }else if(payload.kind==="answer"&&state){await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;for(const candidate of state.iceQueue.splice(0))await state.pc.addIceCandidate(candidate).catch(()=>{});}
-    else if(payload.kind==="ice"&&state){if(state.remoteReady){try{await state.pc.addIceCandidate(payload.candidate);}catch{}}else state.iceQueue.push(payload.candidate);}
+      if(!state){
+        const pc=new RTCPeerConnection(this.rtcConfig());
+        state={pc,channel:null,peer,remoteReady:false,iceQueue:this.iceQueues.get(peer.device)||[]};
+        this.iceQueues.delete(peer.device);this.rtc.set(peer.device,state);
+        pc.ondatachannel=e=>this.attachDataChannel(state,e.channel);
+        pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:from,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};
+        pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P канал активен");}else if(["failed","closed"].includes(pc.connectionState)){state.channel=null;this.transport="relay";this.status("P2P недоступен · Relay активен");}};
+      }
+      if(state.pc.signalingState!=="stable" && state.pc.remoteDescription)throw new Error("Unexpected WebRTC offer in "+state.pc.signalingState);
+      await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;
+      for(const candidate of state.iceQueue.splice(0)){try{await state.pc.addIceCandidate(candidate);}catch(error){this.status("ICE candidate rejected: "+error.message);}}
+      const answer=await state.pc.createAnswer();await state.pc.setLocalDescription(answer);
+      this.send({type:"signal",to:from,payload:{sucpRtc:{kind:"answer",description:state.pc.localDescription}}});
+    }else if(payload.kind==="answer"&&state){
+      await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;
+      for(const candidate of state.iceQueue.splice(0)){try{await state.pc.addIceCandidate(candidate);}catch(error){this.status("ICE candidate rejected: "+error.message);}}
+    }
   }
   transmitEnvelope(envelope,peer){const state=this.rtc.get(peer.device);let p2p=false;if(state?.channel?.readyState==="open"){try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));p2p=true;}catch{state.channel=null;}}
     // Always enqueue the same event at Relay: it is the offline mailbox and the deduplication authority.
