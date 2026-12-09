@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { chromium } from process.env.PLAYWRIGHT_MODULE
-  ? await import(process.env.PLAYWRIGHT_MODULE)
-  : await import('playwright');
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const browser = await chromium.launch({ headless: true });
 const errors = [];
