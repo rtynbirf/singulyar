@@ -58,7 +58,7 @@ function makePanel() {
     <div id="sucpVerifyResult" class="sucp-muted">Отпечаток нужно сравнить по независимому каналу. Самостоятельная проверка не выполняется.</div>
     <div id="sucpMessages" aria-live="polite"></div>
     <form id="sucpForm" class="sucp-row"><input id="sucpText" maxlength="4000" placeholder="Сообщение в SUCP"><button type="submit">Зашифровать и отправить</button></form>
-    <div class="sucp-muted">Эксперимент: статический ECDH, без forward secrecy и ратчета. Не использовать для секретной переписки.</div>`;
+    <div class="sucp-muted">Эксперимент: аутентифицированная эфемерная сессия SUCP, направленные ключи AES-GCM и защита от повтора в пределах активной сессии. Не аудировано; восстановление сессии и ratchet ещё не реализованы.</div>`;
   const anchor=$("chatForm")?.parentElement;
   if(anchor) anchor.insertBefore(panel,$("chatForm")); else $("view-room")?.prepend(panel);
 }
