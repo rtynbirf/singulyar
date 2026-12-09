@@ -577,6 +577,8 @@ $('k13-init').addEventListener('click', async function () {
       сказать('Канал v1.3 ОТКРЫТ. Всё, что уйдёт, — только шифром.');
       журнал('Защищённый канал открыт.');
     };
+    канал.onclose = function () { сброситьПроверку('DataChannel закрыт удалённой стороной. SAS нужно подтвердить заново.'); сказать('Канал v1.3 закрыт.'); };
+    канал.onerror = function () { сброситьПроверку('Ошибка DataChannel. SAS нужно подтвердить заново.'); };
     принятьСообщения(канал);
     соед.onicecandidate = function (e) {
       if (!e.candidate) {
@@ -608,6 +610,8 @@ $('k13-accept').addEventListener('click', async function () {
         обновитьОтправку(); $('k13-close').disabled = false;
         сказать('Канал v1.3 ОТКРЫТ. Всё, что уйдёт, — только шифром.');
       };
+      канал.onclose = function () { сброситьПроверку('DataChannel закрыт удалённой стороной. SAS нужно подтвердить заново.'); сказать('Канал v1.3 закрыт.'); };
+      канал.onerror = function () { сброситьПроверку('Ошибка DataChannel. SAS нужно подтвердить заново.'); };
       принятьСообщения(канал);
     };
     await соед.setRemoteDescription(JSON.parse(сыр));
