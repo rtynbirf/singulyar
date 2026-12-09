@@ -119,7 +119,10 @@ class SUCPClient {
       try{
         const raw=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
         if(raw.device===this.device)return;
-        const prior=this.peers.get(raw.device);\n        if(prior && prior.fingerprint!==raw.fingerprint){this.status("ОТКЛОНЕНО: ключ устройства изменился; требуется повторная проверка");this.peers.set(raw.device,{...raw,verified:false});}\n        else this.peers.set(raw.device,{...raw,verified:!!prior?.verified});\n        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.renderPeers();
+        const prior=this.peers.get(raw.device);
+        if(prior && prior.fingerprint!==raw.fingerprint){this.status("ОТКЛОНЕНО: ключ устройства изменился; требуется повторная проверка");this.peers.set(raw.device,{...raw,verified:false});}
+        else this.peers.set(raw.device,{...raw,verified:!!prior?.verified});
+        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.renderPeers();
       }catch{}
       return;
     }
