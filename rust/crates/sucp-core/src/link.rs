@@ -120,8 +120,10 @@ mod tests {
         let sk=SigningKey::from_bytes(&seed);
         let point=SecretKey::from_slice(&[scalar;32]).unwrap().public_key().to_encoded_point(false);
         let ecdh=P256Jwk{crv:"P-256".into(),kty:"EC".into(),
-            x:URL_SAFE_NO_PAD.encode(point.x().unwrap()),y:URL_SAFE_NO_PAD.encode(point.y().unwrap())};
-        let signing=Ed25519Jwk{crv:"Ed25519".into(),kty:"OKP".into(),x:URL_SAFE_NO_PAD.encode(sk.verifying_key().to_bytes())};
+            x:URL_SAFE_NO_PAD.encode(point.x().unwrap()),y:URL_SAFE_NO_PAD.encode(point.y().unwrap()),
+            key_ops:Some(Vec::new()),ext:Some(true)};
+        let signing=Ed25519Jwk{crv:"Ed25519".into(),kty:"OKP".into(),x:URL_SAFE_NO_PAD.encode(sk.verifying_key().to_bytes()),
+            key_ops:Some(vec!["verify".into()]),ext:Some(true)};
         let fingerprint=TrustedIdentity::calculate_fingerprint(&ecdh,&signing).unwrap();
         let payload=json!({"protocol":"SUCP-IDENTITY-1","publicKey":ecdh,"signingPublicKey":signing,"fingerprint":fingerprint});
         let canonical=crate::canonical_json(&payload).unwrap();
@@ -207,8 +209,8 @@ mod tests {
             offer: crate::session::Offer {
                 protocol:"SUCP-SESSION-1".into(), session_id:"sid".into(), nonce:"nonce".into(),
                 context:json!({"conversationId":"c"}),
-                ephemeral_public_key:P256Jwk{crv:"P-256".into(),kty:"EC".into(),x:"x".into(),y:"y".into()},
-                signing_public_key:Ed25519Jwk{crv:"Ed25519".into(),kty:"OKP".into(),x:"x".into()},
+                ephemeral_public_key:P256Jwk{crv:"P-256".into(),kty:"EC".into(),x:"x".into(),y:"y".into(),key_ops:None,ext:None},
+                signing_public_key:Ed25519Jwk{crv:"Ed25519".into(),kty:"OKP".into(),x:"x".into(),key_ops:None,ext:None},
             }, signature:"sig".into()
         };
         let hello = HandshakeSignal::Hello { signed_offer:offer };
