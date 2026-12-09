@@ -205,6 +205,8 @@ test("SUCP: два независимых узла обмениваются то
   a.send({ type: "sucp:publish", envelope });
   const duplicate = await a.until(m => m.type === "sucp:accepted" && m.duplicate === true);
   assert.equal(duplicate.cursor, accepted.cursor);
+  await wait(60);
+  assert.equal(b.inbox.filter(m => m.type === "sucp:event").length, 1, "duplicate must not be rebroadcast");
 
   b.send({ type: "sucp:sync", conversation_id: envelope.conversation_id, after: 0 });
   const history = await b.until(m => m.type === "sucp:sync-result");
