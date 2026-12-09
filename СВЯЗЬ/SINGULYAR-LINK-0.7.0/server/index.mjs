@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { WebSocketServer } from "ws";
 import { loadBridges } from "./bridges/index.mjs";
 import { listPlatforms, buildInvitesFromCatalog, catalogMeta } from "./catalog/index.mjs";
+import { createSUCPStore } from "./sucp/store.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOM_RE = /^[A-Z0-9_-]{6,32}$/;
@@ -23,6 +24,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const HISTORY = 60;
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
+  const sucp = createSUCPStore({ maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500) });
 
   const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
   if (env.TURN_URL) iceServers.push({ urls: env.TURN_URL.split(","), username: env.TURN_USER, credential: env.TURN_PASS });
@@ -135,7 +137,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       try { m = JSON.parse(raw.toString()); } catch { return send(ws, { type: "error", message: "bad json" }); }
       const room = c.room && rooms.get(c.room);
 
-      switch (m.type) {
+      switch (m.type) {\n        case "sucp:publish": {\n          if (!room) return;\n          const result = sucp.publish(m.envelope);\n          if (!result.ok) return send(ws, { type: "sucp:error", error: result.error });\n          // Relay opaque ciphertext only; never decode or append it to legacy plaintext history.\n          broadcast(room, { type: "sucp:event", cursor: result.cursor, envelope: m.envelope }, c.id);\n          return send(ws, { type: "sucp:accepted", event_id: m.envelope.event_id, cursor: result.cursor, duplicate: result.duplicate });\n        }\n        case "sucp:sync": {\n          if (!room) return;\n          const conversationId = String(m.conversation_id || "");\n          const events = sucp.sync(conversationId, m.after || 0, m.limit || 100);\n          return send(ws, { type: "sucp:sync-result", conversation_id: conversationId, events });\n        }
         case "join": {
           if (c.room) return send(ws, { type: "error", message: "already joined" });
           const id = clean(m.room, 40).toUpperCase();
@@ -213,7 +215,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   timers.forEach(t => t.unref());
 
   return {
-    server, rooms, hub,
+    server, rooms, hub, sucp,
     async listen(port = Number(env.PORT || 8787), host = env.HOST || "0.0.0.0") {
       bridges = await loadBridges({ env, hub, config: bridgesConfig });
       for (const b of bridges) b.start?.();
