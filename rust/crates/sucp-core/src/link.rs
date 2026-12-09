@@ -51,12 +51,12 @@ impl LinkSession {
         Self::encode_link_message(to, self.start()?)
     }
 
-    /// Consume the payload object from a LINK `signal` message and encode
-    /// the next `sucpHandshake` payload, if the state machine has one.
-    pub fn receive_link_payload(&mut self, payload: &Value) -> Result<Option<Value>, SessionError> {
+    /// Consume the payload object from a LINK `signal` message and return
+    /// the next complete LINK `signal` message addressed to `to`.
+    pub fn receive_link_message(&mut self, to: &str, payload: &Value) -> Result<Option<Value>, SessionError> {
         let raw = payload.get("sucpHandshake").cloned().ok_or(SessionError::InvalidMessage)?;
         let signal: HandshakeSignal = serde_json::from_value(raw).map_err(|_| SessionError::InvalidMessage)?;
-        self.receive(signal)?.map(|next| serde_json::to_value(next).map_err(|_| SessionError::InvalidMessage)).transpose()
+        self.receive(signal)?.map(|next| Self::encode_link_message(to, next)).transpose()
     }
     pub fn receive(&mut self, signal: HandshakeSignal) -> Result<Option<HandshakeSignal>, SessionError> {
         match (self.role, signal) {
