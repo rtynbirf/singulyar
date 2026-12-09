@@ -74,12 +74,11 @@ class SUCPClient {
   async start() {
     makePanel();
     try { await this.vault.open(); } catch(e) { this.status("IndexedDB недоступна: "+e.message); }
-    const saved=localStorage.getItem("sg:sucp:identity");
-    if(saved) { try {this.identity=JSON.parse(saved);} catch{} }
-    if(!this.identity) { this.identity=await createIdentity(); localStorage.setItem("sg:sucp:identity",JSON.stringify(this.identity)); }
+    this.identity=await this.vault.get("identity:local");
+    if(!this.identity) { this.identity=await createIdentity(); await this.vault.put("identity:local",this.identity); }
     this.fingerprint=await fingerprint(this.identity.publicKey);
     $("sucpFingerprint").textContent=this.fingerprint;
-    $("sucpVerify").onclick=()=>{const v=$("sucpCompare").value.trim().toLowerCase().replace(/\s+/g," ");$("sucpVerifyResult").textContent=v===this.fingerprint.toLowerCase()?"Это отпечаток вашего собственного устройства, а не собеседника.":"Сверка локального отпечатка не подтверждает личность собеседника.";};
+    $("sucpVerify").onclick=async()=>{const v=$("sucpCompare").value.toLowerCase().replace(/\s+/g,"");const peer=[...this.peers.values()].find(p=>p.fingerprint.toLowerCase().replace(/\s+/g,"")===v);if(!peer){$("sucpVerifyResult").textContent="Совпадений нет. Вставь полный отпечаток обнаруженного собеседника, сверенный по независимому каналу.";return;}peer.verified=true;await this.vault.put("peer:"+peer.device,peer);$("sucpVerifyResult").textContent="Отпечаток совпал с ключом "+peer.name+". Устройство отмечено проверенным.";this.renderPeers();};
     $("sucpForm").onsubmit=e=>{e.preventDefault();this.sendText($("sucpText").value.trim()).catch(err=>this.status("Ошибка: "+err.message));};
     await this.restore();
     this.connect();
@@ -120,8 +119,7 @@ class SUCPClient {
       try{
         const raw=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
         if(raw.device===this.device)return;
-        this.peers.set(raw.device,{...raw,verified:false});
-        await this.vault.put("peer:"+raw.device,raw);this.renderPeers();
+        const prior=this.peers.get(raw.device);\n        if(prior && prior.fingerprint!==raw.fingerprint){this.status("ОТКЛОНЕНО: ключ устройства изменился; требуется повторная проверка");this.peers.set(raw.device,{...raw,verified:false});}\n        else this.peers.set(raw.device,{...raw,verified:!!prior?.verified});\n        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.renderPeers();
       }catch{}
       return;
     }
@@ -129,6 +127,7 @@ class SUCPClient {
     const peer=this.peers.get(envelope.sender_device);
     if(!peer)return this.status("Получено сообщение от неизвестного ключа — отклонено");
     try{
+      if(await this.vault.get("message:"+envelope.event_id))return;
       const text=await decryptMessage({privateKey:this.identity.privateKey,peerPublicKey:peer.publicKey,envelope});
       await this.vault.put("message:"+envelope.event_id,{text,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id});
       this.renderMessage(peer.name,text,false);
@@ -156,7 +155,7 @@ class SUCPClient {
     const records=await this.vault.getAll("message:");
     for(const m of records.sort((a,b)=>a.at-b.at))this.renderMessage(m.from,m.text,m.from==="Вы");
     const peers=await this.vault.getAll("peer:");
-    for(const p of peers)this.peers.set(p.device,{...p,verified:false});
+    for(const p of peers)this.peers.set(p.device,{...p,verified:!!p.verified});
     this.renderPeers();
   }
 }
