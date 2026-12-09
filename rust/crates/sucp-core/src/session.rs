@@ -189,7 +189,7 @@ impl Session {
         self.derive(&shared, &transcript, true)?;
         let expected = self.confirm_message(&format!("responder|{}", self.transcript_hash.as_ref().unwrap()))?;
         let received = STANDARD.decode(responder_confirmation).map_err(|_| SessionError::InvalidMessage)?;
-        if received.as_slice() != expected { return Err(SessionError::Authentication); }
+        if received.as_slice() != expected.as_slice() { return Err(SessionError::Authentication); }
         let finish = self.confirm_message(&format!("initiator|{}", self.transcript_hash.as_ref().unwrap()))?;
         self.answer = Some(answer); self.transcript = transcript; self.state = State::AwaitingFinishAck;
         Ok(STANDARD.encode(finish))
