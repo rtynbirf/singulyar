@@ -1,9 +1,8 @@
-//! Transport-neutral primitives shared by native and WebAssembly SUCP clients.\n\npub mod crypto;
+//! Transport-neutral primitives shared by native and WebAssembly SUCP clients.
+//! This crate validates event framing, sequence windows and in-process deduplication.
+
+pub mod crypto;
 pub mod session;
-//!
-//! This crate deliberately does not claim to implement cryptography yet. The
-//! payload is ciphertext produced by the authenticated session layer; this
-//! crate validates event framing, sequence windows and in-process deduplication.
 
 use std::collections::{HashSet, VecDeque};
 use std::fmt;
