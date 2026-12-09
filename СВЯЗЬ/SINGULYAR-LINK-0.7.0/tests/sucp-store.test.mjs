@@ -8,7 +8,7 @@ import { createSUCPStore } from "../server/sucp/store.mjs";
 const envelope = {
   protocol: "sucp", version: 1,
   conversation_id: "conversation_persist_001",
-  event_id: "event_persist_000001",
+  event_id: "event_persist_000000000001",
   sender_account: "account_identifier_0001",
   sender_device: "device_identifier_01",
   scope: { kind: "account", recipient_account: "account_identifier_0002" },
