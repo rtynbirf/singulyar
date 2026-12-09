@@ -1,0 +1,121 @@
+//! LINK signaling adapter for the SUCP-SESSION-1 handshake.
+//! Serializes the exact payloads consumed by LINK's `sucpHandshake` handler.
+use crate::session::{Session, SessionError, SignedAnswer, SignedOffer};
+use crate::{ProtocolError, SessionLifecycle, SessionStatus, TransportKind};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum HandshakeSignal {
+    Hello { #[serde(rename = "signedOffer")] signed_offer: SignedOffer },
+    Answer { #[serde(rename = "signedAnswer")] signed_answer: SignedAnswer, confirmation: String },
+    Finish { confirmation: String },
+    #[serde(rename = "finish-ack")]
+    FinishAck { acknowledgement: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Role { Initiator, Responder }
+
+/// Couples SUCP-SESSION-1 to LINK signaling and transport lifecycle.
+/// LINK carries these serialized signals unchanged inside payload.sucpHandshake.
+pub struct LinkSession {
+    role: Role,
+    session: Session,
+    lifecycle: SessionLifecycle,
+}
+impl LinkSession {
+    pub fn initiator(identity_seed: [u8;32], trusted_peer: [u8;32], context: Value) -> Self {
+        Self { role: Role::Initiator, session: Session::new_initiator(identity_seed, trusted_peer, context),
+            lifecycle: SessionLifecycle::new() }
+    }
+    pub fn responder(identity_seed: [u8;32], trusted_peer: [u8;32]) -> Self {
+        Self { role: Role::Responder, session: Session::new_responder(identity_seed, trusted_peer),
+            lifecycle: SessionLifecycle::new() }
+    }
+    pub fn start(&mut self) -> Result<HandshakeSignal, SessionError> {
+        if self.role != Role::Initiator { return Err(SessionError::State); }
+        Ok(HandshakeSignal::Hello { signed_offer: self.session.create_offer()? })
+    }
+    pub fn receive(&mut self, signal: HandshakeSignal) -> Result<Option<HandshakeSignal>, SessionError> {
+        match (self.role, signal) {
+            (Role::Responder, HandshakeSignal::Hello { signed_offer }) => {
+                let (signed_answer, confirmation) = self.session.accept_offer(signed_offer)?;
+                Ok(Some(HandshakeSignal::Answer { signed_answer, confirmation }))
+            }
+            (Role::Initiator, HandshakeSignal::Answer { signed_answer, confirmation }) => {
+                let confirmation = self.session.finish_offer(signed_answer, &confirmation)?;
+                Ok(Some(HandshakeSignal::Finish { confirmation }))
+            }
+            (Role::Responder, HandshakeSignal::Finish { confirmation }) => {
+                let acknowledgement = self.session.create_finish_ack(&confirmation)?;
+                self.lifecycle.activate(TransportKind::Relay).map_err(|_| SessionError::State)?;
+                Ok(Some(HandshakeSignal::FinishAck { acknowledgement }))
+            }
+            (Role::Initiator, HandshakeSignal::FinishAck { acknowledgement }) => {
+                self.session.verify_finish_ack(&acknowledgement)?;
+                self.lifecycle.activate(TransportKind::Relay).map_err(|_| SessionError::State)?;
+                Ok(None)
+            }
+            _ => Err(SessionError::State),
+        }
+    }
+    pub fn active(&self) -> bool {
+        self.session.active() && self.lifecycle.status() == SessionStatus::Active
+    }
+    pub fn transport(&self) -> Option<TransportKind> { self.lifecycle.transport() }
+    pub fn switch_transport(&mut self, transport: TransportKind) -> Result<(), ProtocolError> {
+        self.lifecycle.switch_transport(transport)
+    }
+    pub fn transport_lost(&mut self) -> Result<(), ProtocolError> { self.lifecycle.suspend() }
+    pub fn reconnect(&mut self, transport: TransportKind) -> Result<(), ProtocolError> {
+        self.lifecycle.resume(transport)
+    }
+    pub fn traffic_keys(&self) -> Result<(&[u8;32], &[u8;32]), SessionError> {
+        if !self.active() { return Err(SessionError::State); }
+        self.session.traffic_keys()
+    }
+    pub fn session_id(&self) -> Option<&str> { self.session.session_id() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ed25519_dalek::SigningKey;
+    use serde_json::json;
+    fn pubkey(seed: [u8;32]) -> [u8;32] { SigningKey::from_bytes(&seed).verifying_key().to_bytes() }
+
+    #[test]
+    fn link_signals_complete_handshake_and_survive_transport_reconnect() {
+        let mut a = LinkSession::initiator([1;32], pubkey([2;32]),
+            json!({"conversationId":"conv","initiatorDevice":"a","responderDevice":"b"}));
+        let mut b = LinkSession::responder([2;32], pubkey([1;32]));
+        let hello = a.start().unwrap();
+        let answer = b.receive(hello).unwrap().unwrap();
+        let finish = a.receive(answer).unwrap().unwrap();
+        let ack = b.receive(finish).unwrap().unwrap();
+        assert!(b.active());
+        assert_eq!(b.transport(), Some(TransportKind::Relay));
+        assert_eq!(a.receive(ack).unwrap(), None);
+        assert!(a.active() && b.active());
+        assert_eq!(a.traffic_keys().unwrap().0, b.traffic_keys().unwrap().1);
+
+        let sid = a.session_id().unwrap().to_owned();
+        a.switch_transport(TransportKind::PeerToPeer).unwrap();
+        b.switch_transport(TransportKind::PeerToPeer).unwrap();
+        assert_eq!(a.transport(), Some(TransportKind::PeerToPeer));
+        a.transport_lost().unwrap(); b.transport_lost().unwrap();
+        assert!(!a.active() && !b.active());
+        a.reconnect(TransportKind::Relay).unwrap(); b.reconnect(TransportKind::Relay).unwrap();
+        assert!(a.active() && b.active());
+        assert_eq!(a.session_id(), Some(sid.as_str()));
+        assert_eq!(a.traffic_keys().unwrap().0, b.traffic_keys().unwrap().1);
+    }
+
+    #[test]
+    fn link_wire_payload_uses_existing_signal_names_and_fields() {
+        let signal = HandshakeSignal::Finish { confirmation: "AA==".into() };
+        assert_eq!(serde_json::to_value(signal).unwrap(), json!({"kind":"finish","confirmation":"AA=="}));
+    }
+}
