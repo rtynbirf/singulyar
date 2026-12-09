@@ -200,7 +200,7 @@ impl Session {
         if self.role != Role::Responder || self.state != State::AwaitingFinish { return Err(SessionError::State); }
         let expected = self.confirm_message(&format!("initiator|{}", self.transcript_hash.as_ref().unwrap()))?;
         let received = STANDARD.decode(initiator_confirmation).map_err(|_| SessionError::InvalidMessage)?;
-        if received.as_slice() != expected { return Err(SessionError::Authentication); }
+        if received.as_slice() != expected.as_slice() { return Err(SessionError::Authentication); }
         let ack = self.confirm_message(&format!("finish-ack|responder|{}", self.transcript_hash.as_ref().unwrap()))?;
         self.state = State::Active;
         Ok(STANDARD.encode(ack))
@@ -211,7 +211,7 @@ impl Session {
         if self.role != Role::Initiator || self.state != State::AwaitingFinishAck { return Err(SessionError::State); }
         let expected = self.confirm_message(&format!("finish-ack|responder|{}", self.transcript_hash.as_ref().unwrap()))?;
         let received = STANDARD.decode(acknowledgement).map_err(|_| SessionError::InvalidMessage)?;
-        if received.as_slice() != expected { return Err(SessionError::Authentication); }
+        if received.as_slice() != expected.as_slice() { return Err(SessionError::Authentication); }
         self.state = State::Active;
         Ok(())
     }
