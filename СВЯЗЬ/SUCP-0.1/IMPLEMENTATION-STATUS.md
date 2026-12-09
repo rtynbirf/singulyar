@@ -130,3 +130,20 @@ CI for commit `ec36de0387a5893c7a025d29cd37b9253ae079a0` was observed in progres
 - Static ECDH + HKDF + AES-GCM remains an experimental key agreement design. Do not treat this implementation as production-grade E2EE.
 - A real browser-to-browser DataChannel test with induced packet loss/network disconnection has not yet been implemented or executed. LINK signaling unit tests are not evidence of successful ICE connectivity.
 - GitHub Actions for commit `80c7ce5d79735e49c95074d633f2c5c116dd2433` were still running at the time of this update.
+
+
+## Experimental authenticated ephemeral session primitive (not yet wired into live client)
+
+- Added `createSessionOffer`, `acceptSessionOffer`, `finishSessionOffer` and `verifySessionConfirmation` to the browser WebCrypto adapter.
+- Offer and answer use fresh P-256 ECDH ephemeral key pairs and fresh 32-byte nonces; offer and answer are authenticated with the already-pinned Ed25519 identity keys.
+- Both sides derive independent AES-GCM and HMAC confirmation keys from ECDH output using HKDF-SHA-256, with the canonical offer/answer transcript hash as salt and protocol-specific context labels.
+- Responder proves possession of the derived secret; initiator verifies it and returns its own key-confirmation MAC. Altered transcript, wrong identity key and invalid confirmation are rejected.
+- Added node:test coverage for successful mutual confirmation, wrong trust key, altered answer and invalid confirmation.
+
+### Integration and security status
+
+- These primitives are currently crypto-module APIs and unit tests. They are NOT yet connected to LINK signaling, WebRTC setup, or the message encrypt/decrypt path. The live client still uses the previous static ECDH message encryption path.
+- There is no session resumption protocol, persisted session state, explicit replay cache/expiry, key rotation schedule, ratchet, or recovery handshake yet. Fresh handshake nonces alone do not constitute a complete replay-protection policy.
+- Forward secrecy is a property of the new ephemeral ECDH primitive only when the ephemeral private keys are discarded after session setup and all application messages actually use the derived session keys. The live client does not yet satisfy that integration condition.
+- Browser-to-browser WebRTC with deterministic network interruption/recovery remains unimplemented/unverified.
+- CI runs triggered by commit `521a4c6c7f17adca5caecd9b9a2672b7ed1b75c4` were observed in progress; the subsequent handshake-test commit requires its own completed run before claiming pass.
