@@ -13,13 +13,26 @@ assert.ok(html.includes('<link rel="stylesheet" href="singulyar-home-redesign-v1
 const homeHead = html.slice(0, html.indexOf('</head>'));
 assert.ok(homeHead.lastIndexOf('singulyar-home-redesign-v1.css') > homeHead.lastIndexOf('</style>'),
   'home spatial stylesheet loads after legacy inline styles');
-assert.match(sw, /var S15_CACHE = 's15-orkestrator-v263'/, 'service-worker cache generation must be bumped');
+assert.match(sw, /var S15_CACHE = 's15-orkestrator-v264'/, 'service-worker cache generation must be bumped');
 assert.equal((sw.match(/'\.\/forge-hand\.js'/g) || []).length, 2,
   'shared hand navigation script must be in both S15_CORE and mandatory offline shell');
 assert.equal((sw.match(/'\.\/СИНГУЛЯР_22_СВЯЗЬ\.html'/g) || []).length, 2,
   'communication page must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/СИНГУЛЯР_22_СВЯЗЬ\.html'/,
   'communication page must be mandatory for a valid offline install');
+assert.equal((sw.match(/'\.\/СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА\.html'/g) || []).length, 2,
+  'human communication page must be in both S15_CORE and mandatory offline shell');
+assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА\.html'/,
+  'human communication page must be mandatory for a valid offline install');
+for (const asset of ['js/singulyar_crypto.js', 'js/indexeddb_store.js', 'js/qr-token.js']) {
+  const escaped = asset.replace(/[.*+?^${}()|[\]\\]/g, '\\assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/СИНГУЛЯР_22_СВЯЗЬ\.html'/,
+  'communication page must be mandatory for a valid offline install');
+');
+  assert.equal((sw.match(new RegExp("'\\./" + escaped + "'", 'g')) || []).length, 2,
+    asset + ' must be in both S15_CORE and mandatory offline shell');
+  assert.ok(sw.slice(sw.indexOf('var S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ = [')).includes("'./" + asset + "'"),
+    asset + ' must be mandatory for a valid offline install');
+}
 const satellite = fs.readFileSync(path.join(root, 'снг-спутник.js'), 'utf8');
 assert.ok(satellite.includes('.снг-спутник-молчит{white-space:normal;overflow-wrap:anywhere;line-height:1.35}'),
   'mobile satellite status wraps instead of overflowing the viewport');
@@ -44,9 +57,9 @@ assert.equal((communication.match(/<details\b/g) || []).length, (communication.m
   'communication page has balanced details opening and closing tags');
 assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
   'section labels must be real details summaries, not orphan summary elements');
-assert.equal(versions.дом.версия, '11.80', 'registry release must match spatial increment');
-assert.equal(versions.дом.такт, 'ПРОСТРАНСТВО СВЯЗИ');
-assert.equal(versions.дом.поколение_кэша, 'v263');
+assert.equal(versions.дом.версия, '11.81', 'registry release must match spatial increment');
+assert.equal(versions.дом.такт, 'СВЯЗЬ БЕЗ ПОДМЕНЫ');
+assert.equal(versions.дом.поколение_кэша, 'v264');
 assert.ok(communication.includes('data-реестр="версия">11.80'), 'communication page release label matches registry');
 assert.ok(communication.includes('data-реестр="такт">ПРОСТРАНСТВО СВЯЗИ'), 'communication page release name matches registry');
 assert.ok(communication.includes('data-реестр="кэш">v263'), 'communication page cache label matches registry');
