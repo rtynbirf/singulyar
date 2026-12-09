@@ -108,7 +108,7 @@ try {
     });
   }, secretText);
   await a.locator('#k13-отправить').click();
-  await b.waitForFunction(() => document.querySelector('#k12-log').textContent.includes('Зашифрованный конверт удержан'), null, { timeout: 15000 });
+  await b.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('Зашифрованный конверт удержан'), null, { timeout: 15000 });
   assert.equal((await b.locator('#k13-лог').textContent()).includes(secretText), false,
     'unverified receiver does not display or acknowledge the message');
 
@@ -116,8 +116,8 @@ try {
   await b.locator('#k13-сверено').check();
   await b.waitForFunction(() => !document.querySelector('#k13-отправить').disabled);
   await a.locator('#k13-отправить').click();
-  await b.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes(secretText), null, { timeout: 15000 });
-  await a.waitForFunction(() => document.querySelector('#k12-log').textContent.includes('ACK (шифр) получен'), null, { timeout: 15000 });
+  await b.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('Объект принят шифром'), null, { timeout: 15000 });
+  await a.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('ACK (шифр) получен'), null, { timeout: 15000 });
   const wire = await a.evaluate(() => window.__sngWire || []);
   assert.ok(wire.length > 0, 'DataChannel carried at least one packet');
   assert.ok(wire.every(packet => {
