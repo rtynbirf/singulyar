@@ -22,9 +22,17 @@ impl std::fmt::Display for SessionError {
 impl std::error::Error for SessionError {}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub struct Ed25519Jwk { pub crv: String, pub kty: String, pub x: String }
+pub struct Ed25519Jwk {
+    pub crv: String, pub kty: String, pub x: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub key_ops: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub ext: Option<bool>,
+}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-pub struct P256Jwk { pub crv: String, pub kty: String, pub x: String, pub y: String }
+pub struct P256Jwk {
+    pub crv: String, pub kty: String, pub x: String, pub y: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub key_ops: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub ext: Option<bool>,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -150,7 +158,8 @@ fn mac(key: &[u8; 32], bytes: &[u8]) -> [u8; 32] {
 fn identity_jwk(seed: &[u8; 32]) -> Ed25519Jwk {
     use ed25519_dalek::SigningKey;
     let x = SigningKey::from_bytes(seed).verifying_key().to_bytes();
-    Ed25519Jwk { crv: "Ed25519".into(), kty: "OKP".into(), x: URL_SAFE_NO_PAD.encode(x) }
+    Ed25519Jwk { crv: "Ed25519".into(), kty: "OKP".into(), x: URL_SAFE_NO_PAD.encode(x),
+        key_ops: Some(vec!["verify".into()]), ext: Some(true) }
 }
 fn decode_url32(s: &str) -> Result<[u8; 32], SessionError> {
     let v = URL_SAFE_NO_PAD.decode(s).map_err(|_| SessionError::InvalidMessage)?;
@@ -169,7 +178,8 @@ fn p256_jwk(secret: &SecretKey) -> Result<P256Jwk, SessionError> {
     let x = point.x().ok_or(SessionError::InvalidMessage)?;
     let y = point.y().ok_or(SessionError::InvalidMessage)?;
     Ok(P256Jwk { crv: "P-256".into(), kty: "EC".into(),
-        x: URL_SAFE_NO_PAD.encode(x), y: URL_SAFE_NO_PAD.encode(y) })
+        x: URL_SAFE_NO_PAD.encode(x), y: URL_SAFE_NO_PAD.encode(y),
+        key_ops: Some(Vec::new()), ext: Some(true) })
 }
 fn verify_peer_jwk(jwk: &Ed25519Jwk, trusted: &[u8; 32]) -> Result<(), SessionError> {
     if jwk.kty != "OKP" || jwk.crv != "Ed25519" || decode_url32(&jwk.x)? != *trusted {
@@ -502,7 +512,8 @@ mod tests {
     #[test]
     fn rejects_off_curve_p256_identity_points() {
         let invalid = P256Jwk { crv:"P-256".into(), kty:"EC".into(),
-            x:URL_SAFE_NO_PAD.encode([0u8;32]), y:URL_SAFE_NO_PAD.encode([0u8;32]) };
+            x:URL_SAFE_NO_PAD.encode([0u8;32]), y:URL_SAFE_NO_PAD.encode([0u8;32]),
+            key_ops:None, ext:None };
         assert_eq!(peer_sec1(&invalid),Err(SessionError::InvalidMessage));
     }
 
