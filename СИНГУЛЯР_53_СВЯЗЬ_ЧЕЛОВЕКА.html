@@ -405,8 +405,8 @@ window.addEventListener('DOMContentLoaded', async function () {
 <!-- ════════ /КОНТУР v1.2 · Фаза 1 ════════ -->
 <!-- ════════ КОНТУР v1.3 · СЕССИЯ И QR-СИГНАЛИНГ (такт v11.33 «ГЕРМЕТИЧНО», С111, PAT №33) ════════
      Аддитивный блок: байты их Фазы 0 (С105) и Фазы 1 (С107) не тронуты.
-     Шаг WP-06 карты ЗЕЛЁНОЙ: шифрование payload в канале — AES-256-GCM, ключ сессии ECDH P-256
-     (deriveBits → SHA-256 → AES-GCM; модуль js/singulyar_crypto.js — их байты, дополнен своим ходом не был).
+     Шаг WP-06: ECDH P-256 → HKDF-SHA-256 с domain separation и привязкой к паре публичных ключей → AES-256-GCM.
+     Приватный ключ сессии non-extractable; отправка и приём закрыты до сверки SAS-отпечатка по независимому каналу.
      QR-сигналинг SDP: эмуляторы П.7 (ДОКУМЕНТЫ/ТРАНСПОРТ) скрещены с живым каналом — js/qr-token.js,
      канон qr-token/0.1 (ISO 18004, byte mode, EC-L, v1–40; эталонная сверка клетка-в-клетку 7/7,
      декодеры cv2/pyzbar покрывают все профили; песочница: scripts/эталон_qr.json).
@@ -452,7 +452,8 @@ window.addEventListener('DOMContentLoaded', async function () {
 <button id="k13-сессияКнопка" class="secondary">Вывести сессионный ключ</button>
 </div>
 <p id="k13-сессияСтатус" class="muted" role="status">Сессия: не выведена. Шифрованная отправка невозможна — так и задумано.</p>
-<p class="muted">Отпечаток сессии (SHA-256 секрета) сверьте с собеседником по независимому каналу — он равен с обеих сторон тогда и только тогда, когда ключи сшились без подмены.</p>
+<label style="display:flex;gap:.55rem;align-items:flex-start;margin:.6rem 0"><input id="k13-сверено" type="checkbox" disabled style="width:auto;margin-top:.25rem"> <span>Я лично сверил полный SAS-отпечаток с собеседником по независимому каналу. Без этой отметки отправка и расшифровка закрыты.</span></label>
+<p class="muted">Отпечаток сессии (HKDF-SHA-256 context + ECDH secret) одинаков на обеих сторонах. Сверьте его полностью голосом или другим независимым каналом — не через этот же чат.</p>
 </div>
 </div>
 <div style="margin-top:.75rem">
@@ -469,10 +470,19 @@ window.addEventListener('DOMContentLoaded', async function () {
 (function () {
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
-var соед = null, канал = null, пара = null, сессионный = null;
+var соед = null, канал = null, пара = null, сессионный = null, сессияПроверена = false;
 
 function сказать(т) { try { $('k13-статус').textContent = т; } catch (e) {} }
 function сессияСказать(т) { try { $('k13-сессияСтатус').textContent = т; } catch (e) {} }
+function обновитьОтправку() {
+  $('k13-отправить').disabled = !(канал && канал.readyState === 'open' && сессионный && сессияПроверена);
+}
+function сброситьПроверку(причина) {
+  сессионный = null; сессияПроверена = false;
+  $('k13-сверено').checked = false; $('k13-сверено').disabled = true;
+  обновитьОтправку();
+  if (причина) сессияСказать(причина);
+}
 function журнал(т) {
   try {
     var li = document.createElement('li');
@@ -516,7 +526,8 @@ function принятьСообщения(к) {
   к.onmessage = async function (событие) {
     var конверт = null;
     try { конверт = JSON.parse(String(событие.data)); } catch (e) { журнал('Конверт не разобран — не мой формат.'); return; }
-    if (!конверт || конверт.тип !== 'шифр' || !сессионный) { if (конверт && конверт.тип !== 'шифр') журнал('Получен нешифрованный конверт — канал v1.3 такой формат не ведёт.'); return; }
+    if (!конверт || конверт.тип !== 'шифр') { журнал('Получен нешифрованный конверт — канал v1.3 такой формат не ведёт.'); return; }
+    if (!сессионный || !сессияПроверена) { журнал('Зашифрованный конверт удержан: сначала выведите ключ и лично сверьте SAS-отпечаток.'); return; }
     try {
       var внутренний = await window.SingulyarCrypto.decryptPayload(конверт.конверт, сессионный);
       if (внутренний && внутренний.тип === 'ACK') {
@@ -561,7 +572,7 @@ $('k13-init').addEventListener('click', async function () {
     соед = new RTCPeerConnection({ iceServers: [] });
     канал = соед.createDataChannel('singulyarSecure');
     канал.onopen = function () {
-      $('k13-отправить').disabled = false; $('k13-close').disabled = false;
+      обновитьОтправку(); $('k13-close').disabled = false;
       сказать('Канал v1.3 ОТКРЫТ. Всё, что уйдёт, — только шифром.');
       журнал('Защищённый канал открыт.');
     };
@@ -592,7 +603,7 @@ $('k13-accept').addEventListener('click', async function () {
     соед.ondatachannel = function (e) {
       канал = e.channel;
       канал.onopen = function () {
-        $('k13-отправить').disabled = false; $('k13-close').disabled = false;
+        обновитьОтправку(); $('k13-close').disabled = false;
         сказать('Канал v1.3 ОТКРЫТ. Всё, что уйдёт, — только шифром.');
       };
       принятьСообщения(канал);
@@ -616,7 +627,7 @@ $('k13-close').addEventListener('click', function () {
   try {
     if (канал) { try { канал.close(); } catch (e) {} }
     if (соед) { try { соед.close(); } catch (e) {} }
-    канал = null; соед = null;
+    канал = null; соед = null; сброситьПроверку('Сессия сброшена при закрытии канала.');
     $('k13-отправить').disabled = true; $('k13-close').disabled = true;
     сказать('Канал v1.3: закрыт по явному действию.');
     журнал('Защищённый канал закрыт.');
@@ -627,6 +638,7 @@ $('k13-close').addEventListener('click', function () {
 $('k13-ключи').addEventListener('click', async function () {
   try {
     if (!window.SingulyarCrypto) { сессияСказать('Модуль js/singulyar_crypto.js не загрузился — честный отказ.'); return; }
+    сброситьПроверку('Созданы новые ключи. Выведите сессию заново и повторите независимую сверку.');
     пара = await window.SingulyarCrypto.generateKeyPair();
     $('k13-мойПуб').value = б64из(пара.publicKeyRaw);
     $('k13-qrПуб').disabled = false;
@@ -639,20 +651,27 @@ $('k13-сессияКнопка').addEventListener('click', async function () {
     if (!пара) { сессияСказать('Сначала создайте свои ключи сессии.'); return; }
     var чуж = $('k13-чужПуб').value.trim();
     if (!чуж) { сессияСказать('Вставьте публичный ключ собеседника.'); return; }
-    var чужКлюч = await crypto.subtle.importKey('raw', rawизБ64(чуж), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
-    var секрет = await crypto.subtle.deriveBits({ name: 'ECDH', public: чужКлюч }, пара.keyPair.privateKey, 256);
-    var отпечатокСессии = шестнадцать(await crypto.subtle.digest('SHA-256', секрет)).slice(0, 32);
-    сессионный = await crypto.subtle.importKey('raw', секрет, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-    сессияСказать('Сессионный ключ AES-256-GCM выведен. Отпечаток сессии: ' + отпечатокСессии + '… Сверьте с собеседником.');
-    журнал('Сессия выведена (ECDH → SHA-256 → AES-256-GCM), отпечаток ' + отпечатокСессии.slice(0, 16) + '…');
-  } catch (e) { сессияСказать('Сессия не сошлась: ' + e.message); }
+    сброситьПроверку('Вывожу новый сессионный ключ. До независимой сверки канал закрыт.');
+    var результат = await window.SingulyarCrypto.deriveSessionKey(пара.keyPair.privateKey, пара.publicKeyRaw, rawизБ64(чуж));
+    сессионный = результат.key;
+    сессияСказать('HKDF-SHA-256 → AES-256-GCM готов. Полный SAS-отпечаток: ' + результат.fingerprint + '. Сверьте его с собеседником по независимому каналу.');
+    $('k13-сверено').disabled = false;
+    журнал('Сессия выведена через HKDF-SHA-256; SAS ' + результат.fingerprint + '. Отправка закрыта до сверки.');
+  } catch (e) { сброситьПроверку('Сессия не сошлась: ' + e.message); }
+});
+$('k13-чужПуб').addEventListener('input', function () { сброситьПроверку('Публичный ключ собеседника изменён. Сессию и сверку нужно выполнить заново.'); });
+$('k13-сверено').addEventListener('change', function () {
+  сессияПроверена = !!this.checked && !!сессионный;
+  обновитьОтправку();
+  if (сессияПроверена) { сессияСказать('SAS подтверждён человеком. Защищённый обмен разрешён.'); журнал('Человек подтвердил независимую сверку SAS-отпечатка.'); }
+  else { сессияСказать('SAS не подтверждён. Отправка и расшифровка закрыты.'); }
 });
 
 /* ── шифрованная отправка новейшего объекта ── */
 $('k13-отправить').addEventListener('click', async function () {
   try {
     if (!канал || канал.readyState !== 'open') { сказать('Канал v1.3 закрыт — сначала соберите канал.'); return; }
-    if (!сессионный) { сказать('Сначала выведите сессионный ключ — канал без шифра объекты не ведёт.'); return; }
+    if (!сессионный || !сессияПроверена) { сказать('Сначала выведите сессионный ключ и лично подтвердите сверку SAS-отпечатка.'); return; }
     if (!window.SingulyarStore) { сказать('Хранилище контура недоступно — отправлять нечего.'); return; }
     var хр = new window.SingulyarStore();
     await хр.init();
