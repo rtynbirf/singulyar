@@ -152,6 +152,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
             },
             "signal" => {
+                // This native peer currently participates in Relay signaling only;
+                // unrelated WebRTC payloads are intentionally ignored.
+                if value["payload"].get("sucpHandshake").is_none() { continue; }
                 if let (Some(session),Some(route))=(link.as_mut(),peer_link_id.as_ref()) {
                     if value["from"]==*route {
                         if let Some(next)=session.receive_link_message(&own_link_id,&value["payload"])? {
