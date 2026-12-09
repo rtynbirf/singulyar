@@ -47,7 +47,7 @@ for (const [label, expected] of [
 }
 assert.equal(await fingerprint(fixture.identity_fingerprint.ecdh,fixture.identity_fingerprint.signing),fixture.identity_fingerprint.expected);
 
-const confirmKey = await crypto.subtle.importKey("raw",hexBytes(fixture.session_crypto.hkdf.confirm_hex),"HMAC",{hash:"SHA-256"},false,["sign"]);
+const confirmKey = await crypto.subtle.importKey("raw",hexBytes(fixture.session_crypto.hkdf.confirm_hex),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
 const transcriptHash = Buffer.from(hexBytes(fixture.session_crypto.hkdf.transcript_sha256_hex)).toString("base64");
 for (const [message, expected] of [
   ["responder|"+transcriptHash,fixture.session_crypto.confirmations.responder_hex],
