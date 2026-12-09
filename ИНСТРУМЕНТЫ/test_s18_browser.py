@@ -4,7 +4,7 @@
 # КАНАЛ-транспорт (BroadcastChannel + WebRTC-лупбэк). Реле-транспорт — мягкий
 # тест (SKIP, если песочница без сети к Nostr).
 # Запуск: python3 ИНСТРУМЕНТЫ/test_s18_browser.py   (пути считаются от файла — из любого клона репо)
-import subprocess, time, sys, os, threading, json
+import subprocess, time, sys, os, threading, json, socket
 from playwright.sync_api import sync_playwright
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # корень репо
@@ -23,9 +23,14 @@ def http_serve():
     subprocess.run(['node', os.path.join(REPO, 'ИНСТРУМЕНТЫ', 'serve_repo.mjs'), str(PORT), REPO],
                    capture_output=True)
 
-t = threading.Thread(target=http_serve, daemon=True)
-t.start()
-time.sleep(1.2)
+# Reuse an externally supervised server when CI starts it explicitly.
+# Otherwise retain the standalone local-test behavior.
+with socket.socket() as probe:
+    server_ready = probe.connect_ex(('127.0.0.1', PORT)) == 0
+if not server_ready:
+    t = threading.Thread(target=http_serve, daemon=True)
+    t.start()
+    time.sleep(1.2)
 
 with sync_playwright() as p:
     browser = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required',
