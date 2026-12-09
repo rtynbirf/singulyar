@@ -130,8 +130,36 @@ mod tests {
     }
 
     #[test]
-    fn link_wire_payload_uses_existing_signal_names_and_fields() {
-        let signal = HandshakeSignal::Finish { confirmation: "AA==".into() };
-        assert_eq!(serde_json::to_value(signal).unwrap(), json!({"kind":"finish","confirmation":"AA=="}));
+    fn link_wire_payloads_match_existing_javascript_signal_names_and_fields() {
+        let finish = HandshakeSignal::Finish { confirmation: "AA==".into() };
+        assert_eq!(serde_json::to_value(finish).unwrap(), json!({"kind":"finish","confirmation":"AA=="}));
+        let ack = HandshakeSignal::FinishAck { acknowledgement: "AQ==".into() };
+        assert_eq!(serde_json::to_value(ack).unwrap(), json!({"kind":"finish-ack","acknowledgement":"AQ=="}));
+
+        let offer = SignedOffer {
+            offer: crate::session::Offer {
+                protocol:"SUCP-SESSION-1".into(), session_id:"sid".into(), nonce:"nonce".into(),
+                context:json!({"conversationId":"c"}),
+                ephemeral_public_key:P256Jwk{crv:"P-256".into(),kty:"EC".into(),x:"x".into(),y:"y".into()},
+                signing_public_key:Ed25519Jwk{crv:"Ed25519".into(),kty:"OKP".into(),x:"x".into()},
+            }, signature:"sig".into()
+        };
+        let hello = HandshakeSignal::Hello { signed_offer:offer };
+        let hello_json=serde_json::to_value(hello).unwrap();
+        assert_eq!(hello_json["kind"],"hello");
+        assert!(hello_json.get("signedOffer").is_some());
+        assert!(hello_json.get("signed_offer").is_none());
+
+        let answer = SignedAnswer {
+            answer:crate::session::Answer {
+                protocol:"SUCP-SESSION-1".into(),session_id:"sid".into(),offer_nonce:"nonce".into(),nonce:"nonce2".into(),
+                ephemeral_public_key:P256Jwk{crv:"P-256".into(),kty:"EC".into(),x:"x".into(),y:"y".into()},
+                signing_public_key:Ed25519Jwk{crv:"Ed25519".into(),kty:"OKP".into(),x:"x".into()},
+            }, signature:"sig".into()
+        };
+        let answer_json=serde_json::to_value(HandshakeSignal::Answer{signed_answer:answer,confirmation:"confirm".into()}).unwrap();
+        assert_eq!(answer_json["kind"],"answer");
+        assert!(answer_json.get("signedAnswer").is_some());
+        assert_eq!(answer_json["confirmation"],"confirm");
     }
 }
