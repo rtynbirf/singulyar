@@ -1,4 +1,4 @@
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, securityStatus } from "./sucp-crypto.js";
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, securityStatus } from "./sucp-crypto.js";
 
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder();
@@ -75,8 +75,8 @@ class SUCPClient {
     makePanel();
     try { await this.vault.open(); } catch(e) { this.status("IndexedDB недоступна: "+e.message); }
     this.identity=await this.vault.get("identity:local");
-    if(!this.identity) { this.identity=await createIdentity(); await this.vault.put("identity:local",this.identity); }
-    this.fingerprint=await fingerprint(this.identity.publicKey);
+    if(!this.identity?.signingPrivateKey) { this.identity=await createIdentity(); await this.vault.put("identity:local",this.identity); }
+    this.fingerprint=await fingerprint(this.identity.publicKey,this.identity.signingPublicKey);
     $("sucpFingerprint").textContent=this.fingerprint;
     $("sucpVerify").onclick=async()=>{const v=$("sucpCompare").value.toLowerCase().replace(/\s+/g,"");const peer=[...this.peers.values()].find(p=>p.fingerprint.toLowerCase().replace(/\s+/g,"")===v);if(!peer){$("sucpVerifyResult").textContent="Совпадений нет. Вставь полный отпечаток обнаруженного собеседника, сверенный по независимому каналу.";return;}peer.verified=true;await this.vault.put("peer:"+peer.device,peer);$("sucpVerifyResult").textContent="Отпечаток совпал с ключом "+peer.name+". Устройство отмечено проверенным.";this.renderPeers();this.startRtc(peer).catch(e=>this.status("P2P: "+e.message));};
     $("sucpForm").onsubmit=e=>{e.preventDefault();this.sendText($("sucpText").value.trim()).catch(err=>this.status("Ошибка: "+err.message));};
@@ -110,8 +110,10 @@ class SUCPClient {
   }
   async publishKey(){
     const meta=this.baseMeta("key-package");
-    const payload={account:this.account,device:this.device,name:this.name,linkId:this.linkId,publicKey:this.identity.publicKey,fingerprint:this.fingerprint};
-    const envelope={protocol:"sucp",version:1,...meta,crypto:{suite:"public-key-package-v1",nonce:"key-package-nonce"},ciphertext:b64(enc.encode(JSON.stringify(payload)))};
+    const payload={account:this.account,device:this.device,name:this.name,linkId:this.linkId,publicKey:this.identity.publicKey,signingPublicKey:this.identity.signingPublicKey,fingerprint:this.fingerprint,issuedAt:Date.now(),protocol:"SUCP-IDENTITY-1"};
+    const proof=await signIdentity(this.identity,payload);
+    const packageData={payload,proof};
+    const envelope={protocol:"sucp",version:1,...meta,crypto:{suite:"public-key-package-v1",nonce:"key-package-nonce"},ciphertext:b64(enc.encode(JSON.stringify(packageData)))};
     this.send({type:"sucp:publish",envelope});
     // Publish first so the relay binds the conversation, then sync again to close join races.
     this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});
@@ -122,9 +124,7 @@ class SUCPClient {
     this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);
     if(envelope.event_type==="key-package"){
       try{
-        const raw=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
-        if(raw.device===this.device)return;
-        const prior=this.peers.get(raw.device);
+        const pkg=JSON.parse(dec.decode(unb64(envelope.ciphertext)));\n        const raw=pkg.payload;\n        if(!raw || !(await verifyIdentitySignature(raw,pkg.proof)) || JSON.stringify(raw.signingPublicKey)!==JSON.stringify(pkg.proof.publicKey)) { this.status("ОТКЛОНЕНО: подпись идентичности SUCP недействительна"); return; }\n        const expectedFingerprint=await fingerprint(raw.publicKey,raw.signingPublicKey);\n        if(raw.fingerprint!==expectedFingerprint){this.status("ОТКЛОНЕНО: fingerprint не соответствует ключам");return;}\n        if(raw.device===this.device)return;\n        const prior=this.peers.get(raw.device);
         if(prior && prior.fingerprint!==raw.fingerprint){this.status("ОТКЛОНЕНО: ключ устройства изменился; требуется повторная проверка");this.peers.set(raw.device,{...raw,verified:false});}
         else this.peers.set(raw.device,{...raw,verified:!!prior?.verified});
         await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.renderPeers();
