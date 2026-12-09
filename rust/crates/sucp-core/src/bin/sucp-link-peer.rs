@@ -172,6 +172,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 // unrelated WebRTC payloads are intentionally ignored.
                 if value["payload"].get("sucpHandshake").is_none() { continue; }
                 if let (Some(session),Some(route))=(link.as_mut(),peer_link_id.as_ref()) {
+                    emit(json!({"type":"signal_received","from":value["from"],"route":route,
+                        "kind":value["payload"]["sucpHandshake"]["kind"]}));
                     if value["from"]==*route {
                         if let Some(next)=session.receive_link_message(&own_link_id,&value["payload"])? {
                             send(&mut socket,next)?;
