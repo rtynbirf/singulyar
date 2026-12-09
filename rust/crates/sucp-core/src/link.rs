@@ -3,7 +3,7 @@
 use crate::session::{Session, SessionError, SignedAnswer, SignedOffer, TrustedIdentity};
 use crate::{ProtocolError, SessionLifecycle, SessionStatus, TransportKind};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -37,6 +37,26 @@ impl LinkSession {
     pub fn start(&mut self) -> Result<HandshakeSignal, SessionError> {
         if self.role != Role::Initiator { return Err(SessionError::State); }
         Ok(HandshakeSignal::Hello { signed_offer: self.session.create_offer()? })
+    }
+
+    /// Encode a handshake signal as the exact LINK WebSocket signal message.
+    pub fn encode_link_message(to: &str, signal: HandshakeSignal) -> Result<Value, SessionError> {
+        if to.trim().is_empty() { return Err(SessionError::InvalidMessage); }
+        let handshake = serde_json::to_value(signal).map_err(|_| SessionError::InvalidMessage)?;
+        Ok(json!({"type":"signal","to":to,"payload":{"sucpHandshake":handshake}}))
+    }
+
+    /// Initiator convenience method: begin and wrap the first LINK message.
+    pub fn start_link_message(&mut self, to: &str) -> Result<Value, SessionError> {
+        Self::encode_link_message(to, self.start()?)
+    }
+
+    /// Consume the payload object from a LINK `signal` message and encode
+    /// the next `sucpHandshake` payload, if the state machine has one.
+    pub fn receive_link_payload(&mut self, payload: &Value) -> Result<Option<Value>, SessionError> {
+        let raw = payload.get("sucpHandshake").cloned().ok_or(SessionError::InvalidMessage)?;
+        let signal: HandshakeSignal = serde_json::from_value(raw).map_err(|_| SessionError::InvalidMessage)?;
+        self.receive(signal)?.map(|next| serde_json::to_value(next).map_err(|_| SessionError::InvalidMessage)).transpose()
     }
     pub fn receive(&mut self, signal: HandshakeSignal) -> Result<Option<HandshakeSignal>, SessionError> {
         match (self.role, signal) {
