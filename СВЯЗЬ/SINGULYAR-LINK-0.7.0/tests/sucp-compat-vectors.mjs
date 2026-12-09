@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
-import { canonicalize } from "../public/sucp-crypto.js";
+import { canonicalize, fingerprint } from "../public/sucp-crypto.js";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const fixtureUrl = new URL("./fixtures/sucp-js-v1.json", import.meta.url);
@@ -45,4 +45,5 @@ for (const [label, expected] of [
   },ikm,256));
   assert.equal(Buffer.from(actual).toString("hex"),expected,label);
 }
+assert.equal(await fingerprint(fixture.identity_fingerprint.ecdh,fixture.identity_fingerprint.signing),fixture.identity_fingerprint.expected);
 console.log(`SUCP JS/Rust compatibility vectors: ${fixture.canonical_json.length} canonical + P-256 ECDH + 3 HKDF labels passed`);
