@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - test/sucp-two-client-playwright
+      - feat/rust-core-foundation
     paths:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
       - ".github/workflows/sucp-two-client-e2e.yml"
