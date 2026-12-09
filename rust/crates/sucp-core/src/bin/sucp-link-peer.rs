@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::error::Error;
 use std::io::{self, Write};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sucp_core::link::LinkSession;
 use sucp_core::session::{create_identity_key_package, TrustedIdentity};
 use tungstenite::{connect, Message};
@@ -120,6 +120,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut seen=HashSet::new();
     let mut sent_record=false;
     let mut sync_requested=false;
+    let mut reconnecting=false;
+    let mut reconnect_sync_count=0usize;
     loop {
         let message=socket.read()?;
         let text=match message { Message::Text(s)=>s, Message::Close(_)=>return Err("LINK socket closed".into()), _=>continue };
@@ -128,8 +130,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             "welcome" => {},
             "joined" => {
                 own_link_id=value["id"].as_str().ok_or("LINK id missing")?.to_owned();
-                own_fingerprint=publish_key_package(&mut socket,conversation,&account,device,&own_link_id,&seed,name)?;
-                emit(json!({"type":"identity","device":device,"fingerprint":own_fingerprint,"link_id":own_link_id}));
+                if reconnecting {
+                    send(&mut socket,json!({"type":"sucp:sync","conversation_id":conversation,"after":0,"limit":100}))?;
+                    emit(json!({"type":"reconnected","link_id":own_link_id}));
+                } else {
+                    own_fingerprint=publish_key_package(&mut socket,conversation,&account,device,&own_link_id,&seed,name)?;
+                    emit(json!({"type":"identity","device":device,"fingerprint":own_fingerprint,"link_id":own_link_id}));
+                }
             },
             "sucp:event" => {
                 if let Some(envelope)=value.get("envelope") {
@@ -146,9 +153,16 @@ fn main() -> Result<(), Box<dyn Error>> {
                         }
                     }
                 }
-                if sync_requested {
-                    emit(json!({"type":"sync_complete"}));
-                    return Ok(());
+                if reconnecting {
+                    reconnect_sync_count+=1;
+                    if reconnect_sync_count==1 && !sync_requested {
+                        sync_requested=true;
+                        send(&mut socket,json!({"type":"sucp:sync","conversation_id":conversation,"after":0,"limit":100}))?;
+                    }
+                    if reconnect_sync_count>=2 {
+                        emit(json!({"type":"sync_complete"}));
+                        return Ok(());
+                    }
                 }
             },
             "signal" => {
@@ -184,6 +198,16 @@ fn main() -> Result<(), Box<dyn Error>> {
             },
             "sucp:accepted" if value["duplicate"]==true => {
                 emit(json!({"type":"duplicate_accepted","event_id":value["event_id"]}));
+                if sent_record && !reconnecting {
+                    reconnecting=true;
+                    socket.close(None)?;
+                    emit(json!({"type":"disconnected"}));
+                    // Give the JS peer time to publish while this Rust socket is offline.
+                    std::thread::sleep(Duration::from_millis(1500));
+                    let (new_socket,_)=connect(url.as_str())?;
+                    socket=new_socket;
+                    send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;
+                }
             },
             "sucp:error" | "error" => {
                 emit(json!({"type":"link_error","message":value["error"].as_str().or(value["message"].as_str()).unwrap_or("unknown")}));
