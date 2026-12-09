@@ -47,3 +47,14 @@ for (const [label, expected] of [
 }
 assert.equal(await fingerprint(fixture.identity_fingerprint.ecdh,fixture.identity_fingerprint.signing),fixture.identity_fingerprint.expected);
 console.log(`SUCP JS/Rust compatibility vectors: ${fixture.canonical_json.length} canonical + P-256 ECDH + 3 HKDF labels passed`);
+
+const confirmKey = await crypto.subtle.importKey("raw",hexBytes(fixture.session_crypto.hkdf.confirm_hex),"HMAC",{hash:"SHA-256"},false,["sign"]);
+const transcriptHash = Buffer.from(hexBytes(fixture.session_crypto.hkdf.transcript_sha256_hex)).toString("base64");
+for (const [message, expected] of [
+  ["responder|"+transcriptHash,fixture.session_crypto.confirmations.responder_hex],
+  ["initiator|"+transcriptHash,fixture.session_crypto.confirmations.initiator_hex],
+  ["finish-ack|responder|"+transcriptHash,fixture.session_crypto.confirmations.finish_ack_hex]
+]) {
+  const actual = new Uint8Array(await crypto.subtle.sign("HMAC",confirmKey,new TextEncoder().encode(message)));
+  assert.equal(Buffer.from(actual).toString("hex"),expected,message);
+}
