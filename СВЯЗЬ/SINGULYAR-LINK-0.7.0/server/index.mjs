@@ -19,12 +19,12 @@ const MIME = {
   ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"
 };
 
-export function createApp({ publicDir = path.join(HERE, "../public"), env = process.env, bridgesConfig } = {}) {
+export function createApp({ publicDir = path.join(HERE, "../public"), env = process.env, bridgesConfig, sucpStorePath = env.SUCP_STORE_PATH || null } = {}) {
   const MAX_ROOM = Number(env.MAX_ROOM_SIZE || 12);
   const HISTORY = 60;
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
-  const sucp = createSUCPStore({ maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500) });
+  const sucp = createSUCPStore({ maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500), filePath: sucpStorePath });
   const sucpRooms = new Map(); // conversation_id -> joined LINK room (routing scope only)
 
   const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
