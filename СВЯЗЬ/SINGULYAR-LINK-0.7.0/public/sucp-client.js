@@ -1,0 +1,161 @@
+import { createIdentity, fingerprint, encryptMessage, decryptMessage, securityStatus } from "./sucp-crypto.js";
+
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+const b64 = bytes => { let s=""; for(const x of new Uint8Array(bytes)) s+=String.fromCharCode(x); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
+const randomId = (n=18) => b64(crypto.getRandomValues(new Uint8Array(n))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+const wait = ms => new Promise(r=>setTimeout(r,ms));
+
+class LocalVault {
+  constructor(name) { this.name=name; this.db=null; }
+  async open() {
+    if (!("indexedDB" in window)) return;
+    this.db=await new Promise((resolve,reject)=>{
+      const q=indexedDB.open("singulyar-sucp-v1",1);
+      q.onupgradeneeded=()=>{ const db=q.result; if(!db.objectStoreNames.contains("records")) db.createObjectStore("records",{keyPath:"key"}); };
+      q.onsuccess=()=>resolve(q.result); q.onerror=()=>reject(q.error);
+    });
+  }
+  async put(key,value) {
+    if (!this.db) return;
+    await new Promise((resolve,reject)=>{const t=this.db.transaction("records","readwrite");t.objectStore("records").put({key,value});t.oncomplete=resolve;t.onerror=()=>reject(t.error);});
+  }
+  async getAll(prefix) {
+    if (!this.db) return [];
+    return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").getAll();q.onsuccess=()=>resolve(q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value));q.onerror=()=>reject(q.error);});
+  }
+}
+function addStyle() {
+  if ($("sucp-style")) return;
+  const s=document.createElement("style");s.id="sucp-style";s.textContent=`
+  #sucpPanel{margin:14px 0;padding:14px;border:1px solid var(--line,#bbb);border-radius:14px;background:var(--card,#fff);color:var(--text,inherit)}
+  #sucpPanel input,#sucpPanel button{font:inherit;padding:9px;border-radius:8px}
+  #sucpPanel input{min-width:0;flex:1;border:1px solid #999}
+  #sucpPanel button{border:1px solid #888;background:transparent;cursor:pointer}
+  #sucpPanel .sucp-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  #sucpPanel .sucp-muted{font-size:.85em;opacity:.75}
+  #sucpMessages{max-height:220px;overflow:auto;border:1px solid #9995;border-radius:8px;padding:8px}
+  #sucpMessages p{overflow-wrap:anywhere;margin:6px 0;padding:6px;background:#8881;border-radius:6px}
+  #sucpPeers{font-size:.9em;overflow-wrap:anywhere}`;
+  document.head.append(s);
+}
+function makePanel() {
+  addStyle();
+  if ($("sucpPanel")) return;
+  const panel=document.createElement("section");panel.id="sucpPanel";
+  panel.innerHTML=`
+    <h3>СИНГУЛЯР · SUCP экспериментальный канал</h3>
+    <div id="sucpStatus" role="status">Инициализация…</div>
+    <div class="sucp-muted">Ключ устройства: <code id="sucpFingerprint">—</code></div>
+    <div id="sucpPeers">Участники SUCP: пока не обнаружены</div>
+    <div class="sucp-row"><input id="sucpCompare" placeholder="Вставь отпечаток собеседника для сверки"><button id="sucpVerify">Сверить</button></div>
+    <div id="sucpVerifyResult" class="sucp-muted">Отпечаток нужно сравнить по независимому каналу. Самостоятельная проверка не выполняется.</div>
+    <div id="sucpMessages" aria-live="polite"></div>
+    <form id="sucpForm" class="sucp-row"><input id="sucpText" maxlength="4000" placeholder="Сообщение в SUCP"><button type="submit">Зашифровать и отправить</button></form>
+    <div class="sucp-muted">Эксперимент: статический ECDH, без forward secrecy и ратчета. Не использовать для секретной переписки.</div>`;
+  const anchor=$("chatForm")?.parentElement;
+  if(anchor) anchor.insertBefore(panel,$("chatForm")); else $("view-room")?.prepend(panel);
+}
+
+class SUCPClient {
+  constructor({room,name}) {
+    this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map();
+    this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
+    this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
+    localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
+  }
+  async start() {
+    makePanel();
+    try { await this.vault.open(); } catch(e) { this.status("IndexedDB недоступна: "+e.message); }
+    const saved=localStorage.getItem("sg:sucp:identity");
+    if(saved) { try {this.identity=JSON.parse(saved);} catch{} }
+    if(!this.identity) { this.identity=await createIdentity(); localStorage.setItem("sg:sucp:identity",JSON.stringify(this.identity)); }
+    this.fingerprint=await fingerprint(this.identity.publicKey);
+    $("sucpFingerprint").textContent=this.fingerprint;
+    $("sucpVerify").onclick=()=>{const v=$("sucpCompare").value.trim().toLowerCase().replace(/\s+/g," ");$("sucpVerifyResult").textContent=v===this.fingerprint.toLowerCase()?"Это отпечаток вашего собственного устройства, а не собеседника.":"Сверка локального отпечатка не подтверждает личность собеседника.";};
+    $("sucpForm").onsubmit=e=>{e.preventDefault();this.sendText($("sucpText").value.trim()).catch(err=>this.status("Ошибка: "+err.message));};
+    await this.restore();
+    this.connect();
+  }
+  status(s){const el=$("sucpStatus");if(el)el.textContent=s;}
+  connect(){
+    const url=(location.protocol==="https:"?"wss:":"ws:")+"//"+location.host+"/ws";
+    const ws=new WebSocket(url);this.ws=ws;
+    ws.onopen=()=>ws.send(JSON.stringify({type:"join",room:this.room,name:this.name+" · SUCP",needs:{}}));
+    ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch{return}this.onMessage(m).catch(e=>this.status("Обработка: "+e.message));};
+    ws.onclose=()=>{this.status("SUCP отключён; повторное подключение…");setTimeout(()=>this.connect(),1800);};
+    ws.onerror=()=>this.status("Ошибка сетевого канала SUCP");
+  }
+  send(o){if(this.ws?.readyState!==WebSocket.OPEN)throw new Error("Нет соединения с релеем");this.ws.send(JSON.stringify(o));}
+  async onMessage(m){
+    if(m.type==="joined"){this.status("SUCP подключён · синхронизация");this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});await this.publishKey();return;}
+    if(m.type==="sucp:event"){await this.receive(m.envelope,m.cursor);return;}
+    if(m.type==="sucp:sync-result"){for(const item of m.events||[])await this.receive(item.envelope,item.cursor);this.status("SUCP готов · "+this.peers.size+" ключ(ей) обнаружено");return;}
+    if(m.type==="sucp:accepted"){const p=this.pending.get(m.event_id);if(p){this.pending.delete(m.event_id);this.status("Зашифрованное событие принято релеем · курсор "+m.cursor);}}
+    if(m.type==="sucp:error"||m.type==="error")this.status("SUCP: "+(m.error||m.message));
+  }
+  baseMeta(type,scope="group"){
+    return {conversation_id:this.conversationId,event_id:"evt_"+randomId(20),sender_account:this.account,sender_device:this.device,
+      scope:{kind:"group",group_id:this.conversationId,epoch:0},event_type:type,content_type:"application/octet-stream"};
+  }
+  async publishKey(){
+    const meta=this.baseMeta("key-package");
+    const payload={account:this.account,device:this.device,name:this.name,publicKey:this.identity.publicKey,fingerprint:this.fingerprint};
+    const envelope={protocol:"sucp",version:1,...meta,crypto:{suite:"public-key-package-v1",nonce:"key-package-nonce"},ciphertext:b64(enc.encode(JSON.stringify(payload)))};
+    this.send({type:"sucp:publish",envelope});
+  }
+  async receive(envelope,cursor){
+    if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return;
+    this.cursor=Math.max(this.cursor,cursor||0);
+    if(envelope.event_type==="key-package"){
+      try{
+        const raw=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
+        if(raw.device===this.device)return;
+        this.peers.set(raw.device,{...raw,verified:false});
+        await this.vault.put("peer:"+raw.device,raw);this.renderPeers();
+      }catch{}
+      return;
+    }
+    if(envelope.event_type!=="message")return;
+    const peer=this.peers.get(envelope.sender_device);
+    if(!peer)return this.status("Получено сообщение от неизвестного ключа — отклонено");
+    try{
+      const text=await decryptMessage({privateKey:this.identity.privateKey,peerPublicKey:peer.publicKey,envelope});
+      await this.vault.put("message:"+envelope.event_id,{text,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id});
+      this.renderMessage(peer.name,text,false);
+    }catch{this.status("Не удалось расшифровать: ключ/метаданные не совпадают");}
+  }
+  renderPeers(){
+    const el=$("sucpPeers");if(!el)return;
+    el.textContent="Участники SUCP: "+[...this.peers.values()].map(p=>p.name+" · "+p.fingerprint.slice(0,19)+"… (не проверен)").join(" | ");
+  }
+  renderMessage(from,text,mine){
+    const box=$("sucpMessages");if(!box)return;
+    const p=document.createElement("p");const b=document.createElement("b");b.textContent=(mine?"Вы":from)+": ";p.append(b,document.createTextNode(text));box.append(p);box.scrollTop=box.scrollHeight;
+  }
+  async sendText(text){
+    if(!text)return;
+    const peer=[...this.peers.values()][0];if(!peer)throw new Error("Собеседник SUCP ещё не обнаружен");
+    const meta={...this.baseMeta("message"),content_type:"text/plain; charset=utf-8",created_at:Date.now()};
+    const envelope=await encryptMessage({privateKey:this.identity.privateKey,peerPublicKey:peer.publicKey,metadata:meta,plaintext:text});
+    this.send({type:"sucp:publish",envelope});
+    await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
+    this.renderMessage("Вы",text,true);$("sucpText").value="";
+  }
+  async restore(){
+    const records=await this.vault.getAll("message:");
+    for(const m of records.sort((a,b)=>a.at-b.at))this.renderMessage(m.from,m.text,m.from==="Вы");
+    const peers=await this.vault.getAll("peer:");
+    for(const p of peers)this.peers.set(p.device,{...p,verified:false});
+    this.renderPeers();
+  }
+}
+export async function startSUCP(options){
+  if(window.__singulyarSUCP) return window.__singulyarSUCP;
+  const client=new SUCPClient(options);window.__singulyarSUCP=client;
+  await client.start();return client;
+}
+export { securityStatus };
