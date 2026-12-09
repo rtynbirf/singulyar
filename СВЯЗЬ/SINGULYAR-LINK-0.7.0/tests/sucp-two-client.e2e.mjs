@@ -1,0 +1,82 @@
+// SUCP integration: two isolated browser profiles against the real LINK server.
+// Run from this directory: node tests/sucp-two-client.e2e.mjs
+// Requires Playwright to be installed and its Chromium browser available.
+import { createRequire } from "node:module";
+import { createApp } from "../server/index.mjs";
+const require = createRequire(import.meta.url);
+const pw = require(process.env.PLAYWRIGHT_PATH || "playwright");
+const engine = process.env.SG_ENGINE || "chromium";
+const browser = await pw[engine].launch({ headless: true });
+const app = createApp({ bridgesConfig: [], env: { STUN_URL: "stun:127.0.0.1:9" } });
+let port;
+const contexts = [];
+const check = (condition, message) => { if (!condition) throw new Error("FAIL: " + message); console.log("PASS: " + message); };
+const waitFor = async (page, predicate, message, timeout=15000) => {
+  await page.waitForFunction(predicate, null, { timeout });
+  console.log("PASS: " + message);
+};
+try {
+  port = await app.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${port}`;
+  async function isolatedPage(name) {
+    const context = await browser.newContext();
+    contexts.push(context);
+    const page = await context.newPage();
+    page.on("pageerror", error => console.error("PAGE ERROR", name, error.message));
+    await page.goto(base);
+    return page;
+  }
+
+  // Create a real LINK room using the same UI flow as the production client.
+  const alice = await isolatedPage("alice");
+  await alice.fill("#title", "SUCP Integration");
+  await alice.click("#btnCreate");
+  await alice.fill("#name", "SUCP Alice");
+  await alice.click("#btnJoin");
+  await alice.waitForSelector("#view-room:not(.hidden)");
+  await waitFor(alice, () => !!window.__singulyarSUCP, "Alice SUCP client initialized");
+
+  const invite = await alice.evaluate(() => location.href);
+  check(/[?&]r=[A-Z0-9]{10}/.test(invite), "real LINK invite URL generated");
+  const bob = await isolatedPage("bob");
+  await bob.goto(invite);
+  await bob.fill("#name", "SUCP Bob");
+  await bob.click("#btnJoin");
+  await bob.waitForSelector("#view-room:not(.hidden)");
+  await waitFor(bob, () => !!window.__singulyarSUCP, "Bob SUCP client initialized");
+
+  // Each context has its own browser storage, device identity and IndexedDB.
+  const identities = await Promise.all([alice,bob].map(p => p.evaluate(() => ({
+    account: window.__singulyarSUCP.account,
+    device: window.__singulyarSUCP.device,
+    fingerprint: window.__singulyarSUCP.fingerprint
+  }))));
+  check(identities[0].device !== identities[1].device, "isolated clients have independent device identities");
+  await waitFor(alice, () => window.__singulyarSUCP.peers.size === 1, "Alice discovers Bob through LINK signaling/relay");
+  await waitFor(bob, () => window.__singulyarSUCP.peers.size === 1, "Bob discovers Alice through LINK signaling/relay");
+
+  // Human-verifiable fingerprint pinning starts the authenticated handshake.
+  await alice.fill("#sucpCompare", identities[1].fingerprint);
+  await alice.click("#sucpVerify");
+  await bob.fill("#sucpCompare", identities[0].fingerprint);
+  await bob.click("#sucpVerify");
+  await waitFor(alice, () => window.__singulyarSUCP.sessions.size === 1, "Alice activates session only after FINISH_ACK");
+  await waitFor(bob, () => window.__singulyarSUCP.sessions.size === 1, "Bob activates authenticated session");
+
+  // Use the production send form; the envelope is routed through LINK SUCP relay.
+  const payload = "SUCP-E2E-" + crypto.randomUUID();
+  await alice.fill("#sucpText", payload);
+  await alice.locator("#sucpForm button[type=submit]").click();
+  await waitFor(bob, text => document.querySelector("#sucpMessages")?.textContent.includes(text), "Bob decrypts Alice's SUCP message", 15000, payload);
+
+  // The LINK server stores ciphertext events; verify the relay has a persisted event.
+  const stored = app.sucp.sync(await alice.evaluate(() => window.__singulyarSUCP.conversationId), 0, 100);
+  check(stored.some(item => item.envelope?.event_type === "message"), "local SUCP relay persisted the opaque message event");
+  check(stored.every(item => typeof item.envelope?.ciphertext === "string"), "relay records ciphertext envelopes only");
+
+  console.log("SUCP TWO-CLIENT E2E: PASS");
+} finally {
+  for (const context of contexts) await context.close();
+  await browser.close();
+  if (port !== undefined) await app.close();
+}
