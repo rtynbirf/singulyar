@@ -31,10 +31,29 @@ try {
   assert.equal(ra?.status(), 200, 'initiator page loads');
   assert.equal(rb?.status(), 200, 'receiver page loads');
   await Promise.all([
-    a.locator('#k13-ключи').waitFor(),
-    b.locator('#k13-ключи').waitFor(),
-    a.waitForFunction(() => !!document.querySelector('#k12-log')),
-    b.waitForFunction(() => !!document.querySelector('#k12-log'))
+    a.locator('#k13-init').waitFor(),
+    b.locator('#k13-accept').waitFor()
+  ]);
+
+  // Manual SDP exchange first. A new SDP peer always invalidates prior SAS approval.
+  await a.locator('#k13-init').click();
+  await a.waitForFunction(() => {
+    try { return JSON.parse(document.querySelector('#k13-токен').value).type === 'offer'; }
+    catch (_) { return false; }
+  }, null, { timeout: 25000 });
+  const offer = await a.locator('#k13-токен').inputValue();
+  await b.locator('#k13-токен').fill(offer);
+  await b.locator('#k13-accept').click();
+  await b.waitForFunction(() => {
+    try { return JSON.parse(document.querySelector('#k13-токен').value).type === 'answer'; }
+    catch (_) { return false; }
+  }, null, { timeout: 25000 });
+  const answer = await b.locator('#k13-токен').inputValue();
+  await a.locator('#k13-токен').fill(answer);
+  await a.locator('#k13-handshake').click();
+  await Promise.all([
+    a.waitForFunction(() => document.querySelector('#k13-статус').textContent.includes('Канал v1.3 ОТКРЫТ'), null, { timeout: 30000 }),
+    b.waitForFunction(() => document.querySelector('#k13-статус').textContent.includes('Канал v1.3 ОТКРЫТ'), null, { timeout: 30000 })
   ]);
 
   // Create ephemeral ECDH identities and exchange only public keys.
@@ -69,37 +88,26 @@ try {
   assert.equal(await a.locator('#k13-отправить').isDisabled(), true, 'sending stays blocked before human SAS confirmation');
   assert.equal(await b.locator('#k13-отправить').isDisabled(), true, 'receiver sending stays blocked before human SAS confirmation');
 
-  // Manual SDP exchange, with no STUN/TURN or relay.
-  await a.locator('#k13-init').click();
-  await a.waitForFunction(() => {
-    try { return JSON.parse(document.querySelector('#k13-токен').value).type === 'offer'; }
-    catch (_) { return false; }
-  }, null, { timeout: 25000 });
-  const offer = await a.locator('#k13-токен').inputValue();
-  await b.locator('#k13-токен').fill(offer);
-  await b.locator('#k13-accept').click();
-  await b.waitForFunction(() => {
-    try { return JSON.parse(document.querySelector('#k13-токен').value).type === 'answer'; }
-    catch (_) { return false; }
-  }, null, { timeout: 25000 });
-  const answer = await b.locator('#k13-токен').inputValue();
-  await a.locator('#k13-токен').fill(answer);
-  await a.locator('#k13-handshake').click();
-  await Promise.all([
-    a.waitForFunction(() => document.querySelector('#k13-статус').textContent.includes('Канал v1.3 ОТКРЫТ'), null, { timeout: 30000 }),
-    b.waitForFunction(() => document.querySelector('#k13-статус').textContent.includes('Канал v1.3 ОТКРЫТ'), null, { timeout: 30000 })
-  ]);
-
   // Only one side confirms the fingerprint: the receiver must hold the encrypted packet.
   await a.locator('#k13-сверено').check();
   await a.waitForFunction(() => !document.querySelector('#k13-отправить').disabled);
-  await a.locator('#k12-recipient').fill('получатель E2E');
   await a.locator('#k12-text').fill(secretText);
+  await a.locator('#k12-recipient').fill('получатель E2E');
+  await a.waitForFunction(() => new Promise(resolve => {
+    const req = indexedDB.open('SingulyarDB_v1', 1);
+    req.onsuccess = () => {
+      const db = req.result;
+      const ready = db.objectStoreNames.contains('objects');
+      db.close();
+      resolve(ready);
+    };
+    req.onerror = () => resolve(false);
+  }), null, { timeout: 15000 });
   await a.locator('#k12-save').click();
-  await a.waitForFunction(() => document.querySelectorAll('#k12-log li').length > 0, null, { timeout: 15000 });
+  await a.waitForFunction(() => document.querySelector('#k12-status').textContent.includes('locally_saved'), null, { timeout: 15000 });
   await a.locator('#k13-отправить').click();
   await b.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('Зашифрованный конверт удержан'), null, { timeout: 15000 });
-  assert.equal(await b.locator('#k13-лог').textContent().then(t => t.includes(secretText)), false,
+  assert.equal((await b.locator('#k13-лог').textContent()).includes(secretText), false,
     'unverified receiver does not display or acknowledge the message');
 
   // After the receiver personally confirms the same SAS, encrypted delivery and encrypted ACK complete.
