@@ -22,7 +22,7 @@ class LocalVault {
     if (!this.db) return;
     await new Promise((resolve,reject)=>{const t=this.db.transaction("records","readwrite");t.objectStore("records").put({key,value});t.oncomplete=resolve;t.onerror=()=>reject(t.error);});
   }
-  async getAll(prefix) {
+  async get(key) {\n    if (!this.db) return null;\n    return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").get(key);q.onsuccess=()=>resolve(q.result?.value ?? null);q.onerror=()=>reject(q.error);});\n  }\n  async getAll(prefix) {
     if (!this.db) return [];
     return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").getAll();q.onsuccess=()=>resolve(q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value));q.onerror=()=>reject(q.error);});
   }
@@ -50,7 +50,7 @@ function makePanel() {
     <div id="sucpStatus" role="status">Инициализация…</div>
     <div class="sucp-muted">Ключ устройства: <code id="sucpFingerprint">—</code></div>
     <div id="sucpPeers">Участники SUCP: пока не обнаружены</div>
-    <div class="sucp-row"><input id="sucpCompare" placeholder="Вставь отпечаток собеседника для сверки"><button id="sucpVerify">Сверить</button></div>
+    <div class="sucp-row"><input id="sucpCompare" placeholder="Вставь отпечаток собеседника для сверки"><button id="sucpVerify">Сверить ключи</button></div>
     <div id="sucpVerifyResult" class="sucp-muted">Отпечаток нужно сравнить по независимому каналу. Самостоятельная проверка не выполняется.</div>
     <div id="sucpMessages" aria-live="polite"></div>
     <form id="sucpForm" class="sucp-row"><input id="sucpText" maxlength="4000" placeholder="Сообщение в SUCP"><button type="submit">Зашифровать и отправить</button></form>
@@ -130,7 +130,7 @@ class SUCPClient {
   }
   renderPeers(){
     const el=$("sucpPeers");if(!el)return;
-    el.textContent="Участники SUCP: "+[...this.peers.values()].map(p=>p.name+" · "+p.fingerprint.slice(0,19)+"… (не проверен)").join(" | ");
+    el.textContent="Участники SUCP: "+[...this.peers.values()].map(p=>p.name+" · "+p.fingerprint+(p.verified?" ✓ проверен":" · НЕ ПРОВЕРЕН")).join(" | ");
   }
   renderMessage(from,text,mine){
     const box=$("sucpMessages");if(!box)return;
@@ -138,7 +138,7 @@ class SUCPClient {
   }
   async sendText(text){
     if(!text)return;
-    const peer=[...this.peers.values()][0];if(!peer)throw new Error("Собеседник SUCP ещё не обнаружен");
+    const peer=[...this.peers.values()].find(p=>p.verified);if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
     const meta={...this.baseMeta("message"),content_type:"text/plain; charset=utf-8",created_at:Date.now()};
     const envelope=await encryptMessage({privateKey:this.identity.privateKey,peerPublicKey:peer.publicKey,metadata:meta,plaintext:text});
     this.send({type:"sucp:publish",envelope});
