@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/index.mjs",
     "test": "node --test tests/sucp-crypto.test.mjs tests/sucp-store.test.mjs tests/hub.test.mjs tests/azbuki.test.mjs tests/translate.test.mjs tests/sms.test.mjs tests/sip-call.test.mjs tests/use-translation-bridge.test.mjs",
-    "check": "node --check public/sucp-client.js && node --check public/sucp-crypto.js && node --check server/sucp/store.mjs && node --check server/index.mjs && node --check public/app.js && node --check public/azbuki.js && node --check public/translate.js && node --check public/use-translation-bridge.js && node --check server/bridges/sms.mjs && node --check public/duet.js",
+    "check": "node --check public/sucp-client.js && node --check public/sucp-crypto.js && node --check server/sucp/store.mjs && node --check server/index.mjs && node --check public/app.js && node --check public/azbuki.js && node --check public/translate.js && node --check public/use-translation-bridge.js && node --check server/bridges/sms.mjs && node --check public/duet.js && node --check tests/sucp-two-client.e2e.mjs",
     "test:e2e": "node tests/e2e.mjs && node tests/wa-call.e2e.mjs",
     "test:e2e:sucp": "node tests/sucp-two-client.e2e.mjs"
   },
