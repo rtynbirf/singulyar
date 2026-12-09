@@ -180,6 +180,33 @@ impl Session {
             confirm_key: None, transcript_hash: None, session_id: None }
     }
 
+    /// Any malformed or unauthenticated message permanently fails this handshake.
+    /// A caller must create a fresh Session rather than retrying on tainted state.
+    pub fn accept_offer(&mut self, signed: SignedOffer) -> Result<(SignedAnswer, String), SessionError> {
+        if self.role != Role::Responder || self.state != State::New { return Err(SessionError::State); }
+        let result = self.accept_offer_inner(signed);
+        if result.is_err() { self.state = State::Failed; }
+        result
+    }
+    pub fn finish_offer(&mut self, signed: SignedAnswer, confirmation: &str) -> Result<String, SessionError> {
+        if self.role != Role::Initiator || self.state != State::OfferSent { return Err(SessionError::State); }
+        let result = self.finish_offer_inner(signed, confirmation);
+        if result.is_err() { self.state = State::Failed; }
+        result
+    }
+    pub fn create_finish_ack(&mut self, confirmation: &str) -> Result<String, SessionError> {
+        if self.role != Role::Responder || self.state != State::AwaitingFinish { return Err(SessionError::State); }
+        let result = self.create_finish_ack_inner(confirmation);
+        if result.is_err() { self.state = State::Failed; }
+        result
+    }
+    pub fn verify_finish_ack(&mut self, acknowledgement: &str) -> Result<(), SessionError> {
+        if self.role != Role::Initiator || self.state != State::AwaitingFinishAck { return Err(SessionError::State); }
+        let result = self.verify_finish_ack_inner(acknowledgement);
+        if result.is_err() { self.state = State::Failed; }
+        result
+    }
+
     /// Initiator: create and sign the exact SUCP-SESSION-1 offer object.
     pub fn create_offer(&mut self) -> Result<SignedOffer, SessionError> {
         if self.role != Role::Initiator || self.state != State::New { return Err(SessionError::State); }
@@ -198,7 +225,7 @@ impl Session {
     }
 
     /// Responder: authenticate offer, derive the transcript-bound keys, and create answer.
-    pub fn accept_offer(&mut self, signed: SignedOffer) -> Result<(SignedAnswer, String), SessionError> {
+    fn accept_offer_inner(&mut self, signed: SignedOffer) -> Result<(SignedAnswer, String), SessionError> {
         if self.role != Role::Responder || self.state != State::New { return Err(SessionError::State); }
         let offer = signed.offer;
         if offer.protocol != "SUCP-SESSION-1" || offer.session_id.is_empty() { return Err(SessionError::InvalidMessage); }
@@ -225,7 +252,7 @@ impl Session {
     }
 
     /// Initiator: authenticate answer and responder FINISH, then return initiator FINISH.
-    pub fn finish_offer(&mut self, signed: SignedAnswer, responder_confirmation: &str) -> Result<String, SessionError> {
+    fn finish_offer_inner(&mut self, signed: SignedAnswer, responder_confirmation: &str) -> Result<String, SessionError> {
         if self.role != Role::Initiator || self.state != State::OfferSent { return Err(SessionError::State); }
         let offer = self.offer.as_ref().ok_or(SessionError::State)?.clone();
         let answer = signed.answer;
@@ -250,7 +277,7 @@ impl Session {
     }
 
     /// Responder: verify initiator FINISH and create the JS-compatible FINISH_ACK.
-    pub fn create_finish_ack(&mut self, initiator_confirmation: &str) -> Result<String, SessionError> {
+    fn create_finish_ack_inner(&mut self, initiator_confirmation: &str) -> Result<String, SessionError> {
         if self.role != Role::Responder || self.state != State::AwaitingFinish { return Err(SessionError::State); }
         let expected = self.confirm_message(&format!("initiator|{}", self.transcript_hash.as_ref().unwrap()))?;
         let received = STANDARD.decode(initiator_confirmation).map_err(|_| SessionError::InvalidMessage)?;
@@ -261,7 +288,7 @@ impl Session {
     }
 
     /// Initiator: verify responder FINISH_ACK. No traffic keys are exposed before this succeeds.
-    pub fn verify_finish_ack(&mut self, acknowledgement: &str) -> Result<(), SessionError> {
+    fn verify_finish_ack_inner(&mut self, acknowledgement: &str) -> Result<(), SessionError> {
         if self.role != Role::Initiator || self.state != State::AwaitingFinishAck { return Err(SessionError::State); }
         let expected = self.confirm_message(&format!("finish-ack|responder|{}", self.transcript_hash.as_ref().unwrap()))?;
         let received = STANDARD.decode(acknowledgement).map_err(|_| SessionError::InvalidMessage)?;
