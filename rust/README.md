@@ -1,46 +1,46 @@
 # SINGULYAR Rust Core
 
-Shared transport-neutral SUCP primitives and the first Rust implementation of
-the existing JavaScript `SUCP-SESSION-1` handshake profile.
+Shared transport-neutral SUCP primitives and the first native Rust peer for
+the existing JavaScript `SUCP-SESSION-1` profile.
 
 ## Implemented
 
-- Ed25519 signatures and verification.
-- P-256 ECDH, HKDF-SHA-256 and AES-256-GCM primitives.
-- Verification of signed `SUCP-IDENTITY-1` key packages against an
-  independently supplied, complete JS-compatible SHA-256 identity fingerprint.
+- Ed25519 signatures and verification; P-256 ECDH, HKDF-SHA-256 and AES-256-GCM.
+- Verification of signed `SUCP-IDENTITY-1` packages against an independently
+  supplied, complete JS-compatible SHA-256 identity fingerprint.
 - `SUCP-SESSION-1` offer/answer/finish/finish-ack handshake with matching
-  JWK shapes, canonical transcript bytes, signature inputs, HKDF labels and
-  HMAC confirmation messages.
+  WebCrypto JWK metadata, canonical transcript bytes, signature inputs,
+  HKDF labels and HMAC confirmations.
 - LINK signaling adapter for `payload.sucpHandshake` (`hello`, `answer`,
   `finish`, `finish-ack`).
-- Relay/P2P transport switching and suspend/reconnect lifecycle without
-  changing established session traffic keys.
-- Shared JavaScript/Rust golden vectors for canonical transcript encoding, Ed25519 signatures,
-  P-256 ECDH, identity fingerprint, SUCP session HKDF labels and confirmation HMACs.
-- In-memory sliding replay window and bounded event-ID deduplication.
+- JS-compatible encrypted session records: canonical AAD, AES-256-GCM,
+  directional keys, sequence-derived nonce, and in-session replay rejection.
+- Native `sucp-link-peer` integration peer. It joins the real LINK WebSocket
+  relay, publishes a signed Rust identity package, verifies a pinned JS peer,
+  completes the handshake, and exchanges encrypted records.
+- Shared JavaScript/Rust golden vectors for canonical JSON, Ed25519, P-256
+  ECDH, identity fingerprints, HKDF, confirmation HMACs and AES-GCM records.
+- Relay event-ID idempotency and sync replay suppression are exercised by the
+  mixed-runtime integration test.
+
+## Verification
+
+The CI pipeline runs `cargo test --workspace`, JS WebCrypto compatibility
+vectors, and a Playwright integration test with one browser JS client and one
+native Rust process connected to the same in-process LINK server/Relay. The
+existing two-browser suite separately tests WebRTC DataChannel, Relay fallback
+and browser reconnect delivery.
 
 ## Explicit non-claims and remaining work
 
 This is **not a production-ready or fully audited E2EE implementation**.
-There are not yet two independent Rust clients exchanging records over a live
-LINK relay/WebRTC transport. Rust session-record serialization, AES-GCM
-record integration, durable replay/inbox/outbox storage, restart recovery,
-ratcheting/key updates, and native/WASM client packaging remain incomplete.
-The browser's current session implementation is itself marked experimental;
-this Rust implementation preserves its v1 profile rather than upgrading it.
+The native Rust peer is currently an integration-test client, not a packaged
+end-user application. The mixed-runtime test exercises LINK signaling and
+encrypted records over Relay; it does not yet implement Rust WebRTC DataChannel.
 
-The JS/Rust compatibility tests verify the shared cryptographic primitives
-and transcript bytes. They do not substitute for a full mixed JS↔Rust
-two-client end-to-end test or independent cryptographic review.
-
-## Test
-
-From this directory, with Rust installed:
-
-```sh
-cargo test --workspace
-```
-
-The CI workflow also runs the JavaScript WebCrypto compatibility vectors
-against the same fixture used by the Rust tests.
+Rust replay/event deduplication is currently in memory. Durable Rust inbox and
+outbox transactions, crash/restart recovery, persistent sequence allocation,
+ratcheting/key updates, key rotation, native/WASM client packaging, and an
+independent cryptographic audit remain incomplete. The current JS session
+profile has epoch 0 and no forward secrecy; the Rust implementation preserves
+that v1 behavior rather than claiming stronger properties.
