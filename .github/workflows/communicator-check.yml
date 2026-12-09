@@ -41,3 +41,43 @@ jobs:
         run: npm test
       - name: Build production container
         run: docker build -f СВЯЗЬ/SINGULYAR-LINK-0.5.3/Dockerfile -t singulyar-link:ci СВЯЗЬ/SINGULYAR-LINK-0.5.3
+      - name: Live HTTP and WebSocket smoke test
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.5.3
+        env:
+          BASE_URL: https://singulyar-link.onrender.com
+        run: |
+          for i in $(seq 1 36); do
+            if curl --fail --silent --show-error "$BASE_URL/health" -o /tmp/health.json; then break; fi
+            sleep 10
+          done
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { WebSocket } from 'ws';
+          const base = process.env.BASE_URL;
+          const health = await (await fetch(base + '/health')).json();
+          assert.equal(health.status, 'ok');
+          const config = await (await fetch(base + '/config')).json();
+          assert.ok(config.iceServers.length > 0);
+          const wsUrl = base.replace(/^https:/, 'wss:') + '/ws';
+          const make = () => {
+            const ws = new WebSocket(wsUrl), inbox = [];
+            ws.on('message', data => inbox.push(JSON.parse(data.toString())));
+            return { ws, inbox, open: () => new Promise((r,j) => { ws.once('open',r); ws.once('error',j); }),
+              wait: async p => { const end=Date.now()+8000; while(Date.now()<end){const m=inbox.find(p);if(m)return m;await new Promise(r=>setTimeout(r,20));} throw Error('WebSocket timeout: '+JSON.stringify(inbox)); } };
+          };
+          const a=make(), b=make();
+          try {
+            await Promise.all([a.open(),b.open()]);
+            a.ws.send(JSON.stringify({type:'join',room:'CILAB2026',name:'CI-A'}));
+            const ja=await a.wait(m=>m.type==='joined');
+            b.ws.send(JSON.stringify({type:'join',room:'CILAB2026',name:'CI-B'}));
+            await b.wait(m=>m.type==='joined');
+            a.ws.send(JSON.stringify({type:'chat',text:'CI-LIVE-MESSAGE'}));
+            assert.equal((await b.wait(m=>m.type==='chat')).msg.text,'CI-LIVE-MESSAGE');
+            b.ws.send(JSON.stringify({type:'signal',to:ja.id,payload:{nonce:'CI-LIVE-SIGNAL'}}));
+            assert.equal((await a.wait(m=>m.type==='signal')).payload.nonce,'CI-LIVE-SIGNAL');
+            console.log('LIVE_SMOKE_PASS: health, config, WSS, two clients, chat, signal');
+          } finally {
+            for (const x of [a,b]) { try{x.ws.close();}catch{} }
+          }
+          NODE
