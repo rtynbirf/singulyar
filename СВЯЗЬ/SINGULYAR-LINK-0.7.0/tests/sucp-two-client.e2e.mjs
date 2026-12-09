@@ -22,6 +22,12 @@ try {
     const context = await browser.newContext();
     contexts.push(context);
     const page = await context.newPage();
+    // Host candidates are sufficient for two local browser contexts; remove public STUN
+    // so the test is deterministic and does not depend on third-party infrastructure.
+    await page.route("**/config", route => route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({ iceServers: [] })
+    }));
     page.on("pageerror", error => console.error("PAGE ERROR", name, error.message));
     await page.goto(base);
     return page;
@@ -63,17 +69,62 @@ try {
   await waitFor(alice, () => window.__singulyarSUCP.sessions.size === 1, "Alice activates session only after FINISH_ACK");
   await waitFor(bob, () => window.__singulyarSUCP.sessions.size === 1, "Bob activates authenticated session");
 
+  // Instrument the production event path without replacing its implementation.
+  for (const page of [alice, bob]) await page.evaluate(() => {
+    const client = window.__singulyarSUCP;
+    client.__e2eSent = [];
+    client.__e2eReceived = [];
+    const transmit = client.transmitEnvelope.bind(client);
+    client.transmitEnvelope = (envelope, peer) => {
+      client.__e2eSent.push(envelope.event_id);
+      return transmit(envelope, peer);
+    };
+    const receive = client.receive.bind(client);
+    client.receive = async (envelope, cursor) => {
+      if (envelope?.event_type === "message") client.__e2eReceived.push(envelope.event_id);
+      return receive(envelope, cursor);
+    };
+  });
+
+  // Require a real negotiated WebRTC DataChannel before testing transport fallback.
+  await waitFor(alice, () => [...window.__singulyarSUCP.rtc.values()].some(s => s.channel?.readyState === "open"),
+    "Alice has an open WebRTC DataChannel", 20000);
+  await waitFor(bob, () => [...window.__singulyarSUCP.rtc.values()].some(s => s.channel?.readyState === "open"),
+    "Bob has an open WebRTC DataChannel", 20000);
+
   // Use the production send form; the envelope is routed through LINK SUCP relay.
   const payload = "SUCP-E2E-" + crypto.randomUUID();
   await alice.fill("#sucpText", payload);
   await alice.locator("#sucpForm button[type=submit]").click();
   await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
   console.log("PASS: Bob decrypts Alice's SUCP message");
+  const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
+  await bob.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), firstEventId, { timeout: 10000 });
+  check(firstEventId, "sender recorded a stable event_id");
+  console.log("PASS: receiver recorded the identical event_id");
+
+  // Fault injection: close the real DataChannel, then send through the same production path.
+  await alice.evaluate(() => {
+    const state = [...window.__singulyarSUCP.rtc.values()].find(s => s.channel?.readyState === "open");
+    if (!state) throw new Error("no open DataChannel to fault");
+    state.channel.close();
+  });
+  await waitFor(alice, () => window.__singulyarSUCP.transport === "relay", "P2P failure switches sender to Relay");
+  const fallbackPayload = "SUCP-RELAY-FALLBACK-" + crypto.randomUUID();
+  await alice.fill("#sucpText", fallbackPayload);
+  await alice.locator("#sucpForm button[type=submit]").click();
+  await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), fallbackPayload, { timeout: 15000 });
+  const fallbackEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
+  await bob.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), fallbackEventId, { timeout: 10000 });
+  check(fallbackEventId !== firstEventId, "fallback delivery uses a distinct event_id");
+  console.log("PASS: Relay fallback delivered the event exactly once by event_id");
 
   // The LINK server stores ciphertext events; verify the relay has a persisted event.
   const stored = app.sucp.sync(await alice.evaluate(() => window.__singulyarSUCP.conversationId), 0, 100);
-  check(stored.some(item => item.envelope?.event_type === "message"), "local SUCP relay persisted the opaque message event");
+  check(stored.filter(item => item.envelope?.event_type === "message").length >= 2, "local SUCP relay persisted both message events");
   check(stored.every(item => typeof item.envelope?.ciphertext === "string"), "relay records ciphertext envelopes only");
+  const relayIds = stored.map(item => item.envelope.event_id);
+  check(new Set(relayIds).size === relayIds.length, "Relay event_id index contains no duplicate deliveries");
 
   console.log("SUCP TWO-CLIENT E2E: PASS");
 } finally {
