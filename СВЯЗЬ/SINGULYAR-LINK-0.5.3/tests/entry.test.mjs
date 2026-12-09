@@ -25,7 +25,7 @@ test('PWA scope and icons are relative to the installed subpath', () => {
 });
 
 test('direct mode opens the serverless peer-to-peer panel', () => {
-  assert.match(app, /get\\('mode'\\) === 'direct'/);
+  assert.match(app, /get\\(\"mode\"\\) === \"direct\"/);
   assert.match(app, /direct\\.open = true/);
   assert.match(html, /id=\\"duet\\"/);
 });
