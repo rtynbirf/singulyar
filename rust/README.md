@@ -1,25 +1,38 @@
 # SINGULYAR Rust Core
 
-This workspace is the first shared, transport-neutral Rust foundation for SUCP.
+Shared transport-neutral SUCP primitives and the first Rust implementation of
+the existing JavaScript `SUCP-SESSION-1` handshake profile.
 
-## Current scope
+## Implemented
 
-- Validates URL-safe session and event identifiers.
-- Defines a transport-independent encrypted-event envelope.
-- Provides an in-memory sliding replay window.
-- Provides bounded in-process event-id deduplication.
-- Models session lifecycle and Relay/P2P transport switching.
-- Includes unit tests for those primitives.
+- Ed25519 signatures and verification.
+- P-256 ECDH, HKDF-SHA-256 and AES-256-GCM primitives.
+- Verification of signed `SUCP-IDENTITY-1` key packages against an
+  independently supplied, complete JS-compatible SHA-256 identity fingerprint.
+- `SUCP-SESSION-1` offer/answer/finish/finish-ack handshake with matching
+  JWK shapes, canonical transcript bytes, signature inputs, HKDF labels and
+  HMAC confirmation messages.
+- LINK signaling adapter for `payload.sucpHandshake` (`hello`, `answer`,
+  `finish`, `finish-ack`).
+- Relay/P2P transport switching and suspend/reconnect lifecycle without
+  changing established session traffic keys.
+- Shared JavaScript/Rust golden vectors for canonical transcript encoding,
+  P-256 ECDH, identity fingerprint and all SUCP session HKDF labels.
+- In-memory sliding replay window and bounded event-ID deduplication.
 
-## Explicit non-claims
+## Explicit non-claims and remaining work
 
-This is **not yet an E2EE implementation**. It does not implement identity signatures,
-authenticated key exchange, HKDF, AEAD encryption/decryption, persistent replay state,
-durable inbox/outbox, WebRTC, LINK signaling, or a native/WASM client. The event payload
-is expected to already be ciphertext from a future audited session layer.
+This is **not a production-ready or fully audited E2EE implementation**.
+There are not yet two independent Rust clients exchanging records over a live
+LINK relay/WebRTC transport. Rust session-record serialization, AES-GCM
+record integration, durable replay/inbox/outbox storage, restart recovery,
+ratcheting/key updates, and native/WASM client packaging remain incomplete.
+The browser's current session implementation is itself marked experimental;
+this Rust implementation preserves its v1 profile rather than upgrading it.
 
-The replay window and deduplicator are in-memory only. Exactly-once delivery across
-process restarts requires a transactional persistent store and idempotent event commit.
+The JS/Rust compatibility tests verify the shared cryptographic primitives
+and transcript bytes. They do not substitute for a full mixed JS↔Rust
+two-client end-to-end test or independent cryptographic review.
 
 ## Test
 
@@ -29,4 +42,5 @@ From this directory, with Rust installed:
 cargo test --workspace
 ```
 
-The workspace currently has no third-party dependencies.
+The CI workflow also runs the JavaScript WebCrypto compatibility vectors
+against the same fixture used by the Rust tests.
