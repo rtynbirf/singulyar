@@ -7,6 +7,7 @@ on:
       - feat/rust-core-foundation
     paths:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
+      - "rust/**"
       - ".github/workflows/sucp-two-client-e2e.yml"
   pull_request:
     paths:
