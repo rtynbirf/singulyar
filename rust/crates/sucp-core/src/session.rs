@@ -293,6 +293,31 @@ mod tests {
     use ed25519_dalek::SigningKey;
 
     fn pubkey(seed: [u8; 32]) -> [u8; 32] { SigningKey::from_bytes(&seed).verifying_key().to_bytes() }
+    fn trusted_identity(seed: [u8;32], scalar: u8) -> TrustedIdentity {
+        let secret = SecretKey::from_slice(&[scalar;32]).unwrap();
+        let ecdh = p256_jwk(&secret).unwrap();
+        let signing = identity_jwk(&seed);
+        let payload = json!({"protocol":"SUCP-IDENTITY-1","publicKey":ecdh,"signingPublicKey":signing});
+        let proof = json!({"algorithm":"Ed25519","publicKey":signing,
+            "signature":sign_seed(&seed,&canonical(&payload).unwrap())});
+        let expected = fingerprint_for_keys(&ecdh,&signing).unwrap();
+        TrustedIdentity::from_signed_key_package(payload,proof,&expected).unwrap()
+    }
+
+    #[test]
+    fn fingerprint_pin_rejects_wrong_fingerprint_and_tampered_identity_package() {
+        let secret = SecretKey::from_slice(&[2u8;32]).unwrap();
+        let ecdh = p256_jwk(&secret).unwrap();
+        let signing = identity_jwk(&[2u8;32]);
+        let payload = json!({"protocol":"SUCP-IDENTITY-1","publicKey":ecdh,"signingPublicKey":signing});
+        let proof = json!({"algorithm":"Ed25519","publicKey":signing,
+            "signature":sign_seed(&[2u8;32],&canonical(&payload).unwrap())});
+        assert_eq!(TrustedIdentity::from_signed_key_package(payload.clone(),proof.clone(),&"00".repeat(32)),
+            Err(SessionError::Authentication));
+        let bad_proof = json!({"algorithm":"Ed25519","publicKey":signing,"signature":STANDARD.encode([0u8;64])});
+        assert_eq!(TrustedIdentity::from_signed_key_package(payload,bad_proof,&fingerprint_for_keys(&ecdh,&signing).unwrap()),
+            Err(SessionError::Authentication));
+    }
 
     #[test]
     fn rust_offer_answer_transcript_is_byte_identical_to_js_fixture() {
@@ -335,9 +360,9 @@ mod tests {
 
     #[test]
     fn two_peers_complete_js_profile_handshake_and_derive_opposite_traffic_keys() {
-        let mut a = Session::new_initiator([1;32], pubkey([2;32]),
+        let mut a = Session::new_initiator([1;32], trusted_identity([2;32],2),
             json!({"conversationId":"conv_demo","initiatorDevice":"dev_a","responderDevice":"dev_b"}));
-        let mut b = Session::new_responder([2;32], pubkey([1;32]));
+        let mut b = Session::new_responder([2;32], trusted_identity([1;32],1));
         let offer = a.create_offer().unwrap();
         let (answer, responder_finish) = b.accept_offer(offer).unwrap();
         let initiator_finish = a.finish_offer(answer, &responder_finish).unwrap();
@@ -354,8 +379,8 @@ mod tests {
 
     #[test]
     fn pretrusted_identity_rejects_mitm_offer() {
-        let mut responder = Session::new_responder([2;32], pubkey([1;32]));
-        let mut attacker = Session::new_initiator([9;32], pubkey([2;32]), json!({"conversationId":"x"}));
+        let mut responder = Session::new_responder([2;32], trusted_identity([1;32],1));
+        let mut attacker = Session::new_initiator([9;32], trusted_identity([2;32],2), json!({"conversationId":"x"}));
         assert_eq!(responder.accept_offer(attacker.create_offer().unwrap()), Err(SessionError::Authentication));
     }
 
