@@ -66,7 +66,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -81,9 +81,12 @@ class SUCPClient {
     $("sucpVerify").onclick=async()=>{const v=$("sucpCompare").value.toLowerCase().replace(/\s+/g,"");const peer=[...this.peers.values()].find(p=>p.fingerprint.toLowerCase().replace(/\s+/g,"")===v);if(!peer){$("sucpVerifyResult").textContent="Совпадений нет. Вставь полный отпечаток обнаруженного собеседника, сверенный по независимому каналу.";return;}peer.verified=true;await this.vault.put("peer:"+peer.device,peer);$("sucpVerifyResult").textContent="Отпечаток совпал с ключом "+peer.name+". Устройство отмечено проверенным.";this.renderPeers();};
     $("sucpForm").onsubmit=e=>{e.preventDefault();this.sendText($("sucpText").value.trim()).catch(err=>this.status("Ошибка: "+err.message));};
     await this.restore();
+    await this.loadRtcConfig();
     this.connect();
   }
   status(s){const el=$("sucpStatus");if(el)el.textContent=s;}
+  async loadRtcConfig(){try{const r=await fetch("/config",{cache:"no-store"});if(r.ok){const cfg=await r.json();if(Array.isArray(cfg.iceServers)&&cfg.iceServers.length)this.iceServers=cfg.iceServers;}}catch{}}
+  rtcConfig(){return {iceServers:this.iceServers};}
   connect(){
     const url=(location.protocol==="https:"?"wss:":"ws:")+"//"+location.host+"/ws";
     const ws=new WebSocket(url);this.ws=ws;
@@ -114,7 +117,7 @@ class SUCPClient {
     this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});
   }
   async receive(envelope,cursor){
-    if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return;
+    if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return;\n    if(this.seenEvents.has(envelope.event_id)||await this.vault.get("message:"+envelope.event_id))return;\n    this.seenEvents.add(envelope.event_id);
     this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);
     if(envelope.event_type==="key-package"){
       try{
@@ -123,7 +126,7 @@ class SUCPClient {
         const prior=this.peers.get(raw.device);
         if(prior && prior.fingerprint!==raw.fingerprint){this.status("ОТКЛОНЕНО: ключ устройства изменился; требуется повторная проверка");this.peers.set(raw.device,{...raw,verified:false});}
         else this.peers.set(raw.device,{...raw,verified:!!prior?.verified});
-        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.renderPeers();
+        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.renderPeers();\n        if(this.peers.get(raw.device).verified){this.startRtc(this.peers.get(raw.device)).catch(e=>this.status("P2P: "+e.message));}
       }catch{}
       return;
     }
@@ -137,14 +140,18 @@ class SUCPClient {
       this.renderMessage(peer.name,text,false);
     }catch{this.status("Не удалось расшифровать: ключ/метаданные не совпадают");}
   }
-  rtcConfig(){return {iceServers:[{urls:"stun:stun.l.google.com:19302"}]};}
   async startRtc(peer){
-    if(!window.RTCPeerConnection || !peer?.linkId || this.rtc.has(peer.device))return;
-    const pc=new RTCPeerConnection(this.rtcConfig());const state={pc,channel:null,peer};this.rtc.set(peer.device,state);
-    const dc=pc.createDataChannel("sucp-v1",{ordered:true});this.attachDataChannel(state,dc);
-    pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};
-    pc.onconnectionstatechange=()=>{if(["failed","closed"].includes(pc.connectionState)){state.channel=null;this.transport="relay";this.status("P2P недоступен · автоматический Relay");}else if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P канал активен");}};
-    const offer=await pc.createOffer();await pc.setLocalDescription(offer);this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"offer",description:pc.localDescription}}});
+    if(!window.RTCPeerConnection || !peer?.linkId || !peer.verified || this.rtc.has(peer.device) || this.rtcStarting.has(peer.device))return;
+    // Deterministic initiator avoids simultaneous-offer glare.
+    if(this.device.localeCompare(peer.device)>0)return;
+    this.rtcStarting.add(peer.device);
+    try{
+      const pc=new RTCPeerConnection(this.rtcConfig());const state={pc,channel:null,peer,remoteReady:false,iceQueue:[]};this.rtc.set(peer.device,state);
+      const dc=pc.createDataChannel("sucp-v1",{ordered:true});this.attachDataChannel(state,dc);
+      pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};
+      pc.onconnectionstatechange=()=>{if(["failed","closed","disconnected"].includes(pc.connectionState)){state.channel=null;this.transport="relay";this.status("P2P потерян · сообщения дублируются через Relay");}else if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P DataChannel активен");}};
+      const offer=await pc.createOffer();await pc.setLocalDescription(offer);this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"offer",description:pc.localDescription}}});
+    }finally{this.rtcStarting.delete(peer.device);}
   }
   attachDataChannel(state,dc){state.channel=dc;dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");};dc.onclose=()=>{state.channel=null;this.transport="relay";this.status("P2P потерян · Relay активен");};dc.onerror=()=>{state.channel=null;this.transport="relay";};dc.onmessage=e=>{try{const packet=JSON.parse(e.data);if(packet.kind==="envelope")this.receive(packet.envelope,0).catch(err=>this.status(err.message));}catch{}};}
   async onRtcSignal(from,payload){
@@ -156,7 +163,7 @@ class SUCPClient {
     }else if(payload.kind==="answer"&&state){await state.pc.setRemoteDescription(payload.description);}
     else if(payload.kind==="ice"&&state){try{await state.pc.addIceCandidate(payload.candidate);}catch{}}
   }
-  transmitEnvelope(envelope,peer){const state=this.rtc.get(peer.device);if(state?.channel?.readyState==="open"){try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));return "p2p";}catch{}}this.send({type:"sucp:publish",envelope});return "relay";}
+  transmitEnvelope(envelope,peer){const state=this.rtc.get(peer.device);let p2p=false;if(state?.channel?.readyState==="open"){try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));p2p=true;}catch{state.channel=null;}}\n    // Always enqueue the same event at Relay: it is the offline mailbox and the deduplication authority.\n    this.send({type:"sucp:publish",envelope});return p2p?"p2p+relay":"relay";}
   renderPeers(){
     const el=$("sucpPeers");if(!el)return;
     el.textContent="Участники SUCP: "+[...this.peers.values()].map(p=>p.name+" · "+p.fingerprint+(p.verified?" ✓ проверен":" · НЕ ПРОВЕРЕН")).join(" | ");
@@ -171,7 +178,7 @@ class SUCPClient {
     const meta={...this.baseMeta("message"),content_type:"text/plain; charset=utf-8",created_at:Date.now()};
     const envelope=await encryptMessage({privateKey:this.identity.privateKey,peerPublicKey:peer.publicKey,metadata:meta,plaintext:text});
     const via=this.transmitEnvelope(envelope,peer);
-    if(via==="relay")this.status("Сообщение отправлено через Relay · ожидание подтверждения");else this.status("Сообщение передано по P2P DataChannel");
+    if(via==="relay")this.status("Сообщение поставлено в Relay · ожидание подтверждения");else this.status("Сообщение отправлено по P2P и поставлено в Relay для гарантии доставки");
     await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
     this.renderMessage("Вы",text,true);$("sucpText").value="";
   }
