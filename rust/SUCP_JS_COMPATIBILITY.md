@@ -1,7 +1,7 @@
 # SUCP JavaScript ↔ Rust compatibility contract (working draft)
 
 This document records the wire contract implemented by the existing
-`СВЯЗЬ/SINGУЛЯР-LINK-0.7.0/public/sucp-client.js` and `sucp-crypto.js`, and
+`СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-client.js` and `sucp-crypto.js`, and
 the corresponding Rust session and LINK signaling adapter. Shared golden
 vectors are executed by both JavaScript WebCrypto and RustCrypto tests. This
 does not claim a complete mixed-runtime LINK relay/WebRTC deployment or
