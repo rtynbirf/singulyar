@@ -57,7 +57,8 @@ export function createSUCPStore({ maxPerConversation = 500, filePath = null } = 
   if (filePath && fs.existsSync(filePath)) {
     const saved = JSON.parse(fs.readFileSync(filePath, "utf8"));
     if (saved.version !== 1 || !Array.isArray(saved.conversations)) throw new Error("Unsupported SUCP mailbox snapshot");
-    for (const [conversationId, roomId] of saved.bindings || []) { if (ID.test(conversationId) && /^[A-Z0-9_-]{6,32}$/.test(roomId)) bindings.set(conversationId, roomId); }\n    for (const [conversationId, items] of saved.conversations) {
+    for (const [conversationId, roomId] of saved.bindings || []) { if (ID.test(conversationId) && /^[A-Z0-9_-]{6,32}$/.test(roomId)) bindings.set(conversationId, roomId); }
+    for (const [conversationId, items] of saved.conversations) {
       if (!ID.test(conversationId) || !Array.isArray(items)) continue;
       const valid = items.filter(x => x && Number.isSafeInteger(x.cursor) && !validateEnvelope(x.envelope)).slice(-maxPerConversation);
       conversations.set(conversationId, valid.map(x => structuredClone(x)));
@@ -65,7 +66,17 @@ export function createSUCPStore({ maxPerConversation = 500, filePath = null } = 
     }
   }
 
-  function bindRoom(conversationId, roomId) {\n    if (!ID.test(conversationId || "") || !/^[A-Z0-9_-]{6,32}$/.test(roomId || "")) return false;\n    const prior = bindings.get(conversationId);\n    if (prior && prior !== roomId) return false;\n    if (!prior) { bindings.set(conversationId, roomId); try { persist(); } catch (e) { bindings.delete(conversationId); persistError = e.message; return false; } }\n    return true;\n  }\n\n  function getRoom(conversationId) { return bindings.get(conversationId) || null; }\n\n  function publish(envelope) {
+  function bindRoom(conversationId, roomId) {
+    if (!ID.test(conversationId || "") || !/^[A-Z0-9_-]{6,32}$/.test(roomId || "")) return false;
+    const prior = bindings.get(conversationId);
+    if (prior && prior !== roomId) return false;
+    if (!prior) { bindings.set(conversationId, roomId); try { persist(); } catch (e) { bindings.delete(conversationId); persistError = e.message; return false; } }
+    return true;
+  }
+
+  function getRoom(conversationId) { return bindings.get(conversationId) || null; }
+
+  function publish(envelope) {
     const error = validateEnvelope(envelope);
     if (error) return { ok: false, error };
     const prior = ids.get(envelope.event_id);
