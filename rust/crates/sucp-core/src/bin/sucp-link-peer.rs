@@ -10,6 +10,7 @@ use std::io::{self, Write};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sucp_core::link::LinkSession;
 use sucp_core::session::{create_identity_key_package, TrustedIdentity};
+use sucp_core::TransportKind;
 use tungstenite::{connect, Message};
 
 fn emit(value: Value) {
@@ -131,6 +132,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "joined" => {
                 own_link_id=value["id"].as_str().ok_or("LINK id missing")?.to_owned();
                 if reconnecting {
+                    if let Some(session)=link.as_mut() { session.reconnect(TransportKind::Relay)?; }
                     send(&mut socket,json!({"type":"sucp:sync","conversation_id":conversation,"after":0,"limit":100}))?;
                     emit(json!({"type":"reconnected","link_id":own_link_id}));
                 } else {
@@ -200,6 +202,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 emit(json!({"type":"duplicate_accepted","event_id":value["event_id"]}));
                 if sent_record && !reconnecting {
                     reconnecting=true;
+                    if let Some(session)=link.as_mut() { session.transport_lost()?; }
                     socket.close(None)?;
                     emit(json!({"type":"disconnected"}));
                     // Give the JS peer time to publish while this Rust socket is offline.
