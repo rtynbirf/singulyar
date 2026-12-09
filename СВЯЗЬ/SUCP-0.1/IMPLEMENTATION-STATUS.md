@@ -1,0 +1,34 @@
+# SUCP 0.1 — implementation status
+
+Updated: 2026-12-09
+
+## Implemented in LINK 0.7.0
+
+- server/sucp/store.mjs: strict envelope shape validation, bounded opaque-envelope storage, monotonically increasing per-conversation cursor, event-id deduplication and collision rejection.
+- server/index.mjs: WebSocket events sucp:publish and sucp:sync; accepted events are relayed as sucp:event; server does not decode ciphertext or add SUCP envelopes to the legacy plaintext chat history.
+- SUCP conversation IDs are bound to the LINK room where first published; sync and later publish from another room are rejected.
+- WebSocket max frame is 512 KiB; SUCP ciphertext string is capped at 256 KiB.
+- tests/hub.test.mjs: two independent WebSocket clients join the same room, one publishes an opaque envelope, the other receives it and syncs it; duplicate event IDs are idempotent; malformed empty ciphertext is rejected.
+- package check script includes syntax validation of the SUCP relay module. The existing test script already runs hub.test.mjs.
+
+## Protocol client wire shape
+
+Publish: { type: sucp:publish, envelope: <validated SUCP envelope> }
+
+Sync: { type: sucp:sync, conversation_id: <id>, after: <cursor>, limit: <1..100> }
+
+## Explicitly NOT implemented / not to be claimed
+
+This is the first opaque relay/store-and-forward slice, NOT a complete secure messaging protocol.
+
+- No cryptographic encryption/decryption or key agreement is performed by LINK yet. The client must not send plaintext; client-side E2EE is the next gate.
+- No account/device authentication, sender signature verification, device manifest, QR/SAS verification, revocation or key transparency yet. Current sender fields are untrusted claims.
+- The room membership is currently the LINK room-code model, not cryptographic authorization. Any joined room member can receive the relayed ciphertext.
+- Store is in-memory only; restart loses SUCP events. Durable encrypted persistence and retention/expiry are next.
+- The suite string is descriptive metadata, not proof that the named cipher was used.
+- Group MLS, Signal-compatible 1:1 sessions, attachment encryption, receipts and ratchet state are not implemented.
+- No two-device, cross-network, Safari/iOS, Android or TURN integration run has yet been confirmed by this commit.
+
+## Verification
+
+A new CI run is triggered by each commit. Treat it as pending until the run for the exact latest main SHA completes successfully. The automated test proves two WebSocket clients against one local server process; it does not prove physical-device interoperability or internet/NAT traversal.
