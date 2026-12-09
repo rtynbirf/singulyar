@@ -217,6 +217,17 @@ export async function verifySessionConfirmation(session, confirmation) {
   return crypto.subtle.verify("HMAC", session.confirmKey, unb64(confirmation), enc.encode("initiator|" + session.transcriptHash));
 }
 
+export async function createSessionFinishAck(session) {
+  if (!session?.confirmKey || session.role !== "responder") throw new Error("Only the responder can acknowledge FINISH");
+  return b64(await crypto.subtle.sign("HMAC", session.confirmKey, enc.encode("finish-ack|responder|" + session.transcriptHash)));
+}
+export async function verifySessionFinishAck(session, acknowledgement) {
+  if (!session?.confirmKey || session.role !== "initiator" || typeof acknowledgement !== "string") return false;
+  try {
+    return await crypto.subtle.verify("HMAC", session.confirmKey, unb64(acknowledgement), enc.encode("finish-ack|responder|" + session.transcriptHash));
+  } catch { return false; }
+}
+
 export const securityStatus = Object.freeze({
   status: "experimental",
   forwardSecrecy: false,
