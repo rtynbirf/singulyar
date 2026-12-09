@@ -93,7 +93,11 @@ try{
   await js.locator("#sucpForm button[type=submit]").click();
   const jsEventId=await js.evaluate(()=>window.__singulyarSUCP.__e2eSent.at(-1));
   check(!!jsEventId,"JS event has a stable event_id while Rust is disconnected");
-  const queuedAtRelay=app.sucp.sync(local.conversationId,0,100).some(x=>x.envelope.event_id===jsEventId);
+  let queuedAtRelay=false;
+  for(let attempt=0;attempt<80&&!queuedAtRelay;attempt++){
+    queuedAtRelay=app.sucp.sync(local.conversationId,0,100).some(x=>x.envelope.event_id===jsEventId);
+    if(!queuedAtRelay)await new Promise(resolve=>setTimeout(resolve,25));
+  }
   check(queuedAtRelay,"LINK Relay persists the JS ciphertext before Rust reconnects");
   await waitRust("reconnected");
   const rustReceived=await waitRust("received");
