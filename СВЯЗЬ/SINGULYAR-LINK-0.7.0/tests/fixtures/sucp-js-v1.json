@@ -1,0 +1,26 @@
+{
+  "profile": "SUCP-JS-COMPAT-1",
+  "source": "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-crypto.js",
+  "canonical_json": [
+    {
+      "name": "nested-object-order",
+      "value": {"z": 1, "a": {"y": true, "b": "связь"}, "list": [3, null, "x"]},
+      "canonical": "{\"a\":{\"b\":\"связь\",\"y\":true},\"list\":[3,null,\"x\"],\"z\":1}"
+    },
+    {
+      "name": "aad-for-message",
+      "value": {"protocol":"sucp","version":1,"conversation_id":"conv_demo","event_id":"evt_demo_001","sender_account":"acct_a","sender_device":"dev_a","scope":{"kind":"group","group_id":"conv_demo","epoch":0},"event_type":"message","content_type":"text/plain"},
+      "canonical": "{\"content_type\":\"text/plain\",\"conversation_id\":\"conv_demo\",\"event_id\":\"evt_demo_001\",\"event_type\":\"message\",\"protocol\":\"sucp\",\"scope\":{\"epoch\":0,\"group_id\":\"conv_demo\",\"kind\":\"group\"},\"sender_account\":\"acct_a\",\"sender_device\":\"dev_a\",\"version\":1}"
+    },
+    {
+      "name": "session-transcript-shape",
+      "value": {"protocol":"SUCP-SESSION-1","offer":{"protocol":"SUCP-SESSION-1","sessionId":"session_demo","nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","context":{"conversationId":"conv_demo","initiatorDevice":"dev_a","responderDevice":"dev_b"},"ephemeralPublicKey":{"crv":"P-256","kty":"EC","x":"AQ","y":"Ag"},"signingPublicKey":{"crv":"Ed25519","kty":"OKP","x":"Aw"}},"answer":{"protocol":"SUCP-SESSION-1","sessionId":"session_demo","offerNonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","nonce":"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=","ephemeralPublicKey":{"crv":"P-256","kty":"EC","x":"BA","y":"BQ"},"signingPublicKey":{"crv":"Ed25519","kty":"OKP","x":"Bg"}}},
+      "canonical": "{\"answer\":{\"ephemeralPublicKey\":{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"BA\",\"y\":\"BQ\"},\"nonce\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"offerNonce\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\",\"protocol\":\"SUCP-SESSION-1\",\"sessionId\":\"session_demo\",\"signingPublicKey\":{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"Bg\"}},\"offer\":{\"context\":{\"conversationId\":\"conv_demo\",\"initiatorDevice\":\"dev_a\",\"responderDevice\":\"dev_b\"},\"ephemeralPublicKey\":{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"AQ\",\"y\":\"Ag\"},\"nonce\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\",\"protocol\":\"SUCP-SESSION-1\",\"sessionId\":\"session_demo\",\"signingPublicKey\":{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"Aw\"}},\"protocol\":\"SUCP-SESSION-1\"}"
+    }
+  ],
+  "notes": [
+    "These are canonicalization/interoperability vectors, not private-key or signature fixtures.",
+    "The session transcript object shape matches sessionTranscript(offer, answer) in sucp-crypto.js.",
+    "No ephemeral private JWK is present in any wire fixture."
+  ]
+}
