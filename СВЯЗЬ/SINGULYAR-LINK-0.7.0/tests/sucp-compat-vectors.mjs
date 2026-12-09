@@ -64,7 +64,7 @@ const edPrivate = await crypto.subtle.importKey("jwk",{
 },{name:"Ed25519"},false,["sign"]);
 const edSignature = new Uint8Array(await crypto.subtle.sign("Ed25519",edPrivate,new TextEncoder().encode(ed.message_utf8)));
 assert.equal(Buffer.from(edSignature).toString("base64"),ed.signature_base64);
-console.log(`SUCP JS/Rust compatibility vectors: ${fixture.canonical_json.length} canonical + Ed25519 + P-256 ECDH + identity fingerprint + HKDF + HMAC confirmation vectors passed`);
+console.log(`SUCP JS/Rust compatibility vectors: ${fixture.canonical_json.length} canonical + Ed25519 + P-256 ECDH + identity fingerprint + HKDF + HMAC confirmation + AES-GCM session-record vectors passed`);
 
 const recordVector = fixture.session_record;
 const recordKey = await crypto.subtle.importKey("raw",hexBytes(recordVector.key_hex),{name:"AES-GCM"},false,["encrypt","decrypt"]);
