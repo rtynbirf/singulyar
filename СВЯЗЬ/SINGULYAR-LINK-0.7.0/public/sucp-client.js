@@ -111,7 +111,15 @@ class SUCPClient {
     const ws=new WebSocket(url);this.ws=ws;
     ws.onopen=()=>ws.send(JSON.stringify({type:"join",room:this.room,name:this.name+" · SUCP",needs:{}}));
     ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch{return}this.onMessage(m).catch(e=>this.status("Обработка: "+e.message));};
-    ws.onclose=()=>{this.status("SUCP отключён; повторное подключение…");setTimeout(()=>this.connect(),1800);};
+    ws.onclose=()=>{
+      this.status("SUCP отключён; повторное подключение…");
+      const retry=()=>{
+        if(this.ws!==ws)return;
+        if(!navigator.onLine){window.addEventListener("online",retry,{once:true});return;}
+        this.connect();
+      };
+      setTimeout(retry,1800);
+    };
     ws.onerror=()=>this.status("Ошибка сетевого канала SUCP");
   }
   send(o){if(this.ws?.readyState!==WebSocket.OPEN)throw new Error("Нет соединения с релеем");this.ws.send(JSON.stringify(o));}
