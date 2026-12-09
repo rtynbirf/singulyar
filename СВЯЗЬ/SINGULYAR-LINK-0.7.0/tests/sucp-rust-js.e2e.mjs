@@ -45,7 +45,7 @@ try{
 
   rust=spawn(binary,[
     `ws://127.0.0.1:${port}/ws`,local.room,local.conversationId,local.device,
-    local.fingerprint,"000000000000000000000000","Native Rust client"
+    local.fingerprint,"------------------------","Native Rust client"
   ],{stdio:["ignore","pipe","pipe"]});
   let stdout="";
   rust.stdout.setEncoding("utf8");
@@ -56,7 +56,7 @@ try{
   rust.stderr.setEncoding("utf8");
   rust.stderr.on("data",chunk=>console.error("RUST STDERR",chunk.trim()));
   const identity=await waitRust("identity");
-  check(identity.device==="000000000000000000000000","Rust peer joined LINK using an independent device identity");
+  check(identity.device==="------------------------","Rust peer joined LINK using an independent device identity");
   await waitPage(js,()=>window.__singulyarSUCP.peers.size===1,"JavaScript discovers the Rust identity package through Relay");
   const rustPeer=await js.evaluate(()=>[...window.__singulyarSUCP.peers.values()][0]);
   check(rustPeer.fingerprint===identity.fingerprint,"JavaScript verifies Rust Ed25519 package and fingerprint");
