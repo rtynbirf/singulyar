@@ -76,8 +76,12 @@ impl TrustedIdentity {
         verify_sig(&signing_bytes, &canonical(&payload)?, signature)?;
         peer_sec1(&ecdh)?;
         let fingerprint = fingerprint_for_keys(&ecdh, &signing)?;
-        let supplied: String = expected_fingerprint.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect();
-        if supplied != fingerprint.replace(' ', "") { return Err(SessionError::Authentication); }
+        let normalize = |s: &str| s.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect::<String>();
+        let supplied = normalize(expected_fingerprint);
+        let package_fingerprint = payload["fingerprint"].as_str().ok_or(SessionError::InvalidMessage)?;
+        if supplied != fingerprint.replace(' ', "") || normalize(package_fingerprint) != fingerprint.replace(' ', "") {
+            return Err(SessionError::Authentication);
+        }
         Ok(Self { ecdh_public_key: ecdh, signing_public_key: signing, signing_bytes, fingerprint })
     }
     pub fn fingerprint(&self) -> &str { &self.fingerprint }
@@ -300,10 +304,10 @@ mod tests {
         let secret = SecretKey::from_slice(&[scalar;32]).unwrap();
         let ecdh = p256_jwk(&secret).unwrap();
         let signing = identity_jwk(&seed);
-        let payload = json!({"protocol":"SUCP-IDENTITY-1","publicKey":ecdh,"signingPublicKey":signing});
+        let expected = fingerprint_for_keys(&ecdh,&signing).unwrap();
+        let payload = json!({"protocol":"SUCP-IDENTITY-1","publicKey":ecdh,"signingPublicKey":signing,"fingerprint":expected});
         let proof = json!({"algorithm":"Ed25519","publicKey":signing,
             "signature":sign_seed(&seed,&canonical(&payload).unwrap())});
-        let expected = fingerprint_for_keys(&ecdh,&signing).unwrap();
         TrustedIdentity::from_signed_key_package(payload,proof,&expected).unwrap()
     }
 
@@ -322,13 +326,14 @@ mod tests {
         let secret = SecretKey::from_slice(&[2u8;32]).unwrap();
         let ecdh = p256_jwk(&secret).unwrap();
         let signing = identity_jwk(&[2u8;32]);
-        let payload = json!({"protocol":"SUCP-IDENTITY-1","publicKey":ecdh,"signingPublicKey":signing});
+        let fingerprint = fingerprint_for_keys(&ecdh,&signing).unwrap();
+        let payload = json!({"protocol":"SUCP-IDENTITY-1","publicKey":ecdh,"signingPublicKey":signing,"fingerprint":fingerprint});
         let proof = json!({"algorithm":"Ed25519","publicKey":signing,
             "signature":sign_seed(&[2u8;32],&canonical(&payload).unwrap())});
         assert_eq!(TrustedIdentity::from_signed_key_package(payload.clone(),proof.clone(),&"00".repeat(32)),
             Err(SessionError::Authentication));
         let bad_proof = json!({"algorithm":"Ed25519","publicKey":signing,"signature":STANDARD.encode([0u8;64])});
-        assert_eq!(TrustedIdentity::from_signed_key_package(payload,bad_proof,&fingerprint_for_keys(&ecdh,&signing).unwrap()),
+        assert_eq!(TrustedIdentity::from_signed_key_package(payload,bad_proof,&fingerprint),
             Err(SessionError::Authentication));
     }
 
