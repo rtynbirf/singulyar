@@ -24,7 +24,8 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const HISTORY = 60;
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
-  const sucp = createSUCPStore({ maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500) });\n  const sucpRooms = new Map(); // conversation_id -> joined LINK room (routing scope only)
+  const sucp = createSUCPStore({ maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500) });
+  const sucpRooms = new Map(); // conversation_id -> joined LINK room (routing scope only)
 
   const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
   if (env.TURN_URL) iceServers.push({ urls: env.TURN_URL.split(","), username: env.TURN_USER, credential: env.TURN_PASS });
@@ -137,7 +138,26 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       try { m = JSON.parse(raw.toString()); } catch { return send(ws, { type: "error", message: "bad json" }); }
       const room = c.room && rooms.get(c.room);
 
-      switch (m.type) {\n        case "sucp:publish": {\n          if (!room) return;\n          const conversationId = String(m.envelope?.conversation_id || "");\n          const boundRoom = sucpRooms.get(conversationId);\n          if (boundRoom && boundRoom !== c.room) return send(ws, { type: "sucp:error", error: "conversation room mismatch" });\n          const result = sucp.publish(m.envelope);\n          if (!result.ok) return send(ws, { type: "sucp:error", error: result.error });\n          sucpRooms.set(conversationId, c.room);\n          // Relay opaque ciphertext only; never decode or append it to legacy plaintext history.\n          broadcast(room, { type: "sucp:event", cursor: result.cursor, envelope: m.envelope }, c.id);\n          return send(ws, { type: "sucp:accepted", event_id: m.envelope.event_id, cursor: result.cursor, duplicate: result.duplicate });\n        }\n        case "sucp:sync": {\n          if (!room) return;\n          const conversationId = String(m.conversation_id || "");\n          if (sucpRooms.get(conversationId) !== c.room) return send(ws, { type: "sucp:error", error: "conversation not available in this room" });\n          const events = sucp.sync(conversationId, m.after || 0, m.limit || 100);\n          return send(ws, { type: "sucp:sync-result", conversation_id: conversationId, events });\n        }
+      switch (m.type) {
+        case "sucp:publish": {
+          if (!room) return;
+          const conversationId = String(m.envelope?.conversation_id || "");
+          const boundRoom = sucpRooms.get(conversationId);
+          if (boundRoom && boundRoom !== c.room) return send(ws, { type: "sucp:error", error: "conversation room mismatch" });
+          const result = sucp.publish(m.envelope);
+          if (!result.ok) return send(ws, { type: "sucp:error", error: result.error });
+          sucpRooms.set(conversationId, c.room);
+          // Relay opaque ciphertext only; never decode or append it to legacy plaintext history.
+          broadcast(room, { type: "sucp:event", cursor: result.cursor, envelope: m.envelope }, c.id);
+          return send(ws, { type: "sucp:accepted", event_id: m.envelope.event_id, cursor: result.cursor, duplicate: result.duplicate });
+        }
+        case "sucp:sync": {
+          if (!room) return;
+          const conversationId = String(m.conversation_id || "");
+          if (sucpRooms.get(conversationId) !== c.room) return send(ws, { type: "sucp:error", error: "conversation not available in this room" });
+          const events = sucp.sync(conversationId, m.after || 0, m.limit || 100);
+          return send(ws, { type: "sucp:sync-result", conversation_id: conversationId, events });
+        }
         case "join": {
           if (c.room) return send(ws, { type: "error", message: "already joined" });
           const id = clean(m.room, 40).toUpperCase();
