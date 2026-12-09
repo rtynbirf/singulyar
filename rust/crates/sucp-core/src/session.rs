@@ -136,6 +136,7 @@ fn peer_sec1(jwk: &P256Jwk) -> Result<[u8; 65], SessionError> {
     let x = decode_url32(&jwk.x)?;
     let y = decode_url32(&jwk.y)?;
     let mut out = [0u8; 65]; out[0] = 4; out[1..33].copy_from_slice(&x); out[33..].copy_from_slice(&y);
+    p256::PublicKey::from_sec1_bytes(&out).map_err(|_| SessionError::InvalidMessage)?;
     Ok(out)
 }
 fn p256_jwk(secret: &SecretKey) -> Result<P256Jwk, SessionError> {
