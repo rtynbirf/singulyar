@@ -32,6 +32,7 @@ export function validateEnvelope(e) {
 export function createSUCPStore({ maxPerConversation = 500, filePath = null } = {}) {
   const conversations = new Map();
   const ids = new Map();
+  const bindings = new Map();
   let persistError = null;
 
   function indexItem(item) {
@@ -45,7 +46,7 @@ export function createSUCPStore({ maxPerConversation = 500, filePath = null } = 
     if (!filePath) return;
     const dir = path.dirname(filePath);
     fs.mkdirSync(dir, { recursive: true });
-    const data = JSON.stringify({ version: 1, conversations: [...conversations.entries()] });
+    const data = JSON.stringify({ version: 1, conversations: [...conversations.entries()], bindings: [...bindings.entries()] });
     const tmp = filePath + ".tmp";
     const fd = fs.openSync(tmp, "w", 0o600);
     try { fs.writeFileSync(fd, data, "utf8"); fs.fsyncSync(fd); }
@@ -56,7 +57,7 @@ export function createSUCPStore({ maxPerConversation = 500, filePath = null } = 
   if (filePath && fs.existsSync(filePath)) {
     const saved = JSON.parse(fs.readFileSync(filePath, "utf8"));
     if (saved.version !== 1 || !Array.isArray(saved.conversations)) throw new Error("Unsupported SUCP mailbox snapshot");
-    for (const [conversationId, items] of saved.conversations) {
+    for (const [conversationId, roomId] of saved.bindings || []) { if (ID.test(conversationId) && /^[A-Z0-9_-]{6,32}$/.test(roomId)) bindings.set(conversationId, roomId); }\n    for (const [conversationId, items] of saved.conversations) {
       if (!ID.test(conversationId) || !Array.isArray(items)) continue;
       const valid = items.filter(x => x && Number.isSafeInteger(x.cursor) && !validateEnvelope(x.envelope)).slice(-maxPerConversation);
       conversations.set(conversationId, valid.map(x => structuredClone(x)));
@@ -64,7 +65,7 @@ export function createSUCPStore({ maxPerConversation = 500, filePath = null } = 
     }
   }
 
-  function publish(envelope) {
+  function bindRoom(conversationId, roomId) {\n    if (!ID.test(conversationId || "") || !/^[A-Z0-9_-]{6,32}$/.test(roomId || "")) return false;\n    const prior = bindings.get(conversationId);\n    if (prior && prior !== roomId) return false;\n    if (!prior) { bindings.set(conversationId, roomId); try { persist(); } catch (e) { bindings.delete(conversationId); persistError = e.message; return false; } }\n    return true;\n  }\n\n  function getRoom(conversationId) { return bindings.get(conversationId) || null; }\n\n  function publish(envelope) {
     const error = validateEnvelope(envelope);
     if (error) return { ok: false, error };
     const prior = ids.get(envelope.event_id);
@@ -104,5 +105,5 @@ export function createSUCPStore({ maxPerConversation = 500, filePath = null } = 
       .map(x => structuredClone(x));
   }
 
-  return { publish, sync, validateEnvelope, get persistError() { return persistError; } };
+  return { publish, sync, bindRoom, getRoom, validateEnvelope, get persistError() { return persistError; } };
 }
