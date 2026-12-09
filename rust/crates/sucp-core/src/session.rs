@@ -181,3 +181,29 @@ mod tests {
         assert!(!a.active());
     }
 }
+
+#[cfg(test)]
+mod trust_and_nonce_tests {
+    use super::*;
+    use ed25519_dalek::SigningKey;
+
+    #[test]
+    fn rejects_identity_not_matching_pretrusted_fingerprint_key() {
+        let trusted = SigningKey::from_bytes(&[8u8;32]).verifying_key().to_bytes();
+        let impostor = SigningKey::from_bytes(&[9u8;32]).verifying_key().to_bytes();
+        let mut responder = Session::new_responder([7u8;32], trusted);
+        let mut attacker = Session::new_initiator([9u8;32], [0u8;32]);
+        let hello = attacker.start().unwrap();
+        assert_eq!(responder.receive_hello(hello), Err(SessionError::Authentication));
+        assert!(!responder.active());
+        let _ = impostor;
+    }
+
+    #[test]
+    fn independently_generated_handshakes_have_fresh_nonces() {
+        let peer = SigningKey::from_bytes(&[2u8;32]).verifying_key().to_bytes();
+        let a = Session::new_initiator([1u8;32], peer);
+        let b = Session::new_initiator([1u8;32], peer);
+        assert_ne!(a.local_nonce, b.local_nonce);
+    }
+}
