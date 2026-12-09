@@ -1,0 +1,43 @@
+name: communicator-check · static entry, protocol and container
+on:
+  pull_request:
+    paths:
+      - 'СВЯЗЬ/SINGULYAR-LINK-0.5.3/**'
+      - '.github/workflows/communicator-check.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'СВЯЗЬ/SINGULYAR-LINK-0.5.3/**'
+      - '.github/workflows/communicator-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: communicator-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: СВЯЗЬ/SINGULYAR-LINK-0.5.3/package-lock.json
+      - name: Install locked dependencies
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.5.3
+        run: npm ci
+      - name: Syntax checks
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.5.3
+        run: npm run check
+      - name: Unit and entry regression tests
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.5.3
+        run: npm test
+      - name: Build production container
+        run: docker build -f СВЯЗЬ/SINGULYAR-LINK-0.5.3/Dockerfile -t singulyar-link:ci СВЯЗЬ/SINGULYAR-LINK-0.5.3
