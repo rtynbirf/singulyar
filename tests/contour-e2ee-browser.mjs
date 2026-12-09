@@ -194,14 +194,15 @@ try {
   ]);
   await a.waitForFunction(() => !document.querySelector('#k13-отправить').disabled);
   const recoveryText = 'СИНГУЛЯР reconnect round-trip · новый сеанс после обрыва';
-  await a.evaluate(async text => {
+  const recoveryId = await a.evaluate(async text => {
     const store = new window.SingulyarStore();
     await store.init();
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
     const sha256 = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+    const id = 'browser-recovery-' + crypto.randomUUID();
     await store.saveObject({
       schema: 'singulyar.v1.0/object.json',
-      id: 'browser-recovery-' + crypto.randomUUID(),
+      id,
       kind: 'human_message',
       createdAt: new Date().toISOString(),
       recipient: 'получатель после восстановления',
@@ -209,11 +210,13 @@ try {
       manifest: { sha256, байты: new TextEncoder().encode(text).length },
       delivery: { state: 'locally_saved', observed_at: new Date().toISOString() }
     });
+    return id;
   }, recoveryText);
   await a.locator('#k13-отправить').click();
-  await b.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('Объект принят шифром'), null, { timeout: 15000 });
+  await b.waitForFunction(text => document.querySelector('#k13-лог').textContent.includes(text), recoveryText, { timeout: 15000 });
   assert.ok((await b.locator('#k13-лог').textContent()).includes(recoveryText), 'message is delivered after a fresh reconnect and SAS approval');
-  await a.waitForFunction(() => document.querySelector('#k13-лог').textContent.includes('ACK (шифр) получен'), null, { timeout: 15000 });
+  await a.waitForFunction(id => document.querySelector('#k13-лог').textContent.includes(id.slice(0, 8)), recoveryId, { timeout: 15000 });
+  assert.ok((await a.locator('#k13-лог').textContent()).includes('ACK (шифр) получен'), 'the recovered message receives its own encrypted ACK');
 
   // Editing the peer key invalidates the previous human approval.
   await a.locator('#k13-чужПуб').fill(aPub);
