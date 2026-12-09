@@ -50,6 +50,9 @@ jobs:
       - name: Run Agent Message protocol and receipt-builder tests
         run: node --test "ИНСТРУМЕНТЫ/test_agent_message.mjs" "ИНСТРУМЕНТЫ/test_agent_message_action.mjs"
 
+      - name: Run contour E2EE regression tests (ECDH/HKDF/SAS/AES-GCM)
+        run: node --test ИНСТРУМЕНТЫ/test_contour_e2ee.mjs
+
       - name: Run Emergent Intent Runtime and Agent Message Bridge tests
         run: |
           cd "БИБЛИОТЕКИ/рантайм-намерений"
