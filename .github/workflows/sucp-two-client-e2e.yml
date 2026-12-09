@@ -40,11 +40,12 @@ jobs:
         run: |
           npm install --no-save playwright@1.57.0
           npx playwright install --with-deps ${{ matrix.browser }}
-      - name: Syntax and existing protocol tests
-        run: |
-          npm run check
-          npm test
+      - name: Syntax checks
+        run: npm run check
       - name: Two isolated SUCP clients through real LINK, DataChannel and Relay fallback
         env:
           SG_ENGINE: ${{ matrix.browser }}
         run: npm run test:e2e:sucp
+      - name: Existing protocol unit tests (bounded)
+        timeout-minutes: 6
+        run: timeout --signal=TERM --kill-after=15s 5m npm test
