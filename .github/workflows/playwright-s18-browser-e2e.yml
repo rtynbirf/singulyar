@@ -1,4 +1,5 @@
 name: playwright-s18-browser-e2e
+# Runs on the PR containing the S18 runtime fix.
 
 on:
   workflow_dispatch: {}
