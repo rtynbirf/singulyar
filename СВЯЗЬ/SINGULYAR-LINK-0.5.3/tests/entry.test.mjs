@@ -33,6 +33,11 @@ test('capability detection is local and does not transmit a device fingerprint',
   for (const forbidden of ['fetch(', 'XMLHttpRequest', 'sendBeacon', 'WebSocket']) assert.equal(compat.includes(forbidden), false);
 });
 
+test('capability card judges only by real WebRTC globals', () => {
+  assert.equal(compat.includes('window.RTCDataChannel'), false, 'глобала window.RTCDataChannel не существует: канал судится по RTCPeerConnection');
+  assert.ok(compat.includes("has(window.RTCPeerConnection)"));
+});
+
 test('service worker cache uses relative paths and a new cache version', () => {
   assert.ok(sw.includes('singulyar-link-5'));
   assert.ok(sw.includes('"./"'));
