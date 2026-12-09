@@ -3,7 +3,7 @@
 use crate::crypto::{ed25519_sign, ed25519_verify, p256_ecdh, p256_public_sec1, session_hkdf, CryptoError};
 use hmac::{Hmac, Mac};
 use p256::SecretKey;
-use rand_core::OsRng;
+use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -31,7 +31,7 @@ enum Role { Initiator, Responder }
 enum State { New, HelloSent, HelloReceived, AuthSent, AuthReceived, FinishSent, Active, Failed }
 
 pub struct Session {
-    role: Role, state: State, identity_seed: [u8;32], peer_identity: Option<[u8;32]>,
+    role: Role, state: State, identity_seed: [u8;32], peer_identity: [u8;32], local_nonce: [u8;16],
     ephemeral: SecretKey, local_hello: Option<Hello>, peer_hello: Option<Hello>,
     transcript: Vec<u8>, tx_key: Option<[u8;32]>, rx_key: Option<[u8;32]>,
     finish_key: Option<[u8;32]>, local_finished: bool, peer_finished: bool,
@@ -66,7 +66,7 @@ impl Session {
         Hello { protocol:"sucp-session".into(),version:1,
             role:if self.role==Role::Initiator {"initiator"} else {"responder"}.into(),
             identity_ed25519:hex(&identity),ephemeral_p256:hex(&p256_public_sec1(&eph).expect("valid ephemeral")),
-            nonce:hex(&Sha256::digest([self.identity_seed.as_slice(), eph.as_slice()].concat())[..16]) }
+            nonce:hex(&self.local_nonce) }
     }
     pub fn start(&mut self)->Result<Hello,SessionError>{
         if self.role!=Role::Initiator || self.state!=State::New {return Err(SessionError::State)}
@@ -75,7 +75,7 @@ impl Session {
     pub fn receive_hello(&mut self, peer:Hello)->Result<Hello,SessionError>{
         if self.role!=Role::Responder || self.state!=State::New || peer.protocol!="sucp-session" || peer.version!=1 || peer.role!="initiator" {return Err(SessionError::State)}
         unhex::<32>(&peer.identity_ed25519)?; unhex::<65>(&peer.ephemeral_p256)?; unhex::<16>(&peer.nonce)?;
-        self.peer_identity=Some(unhex(&peer.identity_ed25519)?);
+        if unhex::<32>(&peer.identity_ed25519)? != self.peer_identity { return Err(SessionError::Authentication); }
         self.transcript=canonical(&peer)?;
         let local=self.make_hello(); self.transcript.extend(canonical(&local)?);
         self.peer_hello=Some(peer); self.local_hello=Some(local.clone()); self.derive_keys()?; self.state=State::HelloReceived; Ok(local)
@@ -83,7 +83,7 @@ impl Session {
     pub fn receive_hello_ack(&mut self, peer:Hello)->Result<(),SessionError>{
         if self.role!=Role::Initiator || self.state!=State::HelloSent || peer.protocol!="sucp-session" || peer.version!=1 || peer.role!="responder" {return Err(SessionError::State)}
         unhex::<32>(&peer.identity_ed25519)?; unhex::<65>(&peer.ephemeral_p256)?; unhex::<16>(&peer.nonce)?;
-        self.peer_identity=Some(unhex(&peer.identity_ed25519)?);
+        if unhex::<32>(&peer.identity_ed25519)? != self.peer_identity { return Err(SessionError::Authentication); }
         self.transcript.extend(canonical(&peer)?); self.peer_hello=Some(peer); self.derive_keys()?; self.state=State::HelloReceived; Ok(())
     }
     fn derive_keys(&mut self)->Result<(),SessionError>{
@@ -108,7 +108,7 @@ impl Session {
         if !matches!(self.state,State::HelloReceived|State::AuthSent) {return Err(SessionError::State)}
         let expected=if self.role==Role::Initiator {"responder"} else {"initiator"};
         if auth.role!=expected {return Err(SessionError::Authentication)}
-        let peer=self.peer_identity.ok_or(SessionError::State)?;
+        let peer=self.peer_identity;
         let mut signed=self.transcript.clone(); signed.extend_from_slice(expected.as_bytes());
         let sig=unhex::<64>(&auth.signature)?;
         ed25519_verify(&peer,&signed,&sig).map_err(|_|SessionError::Authentication)?;
@@ -146,8 +146,8 @@ mod tests {
     use super::*;
     #[test]
     fn two_peers_require_mutual_auth_and_finish_ack_before_activation() {
-        let mut a=Session::new_initiator([1u8;32]);
-        let mut b=Session::new_responder([2u8;32]);
+        let mut a=Session::new_initiator([1u8;32], ed25519_dalek::SigningKey::from_bytes(&[2u8;32]).verifying_key().to_bytes());
+        let mut b=Session::new_responder([2u8;32], ed25519_dalek::SigningKey::from_bytes(&[1u8;32]).verifying_key().to_bytes());
         let hello=a.start().unwrap();
         let hello_ack=b.receive_hello(hello).unwrap();
         a.receive_hello_ack(hello_ack).unwrap();
@@ -169,8 +169,8 @@ mod tests {
     }
     #[test]
     fn forged_finish_ack_is_rejected() {
-        let mut a=Session::new_initiator([3u8;32]);
-        let mut b=Session::new_responder([4u8;32]);
+        let mut a=Session::new_initiator([3u8;32], ed25519_dalek::SigningKey::from_bytes(&[4u8;32]).verifying_key().to_bytes());
+        let mut b=Session::new_responder([4u8;32], ed25519_dalek::SigningKey::from_bytes(&[3u8;32]).verifying_key().to_bytes());
         let h=a.start().unwrap(); let ha=b.receive_hello(h).unwrap(); a.receive_hello_ack(ha).unwrap();
         let aa=a.make_auth().unwrap(); let ab=b.make_auth().unwrap();
         a.receive_auth(ab).unwrap(); b.receive_auth(aa).unwrap();
