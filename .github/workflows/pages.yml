@@ -153,11 +153,21 @@ jobs:
           print('sng-deploy-sha =', '${{ github.sha }}')
           EOF
           # правка живёт только в копии выкладки: в git SHA не пишется (след деплоя — на проде)
-      - name: "П-ЛИМИТ-2 (К23, 2026-12-09): артефакт без .git — папка репозитория не сервисный контент, Pages её не отдаёт никогда. Улика: артефакт 1.16 GB (1242449047 Б) у границы Pages 1 GB; аплоад/деплой спорадически падают «Timeout reached, aborting!» на 10-минутной границе (runs 48361335093 ×3) при том, что прошлый зелёный деплой нёс тот же вес (48342592019, 1242446340 Б, 45 с). Класс «выкладка несёт мёртвый вес». Снятие: rm -rf .git перед Upload — артефакт уходит под 1 GB; всё сервисное (дерево, minus/, материализация) остаётся байт-в-байт."
+      - name: "П-ЛИМИТ-2 (К23, ревизия по уликам байтов): артефакт = рабочее дерево (1.3G); .git (789M) в артефакт НЕ попадает — улика: Final size не изменился после rm .git (1242449201 против 1242449047 Б). Перебор границы даёт материализованный минус-аудио сверх дерева. Домашний критерий «артефакт в лимите 1 GB» исполняется байт-бюджетом minus/ 900 МБ: голос-фонд (minus/голос) защищён целиком, самые тяжёлые минуса снимаются с same-origin первыми; снятые едут лестницей raw/jsDelivr — лестница честная, двери отвечают отказом, не молчанием."
         run: |
-          echo ".git в checkout: $(du -sh .git 2>/dev/null | cut -f1 || echo 'нет')"
+          echo ".git в checkout: $(du -sh .git 2>/dev/null | cut -f1 || echo 'нет') (в артефакт не попадает — гигиена рантайма)"
           rm -rf .git
-          echo "выкладка на Upload: $(du -sh . | cut -f1)"
+          echo "minus до бюджета: $(du -sh minus | cut -f1) · голос: $(du -sh minus/голос 2>/dev/null | cut -f1)"
+          BUDGET=900
+          while :; do
+            TOT=$(du -sm minus | cut -f1)
+            [ "$TOT" -le "$BUDGET" ] && break
+            F=$(find minus -type f \( -name '*.mp3' -o -name '*.m4a' -o -name '*.ogg' \) ! -path 'minus/голос/*' -printf '%s %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+            [ -z "$F" ] && { echo "бюджет недостижим без голос-фонда — останавливаюсь"; break; }
+            rm -f "$F"
+            echo "П-ЛИМИТ-2: снят с same-origin (лестница raw/jsDelivr): $F"
+          done
+          echo "minus после бюджета: $(du -sh minus | cut -f1) · выкладка на Upload: $(du -sh . | cut -f1)"
       - name: Upload artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
