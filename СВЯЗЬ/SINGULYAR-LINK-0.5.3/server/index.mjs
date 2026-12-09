@@ -25,7 +25,17 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const clients = new Map(); // ws -> client
 
   const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
-  if (env.TURN_URL) iceServers.push({ urls: env.TURN_URL.split(","), username: env.TURN_USER, credential: env.TURN_PASS });
+  if (env.TURN_URL) {
+    if (env.TURN_SECRET) {
+      // Coturn REST API: временные учётные данные, секрет никогда не уходит в браузер.
+      const username = `${Math.floor(Date.now() / 1000) + 3600}:singulyar`;
+      const credential = crypto.createHmac("sha1", env.TURN_SECRET).update(username).digest("base64");
+      iceServers.push({ urls: env.TURN_URL.split(",").map(x => x.trim()).filter(Boolean), username, credential });
+    } else if (env.TURN_USER && env.TURN_PASS) {
+      // Совместимость с провайдерами, выдающими отдельные статические учётные данные.
+      iceServers.push({ urls: env.TURN_URL.split(",").map(x => x.trim()).filter(Boolean), username: env.TURN_USER, credential: env.TURN_PASS });
+    }
+  }
 
   const getRoom = id => {
     let r = rooms.get(id);
