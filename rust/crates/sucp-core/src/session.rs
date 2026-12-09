@@ -4,7 +4,7 @@
 use crate::crypto::{ed25519_sign, ed25519_verify, p256_ecdh, session_hkdf, CryptoError};
 use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
 use hmac::{Hmac, Mac};
-use p256::SecretKey;
+use p256::{SecretKey, elliptic_curve::sec1::ToEncodedPoint};
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -112,6 +112,7 @@ fn canonical<T: Serialize>(value: &T) -> Result<Vec<u8>, SessionError> {
     let v = serde_json::to_value(value).map_err(|_| SessionError::InvalidMessage)?;
     crate::canonical_json(&v).map(|s| s.into_bytes()).map_err(|_| SessionError::InvalidMessage)
 }
+fn hex(bytes: &[u8]) -> String { bytes.iter().map(|b| format!("{b:02x}")).collect() }
 fn mac(key: &[u8; 32], bytes: &[u8]) -> [u8; 32] {
     let mut h = HmacSha256::new_from_slice(key).expect("HMAC accepts 32-byte key");
     h.update(bytes);
