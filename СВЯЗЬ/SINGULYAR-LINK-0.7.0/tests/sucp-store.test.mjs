@@ -24,12 +24,14 @@ test("SUCP mailbox survives store restart and preserves opaque ciphertext/cursor
   const filePath = path.join(dir, "mailbox.json");
 
   const first = createSUCPStore({ filePath });
+  assert.equal(first.bindRoom(envelope.conversation_id, "FAMILY2026"), true);
   const published = first.publish(envelope);
   assert.equal(published.ok, true);
   assert.equal(published.cursor, 1);
   assert.ok(fs.existsSync(filePath));
 
   const restarted = createSUCPStore({ filePath });
+  assert.equal(restarted.getRoom(envelope.conversation_id), "FAMILY2026");
   const events = restarted.sync(envelope.conversation_id, 0, 100);
   assert.equal(events.length, 1);
   assert.equal(events[0].cursor, 1);
