@@ -298,8 +298,6 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::SigningKey;
-
     fn trusted_identity(seed: [u8;32], scalar: u8) -> TrustedIdentity {
         let secret = SecretKey::from_slice(&[scalar;32]).unwrap();
         let ecdh = p256_jwk(&secret).unwrap();
