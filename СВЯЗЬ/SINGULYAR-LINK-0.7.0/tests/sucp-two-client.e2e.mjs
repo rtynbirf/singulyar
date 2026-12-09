@@ -119,9 +119,24 @@ try {
   check(fallbackEventId !== firstEventId, "fallback delivery uses a distinct event_id");
   console.log("PASS: Relay fallback delivered the event exactly once by event_id");
 
+  // Simulate recipient network loss: sender queues ciphertext at Relay while Bob is offline.
+  await bob.context().setOffline(true);
+  await bob.waitForFunction(() => window.__singulyarSUCP.ws?.readyState !== WebSocket.OPEN, null, { timeout: 10000 });
+  const queuedPayload = "SUCP-AFTER-OUTAGE-" + crypto.randomUUID();
+  await alice.fill("#sucpText", queuedPayload);
+  await alice.locator("#sucpForm button[type=submit]").click();
+  const queuedEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
+  check(queuedEventId, "offline-recipient event has a stable event_id");
+  await bob.context().setOffline(false);
+  await bob.waitForFunction(() => window.__singulyarSUCP.ws?.readyState === WebSocket.OPEN, null, { timeout: 20000 });
+  await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), queuedPayload, { timeout: 20000 });
+  await bob.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), queuedEventId, { timeout: 10000 });
+  const receivedCount = await bob.evaluate(id => window.__singulyarSUCP.__e2eReceived.filter(x => x === id).length, queuedEventId);
+  check(receivedCount === 1, "reconnect sync restores the queued event exactly once");
+
   // The LINK server stores ciphertext events; verify the relay has a persisted event.
   const stored = app.sucp.sync(await alice.evaluate(() => window.__singulyarSUCP.conversationId), 0, 100);
-  check(stored.filter(item => item.envelope?.event_type === "message").length >= 2, "local SUCP relay persisted both message events");
+  check(stored.filter(item => item.envelope?.event_type === "message").length >= 3, "local SUCP relay persisted P2P, fallback and outage events");
   check(stored.every(item => typeof item.envelope?.ciphertext === "string"), "relay records ciphertext envelopes only");
   const relayIds = stored.map(item => item.envelope.event_id);
   check(new Set(relayIds).size === relayIds.length, "Relay event_id index contains no duplicate deliveries");
