@@ -22,7 +22,7 @@ pub fn p256_ecdh(secret_bytes: &[u8; 32], peer_sec1: &[u8]) -> Result<[u8; 32], 
     let secret = SecretKey::from_slice(secret_bytes).map_err(|_| CryptoError::InvalidKey)?;
     let peer = PublicKey::from_sec1_bytes(peer_sec1).map_err(|_| CryptoError::InvalidKey)?;
     let shared = diffie_hellman(secret.to_nonzero_scalar(), peer.as_affine());
-    Ok(*shared.raw_secret_bytes())
+    Ok((*shared.raw_secret_bytes()).into())
 }
 pub fn p256_public_sec1(secret_bytes: &[u8; 32]) -> Result<Vec<u8>, CryptoError> {
     let secret = SecretKey::from_slice(secret_bytes).map_err(|_| CryptoError::InvalidKey)?;
