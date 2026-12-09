@@ -57,7 +57,6 @@ for (const [message, expected] of [
   const actual = new Uint8Array(await crypto.subtle.sign("HMAC",confirmKey,new TextEncoder().encode(message)));
   assert.equal(Buffer.from(actual).toString("hex"),expected,message);
 }
-console.log(`SUCP JS/Rust compatibility vectors: ${fixture.canonical_json.length} canonical + P-256 ECDH + 3 HKDF labels passed`);
 
 const ed = fixture.session_crypto.ed25519;
 const edPrivate = await crypto.subtle.importKey("jwk",{
@@ -65,3 +64,4 @@ const edPrivate = await crypto.subtle.importKey("jwk",{
 },{name:"Ed25519"},false,["sign"]);
 const edSignature = new Uint8Array(await crypto.subtle.sign("Ed25519",edPrivate,new TextEncoder().encode(ed.message_utf8)));
 assert.equal(Buffer.from(edSignature).toString("base64"),ed.signature_base64);
+console.log(`SUCP JS/Rust compatibility vectors: ${fixture.canonical_json.length} canonical + Ed25519 + P-256 ECDH + identity fingerprint + HKDF + HMAC confirmation vectors passed`);
