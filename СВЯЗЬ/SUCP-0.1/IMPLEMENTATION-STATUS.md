@@ -93,3 +93,24 @@ CI for commit `ec36de0387a5893c7a025d29cd37b9253ae079a0` was observed in progres
 - No real browser-to-browser DataChannel test has yet been reported. Server-side tests verify LINK signaling relay and envelope dedup only; they do not prove ICE connectivity or TURN traversal.
 - Relay persistence requires `SUCP_STORE_PATH` on a persistent volume and still needs production retention, quotas, multi-process locking, backup and restore.
 - Network interruption/reconnection, different NAT types, TURN-only connectivity and real-device interoperability remain unverified.
+
+
+## Signed SUCP identity milestone (experimental)
+
+- Device identity now includes an Ed25519 signing key pair in addition to the existing P-256 ECDH pair.
+- Fingerprints bind both the ECDH public key and Ed25519 signing public key.
+- Public key packages are signed over canonicalized payloads. Receivers verify the Ed25519 signature, require the embedded signing key to match the proof key, and recompute the fingerprint before accepting a peer.
+- Identity records lacking signing keys are regenerated locally. This is a migration: previously pinned peers must exchange and compare the new fingerprints again.
+- Added crypto tests for valid signatures, payload tampering and signing-key/fingerprint mismatch.
+
+### Security boundary — do not overstate
+
+- This authenticates possession of the advertised Ed25519 private key for a signed identity package; it does not yet authenticate the WebRTC offer/answer/ICE transcript or bind a negotiated DataChannel session to a fresh challenge.
+- No complete replay-resistant challenge/response handshake, signed session transcript, key confirmation, ephemeral DH, forward secrecy, ratchet, revocation or key transparency exists yet.
+- Existing ECDH message encryption remains a static-key experimental construction. It is not a reviewed protocol and must not be presented as production E2EE.
+- A genuine browser-to-browser WebRTC DataChannel test with induced network loss has not been run. Existing LINK tests only verify server-side signaling forwarding; they cannot prove ICE/TURN connectivity or recovery.
+
+### Validation status
+
+- Ed25519 signature tests have been added to the normal SUCP crypto test file.
+- GitHub Actions for commit `a8608898e21e` were still running when this note was written. No passing result is claimed until the run completes.
