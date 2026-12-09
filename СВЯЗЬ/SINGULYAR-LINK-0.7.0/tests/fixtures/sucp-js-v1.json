@@ -4,17 +4,82 @@
   "canonical_json": [
     {
       "name": "nested-object-order",
-      "value": {"z": 1, "a": {"y": true, "b": "связь"}, "list": [3, null, "x"]},
+      "value": {
+        "z": 1,
+        "a": {
+          "y": true,
+          "b": "связь"
+        },
+        "list": [
+          3,
+          null,
+          "x"
+        ]
+      },
       "canonical": "{\"a\":{\"b\":\"связь\",\"y\":true},\"list\":[3,null,\"x\"],\"z\":1}"
     },
     {
       "name": "aad-for-message",
-      "value": {"protocol":"sucp","version":1,"conversation_id":"conv_demo","event_id":"evt_demo_001","sender_account":"acct_a","sender_device":"dev_a","scope":{"kind":"group","group_id":"conv_demo","epoch":0},"event_type":"message","content_type":"text/plain"},
+      "value": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv_demo",
+        "event_id": "evt_demo_001",
+        "sender_account": "acct_a",
+        "sender_device": "dev_a",
+        "scope": {
+          "kind": "group",
+          "group_id": "conv_demo",
+          "epoch": 0
+        },
+        "event_type": "message",
+        "content_type": "text/plain"
+      },
       "canonical": "{\"content_type\":\"text/plain\",\"conversation_id\":\"conv_demo\",\"event_id\":\"evt_demo_001\",\"event_type\":\"message\",\"protocol\":\"sucp\",\"scope\":{\"epoch\":0,\"group_id\":\"conv_demo\",\"kind\":\"group\"},\"sender_account\":\"acct_a\",\"sender_device\":\"dev_a\",\"version\":1}"
     },
     {
       "name": "session-transcript-shape",
-      "value": {"protocol":"SUCP-SESSION-1","offer":{"protocol":"SUCP-SESSION-1","sessionId":"session_demo","nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","context":{"conversationId":"conv_demo","initiatorDevice":"dev_a","responderDevice":"dev_b"},"ephemeralPublicKey":{"crv":"P-256","kty":"EC","x":"AQ","y":"Ag"},"signingPublicKey":{"crv":"Ed25519","kty":"OKP","x":"Aw"}},"answer":{"protocol":"SUCP-SESSION-1","sessionId":"session_demo","offerNonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","nonce":"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=","ephemeralPublicKey":{"crv":"P-256","kty":"EC","x":"BA","y":"BQ"},"signingPublicKey":{"crv":"Ed25519","kty":"OKP","x":"Bg"}}},
+      "value": {
+        "protocol": "SUCP-SESSION-1",
+        "offer": {
+          "protocol": "SUCP-SESSION-1",
+          "sessionId": "session_demo",
+          "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+          "context": {
+            "conversationId": "conv_demo",
+            "initiatorDevice": "dev_a",
+            "responderDevice": "dev_b"
+          },
+          "ephemeralPublicKey": {
+            "crv": "P-256",
+            "kty": "EC",
+            "x": "AQ",
+            "y": "Ag"
+          },
+          "signingPublicKey": {
+            "crv": "Ed25519",
+            "kty": "OKP",
+            "x": "Aw"
+          }
+        },
+        "answer": {
+          "protocol": "SUCP-SESSION-1",
+          "sessionId": "session_demo",
+          "offerNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+          "nonce": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=",
+          "ephemeralPublicKey": {
+            "crv": "P-256",
+            "kty": "EC",
+            "x": "BA",
+            "y": "BQ"
+          },
+          "signingPublicKey": {
+            "crv": "Ed25519",
+            "kty": "OKP",
+            "x": "Bg"
+          }
+        }
+      },
       "canonical": "{\"answer\":{\"ephemeralPublicKey\":{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"BA\",\"y\":\"BQ\"},\"nonce\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"offerNonce\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\",\"protocol\":\"SUCP-SESSION-1\",\"sessionId\":\"session_demo\",\"signingPublicKey\":{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"Bg\"}},\"offer\":{\"context\":{\"conversationId\":\"conv_demo\",\"initiatorDevice\":\"dev_a\",\"responderDevice\":\"dev_b\"},\"ephemeralPublicKey\":{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"AQ\",\"y\":\"Ag\"},\"nonce\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\",\"protocol\":\"SUCP-SESSION-1\",\"sessionId\":\"session_demo\",\"signingPublicKey\":{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"Aw\"}},\"protocol\":\"SUCP-SESSION-1\"}"
     }
   ],
@@ -22,5 +87,21 @@
     "These are canonicalization/interoperability vectors, not private-key or signature fixtures.",
     "The session transcript object shape matches sessionTranscript(offer, answer) in sucp-crypto.js.",
     "No ephemeral private JWK is present in any wire fixture."
-  ]
+  ],
+  "session_crypto": {
+    "transcript_vector": "session-transcript-shape",
+    "ecdh": {
+      "local_private_scalar_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+      "peer_public_x_hex": "7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc47669978",
+      "peer_public_y_hex": "07775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1",
+      "shared_secret_hex": "7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc47669978"
+    },
+    "hkdf": {
+      "ikm_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "transcript_sha256_hex": "87424a42a46b89e09046ace59fc4da953fd988956e87f7750dba93493fea4b7a",
+      "a_to_b_hex": "aefa8c01f7b1fffaca20e4a98acbcb4138974a57f1029a50412314127b56ba1b",
+      "b_to_a_hex": "196c33aeacf3e974f0c35c960f940234bdccc39aed833ca2410f649a8a19c832",
+      "confirm_hex": "aef8f9311add8b35940b083dc6728e35a68cbaf9c1e1923d75dbdc50a565874b"
+    }
+  }
 }
