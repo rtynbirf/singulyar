@@ -148,7 +148,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (!result.ok) return send(ws, { type: "sucp:error", error: result.error });
           sucpRooms.set(conversationId, c.room);
           // Relay opaque ciphertext only; never decode or append it to legacy plaintext history.
-          broadcast(room, { type: "sucp:event", cursor: result.cursor, envelope: m.envelope }, c.id);
+          if (!result.duplicate) broadcast(room, { type: "sucp:event", cursor: result.cursor, envelope: m.envelope }, c.id);
           return send(ws, { type: "sucp:accepted", event_id: m.envelope.event_id, cursor: result.cursor, duplicate: result.duplicate });
         }
         case "sucp:sync": {
