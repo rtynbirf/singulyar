@@ -66,7 +66,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map();
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -94,8 +94,9 @@ class SUCPClient {
   }
   send(o){if(this.ws?.readyState!==WebSocket.OPEN)throw new Error("Нет соединения с релеем");this.ws.send(JSON.stringify(o));}
   async onMessage(m){
-    if(m.type==="joined"){this.status("SUCP подключён · синхронизация");this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});await this.publishKey();return;}
+    if(m.type==="joined"){this.linkId=m.id;this.status("SUCP подключён · синхронизация");this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});await this.publishKey();return;}
     if(m.type==="sucp:event"){await this.receive(m.envelope,m.cursor);return;}
+    if(m.type==="signal" && m.payload?.sucpRtc){await this.onRtcSignal(m.from,m.payload.sucpRtc);return;}
     if(m.type==="sucp:sync-result"){for(const item of m.events||[])await this.receive(item.envelope,item.cursor);this.status("SUCP готов · "+this.peers.size+" ключ(ей) обнаружено");return;}
     if(m.type==="sucp:accepted"){const p=this.pending.get(m.event_id);if(p){this.pending.delete(m.event_id);this.status("Зашифрованное событие принято релеем · курсор "+m.cursor);}}
     if(m.type==="sucp:error"||m.type==="error")this.status("SUCP: "+(m.error||m.message));
@@ -106,7 +107,7 @@ class SUCPClient {
   }
   async publishKey(){
     const meta=this.baseMeta("key-package");
-    const payload={account:this.account,device:this.device,name:this.name,publicKey:this.identity.publicKey,fingerprint:this.fingerprint};
+    const payload={account:this.account,device:this.device,name:this.name,linkId:this.linkId,publicKey:this.identity.publicKey,fingerprint:this.fingerprint};
     const envelope={protocol:"sucp",version:1,...meta,crypto:{suite:"public-key-package-v1",nonce:"key-package-nonce"},ciphertext:b64(enc.encode(JSON.stringify(payload)))};
     this.send({type:"sucp:publish",envelope});
     // Publish first so the relay binds the conversation, then sync again to close join races.
@@ -136,6 +137,26 @@ class SUCPClient {
       this.renderMessage(peer.name,text,false);
     }catch{this.status("Не удалось расшифровать: ключ/метаданные не совпадают");}
   }
+  rtcConfig(){return {iceServers:[{urls:"stun:stun.l.google.com:19302"}]};}
+  async startRtc(peer){
+    if(!window.RTCPeerConnection || !peer?.linkId || this.rtc.has(peer.device))return;
+    const pc=new RTCPeerConnection(this.rtcConfig());const state={pc,channel:null,peer};this.rtc.set(peer.device,state);
+    const dc=pc.createDataChannel("sucp-v1",{ordered:true});this.attachDataChannel(state,dc);
+    pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};
+    pc.onconnectionstatechange=()=>{if(["failed","closed"].includes(pc.connectionState)){state.channel=null;this.transport="relay";this.status("P2P недоступен · автоматический Relay");}else if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P канал активен");}};
+    const offer=await pc.createOffer();await pc.setLocalDescription(offer);this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"offer",description:pc.localDescription}}});
+  }
+  attachDataChannel(state,dc){state.channel=dc;dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");};dc.onclose=()=>{state.channel=null;this.transport="relay";this.status("P2P потерян · Relay активен");};dc.onerror=()=>{state.channel=null;this.transport="relay";};dc.onmessage=e=>{try{const packet=JSON.parse(e.data);if(packet.kind==="envelope")this.receive(packet.envelope,0).catch(err=>this.status(err.message));}catch{}};}
+  async onRtcSignal(from,payload){
+    const peer=[...this.peers.values()].find(p=>p.linkId===from);if(!peer)return;
+    let state=this.rtc.get(peer.device);
+    if(payload.kind==="offer"){
+      if(!state){const pc=new RTCPeerConnection(this.rtcConfig());state={pc,channel:null,peer};this.rtc.set(peer.device,state);pc.ondatachannel=e=>this.attachDataChannel(state,e.channel);pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:from,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P канал активен");}else if(["failed","closed"].includes(pc.connectionState)){state.channel=null;this.transport="relay";this.status("P2P недоступен · Relay активен");}};}
+      await state.pc.setRemoteDescription(payload.description);const answer=await state.pc.createAnswer();await state.pc.setLocalDescription(answer);this.send({type:"signal",to:from,payload:{sucpRtc:{kind:"answer",description:state.pc.localDescription}}});
+    }else if(payload.kind==="answer"&&state){await state.pc.setRemoteDescription(payload.description);}
+    else if(payload.kind==="ice"&&state){try{await state.pc.addIceCandidate(payload.candidate);}catch{}}
+  }
+  transmitEnvelope(envelope,peer){const state=this.rtc.get(peer.device);if(state?.channel?.readyState==="open"){try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));return "p2p";}catch{}}this.send({type:"sucp:publish",envelope});return "relay";}
   renderPeers(){
     const el=$("sucpPeers");if(!el)return;
     el.textContent="Участники SUCP: "+[...this.peers.values()].map(p=>p.name+" · "+p.fingerprint+(p.verified?" ✓ проверен":" · НЕ ПРОВЕРЕН")).join(" | ");
@@ -149,7 +170,8 @@ class SUCPClient {
     const peer=[...this.peers.values()].find(p=>p.verified);if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
     const meta={...this.baseMeta("message"),content_type:"text/plain; charset=utf-8",created_at:Date.now()};
     const envelope=await encryptMessage({privateKey:this.identity.privateKey,peerPublicKey:peer.publicKey,metadata:meta,plaintext:text});
-    this.send({type:"sucp:publish",envelope});
+    const via=this.transmitEnvelope(envelope,peer);
+    if(via==="relay")this.status("Сообщение отправлено через Relay · ожидание подтверждения");else this.status("Сообщение передано по P2P DataChannel");
     await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
     this.renderMessage("Вы",text,true);$("sucpText").value="";
   }
