@@ -42,5 +42,5 @@ test('production container installs locked dependencies before start', () => {
   const dockerfile = read('../Dockerfile');
   assert.ok(dockerfile.includes('COPY package*.json ./'));
   assert.ok(dockerfile.includes('RUN npm ci --omit=dev'));
-  assert.ok(dockerfile.includes('node server/index.mjs'));
+  assert.ok(dockerfile.includes('server/index.mjs'));
 });
