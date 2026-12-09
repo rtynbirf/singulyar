@@ -113,7 +113,21 @@ try {
   const fallbackPayload = "SUCP-RELAY-FALLBACK-" + crypto.randomUUID();
   await alice.fill("#sucpText", fallbackPayload);
   await alice.locator("#sucpForm button[type=submit]").click();
-  await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), fallbackPayload, { timeout: 15000 });
+  try {
+    await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), fallbackPayload, { timeout: 15000 });
+  } catch (error) {
+    const diagnostics = await Promise.all([alice,bob].map(async (page, index) => ({
+      client: index ? "bob" : "alice",
+      status: await page.locator("#sucpStatus").textContent().catch(() => "unavailable"),
+      transport: await page.evaluate(() => window.__singulyarSUCP?.transport),
+      wsState: await page.evaluate(() => window.__singulyarSUCP?.ws?.readyState),
+      received: await page.evaluate(() => window.__singulyarSUCP?.__e2eReceived || []),
+      sent: await page.evaluate(() => window.__singulyarSUCP?.__e2eSent || [])
+    })));
+    const relaySnapshot = app.sucp.sync(await alice.evaluate(() => window.__singulyarSUCP.conversationId), 0, 100);
+    console.error("RELAY FALLBACK DIAGNOSTICS", JSON.stringify({ diagnostics, relayEventIds: relaySnapshot.map(x => x.envelope.event_id), relayHasFallback: relaySnapshot.some(x => x.envelope.event_type === "message" && x.envelope.event_id === (diagnostics[0].sent.at(-1))) }));
+    throw error;
+  }
   const fallbackEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
   await bob.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), fallbackEventId, { timeout: 10000 });
   check(fallbackEventId !== firstEventId, "fallback delivery uses a distinct event_id");
