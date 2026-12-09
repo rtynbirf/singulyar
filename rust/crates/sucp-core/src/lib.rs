@@ -62,6 +62,8 @@ pub enum ProtocolError {
     Replay,
     TooOld,
     InvalidTransition,
+    InvalidWireData,
+    UnsupportedWireVersion,
 }
 
 impl fmt::Display for ProtocolError {
@@ -161,11 +163,81 @@ impl SessionLifecycle {
 }
 impl Default for SessionLifecycle { fn default() -> Self { Self::new() } }
 
+
+/// Canonical JSON subset used by the current JS SUCP adapter. This deliberately
+/// mirrors its sorted-key/compact JSON profile for the shared integer/string/bool
+/// fixtures. Full RFC 8785 number edge cases remain a separate conformance task.
+pub fn canonical_json(value: &serde_json::Value) -> Result<String, ProtocolError> {
+    use serde_json::Value;
+    match value {
+        Value::Null => Ok("null".into()),
+        Value::Bool(v) => Ok(if *v { "true" } else { "false" }.into()),
+        Value::Number(v) => Ok(v.to_string()),
+        Value::String(v) => serde_json::to_string(v).map_err(|_| ProtocolError::InvalidWireData),
+        Value::Array(items) => {
+            let encoded = items.iter().map(canonical_json).collect::<Result<Vec<_>, _>>()?;
+            Ok(format!("[{}]", encoded.join(",")))
+        }
+        Value::Object(map) => {
+            let mut keys = map.keys().collect::<Vec<_>>();
+            keys.sort();
+            let mut fields = Vec::with_capacity(keys.len());
+            for key in keys {
+                let k = serde_json::to_string(key).map_err(|_| ProtocolError::InvalidWireData)?;
+                fields.push(format!("{}:{}", k, canonical_json(&map[key])?));
+            }
+            Ok(format!("{{{}}}", fields.join(",")))
+        }
+    }
+}
+
+/// Parse and validate the framing of a current SUCP v1 encrypted envelope.
+/// This checks wire shape only; it does NOT verify Ed25519 signatures or decrypt
+/// ciphertext. Those cryptographic checks must be implemented before activation.
+pub fn validate_sucp_v1_envelope(raw: &str) -> Result<serde_json::Value, ProtocolError> {
+    let value: serde_json::Value = serde_json::from_str(raw).map_err(|_| ProtocolError::InvalidWireData)?;
+    let obj = value.as_object().ok_or(ProtocolError::InvalidWireData)?;
+    let required = ["protocol", "version", "conversation_id", "event_id", "sender_account",
+        "sender_device", "scope", "event_type", "content_type", "crypto", "ciphertext"];
+    if required.iter().any(|key| !obj.contains_key(*key)) { return Err(ProtocolError::InvalidWireData); }
+    if obj["protocol"] != "sucp" || obj["version"] != 1 { return Err(ProtocolError::UnsupportedWireVersion); }
+    if !obj["event_id"].is_string() || !obj["conversation_id"].is_string()
+        || !obj["sender_account"].is_string() || !obj["sender_device"].is_string()
+        || !obj["event_type"].is_string() || !obj["content_type"].is_string()
+        || !obj["ciphertext"].as_str().is_some_and(|s| !s.is_empty())
+    { return Err(ProtocolError::InvalidWireData); }
+    let crypto = obj["crypto"].as_object().ok_or(ProtocolError::InvalidWireData)?;
+    if crypto.get("suite").and_then(|v| v.as_str()).is_none()
+        || crypto.get("nonce").and_then(|v| v.as_str()).is_none()
+    { return Err(ProtocolError::InvalidWireData); }
+    Ok(value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn id(s: &str) -> EventId { EventId::parse(s).unwrap() }
+
+
+    #[test]
+    fn shared_js_canonicalization_vectors_match() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
+        )).unwrap();
+        for vector in fixture["canonical_json"].as_array().unwrap() {
+            assert_eq!(canonical_json(&vector["value"]).unwrap(), vector["canonical"].as_str().unwrap(),
+                "vector {}", vector["name"]);
+        }
+    }
+
+    #[test]
+    fn parses_and_checks_current_sucp_v1_event_framing() {
+        let raw = r#"{"protocol":"sucp","version":1,"conversation_id":"conv_demo","event_id":"evt_demo_001","sender_account":"acct_a","sender_device":"dev_a","scope":{"kind":"group","group_id":"conv_demo","epoch":0},"event_type":"message","content_type":"text/plain","crypto":{"suite":"ECDH-P256+HKDF-SHA256+AES-256-GCM/experimental","nonce":"AAAAAAAAAAAAAAAA"},"ciphertext":"AA=="}"#;
+        assert!(validate_sucp_v1_envelope(raw).is_ok());
+        let bad = raw.replace("\"version\":1", "\"version\":2");
+        assert_eq!(validate_sucp_v1_envelope(&bad), Err(ProtocolError::UnsupportedWireVersion));
+    }
 
     #[test]
     fn replay_window_accepts_out_of_order_once() {
