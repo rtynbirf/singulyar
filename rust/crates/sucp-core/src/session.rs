@@ -62,7 +62,7 @@ impl Session {
     fn make_hello(&self)->Hello {
         use ed25519_dalek::SigningKey;
         let identity=SigningKey::from_bytes(&self.identity_seed).verifying_key().to_bytes();
-        let eph=self.ephemeral.to_bytes();
+        let eph: [u8;32]=self.ephemeral.to_bytes().into();
         Hello { protocol:"sucp-session".into(),version:1,
             role:if self.role==Role::Initiator {"initiator"} else {"responder"}.into(),
             identity_ed25519:hex(&identity),ephemeral_p256:hex(&p256_public_sec1(&eph).expect("valid ephemeral")),
@@ -88,7 +88,7 @@ impl Session {
     }
     fn derive_keys(&mut self)->Result<(),SessionError>{
         let peer=self.peer_hello.as_ref().ok_or(SessionError::State)?;
-        let shared=p256_ecdh(&self.ephemeral.to_bytes(),&unhex::<65>(&peer.ephemeral_p256)?)?;
+        let ephemeral_bytes: [u8;32]=self.ephemeral.to_bytes().into();\n        let shared=p256_ecdh(&ephemeral_bytes,&unhex::<65>(&peer.ephemeral_p256)?)?;
         let transcript_hash=Sha256::digest(&self.transcript);
         let master=session_hkdf(&shared,&transcript_hash,"MASTER").map_err(|_|SessionError::KeyDerivation)?;
         self.tx_key=Some(session_hkdf(&master,&self.transcript,if self.role==Role::Initiator {"I2R"} else {"R2I"})?);
