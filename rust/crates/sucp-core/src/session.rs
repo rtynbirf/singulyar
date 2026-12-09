@@ -1,13 +1,14 @@
 //! SUCP-SESSION-1 wire-compatible authenticated ephemeral session.
 //! The wire transcript, JWK fields, signatures, HKDF labels and confirmation
 //! messages mirror СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-crypto.js.
-use crate::crypto::{ed25519_sign, ed25519_verify, p256_ecdh, session_hkdf, CryptoError};
+use crate::crypto::{aes256gcm_decrypt, aes256gcm_encrypt, ed25519_sign, ed25519_verify, p256_ecdh, session_hkdf, CryptoError};
 use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
 use hmac::{Hmac, Mac};
 use p256::{SecretKey, elliptic_curve::sec1::ToEncodedPoint};
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 use sha2::{Digest, Sha256};
 
 type HmacSha256 = Hmac<Sha256>;
@@ -110,6 +111,8 @@ pub struct Session {
     confirm_key: Option<[u8; 32]>,
     transcript_hash: Option<String>,
     session_id: Option<String>,
+    tx_sequence: u64,
+    rx_seen: HashSet<u32>,
 }
 
 fn canonical<T: Serialize>(value: &T) -> Result<Vec<u8>, SessionError> {
@@ -178,7 +181,8 @@ impl Session {
     fn new(identity_seed: [u8; 32], trusted_peer: TrustedIdentity, role: Role, context: Option<Value>) -> Self {
         Self { role, state: State::New, identity_seed, trusted_peer, context, ephemeral: None,
             offer: None, answer: None, transcript: Vec::new(), tx_key: None, rx_key: None,
-            confirm_key: None, transcript_hash: None, session_id: None }
+            confirm_key: None, transcript_hash: None, session_id: None,
+            tx_sequence: 0, rx_seen: HashSet::new() }
     }
 
     /// Any malformed or unauthenticated message permanently fails this handshake.
@@ -320,6 +324,70 @@ impl Session {
     pub fn traffic_keys(&self) -> Result<(&[u8; 32], &[u8; 32]), SessionError> {
         if !self.active() { return Err(SessionError::State); }
         Ok((self.tx_key.as_ref().ok_or(SessionError::State)?, self.rx_key.as_ref().ok_or(SessionError::State)?))
+    }
+
+    /// Encrypt one SUCP session record using the exact WebCrypto v1 header,
+    /// deterministic sequence nonce and canonical AAD. Sequence is per sender
+    /// direction; it is advanced only after successful encryption.
+    pub fn encrypt_record(&mut self, metadata: Value, plaintext: &[u8]) -> Result<Value, SessionError> {
+        if !self.active() { return Err(SessionError::State); }
+        let fields = metadata.as_object().ok_or(SessionError::InvalidMessage)?;
+        if fields.keys().any(|k| ["nonce","ciphertext","metadata","sequence","direction","session_id","protocol","version","epoch"].contains(&k.as_str())) {
+            return Err(SessionError::InvalidMessage);
+        }
+        let sequence = u32::try_from(self.tx_sequence).map_err(|_| SessionError::State)?;
+        let sid = self.session_id.as_ref().ok_or(SessionError::State)?;
+        let direction = if self.role == Role::Initiator { "a2b" } else { "b2a" };
+        let mut header = Map::new();
+        header.insert("protocol".into(), Value::String("sucp-session".into()));
+        header.insert("version".into(), Value::from(1));
+        header.insert("session_id".into(), Value::String(sid.clone()));
+        header.insert("epoch".into(), Value::from(0));
+        header.insert("direction".into(), Value::String(direction.into()));
+        header.insert("sequence".into(), Value::from(sequence));
+        for (k,v) in fields { header.insert(k.clone(),v.clone()); }
+        header.insert("metadata".into(), metadata);
+        let header = Value::Object(header);
+        let aad = crate::canonical_json(&header).map_err(|_| SessionError::InvalidMessage)?;
+        let mut nonce = [0u8;12];
+        nonce[4..].copy_from_slice(&(sequence as u64).to_be_bytes());
+        let key = self.tx_key.as_ref().ok_or(SessionError::State)?;
+        let ciphertext = aes256gcm_encrypt(key,&nonce,aad.as_bytes(),plaintext)?;
+        self.tx_sequence = self.tx_sequence.checked_add(1).ok_or(SessionError::State)?;
+        let mut record = header.as_object().cloned().ok_or(SessionError::InvalidMessage)?;
+        record.insert("nonce".into(),Value::String(STANDARD.encode(nonce)));
+        record.insert("ciphertext".into(),Value::String(STANDARD.encode(ciphertext)));
+        Ok(Value::Object(record))
+    }
+
+    /// Authenticate and decrypt a v1 record. The replay marker is committed only
+    /// after AEAD authentication succeeds, so forged packets cannot burn a seq.
+    pub fn decrypt_record(&mut self, record: &Value) -> Result<Vec<u8>, SessionError> {
+        if !self.active() || !record.is_object() { return Err(SessionError::State); }
+        if record["protocol"] != "sucp-session" || record["version"] != 1
+            || record["session_id"].as_str() != self.session_id.as_deref()
+            || record["epoch"] != 0
+        { return Err(SessionError::InvalidMessage); }
+        let expected_direction = if self.role == Role::Initiator { "b2a" } else { "a2b" };
+        if record["direction"] != expected_direction { return Err(SessionError::Authentication); }
+        let sequence = record["sequence"].as_u64().filter(|n| *n <= u32::MAX as u64)
+            .ok_or(SessionError::InvalidMessage)? as u32;
+        if self.rx_seen.contains(&sequence) { return Err(SessionError::Authentication); }
+        let mut nonce = [0u8;12];
+        nonce[4..].copy_from_slice(&(sequence as u64).to_be_bytes());
+        let supplied_nonce = STANDARD.decode(record["nonce"].as_str().ok_or(SessionError::InvalidMessage)?)
+            .map_err(|_| SessionError::InvalidMessage)?;
+        if supplied_nonce.as_slice() != nonce { return Err(SessionError::Authentication); }
+        let ciphertext = STANDARD.decode(record["ciphertext"].as_str().ok_or(SessionError::InvalidMessage)?)
+            .map_err(|_| SessionError::InvalidMessage)?;
+        let mut header = record.clone();
+        let object = header.as_object_mut().ok_or(SessionError::InvalidMessage)?;
+        object.remove("nonce"); object.remove("ciphertext");
+        let aad = crate::canonical_json(&header).map_err(|_| SessionError::InvalidMessage)?;
+        let key = self.rx_key.as_ref().ok_or(SessionError::State)?;
+        let plaintext = aes256gcm_decrypt(key,&nonce,aad.as_bytes(),&ciphertext)?;
+        self.rx_seen.insert(sequence);
+        Ok(plaintext)
     }
 }
 
