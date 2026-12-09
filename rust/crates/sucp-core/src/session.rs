@@ -52,10 +52,12 @@ fn mac(key:&[u8;32], data:&[u8]) -> [u8;32] {
     m.finalize().into_bytes().into()
 }
 impl Session {
-    pub fn new_initiator(identity_seed:[u8;32]) -> Self { Self::new(identity_seed,Role::Initiator) }
-    pub fn new_responder(identity_seed:[u8;32]) -> Self { Self::new(identity_seed,Role::Responder) }
-    fn new(identity_seed:[u8;32],role:Role)->Self {
-        Self { role,state:State::New,identity_seed,peer_identity:None,ephemeral:SecretKey::random(&mut OsRng),
+    pub fn new_initiator(identity_seed:[u8;32], trusted_peer_ed25519:[u8;32]) -> Self { Self::new(identity_seed,trusted_peer_ed25519,Role::Initiator) }
+    pub fn new_responder(identity_seed:[u8;32], trusted_peer_ed25519:[u8;32]) -> Self { Self::new(identity_seed,trusted_peer_ed25519,Role::Responder) }
+    fn new(identity_seed:[u8;32],trusted_peer_ed25519:[u8;32],role:Role)->Self {
+        let mut local_nonce=[0u8;16];
+        OsRng.fill_bytes(&mut local_nonce);
+        Self { role,state:State::New,identity_seed,peer_identity:trusted_peer_ed25519,local_nonce,ephemeral:SecretKey::random(&mut OsRng),
             local_hello:None,peer_hello:None,transcript:Vec::new(),tx_key:None,rx_key:None,finish_key:None,
             local_finished:false,peer_finished:false }
     }
