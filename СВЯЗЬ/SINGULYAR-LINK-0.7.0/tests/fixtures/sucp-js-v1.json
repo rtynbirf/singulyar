@@ -103,5 +103,19 @@
       "b_to_a_hex": "868e1d9d235a3e2fe8ac7d8c7e87227287b27595eaa49bce92d7de36aeccc986",
       "confirm_hex": "858ceeada91f9ac533dbe57ba993c2b9651afddb465f171b07083d197c6a0fea"
     }
+  },
+  "identity_fingerprint": {
+    "ecdh": {
+      "crv": "P-256",
+      "kty": "EC",
+      "x": "AQ",
+      "y": "Ag"
+    },
+    "signing": {
+      "crv": "Ed25519",
+      "kty": "OKP",
+      "x": "Aw"
+    },
+    "expected": "5567 9786 0067 80b1 45a7 bd07 c7fc 0986 9b06 fd3f c25a f34b 159e 04b7 bff9 aa7f"
   }
 }
