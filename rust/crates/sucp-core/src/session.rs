@@ -140,3 +140,42 @@ impl Session {
         Ok((self.tx_key.as_ref().ok_or(SessionError::State)?,self.rx_key.as_ref().ok_or(SessionError::State)?))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn two_peers_require_mutual_auth_and_finish_ack_before_activation() {
+        let mut a=Session::new_initiator([1u8;32]);
+        let mut b=Session::new_responder([2u8;32]);
+        let hello=a.start().unwrap();
+        let hello_ack=b.receive_hello(hello).unwrap();
+        a.receive_hello_ack(hello_ack).unwrap();
+        assert!(a.traffic_keys().is_err());
+        let auth_a=a.make_auth().unwrap();
+        let auth_b=b.make_auth().unwrap();
+        a.receive_auth(auth_b).unwrap();
+        b.receive_auth(auth_a).unwrap();
+        assert!(a.traffic_keys().is_err());
+        let ack_a=a.make_finish_ack().unwrap();
+        let ack_b=b.make_finish_ack().unwrap();
+        a.receive_finish_ack(ack_b).unwrap();
+        assert!(!a.active());
+        b.receive_finish_ack(ack_a).unwrap();
+        assert!(a.active() && b.active());
+        let (atx,arx)=a.traffic_keys().unwrap();
+        let (btx,brx)=b.traffic_keys().unwrap();
+        assert_eq!(atx,brx); assert_eq!(arx,btx);
+    }
+    #[test]
+    fn forged_finish_ack_is_rejected() {
+        let mut a=Session::new_initiator([3u8;32]);
+        let mut b=Session::new_responder([4u8;32]);
+        let h=a.start().unwrap(); let ha=b.receive_hello(h).unwrap(); a.receive_hello_ack(ha).unwrap();
+        let aa=a.make_auth().unwrap(); let ab=b.make_auth().unwrap();
+        a.receive_auth(ab).unwrap(); b.receive_auth(aa).unwrap();
+        let mut ack=b.make_finish_ack().unwrap(); ack.finished.replace_range(0..2,"ff");
+        assert_eq!(a.receive_finish_ack(ack),Err(SessionError::Authentication));
+        assert!(!a.active());
+    }
+}
