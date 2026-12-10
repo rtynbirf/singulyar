@@ -185,6 +185,7 @@ export function createSUCPStore({
       conversations: new Map([...conversations].map(([id, list]) => [id, [...list]])),
       ids: new Map(ids),
       knownConversations: new Set(knownConversations),
+      bindings: new Map(bindings),
       totalEvents,
       totalCiphertextBytes
     };
@@ -212,6 +213,8 @@ export function createSUCPStore({
       for (const [id, value] of previous.ids) ids.set(id, value);
       knownConversations.clear();
       for (const id of previous.knownConversations) knownConversations.add(id);
+      bindings.clear();
+      for (const [id, roomId] of previous.bindings) bindings.set(id, roomId);
       totalEvents = previous.totalEvents;
       totalCiphertextBytes = previous.totalCiphertextBytes;
       persistError = error.message;
