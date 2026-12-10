@@ -179,6 +179,12 @@ impl DeliveryStore {
         validate_identifier(session_id)?;
         serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let reserved: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM nonce_ledger
+             WHERE session_id=?1 AND epoch=?2 AND direction=?3 AND sequence=?4)",
+            params![session_id, epoch, direction.as_str(), sequence], |row| row.get(0),
+        )?;
+        if !reserved { return Err(StoreError::UnknownSession); }
         let changed = tx.execute(
             "INSERT OR IGNORE INTO outbox(event_id,session_id,epoch,direction,sequence,payload)
              VALUES(?1,?2,?3,?4,?5,?6)",
@@ -268,6 +274,7 @@ mod tests {
         let path = db_path("idempotency");
         let mut store = setup(&path);
         let payload = r#"{"ciphertext":"AA=="}"#;
+        assert_eq!(store.reserve_sequence("session_restart_test",0,Direction::AToB).unwrap(),0);
         assert!(store.enqueue_outbox("evt_out_1","session_restart_test",0,Direction::AToB,0,payload).unwrap());
         assert!(store.acknowledge_outbox("evt_out_1").unwrap());
         assert!(!store.acknowledge_outbox("evt_out_1").unwrap());
