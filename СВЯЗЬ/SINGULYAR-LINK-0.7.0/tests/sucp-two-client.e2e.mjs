@@ -177,8 +177,10 @@ try {
       state.channel.send(JSON.stringify({kind:"envelope",envelope}));
     }, replayEnvelope);
     await bob.waitForFunction(id => window.__singulyarSUCP.vault.get("inbox:"+id).then(Boolean), fallbackEventId, {timeout:10000});
-    const replayCount=await bob.evaluate(id=>window.__singulyarSUCP.__e2eReceived.filter(x=>x===id).length,fallbackEventId);
-    check(replayCount===1, "same event_id replayed after P2P recovery is durably deduplicated");
+    const replayCount=await bob.locator("#sucpMessages p").evaluateAll((nodes,value)=>nodes.filter(node=>node.textContent.includes(value)).length,fallbackPayload);
+    const replayInbox=await bob.evaluate(id=>window.__singulyarSUCP.vault.get("inbox:"+id),fallbackEventId);
+    check(replayCount===1 && replayInbox?.envelope?.event_id===fallbackEventId,
+      "same event_id replayed after P2P recovery is durably deduplicated before ACK");
     console.log("PASS: P2P recovered and replay ledger prevented a second application");
   }
 
