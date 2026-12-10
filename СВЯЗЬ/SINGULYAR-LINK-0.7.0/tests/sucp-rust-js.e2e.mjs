@@ -136,14 +136,16 @@ try{
     client.transmitEnvelope=(envelope,peer)=>{client.__e2eSent.push(envelope.event_id);return transmit(envelope,peer);};
     const receive=client.receive.bind(client);
     client.__e2eDroppedP2P=[];
+    client.__e2eReceiveCalls=[];
     client.receive=async(envelope,cursor)=>{
-      if(dropP2P && cursor===0 && envelope?.event_type==="message"){
+      client.__e2eReceiveCalls.push({event_id:envelope?.event_id,cursor,dropP2P});
+      if(dropP2P && envelope?.event_type==="message" && (cursor===0 || cursor===undefined || cursor===null)){
         client.__e2eDroppedP2P.push(envelope.event_id);
         return false;
       }
       if(envelope?.event_type==="message")client.__e2eReceived.push(envelope.event_id);
       const accepted=await receive(envelope,cursor);
-      client.__e2eReceiveResults.push({event_id:envelope?.event_id,accepted});
+      client.__e2eReceiveResults.push({event_id:envelope?.event_id,accepted,cursor});
       return accepted;
     };
     const onHandshake=client.onHandshakeSignal.bind(client);
@@ -226,14 +228,39 @@ try{
     const p2pSent=await waitRust("logical_p2p_sent");
     check(p2pSent.event_id===queued.event_id,"Rust sent the durable logical event over P2P before the crash");
     if(crashAfterSendBeforeReceive){
-      await js.waitForFunction(id=>window.__singulyarSUCP.__e2eDroppedP2P.includes(id),queued.event_id,{timeout:20000});
+      try{
+        await js.waitForFunction(id=>window.__singulyarSUCP.__e2eDroppedP2P.includes(id),queued.event_id,{timeout:20000});
+      }catch(error){
+        const diagnostics=await js.evaluate(()=>({
+          receiveCalls:window.__singulyarSUCP.__e2eReceiveCalls,
+          receiveResults:window.__singulyarSUCP.__e2eReceiveResults,
+          received:window.__singulyarSUCP.__e2eReceived,
+          status:document.querySelector("#sucpStatus")?.textContent
+        }));
+        throw new Error(error.message+"; pre-inbox drop diagnostics: "+JSON.stringify(diagnostics));
+      }
       check(true,"browser deliberately dropped the P2P frame before inbox commit");
       const inbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("inbox:"+id),queued.event_id);
       check(!inbox,"after-send crash boundary has no receiver inbox commit");
     }else{
       await js.waitForFunction(id=>window.__singulyarSUCP.vault.get("inbox:"+id).then(Boolean),queued.event_id,{timeout:20000});
       check(true,"browser committed the P2P logical event to persistent inbox before ACK");
-      await js.waitForFunction(id=>window.__singulyarSUCP.__e2eHeldAcks.some(packet=>packet.event_id===id),queued.event_id,{timeout:20000});
+      try{
+        await js.waitForFunction(id=>window.__singulyarSUCP.__e2eHeldAcks.some(packet=>packet.event_id===id),queued.event_id,{timeout:20000});
+      }catch(error){
+        const diagnostics=await js.evaluate(()=>({
+          status:document.querySelector("#sucpStatus")?.textContent,
+          ackCalls:window.__singulyarSUCP.__e2eAckCalls,
+          receiveResults:window.__singulyarSUCP.__e2eReceiveResults,
+          receiveCalls:window.__singulyarSUCP.__e2eReceiveCalls,
+          heldAcks:window.__singulyarSUCP.__e2eHeldAcks,
+          rtc:[...window.__singulyarSUCP.rtc.entries()].map(([device,state])=>({
+            device,connectionState:state.pc.connectionState,iceState:state.pc.iceConnectionState,
+            channelState:state.channel?.readyState
+          }))
+        }));
+        throw new Error(error.message+"; P2P ACK diagnostics: "+JSON.stringify(diagnostics));
+      }
       const heldAcks=await js.evaluate(()=>window.__singulyarSUCP.__e2eHeldAcks.map(packet=>packet.event_id));
       check(heldAcks.includes(queued.event_id),"browser deliberately withheld ACK after durable inbox commit");
       await js.evaluate(()=>{
