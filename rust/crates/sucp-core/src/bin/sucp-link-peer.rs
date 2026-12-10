@@ -184,6 +184,23 @@ fn handle_native_data(
     Ok(())
 }
 
+fn validate_link_url(url: &str, require_wss: bool) -> Result<(), &'static str> {
+    let (scheme, authority) = if let Some(rest) = url.strip_prefix("wss://") {
+        ("wss", rest.split('/').next().unwrap_or(""))
+    } else if let Some(rest) = url.strip_prefix("ws://") {
+        ("ws", rest.split('/').next().unwrap_or(""))
+    } else {
+        return Err("LINK URL must use ws:// or wss://");
+    };
+    if authority.is_empty() || authority.contains(char::is_whitespace) {
+        return Err("LINK URL must include a valid host");
+    }
+    if require_wss && scheme != "wss" {
+        return Err("SUCP_REQUIRE_WSS is enabled; LINK URL must use wss://");
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
     if args.len()!=8 {
@@ -191,6 +208,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let (url,room,conversation,peer_device,peer_fingerprint,device,name)=
         (&args[1],&args[2],&args[3],&args[4],&args[5],&args[6],&args[7]);
+    let require_wss = std::env::var("SUCP_REQUIRE_WSS")
+        .map(|value| matches!(value.as_str(), "1" | "true" | "TRUE"))
+        .unwrap_or(false);
+    validate_link_url(url, require_wss)?;
     let configured_identity_seed=key_from_env("SUCP_IDENTITY_SEED")?;
     let seed: [u8;32] = configured_identity_seed.unwrap_or_else(|| {
         let mut b=[0u8;32]; OsRng.fill_bytes(&mut b); b
@@ -498,5 +519,35 @@ fn main() -> Result<(), Box<dyn Error>> {
             },
             _ => {}
         }
+    }
+}
+
+
+#[cfg(test)]
+mod link_url_tests {
+    use super::validate_link_url;
+
+    #[test]
+    fn accepts_secure_websocket_url_when_wss_is_required() {
+        assert!(validate_link_url("wss://relay.example.test/link", true).is_ok());
+    }
+
+    #[test]
+    fn rejects_plain_websocket_url_when_wss_is_required() {
+        assert_eq!(
+            validate_link_url("ws://127.0.0.1:8787/link", true),
+            Err("SUCP_REQUIRE_WSS is enabled; LINK URL must use wss://")
+        );
+    }
+
+    #[test]
+    fn permits_plain_websocket_for_local_development_when_not_required() {
+        assert!(validate_link_url("ws://127.0.0.1:8787/link", false).is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_schemes_and_missing_hosts() {
+        assert!(validate_link_url("https://relay.example.test/link", false).is_err());
+        assert!(validate_link_url("wss:///link", false).is_err());
     }
 }
