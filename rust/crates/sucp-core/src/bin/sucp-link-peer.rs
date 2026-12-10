@@ -239,7 +239,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut remote_description_ready = false;
     send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;
     let mut own_link_id=String::new();
-    let mut own_fingerprint=String::new();
     let db_path=std::env::var_os("SUCP_DELIVERY_DB").map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join(format!("sucp-link-peer-{device}.sqlite")));
     let mut link: Option<DurableLinkSession>=None;
@@ -339,7 +338,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     send(&mut socket,json!({"type":"sucp:sync","conversation_id":conversation,"after":0,"limit":100}))?;
                     emit(json!({"type":"reconnected","link_id":own_link_id}));
                 } else {
-                    own_fingerprint=publish_key_package(&mut socket,conversation,&account,device,&own_link_id,&seed,name)?;
+                    let own_fingerprint=publish_key_package(&mut socket,conversation,&account,device,&own_link_id,&seed,name)?;
                     emit(json!({"type":"identity","device":device,"fingerprint":own_fingerprint,"link_id":own_link_id}));
                 }
             },

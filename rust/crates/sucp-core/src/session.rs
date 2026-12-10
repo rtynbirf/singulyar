@@ -172,6 +172,7 @@ fn canonical<T: Serialize>(value: &T) -> Result<Vec<u8>, SessionError> {
     let v = serde_json::to_value(value).map_err(|_| SessionError::InvalidMessage)?;
     crate::canonical_json(&v).map(|s| s.into_bytes()).map_err(|_| SessionError::InvalidMessage)
 }
+#[cfg(test)]
 fn hex(bytes: &[u8]) -> String { bytes.iter().map(|b| format!("{b:02x}")).collect() }
 fn mac(key: &[u8; 32], bytes: &[u8]) -> [u8; 32] {
     let mut h = HmacSha256::new_from_slice(key).expect("HMAC accepts 32-byte key");
