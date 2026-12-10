@@ -31,7 +31,12 @@ fn send(socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<
 fn set_read_timeout(
     socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
 ) -> Result<(), Box<dyn Error>> {
-    set_read_timeout(&mut socket)?;
+    match socket.get_mut() {
+        tungstenite::stream::MaybeTlsStream::Plain(stream) => {
+            stream.set_read_timeout(Some(Duration::from_millis(40)))?;
+        }
+        _ => {}
+    }
     Ok(())
 }
 fn random_url(bytes: usize) -> String {
