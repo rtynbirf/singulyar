@@ -152,3 +152,36 @@ jobs:
               if (!rejects({ NODE_ENV: "production", SUCP_STORE_PATH: "/data/mailbox.json" }, /SUCP_STORE_KEY is required/)) process.exit(2);
             }).catch(() => process.exit(3));
           '
+          '
+      - name: Verify SIGTERM releases the production mailbox writer lock
+        run: |
+          set -euo pipefail
+          data_dir="$(mktemp -d)"
+          container="singulyar-sucp-sigterm"
+          cleanup() {
+            docker rm -f "$container" >/dev/null 2>&1 || true
+            rm -rf "$data_dir"
+          }
+          trap cleanup EXIT
+          store_key="$(openssl rand -base64 32)"
+          docker run -d --name "$container" \
+            -p 127.0.0.1:18787:8787 \
+            -e NODE_ENV=production \
+            -e PORT=8787 \
+            -e HOST=0.0.0.0 \
+            -e SUCP_STORE_PATH=/data/mailbox.json \
+            -e SUCP_STORE_KEY="$store_key" \
+            -v "$data_dir:/data" \
+            singulyar-sucp:ci
+          healthy=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18787/health >/dev/null; then
+              healthy=1
+              break
+            fi
+            sleep 1
+          done
+          test "$healthy" -eq 1
+          test -f "$data_dir/mailbox.json.lock"
+          docker stop --time 10 "$container"
+          test ! -e "$data_dir/mailbox.json.lock"
