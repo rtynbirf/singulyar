@@ -199,6 +199,151 @@ mod tests {
         assert_eq!(a.traffic_keys().unwrap().0, b.traffic_keys().unwrap().1);
     }
 
+    // Child process used by restart_survives_sender_process_death_and_reencrypts.
+    // It is inert during the ordinary test run; the parent launches this exact test
+    // with SUCP_RESTART_CHILD_MODE to exercise real process boundaries.
+    #[test]
+    fn restart_process_child() {
+        use crate::durable::DurableLinkSession;
+        use crate::store::DeliveryStore;
+        use std::{fs, path::PathBuf, time::Duration};
+
+        let Ok(mode) = std::env::var("SUCP_RESTART_CHILD_MODE") else { return; };
+        let dir = PathBuf::from(std::env::var("SUCP_RESTART_DIR").unwrap());
+        let db = dir.join("sender.sqlite");
+        let receiver_db = dir.join("receiver.sqlite");
+        let journal_key = [42u8; 32];
+        let context = json!({"conversationId":"process-restart-conversation","initiatorDevice":"sender-device","responderDevice":"receiver-device"});
+        let metadata = json!({
+            "conversation_id":"process-restart-conversation",
+            "event_id":"evt_process_restart_stable_01",
+            "sender_account":"acct_sender_stable",
+            "sender_device":"sender-device",
+            "scope":{"kind":"group","group_id":"process-restart-conversation","epoch":0},
+            "event_type":"message","content_type":"text/plain","created_at":1700000000000u64
+        });
+        let wait_json = |path: &std::path::Path| -> serde_json::Value {
+            let deadline = std::time::Instant::now() + Duration::from_secs(30);
+            loop {
+                if path.exists() {
+                    if let Ok(bytes) = fs::read(path) {
+                        if let Ok(value) = serde_json::from_slice(&bytes) { return value; }
+                    }
+                }
+                assert!(std::time::Instant::now() < deadline, "timed out waiting for {}", path.display());
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        match mode.as_str() {
+            "seed" => {
+                let mut a = LinkSession::initiator([1;32], trusted([2;32],2), context);
+                let mut b = LinkSession::responder([2;32], trusted([1;32],1));
+                let hello = a.start_link_message("link-b").unwrap();
+                let answer = b.receive_link_message("link-a",&hello["payload"]).unwrap().unwrap();
+                let finish = a.receive_link_message("link-b",&answer["payload"]).unwrap().unwrap();
+                let ack = b.receive_link_message("link-a",&finish["payload"]).unwrap().unwrap();
+                assert!(a.receive_link_message("link-b",&ack["payload"]).unwrap().is_none());
+                let mut durable = DurableLinkSession::new_with_journal_key(
+                    a, DeliveryStore::open(&db).unwrap(), journal_key
+                ).unwrap();
+                let old = durable.queue_for_send(metadata,b"deliver exactly once after sender restart").unwrap();
+                fs::write(dir.join("old-record.json"),serde_json::to_vec(&old).unwrap()).unwrap();
+                // Parent kills this process only after the durable queue and old
+                // ciphertext are committed and this marker is visible.
+                fs::write(dir.join("seed-ready"),b"committed").unwrap();
+                loop { std::thread::sleep(Duration::from_secs(60)); }
+            }
+            "sender" => {
+                let mut a = LinkSession::initiator([1;32], trusted([2;32],2), context);
+                let hello = a.start_link_message("link-b").unwrap();
+                fs::write(dir.join("hello.json"),serde_json::to_vec(&hello).unwrap()).unwrap();
+                let answer = wait_json(&dir.join("answer.json"));
+                let finish = a.receive_link_message("link-b",&answer["payload"]).unwrap().unwrap();
+                fs::write(dir.join("finish.json"),serde_json::to_vec(&finish).unwrap()).unwrap();
+                let ack = wait_json(&dir.join("ack.json"));
+                assert!(a.receive_link_message("link-b",&ack["payload"]).unwrap().is_none());
+                assert!(a.active());
+                let mut durable = DurableLinkSession::new_with_journal_key(
+                    a, DeliveryStore::open(&db).unwrap(), journal_key
+                ).unwrap();
+                let records = durable.replay_pending_logical().unwrap();
+                assert_eq!(records.len(),1);
+                fs::write(dir.join("new-record.json"),serde_json::to_vec(&records[0]).unwrap()).unwrap();
+                fs::write(dir.join("sender-done"),b"done").unwrap();
+            }
+            "receiver" => {
+                let mut b = LinkSession::responder([2;32], trusted([1;32],1));
+                let hello = wait_json(&dir.join("hello.json"));
+                let answer = b.receive_link_message("link-a",&hello["payload"]).unwrap().unwrap();
+                fs::write(dir.join("answer.json"),serde_json::to_vec(&answer).unwrap()).unwrap();
+                let finish = wait_json(&dir.join("finish.json"));
+                let ack = b.receive_link_message("link-a",&finish["payload"]).unwrap().unwrap();
+                fs::write(dir.join("ack.json"),serde_json::to_vec(&ack).unwrap()).unwrap();
+                assert!(b.active());
+                let record = wait_json(&dir.join("new-record.json"));
+                let mut durable = DurableLinkSession::new(b,DeliveryStore::open(&receiver_db).unwrap()).unwrap();
+                let first = durable.decrypt_once(&record).unwrap();
+                let duplicate = durable.decrypt_once(&record).unwrap();
+                let result = json!({
+                    "first_delivery":first.is_some(),
+                    "duplicate_suppressed":duplicate.is_none(),
+                    "text":String::from_utf8(first.unwrap()).unwrap()
+                });
+                fs::write(dir.join("receiver-result.json"),serde_json::to_vec(&result).unwrap()).unwrap();
+            }
+            other => panic!("unknown restart child mode: {other}"),
+        }
+    }
+
+    #[test]
+    fn restart_survives_sender_process_death_and_reencrypts() {
+        use std::{fs, path::PathBuf, process::{Command,Stdio}, time::{Duration,SystemTime,UNIX_EPOCH}};
+        let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let dir=std::env::temp_dir().join(format!("sucp-process-restart-{stamp}"));
+        fs::create_dir_all(&dir).unwrap();
+        let exe=std::env::current_exe().unwrap();
+        let spawn_child=|mode:&str| {
+            Command::new(&exe)
+                .args(["--exact","link::tests::restart_process_child"])
+                .env("SUCP_RESTART_CHILD_MODE",mode)
+                .env("SUCP_RESTART_DIR",&dir)
+                .stdout(Stdio::null()).stderr(Stdio::inherit()).spawn().unwrap()
+        };
+        let wait_for=|path:&std::path::Path| {
+            let deadline=std::time::Instant::now()+Duration::from_secs(30);
+            while !path.exists() {
+                assert!(std::time::Instant::now()<deadline,"timed out waiting for {}",path.display());
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+
+        // Process 1 commits a logical message and its first session ciphertext.
+        let mut first=spawn_child("seed");
+        wait_for(&dir.join("seed-ready"));
+        first.kill().unwrap();
+        assert!(!first.wait().unwrap().success(),"the first sender must be killed after commit");
+        let old:Value=serde_json::from_slice(&fs::read(dir.join("old-record.json")).unwrap()).unwrap();
+
+        // Independent receiver and restarted sender negotiate a fresh session.
+        let mut receiver=spawn_child("receiver");
+        let mut sender=spawn_child("sender");
+        let sender_status=sender.wait().unwrap();
+        assert!(sender_status.success(),"restarted sender process must complete fresh handshake and replay");
+        let receiver_status=receiver.wait().unwrap();
+        assert!(receiver_status.success(),"receiver process must decrypt the replay");
+        let new:Value=serde_json::from_slice(&fs::read(dir.join("new-record.json")).unwrap()).unwrap();
+        let result:Value=serde_json::from_slice(&fs::read(dir.join("receiver-result.json")).unwrap()).unwrap();
+
+        assert_eq!(new["event_id"],old["event_id"],"logical event identity survives restart");
+        assert_ne!(new["session_id"],old["session_id"],"restart must use a fresh cryptographic session");
+        assert_ne!(new["ciphertext"],old["ciphertext"],"restart must re-encrypt, never replay old ciphertext");
+        assert_eq!(result["first_delivery"],true);
+        assert_eq!(result["duplicate_suppressed"],true);
+        assert_eq!(result["text"],"deliver exactly once after sender restart");
+
+        let _=fs::remove_dir_all(PathBuf::from(dir));
+    }
+
     #[test]
     fn link_wire_payloads_match_existing_javascript_signal_names_and_fields() {
         let finish = HandshakeSignal::Finish { confirmation: "AA==".into() };

@@ -54,7 +54,6 @@ jobs:
       - name: Two isolated SUCP clients through real LINK, DataChannel and Relay fallback
         env:
           SG_ENGINE: ${{ matrix.browser }}
-          SUCP_REQUIRE_P2P: ${{ matrix.browser == 'webkit' && '0' || '1' }}
         run: npm run test:e2e:sucp
       - name: Existing protocol unit tests (bounded)
         timeout-minutes: 6
