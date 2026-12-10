@@ -19,6 +19,7 @@ pub enum StoreError {
     UnknownSession,
     SequenceExhausted,
     InvalidPayload,
+    LogicalConflict,
 }
 impl std::fmt::Display for StoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -90,7 +91,27 @@ impl DeliveryStore {
                 payload TEXT NOT NULL,
                 UNIQUE(session_id, epoch, direction, sequence)
              );
-             CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(acknowledged, event_id);"
+             CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(acknowledged, event_id);
+             CREATE TABLE IF NOT EXISTS logical_outbox (
+                event_id TEXT PRIMARY KEY NOT NULL,
+                metadata TEXT NOT NULL,
+                nonce BLOB NOT NULL CHECK(length(nonce) = 12),
+                protected_payload BLOB NOT NULL,
+                acknowledged INTEGER NOT NULL DEFAULT 0 CHECK(acknowledged IN (0,1))
+             );
+             CREATE TABLE IF NOT EXISTS outbox_attempts (
+                attempt_id TEXT PRIMARY KEY NOT NULL,
+                event_id TEXT NOT NULL REFERENCES logical_outbox(event_id),
+                session_id TEXT NOT NULL,
+                epoch INTEGER NOT NULL,
+                direction TEXT NOT NULL CHECK(direction IN ('a2b','b2a')),
+                sequence INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                acknowledged INTEGER NOT NULL DEFAULT 0 CHECK(acknowledged IN (0,1)),
+                UNIQUE(session_id, epoch, direction, sequence)
+             );
+             CREATE INDEX IF NOT EXISTS logical_outbox_pending ON logical_outbox(acknowledged, event_id);
+             CREATE INDEX IF NOT EXISTS outbox_attempts_pending ON outbox_attempts(acknowledged, event_id);"
         )?;
         Ok(Self { connection })
     }
@@ -194,17 +215,95 @@ impl DeliveryStore {
         Ok(changed == 1)
     }
 
-    /// ACKs are idempotent: the first ACK returns true, repeats return false.
+    /// Persist application metadata and locally AEAD-protected content before a
+    /// session ciphertext is created. The local key is supplied by the caller and
+    /// is deliberately never written to SQLite.
+    pub fn enqueue_logical(
+        &mut self, event_id: &str, metadata: &str, nonce: &[u8; 12],
+        protected_payload: &[u8],
+    ) -> Result<bool, StoreError> {
+        validate_identifier(event_id)?;
+        let value: serde_json::Value = serde_json::from_str(metadata).map_err(|_| StoreError::InvalidPayload)?;
+        if !value.is_object() || value["event_id"].as_str() != Some(event_id) || protected_payload.is_empty() {
+            return Err(StoreError::InvalidPayload);
+        }
+        let changed = self.connection.execute(
+            "INSERT OR IGNORE INTO logical_outbox(event_id,metadata,nonce,protected_payload)
+             VALUES(?1,?2,?3,?4)",
+            params![event_id, metadata, nonce.as_slice(), protected_payload],
+        )?;
+        if changed == 0 {
+            let existing: (String, Vec<u8>, Vec<u8>) = self.connection.query_row(
+                "SELECT metadata,nonce,protected_payload FROM logical_outbox WHERE event_id=?1",
+                params![event_id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
+            )?;
+            if existing.0 != metadata || existing.1 != nonce || existing.2 != protected_payload {
+                return Err(StoreError::LogicalConflict);
+            }
+        }
+        Ok(changed == 1)
+    }
+
+    pub fn pending_logical(&self) -> Result<Vec<(String, String, Vec<u8>, Vec<u8>)>, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT event_id,metadata,nonce,protected_payload FROM logical_outbox
+             WHERE acknowledged=0 ORDER BY rowid"
+        )?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?)))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub fn supersede_outbox_attempts(&mut self, event_id: &str) -> Result<(), StoreError> {
+        self.connection.execute("UPDATE outbox SET acknowledged=1 WHERE event_id=?1",params![event_id])?;
+        self.connection.execute("UPDATE outbox_attempts SET acknowledged=1 WHERE event_id=?1",params![event_id])?;
+        Ok(())
+    }
+
+    pub fn enqueue_outbox_attempt(
+        &mut self, event_id: &str, attempt_id: &str, session_id: &str, epoch: u32,
+        direction: Direction, sequence: u32, payload: &str,
+    ) -> Result<bool, StoreError> {
+        validate_identifier(event_id)?;
+        validate_identifier(attempt_id)?;
+        validate_identifier(session_id)?;
+        serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let logical_exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM logical_outbox WHERE event_id=?1 AND acknowledged=0)",
+            params![event_id], |row| row.get(0),
+        )?;
+        let reserved: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM nonce_ledger WHERE session_id=?1 AND epoch=?2 AND direction=?3 AND sequence=?4)",
+            params![session_id,epoch,direction.as_str(),sequence], |row| row.get(0),
+        )?;
+        if !logical_exists || !reserved { return Err(StoreError::UnknownSession); }
+        let changed=tx.execute(
+            "INSERT OR IGNORE INTO outbox_attempts(attempt_id,event_id,session_id,epoch,direction,sequence,payload)
+             VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![attempt_id,event_id,session_id,epoch,direction.as_str(),sequence,payload],
+        )?;
+        tx.commit()?;
+        Ok(changed==1)
+    }
+
+    /// ACKs are idempotent across all ciphertext attempts and the logical message.
     pub fn acknowledge_outbox(&mut self, event_id: &str) -> Result<bool, StoreError> {
-        Ok(self.connection.execute(
-            "UPDATE outbox SET acknowledged=1 WHERE event_id=?1 AND acknowledged=0",
-            params![event_id],
-        )? == 1)
+        let tx=self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut changed=0usize;
+        changed+=tx.execute("UPDATE outbox SET acknowledged=1 WHERE event_id=?1 AND acknowledged=0",params![event_id])?;
+        changed+=tx.execute("UPDATE outbox_attempts SET acknowledged=1 WHERE event_id=?1 AND acknowledged=0",params![event_id])?;
+        changed+=tx.execute("UPDATE logical_outbox SET acknowledged=1 WHERE event_id=?1 AND acknowledged=0",params![event_id])?;
+        tx.commit()?;
+        Ok(changed>0)
     }
 
     pub fn pending_outbox(&self) -> Result<Vec<(String, String)>, StoreError> {
         let mut statement = self.connection.prepare(
-            "SELECT event_id,payload FROM outbox WHERE acknowledged=0 ORDER BY rowid"
+            "SELECT event_id,payload FROM (
+                SELECT event_id,payload,rowid AS ordering FROM outbox WHERE acknowledged=0
+                UNION ALL
+                SELECT event_id,payload,rowid AS ordering FROM outbox_attempts WHERE acknowledged=0
+             ) ORDER BY ordering"
         )?;
         let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -285,6 +384,25 @@ mod tests {
         assert!(!store.accept_inbox("evt_in_2","session_restart_test",0,Direction::BToA,0,payload).unwrap());
         drop(store);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn logical_outbox_survives_reopen_and_rejects_event_id_content_conflicts() {
+        let path=db_path("logical");
+        let mut store=setup(&path);
+        let nonce=[3u8;12];
+        let metadata=r#"{"event_id":"evt_logical_1","event_type":"message"}"#;
+        assert!(store.enqueue_logical("evt_logical_1",metadata,&nonce,b"protected bytes").unwrap());
+        assert!(!store.enqueue_logical("evt_logical_1",metadata,&nonce,b"protected bytes").unwrap());
+        assert!(matches!(store.enqueue_logical("evt_logical_1",metadata,&nonce,b"different"),Err(StoreError::LogicalConflict)));
+        drop(store);
+        let recovered=DeliveryStore::open(&path).unwrap();
+        let pending=recovered.pending_logical().unwrap();
+        assert_eq!(pending.len(),1);
+        assert_eq!(pending[0].0,"evt_logical_1");
+        assert_eq!(pending[0].3,b"protected bytes");
+        drop(recovered);
+        let _=std::fs::remove_file(&path);
     }
 
     #[test]
