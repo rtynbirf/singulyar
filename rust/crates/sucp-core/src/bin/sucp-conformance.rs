@@ -48,7 +48,7 @@ fn main(){
    let raw=match c["synthetic"].as_str().unwrap(){
     "raw_truncated"=>base[..(base.len()*7/10)].to_string(),
     "raw_deep_nesting"=>format!("{}1{}","{\"a\":".repeat(10000),"}".repeat(10000)),
-    "raw_invalid_escape"=>r#"{"protocol":"\\x41","version":1}"#.to_string(),
+    "raw_invalid_escape"=>r#"{"protocol":"\x41","version":1}"#.to_string(),
     _=>String::new()};
    let r=sucp_core::wire::validate_raw(&raw);let ok=r.is_ok();let why=r.err().unwrap_or("OK");
    cases.insert(key,json!({"decision":if ok{"accept"}else{"reject"},"validate_reason":why,
