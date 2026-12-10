@@ -62,7 +62,7 @@
 | Media interception by SFU/intermediary | WebRTC transport encryption | Application-layer media E2EE/SFrame and group rekeying if SFU is in product scope |
 | Replay or duplicate logical delivery | Sequence replay checks; durable event_id ledger; crash-boundary tests | External side-effect sink must be idempotent or transactional; do not claim universal exactly-once |
 | Resource exhaustion / malicious peer | Input validation, per-connection publish/sync limits (20/10s), global conversation/event/ciphertext quotas and TTL pruning are implemented (new quota/TTL tests await exact-head CI) | Fuzzing, global connection/room limits, bandwidth/backpressure controls, load and overload tests |
-| Device loss, disk corruption, backup theft | SQLite WAL and durable inbox/outbox | Encrypted backups, restore drills, corruption recovery, retention/compaction and key rotation |
+| Device loss, disk corruption, backup theft | SQLite WAL and durable inbox/outbox; encrypted local mailbox backup/restore helper with authentication-tag verification and atomic replacement is tested | Offsite backup replication, scheduled generations, restore drills, corruption recovery, retention/compaction and key rotation |
 | TURN credential theft / relay abuse | Authenticated TURN test configuration | Short-lived credentials, rotation, quotas, monitoring, abuse detection and production secret storage |
 | Relay storage exhaustion / restart loss | Production requires `SUCP_STORE_PATH` + `SUCP_STORE_KEY`; AES-256-GCM snapshot, quotas, rollback-safe eviction and 30-day default TTL are implemented (exact-head CI pending) | Remote backup/restore drills, key rotation/KMS, durable-volume proof, multi-process locking and corruption recovery |
 
