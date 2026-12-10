@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createSUCPStore } from "../server/sucp/store.mjs";
-import { backupSUCPMailbox, restoreSUCPMailbox, rotateSUCPBackups } from "../server/sucp/snapshot-tools.mjs";
+import { backupSUCPMailbox, restoreSUCPMailbox, rotateSUCPBackups, rotateSUCPStoreKey } from "../server/sucp/snapshot-tools.mjs";
 
 const envelope = {
   protocol: "sucp", version: 1,
@@ -186,6 +186,38 @@ test("SUCP mailbox migrates a legacy plaintext snapshot when an encryption key i
   const migrated = JSON.parse(fs.readFileSync(filePath, "utf8"));
   assert.equal(migrated.version, 2);
   assert.equal(JSON.stringify(migrated).includes(envelope.ciphertext), false);
+});
+
+test("SUCP mailbox key rotation is atomic, exclusive and preserves the mailbox", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-rekey-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
+  const oldKey = Buffer.alloc(32, 21).toString("base64");
+  const newKey = Buffer.alloc(32, 22).toString("base64");
+  const source = createSUCPStore({ filePath, encryptionKey: oldKey });
+  assert.equal(source.publish(envelope).ok, true);
+  const before = fs.readFileSync(filePath, "utf8");
+
+  fs.writeFileSync(`${filePath}.lock`, JSON.stringify({ pid: 123 }));
+  assert.throws(
+    () => rotateSUCPStoreKey({ filePath, oldEncryptionKey: oldKey, newEncryptionKey: newKey }),
+    /mailbox is locked/
+  );
+  assert.equal(fs.readFileSync(filePath, "utf8"), before);
+  fs.unlinkSync(`${filePath}.lock`);
+
+  assert.throws(
+    () => rotateSUCPStoreKey({ filePath, oldEncryptionKey: Buffer.alloc(32, 23).toString("base64"), newEncryptionKey: newKey }),
+    /authenticate SUCP snapshot/
+  );
+  assert.equal(fs.readFileSync(filePath, "utf8"), before);
+
+  assert.equal(rotateSUCPStoreKey({ filePath, oldEncryptionKey: oldKey, newEncryptionKey: newKey }), filePath);
+  assert.equal(fs.existsSync(`${filePath}.lock`), false);
+  assert.throws(() => createSUCPStore({ filePath, encryptionKey: oldKey }), /authenticate\/decrypt/);
+  const rotated = createSUCPStore({ filePath, encryptionKey: newKey });
+  assert.equal(rotated.sync(envelope.conversation_id).length, 1);
+  assert.equal(rotated.sync(envelope.conversation_id)[0].envelope.event_id, envelope.event_id);
 });
 
 test("SUCP backup rotation keeps the newest verified encrypted generations", t => {

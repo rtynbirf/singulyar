@@ -13,7 +13,8 @@
     "test:e2e:sucp:rust": "node tests/sucp-rust-js.e2e.mjs",
     "sucp:backup": "node server/sucp/snapshot-tools.mjs backup",
     "sucp:restore": "node server/sucp/snapshot-tools.mjs restore",
-    "sucp:backup:rotate": "node server/sucp/snapshot-tools.mjs rotate"
+    "sucp:backup:rotate": "node server/sucp/snapshot-tools.mjs rotate",
+    "sucp:rekey": "node server/sucp/snapshot-tools.mjs rekey"
   },
   "dependencies": {
     "werift": "^0.27.0",
