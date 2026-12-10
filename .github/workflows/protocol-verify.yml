@@ -6,4 +6,4 @@ permissions:
 
 jobs:
   protocol:
-    uses: rtynbirf/assembly-protocol/.github/workflows/protocol.yml@2ff1255b801c188fc11f39da378516f6d50fbb73 # пин по SHA — канон М-28 (zizmor: unpinned-uses)
+    uses: rtynbirf/assembly-protocol/.github/workflows/protocol.yml@04354fcba1ad99ce9ac026922ddd5cf00fc4f923 # пин по SHA — канон М-28 (zizmor: unpinned-uses)
