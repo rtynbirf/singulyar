@@ -356,8 +356,13 @@ impl DeliveryStore {
     }
 
     pub fn supersede_outbox_attempts(&mut self, event_id: &str) -> Result<(), StoreError> {
-        self.connection.execute("UPDATE outbox SET acknowledged=1 WHERE event_id=?1",params![event_id])?;
-        self.connection.execute("UPDATE outbox_attempts SET acknowledged=1 WHERE event_id=?1",params![event_id])?;
+        // Retire every old ciphertext attempt as one indivisible transition.
+        // Otherwise SIGKILL between autocommit UPDATEs can leave an obsolete
+        // ciphertext pending after a fresh session has already been negotiated.
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute("UPDATE outbox SET acknowledged=1 WHERE event_id=?1", params![event_id])?;
+        tx.execute("UPDATE outbox_attempts SET acknowledged=1 WHERE event_id=?1", params![event_id])?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -498,6 +503,32 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
         let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
+    #[test]
+    fn superseding_ciphertext_attempts_retires_all_transports() {
+        let path = db_path("supersede");
+        let mut store = setup(&path);
+        let seq = store.reserve_sequence("session_restart_test", 0, Direction::AToB).unwrap();
+        let payload = r#"{"protocol":"sucp-session","event_id":"evt_supersede_1","sequence":0,"ciphertext":"old"}"#;
+        assert!(store.enqueue_outbox(
+            "evt_supersede_1", "session_restart_test", 0, Direction::AToB, seq, payload
+        ).unwrap());
+        assert!(store.enqueue_logical(
+            "evt_supersede_1",
+            r#"{"event_id":"evt_supersede_1","event_type":"message"}"#,
+            &[9u8;12], b"protected"
+        ).unwrap());
+        assert!(store.enqueue_outbox_attempt(
+            "evt_supersede_1", "attempt_old_1", "session_restart_test", 0,
+            Direction::AToB, seq, payload
+        ).unwrap());
+        assert_eq!(store.pending_outbox().unwrap().len(), 2);
+        store.supersede_outbox_attempts("evt_supersede_1").unwrap();
+        assert!(store.pending_outbox().unwrap().is_empty());
+        assert_eq!(store.pending_logical_count().unwrap(), 1);
+        drop(store);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
