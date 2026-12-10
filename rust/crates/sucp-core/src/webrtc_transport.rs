@@ -6,9 +6,9 @@ use tokio::sync::{mpsc, Mutex};
 use webrtc::{
     api::APIBuilder,
     data_channel::{data_channel_message::DataChannelMessage, data_channel_state::RTCDataChannelState, RTCDataChannel},
-    ice_transport::ice_candidate::RTCIceCandidateInit,
+    ice_transport::{ice_candidate::RTCIceCandidateInit, ice_server::RTCIceServer},
     peer_connection::{
-        configuration::RTCConfiguration,
+        configuration::RTCConfiguration, peer_connection_state::RTCPeerConnectionState,
         sdp::session_description::RTCSessionDescription,
         RTCPeerConnection,
     },
@@ -31,8 +31,18 @@ pub struct WebRtcDataChannel {
 
 impl WebRtcDataChannel {
     pub async fn new() -> Result<Self, webrtc::Error> {
+        Self::new_with_ice_servers(Vec::new()).await
+    }
+
+    /// Construct a native peer with deployment-provided STUN/TURN servers.
+    /// TURN credentials should be short-lived and supplied by the authenticated
+    /// signaling/control plane; they are never persisted in the delivery journal.
+    pub async fn new_with_ice_servers(ice_servers: Vec<RTCIceServer>) -> Result<Self, webrtc::Error> {
         let api = APIBuilder::new().build();
-        let peer = Arc::new(api.new_peer_connection(RTCConfiguration::default()).await?);
+        let peer = Arc::new(api.new_peer_connection(RTCConfiguration {
+            ice_servers,
+            ..Default::default()
+        }).await?);
         let (tx, rx) = mpsc::unbounded_channel();
         let candidate_tx = tx.clone();
         peer.on_ice_candidate(Box::new(move |candidate| {
@@ -117,5 +127,9 @@ impl WebRtcDataChannel {
     }
 
     pub async fn close(&self) -> Result<(), webrtc::Error> { self.peer.close().await }
+    pub fn connection_state(&self) -> RTCPeerConnectionState {
+        self.peer.connection_state()
+    }
+
     pub fn peer_connection(&self) -> Arc<RTCPeerConnection> { self.peer.clone() }
 }
