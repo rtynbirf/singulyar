@@ -174,7 +174,8 @@ try {
           const client=window.__singulyarSUCP,state=client.rtc.get(device);
           return {remoteKinds:window.__sucpRemoteKinds,signalingState:state?.pc.signalingState,
             connectionState:state?.pc.connectionState,localTracks:state?.pc.getSenders().map(sender=>sender.track?.kind||null),
-            transceivers:state?.pc.getTransceivers().map(t=>({mid:t.mid,direction:t.direction,currentDirection:t.currentDirection,sender:t.sender.track?.kind,receiver:t.receiver.track?.kind}))};
+            transceivers:state?.pc.getTransceivers().map(t=>({mid:t.mid,direction:t.direction,currentDirection:t.currentDirection,sender:t.sender.track?.kind,receiver:t.receiver.track?.kind})),
+            localSdp:state?.pc.localDescription?.sdp,remoteSdp:state?.pc.remoteDescription?.sdp};
         },devices[index]);
         throw new Error(error.message+"; media diagnostics: "+JSON.stringify(diagnostics));
       }
