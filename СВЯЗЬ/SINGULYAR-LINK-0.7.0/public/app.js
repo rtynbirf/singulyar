@@ -20,7 +20,7 @@ const S = {
   needs: { captions: false, speak: false, large: false },
   haptic: true,
   peers: new Map(), pcs: new Map(),
-  local: new MediaStream(), mic: null, cam: null,
+  local: new MediaStream(), mic: null, cam: null, screen: null,
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
   seen: new Set(), live: new Map(), calls: new Map(), mix: null,
   rec: null, recOn: false, leaving: false, retry: 0, audioCtx: null,
@@ -389,15 +389,17 @@ function refreshMix() {
 /* ---------- микрофон / камера ---------- */
 function selfTile() {
   let t = document.querySelector('[data-peer="self"]');
-  if (!S.cam) { t?.remove(); return; }
+  const preview = S.screen || S.cam;
+  if (!preview) { t?.remove(); return; }
   if (!t) {
     t = document.createElement("div"); t.className = "tile self"; t.dataset.peer = "self";
     const v = document.createElement("video"); v.autoplay = true; v.muted = true; v.playsInline = true;
     const l = document.createElement("span"); l.textContent = "Ты"; t.append(v, l); $("tiles").prepend(t);
   }
-  t.querySelector("video").srcObject = new MediaStream([S.cam]);
+  t.querySelector("video").srcObject = new MediaStream([preview]);
 }
 async function toggleTrack(kind) {
+  if (kind === "video" && S.screen) return toast("Останови демонстрацию экрана перед переключением камеры");
   const key = kind === "audio" ? "mic" : "cam", btn = $(kind === "audio" ? "btnMic" : "btnCam");
   if (S[key]) {
     const t = S[key]; S[key] = null; t.stop(); S.local.removeTrack(t);
@@ -418,6 +420,55 @@ async function toggleTrack(kind) {
 }
 $("btnMic").onclick = () => toggleTrack("audio");
 $("btnCam").onclick = () => toggleTrack("video");
+
+// Демонстрация экрана — отдельный источник RTP-видео. Если камера уже передаётся,
+// используем тот же RTCRtpSender (без второго видеотрека); иначе создаём sender.
+async function stopScreenShare() {
+  const track = S.screen;
+  if (!track) return;
+  S.screen = null;
+  track.onended = null;
+  track.stop();
+  for (const p of S.pcs.values()) {
+    const sender = p.senders.video;
+    if (!sender) continue;
+    try {
+      if (S.cam?.readyState === "live") await sender.replaceTrack(S.cam);
+      else {
+        p.pc.removeTrack(sender);
+        delete p.senders.video;
+      }
+    } catch (e) { console.warn("screen restore", e); }
+  }
+  $("btnScreen").setAttribute("aria-pressed", "false");
+  $("btnScreen").textContent = "🖥 Демонстрация экрана";
+  selfTile();
+}
+async function toggleScreenShare() {
+  if (S.screen) return stopScreenShare();
+  if (!navigator.mediaDevices?.getDisplayMedia) return toast("Демонстрация экрана не поддерживается этим браузером");
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 15, max: 30 }, displaySurface: "monitor" },
+      audio: false
+    });
+    const track = stream.getVideoTracks()[0];
+    if (!track) { stream.getTracks().forEach(t => t.stop()); return toast("Источник экрана не получен"); }
+    S.screen = track;
+    for (const p of S.pcs.values()) {
+      let sender = p.senders.video;
+      if (sender) await sender.replaceTrack(track);
+      else p.senders.video = p.pc.addTrack(track, stream);
+    }
+    track.onended = () => { if (S.screen === track) stopScreenShare(); };
+    $("btnScreen").setAttribute("aria-pressed", "true");
+    $("btnScreen").textContent = "■ Остановить демонстрацию";
+    selfTile();
+  } catch (e) {
+    if (e.name !== "NotAllowedError") toast("Не удалось начать демонстрацию: " + e.message);
+  }
+}
+$("btnScreen").onclick = toggleScreenShare;
 
 /* ---------- речь → текст (субтитры и мост в мессенджеры) ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

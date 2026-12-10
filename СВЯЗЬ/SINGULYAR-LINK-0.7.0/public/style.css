@@ -121,3 +121,7 @@ body[data-room="in"] .dot{box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 22%,
   header{padding-left:12px;padding-right:12px}
   #status{max-width:52vw}
 }
+
+/* screen-share and call controls */
+#btnScreen[aria-pressed="true"]{border-color:var(--acc);color:var(--acc);font-weight:700}
+.tile video{background:#000}
