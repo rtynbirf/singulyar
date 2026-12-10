@@ -206,19 +206,37 @@ mod tests {
         let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
         let mut alice_open = false;
         let mut bob_open = false;
+        let mut alice_states = Vec::new();
+        let mut bob_states = Vec::new();
+        let mut candidate_count = 0usize;
         while !(alice_open && bob_open) {
             tokio::select! {
                 event = alice.next_event() => match event.expect("alice event stream") {
-                    WebRtcEvent::IceCandidate(candidate) => bob.add_ice_candidate(candidate).await.expect("deliver ICE to bob"),
+                    WebRtcEvent::IceCandidate(candidate) => {
+                        candidate_count += 1;
+                        bob.add_ice_candidate(candidate).await.expect("deliver ICE to bob");
+                    },
                     WebRtcEvent::DataChannelOpen => alice_open = true,
-                    other => panic!("unexpected alice event before channel open: {other:?}"),
+                    WebRtcEvent::IceConnectionState(state) => alice_states.push(format!("ice={state}")),
+                    WebRtcEvent::PeerConnectionState(state) => alice_states.push(format!("peer={state}")),
+                    WebRtcEvent::IceGatheringState(state) => alice_states.push(format!("gathering={state}")),
+                    WebRtcEvent::Data(_) | WebRtcEvent::DataChannelClosed => {},
                 },
                 event = bob.next_event() => match event.expect("bob event stream") {
-                    WebRtcEvent::IceCandidate(candidate) => alice.add_ice_candidate(candidate).await.expect("deliver ICE to alice"),
+                    WebRtcEvent::IceCandidate(candidate) => {
+                        candidate_count += 1;
+                        alice.add_ice_candidate(candidate).await.expect("deliver ICE to alice");
+                    },
                     WebRtcEvent::DataChannelOpen => bob_open = true,
-                    other => panic!("unexpected bob event before channel open: {other:?}"),
+                    WebRtcEvent::IceConnectionState(state) => bob_states.push(format!("ice={state}")),
+                    WebRtcEvent::PeerConnectionState(state) => bob_states.push(format!("peer={state}")),
+                    WebRtcEvent::IceGatheringState(state) => bob_states.push(format!("gathering={state}")),
+                    WebRtcEvent::Data(_) | WebRtcEvent::DataChannelClosed => {},
                 },
-                _ = tokio::time::sleep_until(deadline) => panic!("native WebRTC DataChannel did not open; alice={:?}, bob={:?}", alice.connection_state(), bob.connection_state()),
+                _ = tokio::time::sleep_until(deadline) => panic!(
+                    "native WebRTC DataChannel did not open; alice={:?} {:?}, bob={:?} {:?}, trickled_candidates={candidate_count}",
+                    alice.connection_state(), alice_states, bob.connection_state(), bob_states
+                ),
             }
         }
 

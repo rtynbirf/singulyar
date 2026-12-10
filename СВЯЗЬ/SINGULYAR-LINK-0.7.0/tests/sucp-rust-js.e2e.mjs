@@ -52,7 +52,11 @@ try{
   const base=`http://127.0.0.1:${port}`;
   const context=await browser.newContext();contexts.push(context);
   const js=await context.newPage();
-  await js.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
+  // Keep the browser and native peer on the same ICE policy; otherwise
+  // this test can accidentally validate two different candidate topologies.
+  await js.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
+    iceServers:[{urls:["stun:stun.l.google.com:19302"]}]
+  })}));
   js.on("pageerror",e=>console.error("JS PAGE ERROR",e.message));
   await js.goto(base);
   await js.fill("#title","SUCP Rust ↔ JS");
