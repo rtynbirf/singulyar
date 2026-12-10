@@ -898,8 +898,12 @@ const S22 = (function () {
   }
   function алфавитКода() { return 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; }
   function случайныйКод() {
-    const а = алфавитКода(); let с = '';
-    for (let i = 0; i < 5; i++) с += а[Math.floor(Math.random() * а.length)];
+    /* К33 (CodeQL #92): код зала — сид ключа сигналинга (PBKDF2 от кода),
+       поэтому его берёт только криптоГПСЧ: Math.random предсказуем */
+    const а = алфавитКода(), б = new Uint32Array(5);
+    globalThis.crypto.getRandomValues(б);
+    let с = '';
+    for (let i = 0; i < 5; i++) с += а[б[i] % а.length];
     return с;
   }
 
@@ -1007,7 +1011,7 @@ const S22 = (function () {
              один peerState, и третья молча теряет доставку. Свежий экземпляр
              модуля (cache-bust в URL) = свежий selfId на каждое открытие —
              старые пировые записи у собеседника честно умирают как чужие. */
-          import(new URL('БИБЛИОТЕКИ/trystero-nostr.bundle.mjs?открытие=' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), document.baseURI).href),
+          import(new URL('БИБЛИОТЕКИ/trystero-nostr.bundle.mjs?открытие=' + Date.now().toString(36) + '-' + globalThis.crypto.getRandomValues(new Uint32Array(1))[0].toString(36), document.baseURI).href),
           парольСигналинга()
         ]).then(function (р) {
           /* зал могли закрыть, пока грузился модуль и растягивался пароль —
@@ -2591,7 +2595,7 @@ try{if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw15.js'
 </details>
 </nav>
 <script defer src="js/sg-registry.js"></script>
-<div id="sg-организм" role="note" aria-label="Живой реестр дома" style="text-align:center;color:#5A6470;font:11.5px/1.6 ui-monospace,Consolas,monospace;margin:18px 0 10px;letter-spacing:.02em">ДОМ СИНГУЛЯР · <span data-реестр="дверей">52</span> дверь · <span data-реестр="песен">71</span> песни · <span data-реестр="языков">197</span> языков · такт v<span data-реестр="версия">11.81</span> «<span data-реестр="такт">СВЯЗЬ БЕЗ ПОДМЕНЫ</span>» · кэш <span data-реестр="кэш">v264</span></div>
+<div id="sg-организм" role="note" aria-label="Живой реестр дома" style="text-align:center;color:#5A6470;font:11.5px/1.6 ui-monospace,Consolas,monospace;margin:18px 0 10px;letter-spacing:.02em">ДОМ СИНГУЛЯР · <span data-реестр="дверей">52</span> дверь · <span data-реестр="песен">71</span> песни · <span data-реестр="языков">197</span> языков · такт v<span data-реестр="версия">11.81</span> «<span data-реестр="такт">СВЯЗЬ БЕЗ ПОДМЕНЫ</span>» · кэш <span data-реестр="кэш">v265</span></div>
 <!--СНГ:ДИСЛОКАЦИЯ-->
 <script>
 /* ЛАТКА ДИСЛОКАЦИЯ 2026-11-11: живая строка дислокации — числа только из
