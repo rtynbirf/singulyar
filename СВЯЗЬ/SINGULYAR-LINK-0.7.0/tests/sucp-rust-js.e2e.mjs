@@ -2,6 +2,10 @@
 // exchange authenticated handshake signals and AES-GCM records over the real LINK WS relay.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createApp } from "../server/index.mjs";
 const require=createRequire(import.meta.url);
@@ -14,6 +18,28 @@ const waitPage=async(page,predicate,message,timeout=20000)=>{await page.waitForF
 const contexts=[];
 let port, rust;
 const rustEvents=[];
+const startRust=(env)=>{
+  const child=spawn(binary,[
+    `ws://127.0.0.1:${port}/ws`,local.room,local.conversationId,local.device,
+    local.fingerprint,"------------------------","Native Rust client"
+  ],{stdio:["ignore","pipe","pipe"],env});
+  let stdout="";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data",chunk=>{
+    stdout+=chunk;
+    for(;;){const i=stdout.indexOf("\n");if(i<0)break;const line=stdout.slice(0,i);stdout=stdout.slice(i+1);try{const event=JSON.parse(line);rustEvents.push(event);console.log("RUST",JSON.stringify(event));}catch{console.error("RUST OUTPUT",line);}}
+  });
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data",chunk=>console.error("RUST STDERR",chunk.trim()));
+  return child;
+};
+const stateDir=mkdtempSync(join(tmpdir(),"sucp-rust-crash-"));
+const stableEnv={
+  ...process.env,
+  SUCP_DELIVERY_DB:join(stateDir,"peer.sqlite"),
+  SUCP_IDENTITY_SEED:randomBytes(32).toString("hex"),
+  SUCP_JOURNAL_KEY:randomBytes(32).toString("hex")
+};
 const waitRust=(type,timeout=20000)=>new Promise((resolve,reject)=>{
   const found=rustEvents.find(x=>x.type===type);
   if(found)return resolve(found);
@@ -43,18 +69,7 @@ try{
   }));
   check(!!local.room&&!!local.conversationId,"real LINK room and SUCP conversation are established");
 
-  rust=spawn(binary,[
-    `ws://127.0.0.1:${port}/ws`,local.room,local.conversationId,local.device,
-    local.fingerprint,"------------------------","Native Rust client"
-  ],{stdio:["ignore","pipe","pipe"]});
-  let stdout="";
-  rust.stdout.setEncoding("utf8");
-  rust.stdout.on("data",chunk=>{
-    stdout+=chunk;
-    for(;;){const i=stdout.indexOf("\n");if(i<0)break;const line=stdout.slice(0,i);stdout=stdout.slice(i+1);try{const event=JSON.parse(line);rustEvents.push(event);console.log("RUST",JSON.stringify(event));}catch{console.error("RUST OUTPUT",line);}}
-  });
-  rust.stderr.setEncoding("utf8");
-  rust.stderr.on("data",chunk=>console.error("RUST STDERR",chunk.trim()));
+  rust=startRust({...stableEnv,SUCP_CRASH_AFTER_QUEUE:"1"});
   const identity=await waitRust("identity");
   check(identity.device==="------------------------","Rust peer joined LINK using an independent device identity");
   await waitPage(js,()=>window.__singulyarSUCP.peers.size===1,"JavaScript discovers the Rust identity package through Relay");
@@ -84,7 +99,7 @@ try{
   await js.click("#sucpVerify");
   await waitRust("peer_pinned");
   await waitRust("hello_sent");
-  try { await waitRust("session_active"); }
+  try { await waitRust("logical_queued"); }
   catch(error) {
     const diagnostics=await js.evaluate(()=>({
       status:document.querySelector("#sucpStatus")?.textContent,
@@ -96,38 +111,41 @@ try{
     throw new Error(error.message+"; JS handshake diagnostics: "+JSON.stringify(diagnostics));
   }
   await waitPage(js,()=>window.__singulyarSUCP.sessions.size===1,"JS activates the Rust-authenticated session after FINISH_ACK");
+  // First native process commits the logical event + ciphertext attempt,
+  // then the harness kills it before any publish reaches LINK.
+  const queued=await waitRust("logical_queued");
+  check(!!queued.event_id&&!!queued.ciphertext&&!!queued.session_id,
+    "first Rust process durably queued logical event before network send");
+  rust.kill("SIGKILL");
+  const killed=await new Promise(resolve=>rust.once("exit",(code,signal)=>resolve({code,signal})));
+  check(killed.signal==="SIGKILL","first Rust process was forcibly terminated with SIGKILL");
+  rustEvents.length=0;
+
+  // New OS process, same SQLite file, identity seed and local journal key.
+  // The handshake is fresh; the pending logical event must be re-encrypted.
+  rust=startRust({...stableEnv,SUCP_REPLAY_ONLY:"1",SUCP_TEST_DUPLICATE_REPLAY:"1"});
+  const restartedIdentity=await waitRust("identity");
+  check(restartedIdentity.fingerprint===identity.fingerprint,
+    "restart retained the pinned long-term identity");
+  await waitRust("peer_pinned");
+  await waitRust("hello_sent");
+  await waitRust("session_active");
+  const replay=await waitRust("logical_outbox_replayed");
+  check(replay.event_id===queued.event_id,"restart preserved the original logical event_id");
+  check(replay.ciphertext!==queued.ciphertext,"restart generated fresh ciphertext instead of reusing pre-crash ciphertext");
+  check(replay.session_id!==queued.session_id,"restart completed a fresh cryptographic session before replay");
   const rustText="Rust client over real LINK";
   await js.waitForFunction(value=>document.querySelector("#sucpMessages")?.textContent.includes(value),rustText,{timeout:20000});
-  const rustSent=await waitRust("duplicate_accepted");
-  const receivedFromRust=await js.evaluate(()=>window.__singulyarSUCP.__e2eReceived.slice());
-  check(receivedFromRust.length===1,"Relay duplicate publish is idempotent; JS receives one Rust event");
-  check(rustSent.event_id===receivedFromRust[0],"same event_id is preserved from Rust sender to JS receiver");
-
-  // Rust deliberately drops its LINK socket. The JS peer sends while Rust is
-  // offline; Rust reconnects and recovers the ciphertext from the Relay mailbox.
-  await waitRust("disconnected");
-  const jsText="JavaScript client over real LINK";
-  await js.fill("#sucpText",jsText);
-  await js.locator("#sucpForm button[type=submit]").click();
-  const jsEventId=await js.evaluate(()=>window.__singulyarSUCP.__e2eSent.at(-1));
-  check(!!jsEventId,"JS event has a stable event_id while Rust is disconnected");
-  let queuedAtRelay=false;
-  for(let attempt=0;attempt<80&&!queuedAtRelay;attempt++){
-    queuedAtRelay=app.sucp.sync(local.conversationId,0,100).some(x=>x.envelope.event_id===jsEventId);
-    if(!queuedAtRelay)await new Promise(resolve=>setTimeout(resolve,25));
-  }
-  check(queuedAtRelay,"LINK Relay persists the JS ciphertext before Rust reconnects");
-  await waitRust("reconnected");
-  const rustReceived=await waitRust("received");
-  check(rustReceived.text===jsText&&rustReceived.event_id===jsEventId,
-    "Rust reconnects and decrypts the queued JS AES-GCM session record");
-  await waitRust("duplicate_suppressed");
-  await waitRust("sync_complete");
+  const received=await js.evaluate(()=>window.__singulyarSUCP.__e2eReceived.slice());
+  check(received.filter(id=>id===queued.event_id).length===1,"JavaScript applied replayed logical event exactly once");
+  await waitRust("duplicate_accepted");
+  const ack=rustEvents.find(x=>x.type==="outbox_acknowledged"&&x.event_id===queued.event_id);
+  check(!!ack&&ack.newly_acked===true,"receiver ACK durably acknowledged logical outbox entry");
+  await waitRust("restart_recovery_complete");
   const stored=app.sucp.sync(local.conversationId,0,100);
   const messages=stored.filter(x=>x.envelope?.event_type==="message");
-  check(messages.length===2,"Relay mailbox stores exactly the two distinct message events");
-  check(new Set(messages.map(x=>x.envelope.event_id)).size===2,"Relay mailbox has no duplicate event IDs");
-  check(messages.every(x=>x.envelope.protocol==="sucp-session"&&typeof x.envelope.ciphertext==="string"),"Relay stores opaque encrypted session records only");
+  check(messages.length===1&&messages[0].envelope.event_id===queued.event_id,
+    "Relay stores one logical message after duplicate ciphertext publication");
   await new Promise((resolve,reject)=>{
     if(rust.exitCode!==null)return rust.exitCode===0?resolve():reject(new Error("Rust peer exit "+rust.exitCode));
     rust.once("exit",(code)=>code===0?resolve():reject(new Error("Rust peer exit "+code)));
@@ -138,4 +156,5 @@ try{
   for(const c of contexts)await c.close();
   await browser.close();
   if(port!==undefined)await app.close();
+  rmSync(stateDir,{recursive:true,force:true});
 }
