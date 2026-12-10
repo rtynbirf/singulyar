@@ -86,10 +86,27 @@ jobs:
         run: |
           npm install --no-save playwright@1.57.0
           npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Start isolated TURN server for relay-only verification
+        run: |
+          docker run --detach --rm --name singulyar-coturn --network host coturn/coturn:4.6.2 \
+            -n --no-auth --no-cli --no-tls --no-dtls \
+            --listening-ip=127.0.0.1 --relay-ip=127.0.0.1 \
+            --listening-port=3478 --min-port=49160 --max-port=49200 --fingerprint
+          for attempt in $(seq 1 30); do
+            if docker exec singulyar-coturn turnutils_stunclient -p 3478 127.0.0.1 >/dev/null 2>&1; then
+              echo "coturn is accepting allocations"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs singulyar-coturn
+          exit 1
       - name: Build native Rust LINK peer
         run: cargo build --bin sucp-link-peer
         working-directory: rust
-      - name: Mixed native Rust ↔ browser JavaScript over real LINK Relay and P2P
+      - name: Mixed native Rust ↔ browser JavaScript over real LINK with TURN-only ICE
         env:
           SG_ENGINE: ${{ matrix.browser }}
+          SUCP_ICE_POLICY: relay
+          SUCP_ICE_URLS: turn:127.0.0.1:3478?transport=udp
         run: npm run test:e2e:sucp:rust

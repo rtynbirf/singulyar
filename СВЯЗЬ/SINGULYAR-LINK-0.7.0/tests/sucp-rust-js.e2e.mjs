@@ -58,8 +58,12 @@ try{
   const js=await context.newPage();
   // Keep the browser and native peer on the same ICE policy; otherwise
   // this test can accidentally validate two different candidate topologies.
+  const turnOnly=process.env.SUCP_ICE_POLICY==="relay";
+  const iceServers=turnOnly
+    ? [{urls:[process.env.SUCP_ICE_URLS||"turn:127.0.0.1:3478?transport=udp"]}]
+    : [{urls:["stun:stun.l.google.com:19302"]}];
   await js.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
-    iceServers:[{urls:["stun:stun.l.google.com:19302"]}]
+    iceServers,iceTransportPolicy:turnOnly?"relay":"all"
   })}));
   js.on("pageerror",e=>console.error("JS PAGE ERROR",e.message));
   await js.goto(base);
@@ -138,6 +142,16 @@ try{
   await waitPage(js,()=>window.__singulyarSUCP.sessions.size===1,"JS activates the Rust-authenticated session after FINISH_ACK");
   await waitRust("webrtc_offer_sent");
   await waitRust("webrtc_datachannel_open");
+  if(turnOnly){
+    const browserRelay=await js.evaluate(async()=>{
+      const peer=[...window.__singulyarSUCP.rtc.values()][0];
+      const stats=await peer.pc.getStats();
+      return [...stats.values()].some(item=>item.type==="local-candidate"&&item.candidateType==="relay");
+    });
+    check(browserRelay,"browser gathered a real TURN relay candidate under relay-only ICE policy");
+    check(rustEvents.some(event=>event.type==="webrtc_local_candidate"&&event.candidate?.includes(" typ relay")),
+      "native Rust peer gathered a real TURN relay candidate");
+  }
   const queued=await waitRust("logical_queued");
   check(!!queued.event_id&&!!queued.ciphertext&&!!queued.session_id,
     "first Rust process durably queued logical event before network send");

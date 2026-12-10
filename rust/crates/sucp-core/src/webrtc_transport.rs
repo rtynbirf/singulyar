@@ -8,7 +8,7 @@ use webrtc::{
     data_channel::{data_channel_message::DataChannelMessage, data_channel_state::RTCDataChannelState, RTCDataChannel},
     ice_transport::{ice_candidate::RTCIceCandidateInit, ice_server::RTCIceServer},
     peer_connection::{
-        configuration::RTCConfiguration, peer_connection_state::RTCPeerConnectionState,
+        configuration::{RTCConfiguration, RTCIceTransportPolicy}, peer_connection_state::RTCPeerConnectionState,
         sdp::session_description::RTCSessionDescription,
         RTCPeerConnection,
     },
@@ -62,8 +62,14 @@ impl WebRtcDataChannel {
     /// signaling/control plane; they are never persisted in the delivery journal.
     pub async fn new_with_ice_servers(ice_servers: Vec<RTCIceServer>) -> Result<Self, webrtc::Error> {
         let api = APIBuilder::new().build();
+        let ice_transport_policy = match std::env::var("SUCP_ICE_POLICY").as_deref() {
+            Ok("relay") => RTCIceTransportPolicy::Relay,
+            Ok("all") => RTCIceTransportPolicy::All,
+            _ => RTCIceTransportPolicy::Unspecified,
+        };
         let peer = Arc::new(api.new_peer_connection(RTCConfiguration {
             ice_servers,
+            ice_transport_policy,
             ..Default::default()
         }).await?);
         let (tx, rx) = mpsc::unbounded_channel();
