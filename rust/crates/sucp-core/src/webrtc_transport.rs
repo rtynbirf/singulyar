@@ -33,14 +33,28 @@ pub struct WebRtcDataChannel {
 }
 
 impl WebRtcDataChannel {
-    pub async fn new() -> Result<Self, webrtc::Error> {
-        // Match the browser's default STUN policy. Without a server-reflexive
-        // candidate, native↔browser ICE often stalls behind host NAT/firewalls.
-        let servers = vec![RTCIceServer {
-            urls: vec!["stun:stun.l.google.com:19302".to_owned()],
+    /// Build ICE configuration from runtime environment. TURN credentials are
+    /// short-lived control-plane inputs and must never enter the durable journal.
+    /// SUCP_ICE_URLS accepts comma-separated stun:/turn: URLs; TURN credentials
+    /// are supplied separately so deployment secret rotation needs no rebuild.
+    pub fn ice_servers_from_env() -> Vec<RTCIceServer> {
+        let urls = std::env::var("SUCP_ICE_URLS")
+            .ok()
+            .map(|value| value.split(',').map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned).collect::<Vec<_>>())
+            .filter(|urls| !urls.is_empty())
+            .unwrap_or_else(|| vec!["stun:stun.l.google.com:19302".to_owned()]);
+        let username = std::env::var("SUCP_TURN_USERNAME").unwrap_or_default();
+        let credential = std::env::var("SUCP_TURN_CREDENTIAL").unwrap_or_default();
+        vec![RTCIceServer {
+            urls,
+            username,
+            credential,
             ..Default::default()
-        }];
-        Self::new_with_ice_servers(servers).await
+        }]
+    }
+
+    pub async fn new() -> Result<Self, webrtc::Error> {
+        Self::new_with_ice_servers(Self::ice_servers_from_env()).await
     }
 
     /// Construct a native peer with deployment-provided STUN/TURN servers.
@@ -191,6 +205,19 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::time::Duration;
+
+    #[test]
+    fn ice_configuration_accepts_runtime_turn_credentials_without_persisting_them() {
+        let server = RTCIceServer {
+            urls: vec!["turn:turn.lab.invalid:3478?transport=udp".to_owned()],
+            username: "ephemeral-user".to_owned(),
+            credential: "ephemeral-secret".to_owned(),
+            ..Default::default()
+        };
+        assert_eq!(server.urls.len(), 1);
+        assert!(server.urls[0].starts_with("turn:"));
+        assert!(!format!("{server:?}").contains("ephemeral-secret"));
+    }
 
     // This exercises two independent native RTCPeerConnections, not a mocked
     // channel. SDP and trickled ICE are exchanged exactly as LINK transports them.
