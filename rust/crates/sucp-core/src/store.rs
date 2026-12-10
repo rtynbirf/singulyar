@@ -563,4 +563,48 @@ mod tests {
         drop(store);
         let _ = std::fs::remove_file(&path);
     }
+
+    #[test]
+    fn sequence_worker_child() {
+        let Ok(path) = std::env::var("SUCP_SEQUENCE_WORKER_DB") else { return; };
+        let count: usize = std::env::var("SUCP_SEQUENCE_WORKER_COUNT").unwrap().parse().unwrap();
+        let mut store = DeliveryStore::open(path).unwrap();
+        for _ in 0..count {
+            let sequence = store.reserve_sequence("session_restart_test", 0, Direction::AToB).unwrap();
+            println!("SEQ:{sequence}");
+            let _ = std::io::stdout().flush();
+        }
+    }
+
+    #[test]
+    fn independent_processes_reserve_disjoint_monotonic_sequences() {
+        let path = db_path("multi-process-sequences");
+        drop(setup(&path));
+        let spawn_worker = || {
+            Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "store::tests::sequence_worker_child", "--nocapture"])
+                .env("SUCP_SEQUENCE_WORKER_DB", &path)
+                .env("SUCP_SEQUENCE_WORKER_COUNT", "32")
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn().unwrap()
+        };
+        let first = spawn_worker();
+        let second = spawn_worker();
+        let first_output = first.wait_with_output().unwrap();
+        let second_output = second.wait_with_output().unwrap();
+        assert!(first_output.status.success(), "first worker failed: {}", String::from_utf8_lossy(&first_output.stderr));
+        assert!(second_output.status.success(), "second worker failed: {}", String::from_utf8_lossy(&second_output.stderr));
+        let first_text=String::from_utf8(first_output.stdout).unwrap();
+        let second_text=String::from_utf8(second_output.stdout).unwrap();
+        let mut sequences=first_text.lines().chain(second_text.lines())
+            .filter_map(|line| line.strip_prefix("SEQ:"))
+            .map(|value| value.parse::<u32>().unwrap()).collect::<Vec<_>>();
+        sequences.sort_unstable();
+        assert_eq!(sequences, (0..64).collect::<Vec<_>>(), "concurrent processes must never reserve the same sequence");
+        drop(DeliveryStore::open(&path).unwrap());
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
 }

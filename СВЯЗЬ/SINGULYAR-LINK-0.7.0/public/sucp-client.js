@@ -315,11 +315,55 @@ class SUCPClient {
   }
   attachLocalMedia(state){
     const stream=this.mediaStreams.get(state.peer.device);if(!stream)return;
-    state.mediaTrackIds??=new Set();
+    state.mediaSenders??=new Map();
     for(const track of stream.getTracks()){
-      if(state.mediaTrackIds.has(track.id))continue;
-      state.pc.addTrack(track,stream);state.mediaTrackIds.add(track.id);
+      if(state.mediaSenders.has(track.kind))continue;
+      let sender;
+      if(track.kind==="video"){
+        try{
+          const transceiver=state.pc.addTransceiver(track,{direction:"sendrecv",streams:[stream],sendEncodings:[
+            {rid:"h",active:true,scaleResolutionDownBy:1,maxBitrate:2500000},
+            {rid:"m",active:true,scaleResolutionDownBy:2,maxBitrate:900000},
+            {rid:"l",active:true,scaleResolutionDownBy:4,maxBitrate:250000}
+          ]});
+          sender=transceiver.sender;
+        }catch{sender=state.pc.addTrack(track,stream);}
+      }else sender=state.pc.addTrack(track,stream);
+      state.mediaSenders.set(track.kind,sender);
     }
+  }
+  async replaceMediaTrack(peerDevice,track){
+    const state=this.rtc.get(peerDevice);if(!state)throw new Error("No active WebRTC peer");
+    state.mediaSenders??=new Map();
+    const sender=state.mediaSenders.get(track.kind);
+    if(sender)await sender.replaceTrack(track);
+    else{
+      const stream=this.mediaStreams.get(peerDevice);
+      if(!stream)throw new Error("No local media stream");
+      stream.addTrack(track);this.attachLocalMedia(state);
+    }
+    this.status("SUCP · "+track.kind+" track replaced without restarting the session");
+  }
+  async adaptMediaQuality(peerDevice,profile="balanced"){
+    const state=this.rtc.get(peerDevice);if(!state)throw new Error("No active WebRTC peer");
+    const profiles={
+      low:{bitrates:[180000,100000,50000],framerate:15},
+      balanced:{bitrates:[900000,350000,150000],framerate:24},
+      high:{bitrates:[2500000,900000,300000],framerate:30}
+    };
+    const selected=profiles[profile];if(!selected)throw new Error("Unknown media quality profile");
+    const sender=state.mediaSenders?.get("video");
+    if(!sender)return false;
+    const params=sender.getParameters();params.encodings??=[{}];
+    params.encodings.forEach((encoding,index)=>{
+      encoding.active=true;
+      encoding.maxBitrate=selected.bitrates[Math.min(index,selected.bitrates.length-1)];
+      encoding.maxFramerate=selected.framerate;
+    });
+    if("degradationPreference" in params)params.degradationPreference="maintain-framerate";
+    await sender.setParameters(params);
+    window.dispatchEvent(new CustomEvent("sucp:media-quality",{detail:{peerDevice,profile}}));
+    return true;
   }
   async negotiateMedia(state){
     if(!state.mediaNegotiationPending||state.pc.signalingState!=="stable")return;
@@ -340,12 +384,18 @@ class SUCPClient {
     if(!peer?.verified)throw new Error("Verify the peer fingerprint before starting media");
     const stream=await navigator.mediaDevices.getUserMedia(constraints);
     const previous=this.mediaStreams.get(peerDevice);
-    if(previous)for(const track of previous.getTracks())track.stop();
     this.mediaStreams.set(peerDevice,stream);
     let state=this.rtc.get(peerDevice);
     if(!state){await this.startRtc(peer);state=this.rtc.get(peerDevice);}
     if(!state)throw new Error("WebRTC negotiation could not be started");
-    this.attachLocalMedia(state);state.mediaNegotiationPending=true;
+    state.mediaSenders??=new Map();
+    for(const track of stream.getTracks()){
+      const sender=state.mediaSenders.get(track.kind);
+      if(sender)await sender.replaceTrack(track);
+    }
+    this.attachLocalMedia(state);
+    if(previous)for(const track of previous.getTracks())track.stop();
+    state.mediaNegotiationPending=true;
     if(this.device.localeCompare(peer.device)<0){
       if(state.pc.signalingState==="stable")await this.negotiateMedia(state);
     }else{
