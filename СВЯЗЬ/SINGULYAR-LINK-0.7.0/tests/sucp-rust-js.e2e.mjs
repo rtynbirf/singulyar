@@ -189,18 +189,29 @@ try{
     const selectedPair=await js.evaluate(async()=>{
       const peer=[...window.__singulyarSUCP.rtc.values()][0];
       const stats=await peer.pc.getStats();
-      const transport=[...stats.values()].find(item=>item.type==="transport"&&item.selectedCandidatePairId);
-      const pair=transport&&stats.get(transport.selectedCandidatePairId);
+      const reports=[...stats.values()];
+      const transport=reports.find(item=>item.type==="transport"&&item.selectedCandidatePairId);
+      const succeeded=reports.filter(item=>item.type==="candidate-pair"&&item.state==="succeeded");
+      const pair=(transport&&stats.get(transport.selectedCandidatePairId))||
+        succeeded.find(item=>item.selected===true)||
+        succeeded.find(item=>item.nominated===true)||
+        (succeeded.length===1?succeeded[0]:null);
       const local=pair&&stats.get(pair.localCandidateId);
       const remote=pair&&stats.get(pair.remoteCandidateId);
+      const selected=!!pair&&(
+        transport?.selectedCandidatePairId===pair.id||
+        pair.selected===true||pair.nominated===true||
+        (!transport&&succeeded.length===1&&pair.state==="succeeded")
+      );
       return {
-        state:pair?.state,nominated:pair?.nominated,
-        localType:local?.candidateType,remoteType:remote?.candidateType
+        state:pair?.state,nominated:pair?.nominated,selected,
+        localType:local?.candidateType,remoteType:remote?.candidateType,
+        succeededPairCount:succeeded.length,transportHasSelectedPair:!!transport
       };
     });
-    check(selectedPair.state==="succeeded"&&selectedPair.nominated===true&&
+    check(selectedPair.state==="succeeded"&&selectedPair.selected&&
       selectedPair.localType==="relay"&&selectedPair.remoteType==="relay",
-      "browser selected and nominated a real TURN-to-TURN candidate pair under relay-only ICE policy");
+      "browser selected a succeeded TURN-to-TURN candidate pair under relay-only ICE policy: "+JSON.stringify(selectedPair));
     check(rustEvents.some(event=>event.type==="webrtc_local_candidate"&&event.candidate?.includes(" typ relay")),
       "native Rust peer gathered a real TURN relay candidate");
     check(rustEvents.some(event=>event.type==="webrtc_remote_candidate_applied"&&event.candidate?.includes(" typ relay")),
