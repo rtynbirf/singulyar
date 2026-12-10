@@ -70,6 +70,22 @@ try{
     iceServers,iceTransportPolicy:turnOnly?"relay":"all"
   })}));
   js.on("pageerror",e=>console.error("JS PAGE ERROR",e.message));
+  await js.addInitScript(()=>{
+    window.__sucpIceTrace=[];
+    const NativePeer=window.RTCPeerConnection;
+    window.RTCPeerConnection=class extends NativePeer{
+      constructor(...args){
+        super(...args);
+        this.addEventListener("icecandidate",event=>window.__sucpIceTrace.push({
+          candidate:event.candidate?.candidate??null,
+          type:event.candidate?.type??"end-of-candidates"
+        }));
+        this.addEventListener("iceconnectionstatechange",()=>window.__sucpIceTrace.push({
+          iceState:this.iceConnectionState,connectionState:this.connectionState
+        }));
+      }
+    };
+  });
   await js.goto(base);
   await js.fill("#title","SUCP Rust ↔ JS");
   await js.click("#btnCreate");
@@ -139,7 +155,20 @@ try{
       handshakeLog:window.__singulyarSUCP.__e2eHandshakeLog,
       handshakeError:window.__singulyarSUCP.__e2eHandshakeError,
       deferred:[...window.__singulyarSUCP.deferredSignals.entries()].map(([key,value])=>[key,value.length]),
-      verified:[...window.__singulyarSUCP.peers.values()].map(peer=>({device:peer.device,verified:peer.verified,linkId:peer.linkId}))
+      verified:[...window.__singulyarSUCP.peers.values()].map(peer=>({device:peer.device,verified:peer.verified,linkId:peer.linkId})),
+      iceServers:window.__singulyarSUCP.iceServers,
+      iceTransportPolicy:window.__singulyarSUCP.iceTransportPolicy,
+      iceTrace:window.__sucpIceTrace,
+      rtc:await Promise.all([...window.__singulyarSUCP.rtc.entries()].map(async([device,state])=>{
+        const stats=await state.pc.getStats();
+        return {device,signalingState:state.pc.signalingState,iceConnectionState:state.pc.iceConnectionState,
+          connectionState:state.pc.connectionState,iceGatheringState:state.pc.iceGatheringState,
+          localSdp:state.pc.localDescription?.sdp,remoteSdp:state.pc.remoteDescription?.sdp,
+          candidates:[...stats.values()].filter(item=>["local-candidate","remote-candidate","candidate-pair"].includes(item.type))
+            .map(item=>({type:item.type,candidateType:item.candidateType,state:item.state,nominated:item.nominated,
+              selected:item.selected,protocol:item.protocol,address:item.address,port:item.port,
+              localCandidateId:item.localCandidateId,remoteCandidateId:item.remoteCandidateId}))};
+      }))
     }));
     throw new Error(error.message+"; JS handshake diagnostics: "+JSON.stringify(diagnostics));
   }
