@@ -506,11 +506,25 @@ class SUCPClient {
 
   attachDataChannel(state,dc){
     state.channel=dc;
+    // Rust sends UTF-8 JSON as binary SCTP payloads. Normalize binaryType
+    // and decode both ArrayBuffer and Blob so mixed Rust/browser frames take
+    // the same authenticated receive path as browser text frames.
+    try{dc.binaryType="arraybuffer";}catch{}
     dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");};
     dc.onclose=()=>{state.channel=null;this.scheduleRtcRecovery(state);};
     dc.onerror=()=>{state.channel=null;this.scheduleRtcRecovery(state);};
     dc.onmessage=async e=>{
-      let packet;try{packet=JSON.parse(e.data);}catch{return;}
+      let packet;
+      try{
+        let raw=e.data;
+        if(typeof raw!=="string"){
+          if(raw instanceof ArrayBuffer)raw=new TextDecoder().decode(raw);
+          else if(ArrayBuffer.isView(raw))raw=new TextDecoder().decode(raw);
+          else if(typeof Blob!=="undefined"&&raw instanceof Blob)raw=await raw.text();
+          else throw new Error("Unsupported DataChannel payload type");
+        }
+        packet=JSON.parse(raw);
+      }catch(error){this.status("P2P frame decode: "+error.message);return;}
       try{
         if(packet.kind==="envelope"){
           const accepted=await this.receive(packet.envelope,0);
