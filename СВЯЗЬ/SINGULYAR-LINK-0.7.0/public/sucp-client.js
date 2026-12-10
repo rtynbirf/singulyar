@@ -307,6 +307,7 @@ class SUCPClient {
       const pc=new RTCPeerConnection(this.rtcConfig());const state={pc,channel:null,peer,remoteReady:false,iceQueue:[]};this.rtc.set(peer.device,state);
       const dc=pc.createDataChannel("sucp-v1",{ordered:true});this.attachDataChannel(state,dc);
       this.attachLocalMedia(state);this.bindRemoteMedia(state);
+        pc.onsignalingstatechange=()=>{if(pc.signalingState==="stable"&&state.mediaNegotiationPending&&this.device.localeCompare(peer.device)<0)this.negotiateMedia(state).catch(error=>this.status("Media renegotiation: "+error.message));};
       pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};
       pc.onconnectionstatechange=()=>{if(["failed","closed","disconnected"].includes(pc.connectionState)){state.channel=null;this.scheduleRtcRecovery(state);}else if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P DataChannel активен");}};
       const offer=await pc.createOffer();await pc.setLocalDescription(offer);this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"offer",description:pc.localDescription}}});
@@ -319,6 +320,12 @@ class SUCPClient {
       if(state.mediaTrackIds.has(track.id))continue;
       state.pc.addTrack(track,stream);state.mediaTrackIds.add(track.id);
     }
+  }
+  async negotiateMedia(state){
+    if(!state.mediaNegotiationPending||state.pc.signalingState!=="stable")return;
+    state.mediaNegotiationPending=false;
+    const offer=await state.pc.createOffer();await state.pc.setLocalDescription(offer);
+    this.send({type:"signal",to:state.peer.linkId,payload:{sucpRtc:{kind:"offer",description:state.pc.localDescription}}});
   }
   bindRemoteMedia(state){
     state.pc.ontrack=event=>{
@@ -338,10 +345,11 @@ class SUCPClient {
     let state=this.rtc.get(peerDevice);
     if(!state){await this.startRtc(peer);state=this.rtc.get(peerDevice);}
     if(!state)throw new Error("WebRTC negotiation could not be started");
-    this.attachLocalMedia(state);
-    if(state.pc.signalingState==="stable"){
-      const offer=await state.pc.createOffer();await state.pc.setLocalDescription(offer);
-      this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"offer",description:state.pc.localDescription}}});
+    this.attachLocalMedia(state);state.mediaNegotiationPending=true;
+    if(this.device.localeCompare(peer.device)<0){
+      if(state.pc.signalingState==="stable")await this.negotiateMedia(state);
+    }else{
+      this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"renegotiate-request"}}});
     }
     this.status("SUCP · локальные аудио/видео треки подключены");
     return stream;
@@ -406,6 +414,13 @@ class SUCPClient {
       }
       if(state.remoteReady){try{await state.pc.addIceCandidate(payload.candidate);}catch(error){this.status("ICE candidate rejected: "+error.message);}}
       else if(state.iceQueue.length<256)state.iceQueue.push(payload.candidate);
+      return;
+    }
+    if(payload.kind==="renegotiate-request"){
+      if(this.device.localeCompare(peer.device)<0&&state){
+        state.mediaNegotiationPending=true;
+        if(state.pc.signalingState==="stable")await this.negotiateMedia(state);
+      }
       return;
     }
     if(payload.kind==="offer"){
