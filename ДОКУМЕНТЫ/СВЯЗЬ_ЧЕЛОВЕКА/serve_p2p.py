@@ -68,6 +68,7 @@ def run_server():
     httpd = http.server.HTTPServer(("0.0.0.0", PORT), handler)
     if has_ssl:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2   # К33 (CodeQL #37): TLS 1.0/1.1 закрыты явно
         context.load_cert_chain(certfile=cert_file, keyfile=key_file)
         httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
         protocol = "https"
