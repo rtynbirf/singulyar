@@ -120,7 +120,7 @@ test("production refuses a memory-only SUCP mailbox and requires TLS-only WebSoc
   assert.equal(res.headers.get("strict-transport-security"), "max-age=31536000");
   const csp = res.headers.get("content-security-policy");
   assert.match(csp, /connect-src 'self' wss:/);
-  assert.doesNotMatch(csp, /connect-src[^;]*\\bws:/);
+  assert.doesNotMatch(csp, /connect-src 'self' ws:/);
   await app.close();
 });
 
