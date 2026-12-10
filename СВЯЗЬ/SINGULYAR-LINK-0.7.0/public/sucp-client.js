@@ -272,7 +272,7 @@ class SUCPClient {
   signalPeer(peer,payload){if(!peer?.linkId)throw new Error("LINK peer route unavailable");this.send({type:"signal",to:peer.linkId,payload:{sucpHandshake:payload}});}
   async startSession(peer){
     if(!peer?.verified||this.sessions.has(peer.device)||this.sessionOffers.has(peer.device))return;
-    if(this.device.localeCompare(peer.device)>0)return;
+    if((this.device<peer.device?-1:this.device>peer.device?1:0)>0)return;
     const local=await createSessionOffer(this.identity,{conversationId:this.conversationId,initiatorDevice:this.device,responderDevice:peer.device});
     this.sessionOffers.set(peer.device,local);
     this.signalPeer(peer,{kind:"hello",signedOffer:{offer:local.offer,signature:local.signature}});
@@ -316,13 +316,13 @@ class SUCPClient {
   async startRtc(peer){
     if(!window.RTCPeerConnection || !peer?.linkId || !peer.verified || this.rtc.has(peer.device) || this.rtcStarting.has(peer.device))return;
     // Deterministic initiator avoids simultaneous-offer glare.
-    if(this.device.localeCompare(peer.device)>0)return;
+    if((this.device<peer.device?-1:this.device>peer.device?1:0)>0)return;
     this.rtcStarting.add(peer.device);
     try{
       const pc=new RTCPeerConnection(this.rtcConfig());const state={pc,channel:null,peer,remoteReady:false,iceQueue:[]};this.rtc.set(peer.device,state);
       const dc=pc.createDataChannel("sucp-v1",{ordered:true});this.attachDataChannel(state,dc);
       this.attachLocalMedia(state);this.bindRemoteMedia(state);
-        pc.onsignalingstatechange=()=>{if(pc.signalingState==="stable"&&state.mediaNegotiationPending&&this.device.localeCompare(peer.device)<0)this.negotiateMedia(state).catch(error=>this.status("Media renegotiation: "+error.message));};
+        pc.onsignalingstatechange=()=>{if(pc.signalingState==="stable"&&state.mediaNegotiationPending&&(this.device<peer.device?-1:this.device>peer.device?1:0)<0)this.negotiateMedia(state).catch(error=>this.status("Media renegotiation: "+error.message));};
       pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};
       pc.onconnectionstatechange=()=>{if(["failed","closed","disconnected"].includes(pc.connectionState)){state.channel=null;this.scheduleRtcRecovery(state);}else if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P DataChannel активен");}};
       const offer=await pc.createOffer();await pc.setLocalDescription(offer);this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"offer",description:pc.localDescription}}});
@@ -448,10 +448,10 @@ class SUCPClient {
     const previous=this.mediaStreams.get(peerDevice);
     this.mediaStreams.set(peerDevice,stream);
     let state=this.rtc.get(peerDevice);
-    if(!state && this.device.localeCompare(peer.device)<0){
+    if(!state && (this.device<peer.device?-1:this.device>peer.device?1:0)<0){
       await this.startRtc(peer);state=this.rtc.get(peerDevice);
     }
-    if(!state && this.device.localeCompare(peer.device)>0){
+    if(!state && (this.device<peer.device?-1:this.device>peer.device?1:0)>0){
       // The deterministic offerer owns SDP creation. Keep local tracks ready;
       // the incoming offer path adds them before creating the answer.
       this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"renegotiate-request"}}});
@@ -467,7 +467,7 @@ class SUCPClient {
     this.attachLocalMedia(state);
     if(previous && previous!==stream)for(const track of previous.getTracks())track.stop();
     state.mediaNegotiationPending=true;
-    if(this.device.localeCompare(peer.device)<0){
+    if((this.device<peer.device?-1:this.device>peer.device?1:0)<0){
       if(state.pc.signalingState==="stable")await this.negotiateMedia(state);
     }else{
       this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"renegotiate-request"}}});
@@ -567,7 +567,7 @@ class SUCPClient {
       return;
     }
     if(payload.kind==="renegotiate-request"){
-      if(this.device.localeCompare(peer.device)<0&&state){
+      if((this.device<peer.device?-1:this.device>peer.device?1:0)<0&&state){
         state.mediaNegotiationPending=true;
         if(state.pc.signalingState==="stable")await this.negotiateMedia(state);
       }
