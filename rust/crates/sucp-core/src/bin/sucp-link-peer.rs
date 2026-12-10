@@ -27,6 +27,13 @@ fn send(socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<
     socket.send(Message::Text(value.to_string()))?;
     Ok(())
 }
+
+fn set_read_timeout(
+    socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
+) -> Result<(), Box<dyn Error>> {
+    set_read_timeout(&mut socket)?;
+    Ok(())
+}
 fn random_url(bytes: usize) -> String {
     let mut raw = vec![0u8; bytes];
     OsRng.fill_bytes(&mut raw);
@@ -433,6 +440,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     std::thread::sleep(Duration::from_millis(1500));
                     let (new_socket,_)=connect(url.as_str())?;
                     socket=new_socket;
+                    set_read_timeout(&mut socket)?;
                     send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;
                 }
             },
