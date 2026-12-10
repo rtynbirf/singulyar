@@ -141,9 +141,12 @@ jobs:
         run: |
           docker run --rm --entrypoint node singulyar-sucp:ci -e '
             import("./server/index.mjs").then(({ createApp }) => {
-              let rejected = false;
-              try { createApp({ env: { NODE_ENV: "production" } }); }
-              catch (error) { rejected = /SUCP_STORE_PATH is required/.test(error.message); }
-              if (!rejected) process.exit(1);
-            }).catch(() => process.exit(2));
+              const rejects = (env, pattern) => {
+                try { createApp({ env }); }
+                catch (error) { return pattern.test(error.message); }
+                return false;
+              };
+              if (!rejects({ NODE_ENV: "production" }, /SUCP_STORE_PATH is required/)) process.exit(1);
+              if (!rejects({ NODE_ENV: "production", SUCP_STORE_PATH: "/data/mailbox.json" }, /SUCP_STORE_KEY is required/)) process.exit(2);
+            }).catch(() => process.exit(3));
           '
