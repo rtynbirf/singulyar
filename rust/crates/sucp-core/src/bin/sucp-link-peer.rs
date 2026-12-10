@@ -199,7 +199,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("process-restart recovery requires stable SUCP_IDENTITY_SEED and SUCP_JOURNAL_KEY; ephemeral defaults are active");
     }
     let (mut socket,_)=connect(url.as_str())?;
-    let async_runtime=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    // WebRTC ICE/DTLS/SCTP timers and callbacks must continue progressing
+    // while the synchronous LINK socket loop is waiting for its next frame.
+    // A current-thread runtime would stop polling those background tasks between
+    // block_on calls and can strand an otherwise valid relay candidate pair.
+    let async_runtime=tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()?;
     let mut native_webrtc: Option<WebRtcDataChannel>=None;
     let mut webrtc_offer_sent=false;
     let mut pending_ice: VecDeque<RTCIceCandidateInit> = VecDeque::new();
