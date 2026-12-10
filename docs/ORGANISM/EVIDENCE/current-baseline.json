@@ -3,7 +3,6 @@
   "repository": "rtynbirf/singulyar",
   "ref": "main",
   "source_path": "index.html",
-  "source_sha": "e3b00e77d32716c88161031052a07900a184270c",
   "observations": {
     "meta_sng_build": "v1.60.0 · согласовано с ГОТОВНОСТЬ.manifest.json · такт v11.82 · кэш v269 · 2026-12-10",
     "footer_cache": "v271",
@@ -21,5 +20,7 @@
     "Room page contents, offline behavior, test coverage, system assignment, and actual user flows were not inspected.",
     "The 53 anchor count may include a special/legacy entry; owner decision is required before renumbering."
   ],
-  "status": "OBSERVED_NOT_INDEPENDENTLY_VERIFIED"
+  "status": "OBSERVED_NOT_INDEPENDENTLY_VERIFIED",
+  "main_commit_sha": "cd3da1da39ce965bb41fd470c2e4ef89ed50394d",
+  "source_blob_sha": "e3b00e77d32716c88161031052a07900a184270c"
 }
