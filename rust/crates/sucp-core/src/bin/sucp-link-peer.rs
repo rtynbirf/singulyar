@@ -36,7 +36,7 @@ fn set_read_timeout(
             stream.set_read_timeout(Some(Duration::from_millis(40)))?;
         }
         tungstenite::stream::MaybeTlsStream::Rustls(stream) => {
-            stream.get_ref().1.set_read_timeout(Some(Duration::from_millis(40)))?;
+            stream.get_ref().set_read_timeout(Some(Duration::from_millis(40)))?;
         }
     }
     Ok(())
