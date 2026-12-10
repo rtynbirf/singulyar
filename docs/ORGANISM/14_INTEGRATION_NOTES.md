@@ -57,6 +57,6 @@ CORE содержит 00–09. PLAN повторяет 00–09 и добавля
 
 - `EVIDENCE/room-inventory.json` содержит 53 карточки, 52 локальные цели, 1 внешний переход; 39 предварительных назначений по 7 системам и 14 `OWNER_DECISION_REQUIRED`.
 - `EVIDENCE/INVARIANT_ROOM_MATRIX.md` содержит 53 строки × 8 инвариантов. `R/C/?` задают применимость, не соответствие.
-- `EVIDENCE/LINK_CONTRACT_AUDIT.md` фиксирует границы ·19→·21→·22, LINK 0.7.0 server, LINK 0.7.1 browser/Python cascade и OHCA evidence, включая конфликт account identity и ошибочное обобщение локальных CH_4/7/9 до `DELIVERED`.
+- `EVIDENCE/LINK_CONTRACT_AUDIT.md` фиксирует границы ·19→·21→·22, LINK 0.7.0 server, LINK 0.7.1 browser/Python cascade и OHCA evidence, включая обязательное сохранение `PID1 ≡ ЧЕЛОВЕК` и `PID0/LFS ≡ БЫТИЕ/СУЩЕЕ`, неизменность их функций и ошибочное обобщение локальных CH_4/7/9 до `DELIVERED`.
 - `EVIDENCE/WP01-WP09_TRACEABILITY.md` расширен acceptance L-01…L-07. Все они `TEST_DEFINED`, пока нет повторного прогона на candidate SHA.
 - Один SHA ещё не достигнут: baseline исходников комнат и LINK — `main` commit `cd3da1da39ce965bb41fd470c2e4ef89ed50394d`; документационные коммиты PR не являются runtime test evidence. Выпуск остаётся BLOCKED / NOT_RUN до повторных тестов на одном candidate SHA.
