@@ -21,6 +21,7 @@ on:
       - ".github/workflows/rust-core.yml"
       - "Dockerfile.sucp"
       - "Dockerfile.sucp.dockerignore"
+      - "deploy/systemd/**"
   workflow_dispatch:
 
 permissions:
