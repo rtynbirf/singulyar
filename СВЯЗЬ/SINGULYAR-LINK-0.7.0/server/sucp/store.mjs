@@ -99,7 +99,11 @@ export function createSUCPStore({
     }
     for (const [conversationId, items] of saved.conversations) {
       if (!ID.test(conversationId) || !Array.isArray(items)) continue;
-      const valid = items.filter(x => x && Number.isSafeInteger(x.cursor) && !validateEnvelope(x.envelope)).slice(-maxPerConversation);
+      const now = Date.now();
+      const valid = items.filter(x =>
+        x && Number.isSafeInteger(x.cursor) && !validateEnvelope(x.envelope) &&
+        !(Number.isSafeInteger(x.accepted_at) && now - x.accepted_at >= retentionMs)
+      ).slice(-maxPerConversation);
       if (!valid.length) continue;
       if (!knownConversations.has(conversationId) && knownConversations.size >= maxConversations) throw new Error("SUCP mailbox snapshot exceeds conversation quota");
       const copied = valid.map(x => structuredClone(x));
