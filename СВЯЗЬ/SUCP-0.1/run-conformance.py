@@ -251,10 +251,10 @@ def main():
     verdict_js = json.loads(node_out.read_text(encoding="utf-8"))
     # Rust verdict runner consumes the same immutable corpus on this checkout.
     rust_out = tmp / "verdict-rust.json"
-    rust_cmd = ["cargo", "run", "--quiet", "--manifest-path", str(HERE.parent / "rust" / "Cargo.toml"),
+    rust_cmd = ["cargo", "run", "--quiet", "--manifest-path", str(HERE.parent.parent / "rust" / "Cargo.toml"),
                 "-p", "sucp-core", "--bin", "sucp-conformance", "--",
                 "--vectors", str(HERE / "test-vectors.json"), "--fuzz", str(tmp / "fuzz-corpus.json"), "--out", str(rust_out)]
-    rust = subprocess.run(rust_cmd, capture_output=True, text=True, timeout=300, cwd=HERE.parent)
+    rust = subprocess.run(rust_cmd, capture_output=True, text=True, timeout=300, cwd=HERE.parent.parent)
     print(rust.stdout.strip())
     if rust.returncode != 0:
         print("Rust runner FAILED:", rust.stderr.strip()[-3000:])
