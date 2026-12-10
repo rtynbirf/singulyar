@@ -181,6 +181,15 @@ fn handle_envelope(
     let session=link.as_mut().ok_or("encrypted record arrived before session")?;
     let Some(plaintext)=session.decrypt_once(envelope)? else {
         emit(json!({"type":"duplicate_suppressed","event_id":event_id}));
+        // Потерянный ACK восстанавливается: повторная доставка получает повторную
+        // (идемпотентную) квитанцию device_delivered — тот же контракт, что у
+        // P2P-ACK для дубликатов («duplicates are ACKed again»).
+        let duplicate_receipt=session.encrypt_for_send(
+            receipt_metadata(conversation,&account_from_seed(seed),own_device,now_ms()),
+            serde_json::to_vec(&json!({"ack_stage":"device_delivered","acked_event_id":event_id}))?.as_slice(),
+        )?;
+        send(socket,json!({"type":"sucp:publish","envelope":duplicate_receipt}))?;
+        emit(json!({"type":"relay_receipt_sent","acked_event_id":event_id,"duplicate":true}));
         return Ok(());
     };
     let text=String::from_utf8(plaintext)?;
@@ -205,6 +214,15 @@ fn handle_envelope(
 /// Process a browser-compatible DataChannel frame. Inbox/replay is committed
 /// before ACK; duplicate envelopes are ACKed again so a lost ACK is recoverable.
 /// Returns Ok(true) when the recovery record has been acknowledged (rebuild proven).
+// Self-inflicted SIGKILL: the crash points below must be indistinguishable
+// from an external kill (no cleanup handlers run, no graceful shutdown).
+fn sigkill_self() -> ! {
+    unsafe {
+        libc::kill(libc::getpid(), libc::SIGKILL);
+    }
+    unreachable!("SIGKILL does not return");
+}
+
 fn handle_native_data(
     bytes: &[u8],
     link: &mut Option<DurableLinkSession>,
@@ -230,6 +248,12 @@ fn handle_native_data(
             }
             // decrypt_once commits the authenticated inbox + replay identity in
             // SQLite before returning. ACKs are idempotent and may be repeated.
+            if std::env::var("SUCP_CRASH_AFTER_INBOX_COMMIT").as_deref()==Ok("1") {
+                // Точка отказа (в): приём durable-закоммичен, ACK ещё не ушёл.
+                // Рестарт обязан показать то же событие применённым ровно один раз.
+                emit(json!({"type":"crash_after_inbox_commit","event_id":event_id}));
+                sigkill_self();
+            }
             let ack = json!({"kind":"ack","session_id":session.session_id(),"event_id":event_id});
             runtime.block_on(channel.send(serde_json::to_string(&ack)?.as_bytes()))?;
             Ok(false)
@@ -372,6 +396,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 }
                             } else if let (Some(text),None)=(&p2p_probe_text,&p2p_probe_event_id) {
                                 // Первый открытый канал: одноразовый P2P-probe (только P2P, без релея).
+                                if std::env::var("SUCP_CRASH_BEFORE_SEND").as_deref()==Ok("1") {
+                                    // Точка отказа (а): пир убит ДО постановки записи в
+                                    // очередь — ни один байт не ушёл, примениться ничего не
+                                    // должно; рестарт отправляет заново как новую запись.
+                                    emit(json!({"type":"crash_before_send","session_id":sid.clone()}));
+                                    sigkill_self();
+                                }
                                 let record=session.queue_for_send(
                                     message_metadata(conversation,&account_from_seed(&seed),device,now_ms()),
                                     text.as_bytes(),
@@ -381,6 +412,21 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 let sid_out=record["session_id"].clone();
                                 async_runtime.block_on(channel.send_sucp_record(&record))?;
                                 emit(json!({"type":"p2p_probe_sent","event_id":event_id,"session_id":sid_out}));
+                                if std::env::var("SUCP_CRASH_AFTER_SEND").as_deref()==Ok("1") {
+                                    // Точка отказа (б) — «после отправки»: запись должна
+                                    // ФАКТИЧЕСКИ уйти в сеть. Ждём выталкивания SCTP-очереди
+                                    // (buffered_amount → 0), иначе убитый пир эквивалентен
+                                    // «запись застряла в очереди», а не «улетела без ACK».
+                                    for _ in 0..100 {
+                                        let buffered=async_runtime.block_on(channel.buffered_amount());
+                                        if buffered==0 { break; }
+                                        std::thread::sleep(Duration::from_millis(30));
+                                    }
+                                    // Рестарт обязан отреплеить ту же запись с тем же event_id,
+                                    // получатель — применить один раз.
+                                    emit(json!({"type":"crash_after_send","event_id":p2p_probe_event_id.clone()}));
+                                    sigkill_self();
+                                }
                             }
                             emit(json!({"type":"transport_switched","to":"p2p","session_id":sid}));
                         }
@@ -590,7 +636,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                             // Native device is the deterministic P2P offerer for this mixed
                             // runtime. SUCP is active first; browser SDP/ICE then uses LINK's
                             // dedicated sucpRtc envelope, not the generic media peer path.
-                            if !webrtc_offer_sent {
+                            // SUCP_DETERMINISTIC_OFFERER=1 extends the rule to native↔native:
+                            // the lexicographically lower device offers (mirrors the browser
+                            // rule), otherwise two natives glare and webrtc-rs rejects the
+                            // second offer with HaveLocalOffer→Offer.
+                            let deterministic_offerer=std::env::var("SUCP_DETERMINISTIC_OFFERER").as_deref()==Ok("1");
+                            if !webrtc_offer_sent && (!deterministic_offerer || device.as_str()<peer_device.as_str()) {
                                 if native_webrtc.is_none() {
                                     native_webrtc=Some(async_runtime.block_on(WebRtcDataChannel::new())?);
                                 }
@@ -618,7 +669,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 emit(json!({"type":"session_active","session_id":active_session,"recovered":true}));
                             }
                         }
-                        if session.active() && !sent_record {
+                        if session.active() && !sent_record
+                            && std::env::var("SUCP_TEST_AUTOSEND").as_deref()!=Ok("0") {
                             // The crash-recovery E2E must kill the sender only after
                             // the durable logical event has actually crossed P2P.
                             // Do not queue-and-mark-sent while ICE/SCTP is still opening:
@@ -702,7 +754,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                         return Ok(());
                     }
                 }
-                if value["duplicate"]==true && sent_record && !reconnecting && !recovery_test {
+                // Танец реконнекта принадлежит crash-flow смешанного e2e. В probe-режиме
+                // (P2P-probe/recovery-испытания) дубликат чека не должен рвать socket:
+                // ICE-answer теряется, канал не собирается.
+                if value["duplicate"]==true && sent_record && !reconnecting && !recovery_test
+                    && p2p_probe_text.is_none() && std::env::var("SUCP_TEST_AUTOSEND").as_deref()!=Ok("0") {
                     reconnecting=true;
                     if let Some(session)=link.as_mut() { session.transport_lost()?; }
                     socket.close(None)?;

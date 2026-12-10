@@ -1838,6 +1838,7 @@ dependencies = [
  "env_logger",
  "hkdf",
  "hmac",
+ "libc",
  "p256",
  "rand_core",
  "rusqlite",
@@ -1847,7 +1848,9 @@ dependencies = [
  "sha2",
  "tokio",
  "tungstenite",
+ "turn",
  "webrtc",
+ "webrtc-util",
  "zeroize",
 ]
 

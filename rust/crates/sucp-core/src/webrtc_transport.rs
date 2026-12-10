@@ -73,10 +73,18 @@ impl WebRtcDataChannel {
     /// Construct a native peer with deployment-provided STUN/TURN servers.
     /// TURN credentials should be short-lived and supplied by the authenticated
     /// signaling/control plane; they are never persisted in the delivery journal.
+    /// SUCP_ICE_POLICY=relay forces ice_transport_policy=Relay — relay-only
+    /// proof mode of the TURN acceptance trial.
     pub async fn new_with_ice_servers(ice_servers: Vec<RTCIceServer>) -> Result<Self, webrtc::Error> {
+        use webrtc::peer_connection::policy::ice_transport_policy::RTCIceTransportPolicy;
+        let ice_transport_policy = match std::env::var("SUCP_ICE_POLICY").as_deref() {
+            Ok("relay") => RTCIceTransportPolicy::Relay,
+            _ => RTCIceTransportPolicy::All,
+        };
         let api = APIBuilder::new().build();
         let peer = Arc::new(api.new_peer_connection(RTCConfiguration {
             ice_servers,
+            ice_transport_policy,
             ..Default::default()
         }).await?);
         let (tx, rx) = mpsc::unbounded_channel();

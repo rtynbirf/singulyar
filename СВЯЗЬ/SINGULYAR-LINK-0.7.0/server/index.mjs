@@ -90,7 +90,12 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     }
     if (url.pathname === "/config") {
       res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
-      return res.end(JSON.stringify({ iceServers: buildIceServers(), bridges: bridges.map(b => b.type) }));
+      return res.end(JSON.stringify({
+        iceServers: buildIceServers(),
+        iceTransportPolicy: env.SUCP_ICE_POLICY === "relay" ? "relay" : null,
+        simulcast: env.SUCP_SIMULCAST === "1",
+        bridges: bridges.map(b => b.type)
+      }));
     }
     if (url.pathname === "/api/platforms") {
       res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });

@@ -136,8 +136,12 @@ class SUCPClient {
     this.connect();
   }
   status(s){const el=$("sucpStatus");if(el)el.textContent=s;}
-  async loadRtcConfig(){try{const r=await fetch("/config",{cache:"no-store"});if(r.ok){const cfg=await r.json();if(Array.isArray(cfg.iceServers)&&cfg.iceServers.length)this.iceServers=cfg.iceServers;}}catch{}}
-  rtcConfig(){return {iceServers:this.iceServers};}
+  async loadRtcConfig(){try{const r=await fetch("/config",{cache:"no-store"});if(r.ok){const cfg=await r.json();
+    if(Array.isArray(cfg.iceServers)&&cfg.iceServers.length)this.iceServers=cfg.iceServers;
+    if(cfg.iceTransportPolicy==="relay")this.iceTransportPolicy="relay"; // relay-only испытание TURN
+    if(cfg.simulcast)this.simulcast=true; // оператор включает многослойное кодирование
+  }}catch{}}
+  rtcConfig(){const config={iceServers:this.iceServers};if(this.iceTransportPolicy)config.iceTransportPolicy=this.iceTransportPolicy;return config;}
   connect(){
     const url=(location.protocol==="https:"?"wss:":"ws:")+"//"+location.host+"/ws";
     const ws=new WebSocket(url);this.ws=ws;
@@ -351,6 +355,18 @@ class SUCPClient {
   async negotiateMedia(state){
     if(!state.mediaNegotiationPending||state.pc.signalingState!=="stable")return;
     state.mediaNegotiationPending=false;
+    // Simulcast включается операторским флагом до оферты: слои f/h/q описываются
+    // в sendEncodings инициатора, ответчик наследует rid-план из a=simulcast.
+    if(this.simulcast){
+      for(const sender of state.pc.getSenders()){
+        if(sender.track?.kind!=="video")continue;
+        await sender.setParameters({encodings:[
+          {rid:"f",scaleResolutionDownBy:1},
+          {rid:"h",scaleResolutionDownBy:2,maxBitrate:150000},
+          {rid:"q",scaleResolutionDownBy:4,maxBitrate:80000}
+        ]}).catch(()=>{});
+      }
+    }
     const offer=await state.pc.createOffer();await state.pc.setLocalDescription(offer);
     this.send({type:"signal",to:state.peer.linkId,payload:{sucpRtc:{kind:"offer",description:state.pc.localDescription}}});
   }

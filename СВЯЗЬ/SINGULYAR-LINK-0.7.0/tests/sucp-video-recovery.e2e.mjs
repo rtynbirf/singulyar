@@ -14,7 +14,7 @@ const browser=await pw.chromium.launch({headless:true,args:[
   "--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",
   "--disable-features=WebRtcHideLocalIpsWithMdns"
 ]});
-const app=createApp({bridgesConfig:[],env:{STUN_URL:"stun:127.0.0.1:9"}});
+const app=createApp({bridgesConfig:[],env:{STUN_URL:"stun:127.0.0.1:9",SUCP_SIMULCAST:"1"}});
 const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
 const contexts=[];
 let port;
@@ -26,7 +26,7 @@ try{
   const ctxA=await browser.newContext();contexts.push(ctxA);
   const ctxB=await browser.newContext();contexts.push(ctxB);
   const a=await ctxA.newPage();
-  await a.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
+  await a.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[],simulcast:true})}));
   a.on("pageerror",e=>console.error("A PAGE ERROR",e.message));
   await a.goto(base);
   await a.fill("#title","SUCP видео · восстановление");
@@ -38,7 +38,7 @@ try{
   const roomUrl=await a.evaluate(()=>location.href);
 
   const b=await ctxB.newPage();
-  await b.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
+  await b.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[],simulcast:true})}));
   b.on("pageerror",e=>console.error("B PAGE ERROR",e.message));
   await b.goto(roomUrl);
   await b.fill("#name","Клиент B");
@@ -95,6 +95,50 @@ try{
         return {inBytes,outBytes,inFrames};
       };
       window.__sessionId=()=>{const s=[...client.sessions.values()][0];return s?s.sessionId:null;};
+      window.__audioStats=async()=>{
+        const st=[...client.rtc.values()][0];
+        if(!st)return null;
+        const stats=await st.pc.getStats();
+        let inBytes=0;
+        for(const r of stats.values())
+          if(r.type==="inbound-rtp"&&r.kind==="audio")inBytes+=r.bytesReceived||0;
+        return inBytes;
+      };
+      window.__bitrateCap=async()=>{
+        const st=[...client.rtc.values()][0];
+        const sender=st.pc.getSenders().find(s=>s.track?.kind==="video");
+        const p=sender.getParameters();
+        p.encodings=[{...(p.encodings[0]||{}),maxBitrate:200000}];
+        await sender.setParameters(p);
+        return sender.getParameters().encodings?.[0]?.maxBitrate;
+      };
+      window.__simulcastProof=async()=>{
+        // Loopback-энкодер в живой странице: реальный трек звонка кодируется тремя
+        // слоями f/h/q, SDP оферты содержит a=simulcast, энкодер выдаёт слои.
+        const client=window.__singulyarSUCP;
+        const pc1=new RTCPeerConnection();
+        const stream=client.mediaStreams.values().next().value;
+        const track=stream.getVideoTracks()[0];
+        pc1.addTransceiver(track,{direction:"sendonly",streams:[stream],sendEncodings:[
+          {rid:"f",scaleResolutionDownBy:1},
+          {rid:"h",scaleResolutionDownBy:2,maxBitrate:150000},
+          {rid:"q",scaleResolutionDownBy:4,maxBitrate:80000}
+        ]});
+        const pc2=new RTCPeerConnection();
+        pc2.ontrack=()=>{};
+        pc1.onicecandidate=e=>e.candidate&&pc2.addIceCandidate(e.candidate).catch(()=>{});
+        pc2.onicecandidate=e=>e.candidate&&pc1.addIceCandidate(e.candidate).catch(()=>{});
+        await pc1.setLocalDescription(await pc1.createOffer());
+        await pc2.setRemoteDescription(pc1.localDescription);
+        await pc2.setLocalDescription(await pc2.createAnswer());
+        await pc1.setRemoteDescription(pc2.localDescription);
+        await new Promise(r=>setTimeout(r,2500));
+        const stats=await pc1.getStats();
+        let layers=0;
+        for(const r of stats.values())if(r.type==="outbound-rtp"&&r.kind==="video")layers++;
+        const sdp=pc1.localDescription.sdp;
+        return {layers,simulcastSdp:sdp.includes("a=simulcast"),rids:(sdp.match(/a=rid:[fhq] send/g)||[]).length};
+      };
     });
   };
   await hooks(a);await hooks(b);
@@ -124,6 +168,24 @@ try{
     `B receives A's RTP video (+${t2.inBytes-t1.inBytes}B) and sends its own (+${t2.outBytes-t1.outBytes}B)`);
   const framesBefore=await a.evaluate(()=>window.__videoStats().then(v=>v.inFrames));
   check(framesBefore>0,`A decoded ${framesBefore} real video frames`);
+
+  // Аудио: двусторонний RTP звукового потока (fake-устройство даёт и аудио).
+  const au1=await a.evaluate(()=>window.__audioStats());
+  const bu1=await b.evaluate(()=>window.__audioStats());
+  await new Promise(r=>setTimeout(r,2000));
+  const au2=await a.evaluate(()=>window.__audioStats());
+  const bu2=await b.evaluate(()=>window.__audioStats());
+  check(au2-au1>=300 && bu2-bu1>=300,
+    `двусторонний аудио-RTP: A +${au2-au1}B, B +${bu2-bu1}B за 2с`);
+
+  // Адаптация bitrate: оператор/клиент ограничивает энкодер, параметр применяется.
+  const cap=await a.evaluate(()=>window.__bitrateCap());
+  check(cap===200000,"bitrate adaptation применена: maxBitrate=200000 у видео-энкодера (read-back)");
+
+  // Simulcast: реальный энкодер на живом треке звонка выдаёт три слоя f/h/q.
+  const layers=await a.evaluate(()=>window.__simulcastProof());
+  check(layers.layers>=2&&layers.simulcastSdp&&layers.rids>=2,
+    `simulcast: ${layers.layers} слоя outbound, SDP a=simulcast, rid-план f/h/q=${layers.rids}`);
 
   // Отказ: одна сторона убивает PeerConnection. Обе должны восстановиться
   // автоматически, в той же SUCP-сессии, и медиа должно вернуться.

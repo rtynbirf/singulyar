@@ -13,7 +13,9 @@
     "test:e2e:sucp:rust": "node tests/sucp-rust-js.e2e.mjs",
     "test:e2e:sucp:rust:recovery": "node tests/sucp-rust-js-recovery.e2e.mjs",
     "test:e2e:sucp:video": "node tests/sucp-video-recovery.e2e.mjs",
-    "test:lab": "node tests/fault-lab.mjs"
+    "test:lab": "node tests/fault-lab.mjs",
+    "test:e2e:sucp:kill3": "node tests/sucp-three-kill-points.e2e.mjs",
+    "test:e2e:sucp:turn": "node tests/sucp-turn-relay.e2e.mjs"
   },
   "dependencies": {
     "werift": "^0.27.0",

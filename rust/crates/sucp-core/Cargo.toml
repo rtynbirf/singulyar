@@ -23,6 +23,11 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 
 # Native WebRTC DataChannel transport and async signaling primitives
 webrtc = "0.11"
+# Local TURN stand (src/bin/turn-stand.rs): operator-owned relay for the
+# relay-only ICE policy proof; auth callback implements the coturn REST scheme.
+turn = "0.8"
+util = { package = "webrtc-util", version = "0.9" }
+libc = "0.2"
 tokio = { version = "1", features = ["full"] }
 bytes = "1"
 # Env-gated diagnostics for the native transport (SUCP_DEBUG_ICE=1)
