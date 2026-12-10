@@ -1,0 +1,293 @@
+//! Crash-safe SQLite delivery journal for SUCP.
+//!
+//! The journal stores ciphertext envelopes, delivery receipts, replay identities,
+//! and monotonic per-direction sequence reservations. It never stores traffic keys.
+//! Callers must register each freshly negotiated session with a one-way key
+//! fingerprint before reserving nonces. A session ID or traffic-key fingerprint
+//! can be registered only once in this database.
+
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
+use sha2::{Digest, Sha256};
+use std::path::Path;
+use std::time::Duration;
+
+#[derive(Debug)]
+pub enum StoreError {
+    Database(rusqlite::Error),
+    InvalidIdentifier,
+    SessionAlreadyRegistered,
+    UnknownSession,
+    SequenceExhausted,
+    InvalidPayload,
+}
+impl std::fmt::Display for StoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for StoreError {}
+impl From<rusqlite::Error> for StoreError {
+    fn from(value: rusqlite::Error) -> Self { Self::Database(value) }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Direction { AToB, BToA }
+impl Direction {
+    fn as_str(self) -> &'static str {
+        match self { Self::AToB => "a2b", Self::BToA => "b2a" }
+    }
+}
+
+pub struct DeliveryStore { connection: Connection }
+
+impl DeliveryStore {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
+        let connection = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_FULL_MUTEX,
+        )?;
+        connection.busy_timeout(Duration::from_secs(10))?;
+        connection.pragma_update(None, "journal_mode", "WAL")?;
+        connection.pragma_update(None, "synchronous", "FULL")?;
+        connection.pragma_update(None, "foreign_keys", "ON")?;
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sessions (
+                session_id TEXT PRIMARY KEY NOT NULL,
+                epoch INTEGER NOT NULL CHECK(epoch >= 0),
+                key_fingerprint BLOB NOT NULL UNIQUE CHECK(length(key_fingerprint) = 32)
+             );
+             CREATE TABLE IF NOT EXISTS sequence_counters (
+                session_id TEXT NOT NULL REFERENCES sessions(session_id),
+                epoch INTEGER NOT NULL,
+                direction TEXT NOT NULL CHECK(direction IN ('a2b','b2a')),
+                next_sequence INTEGER NOT NULL CHECK(next_sequence >= 0),
+                PRIMARY KEY(session_id, epoch, direction)
+             );
+             CREATE TABLE IF NOT EXISTS nonce_ledger (
+                session_id TEXT NOT NULL,
+                epoch INTEGER NOT NULL,
+                direction TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                PRIMARY KEY(session_id, epoch, direction, sequence)
+             );
+             CREATE TABLE IF NOT EXISTS outbox (
+                event_id TEXT PRIMARY KEY NOT NULL,
+                session_id TEXT NOT NULL,
+                epoch INTEGER NOT NULL,
+                direction TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                acknowledged INTEGER NOT NULL DEFAULT 0 CHECK(acknowledged IN (0,1)),
+                UNIQUE(session_id, epoch, direction, sequence)
+             );
+             CREATE TABLE IF NOT EXISTS inbox (
+                event_id TEXT PRIMARY KEY NOT NULL,
+                session_id TEXT NOT NULL,
+                epoch INTEGER NOT NULL,
+                direction TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                UNIQUE(session_id, epoch, direction, sequence)
+             );
+             CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(acknowledged, event_id);"
+        )?;
+        Ok(Self { connection })
+    }
+
+    /// Register a fresh cryptographic session. Pass SHA-256(key), not the key.
+    /// The UNIQUE constraints reject both session-id reuse and key reuse.
+    pub fn register_session(
+        &mut self, session_id: &str, epoch: u32, traffic_key: &[u8; 32],
+    ) -> Result<(), StoreError> {
+        validate_identifier(session_id)?;
+        let fingerprint = Sha256::digest(traffic_key);
+        let result = self.connection.execute(
+            "INSERT INTO sessions(session_id, epoch, key_fingerprint) VALUES(?1, ?2, ?3)",
+            params![session_id, epoch, fingerprint.as_slice()],
+        );
+        match result {
+            Ok(_) => Ok(()),
+            Err(rusqlite::Error::SqliteFailure(code, _))
+                if code.code == rusqlite::ErrorCode::ConstraintViolation =>
+                    Err(StoreError::SessionAlreadyRegistered),
+            Err(error) => Err(StoreError::Database(error)),
+        }
+    }
+
+    /// Reserve a nonce sequence in a FULL-synchronous SQLite transaction.
+    /// A crash after reservation may leave a gap; it can never cause reuse.
+    pub fn reserve_sequence(
+        &mut self, session_id: &str, epoch: u32, direction: Direction,
+    ) -> Result<u32, StoreError> {
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let registered: Option<u32> = tx.query_row(
+            "SELECT epoch FROM sessions WHERE session_id=?1",
+            params![session_id], |row| row.get(0),
+        ).optional()?;
+        if registered != Some(epoch) { return Err(StoreError::UnknownSession); }
+
+        tx.execute(
+            "INSERT OR IGNORE INTO sequence_counters(session_id,epoch,direction,next_sequence)
+             VALUES(?1,?2,?3,0)",
+            params![session_id, epoch, direction.as_str()],
+        )?;
+        let next: u64 = tx.query_row(
+            "SELECT next_sequence FROM sequence_counters
+             WHERE session_id=?1 AND epoch=?2 AND direction=?3",
+            params![session_id, epoch, direction.as_str()], |row| row.get(0),
+        )?;
+        let sequence = u32::try_from(next).map_err(|_| StoreError::SequenceExhausted)?;
+        tx.execute(
+            "UPDATE sequence_counters SET next_sequence=?4
+             WHERE session_id=?1 AND epoch=?2 AND direction=?3",
+            params![session_id, epoch, direction.as_str(), next + 1],
+        )?;
+        tx.execute(
+            "INSERT INTO nonce_ledger(session_id,epoch,direction,sequence) VALUES(?1,?2,?3,?4)",
+            params![session_id, epoch, direction.as_str(), sequence],
+        )?;
+        tx.commit()?;
+        Ok(sequence)
+    }
+
+    /// Atomically append a received ciphertext and its replay identity.
+    /// Returns true only for the first durable acceptance.
+    pub fn accept_inbox(
+        &mut self, event_id: &str, session_id: &str, epoch: u32,
+        direction: Direction, sequence: u32, payload: &str,
+    ) -> Result<bool, StoreError> {
+        validate_identifier(event_id)?;
+        validate_identifier(session_id)?;
+        serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed = tx.execute(
+            "INSERT OR IGNORE INTO inbox(event_id,session_id,epoch,direction,sequence,payload)
+             VALUES(?1,?2,?3,?4,?5,?6)",
+            params![event_id, session_id, epoch, direction.as_str(), sequence, payload],
+        )?;
+        tx.commit()?;
+        Ok(changed == 1)
+    }
+
+    /// Persist an encrypted envelope before attempting network transmission.
+    pub fn enqueue_outbox(
+        &mut self, event_id: &str, session_id: &str, epoch: u32,
+        direction: Direction, sequence: u32, payload: &str,
+    ) -> Result<bool, StoreError> {
+        validate_identifier(event_id)?;
+        validate_identifier(session_id)?;
+        serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed = tx.execute(
+            "INSERT OR IGNORE INTO outbox(event_id,session_id,epoch,direction,sequence,payload)
+             VALUES(?1,?2,?3,?4,?5,?6)",
+            params![event_id, session_id, epoch, direction.as_str(), sequence, payload],
+        )?;
+        tx.commit()?;
+        Ok(changed == 1)
+    }
+
+    /// ACKs are idempotent: the first ACK returns true, repeats return false.
+    pub fn acknowledge_outbox(&mut self, event_id: &str) -> Result<bool, StoreError> {
+        Ok(self.connection.execute(
+            "UPDATE outbox SET acknowledged=1 WHERE event_id=?1 AND acknowledged=0",
+            params![event_id],
+        )? == 1)
+    }
+
+    pub fn pending_outbox(&self) -> Result<Vec<(String, String)>, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT event_id,payload FROM outbox WHERE acknowledged=0 ORDER BY rowid"
+        )?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub fn inbox_contains(&self, event_id: &str) -> Result<bool, StoreError> {
+        Ok(self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM inbox WHERE event_id=?1)",
+            params![event_id], |row| row.get(0),
+        )?)
+    }
+}
+
+fn validate_identifier(value: &str) -> Result<(), StoreError> {
+    if value.is_empty() || value.len() > 128 || !value.is_ascii()
+        || !value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    { return Err(StoreError::InvalidIdentifier); }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{process::Command, time::{SystemTime, UNIX_EPOCH}};
+
+    fn db_path(label: &str) -> std::path::PathBuf {
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        std::env::temp_dir().join(format!("sucp-{label}-{}-{stamp}.sqlite", std::process::id()))
+    }
+    fn setup(path: &Path) -> DeliveryStore {
+        let mut store = DeliveryStore::open(path).unwrap();
+        store.register_session("session_restart_test", 0, &[7u8;32]).unwrap();
+        store
+    }
+
+    #[test]
+    fn crash_writer_child() {
+        let Ok(path) = std::env::var("SUCP_CRASH_WRITER_DB") else { return; };
+        let mut store = setup(Path::new(&path));
+        let sequence = store.reserve_sequence("session_restart_test",0,Direction::AToB).unwrap();
+        assert_eq!(sequence,0);
+        let payload = r#"{"protocol":"sucp-session","sequence":0,"ciphertext":"AA=="}"#;
+        assert!(store.enqueue_outbox("evt_restart_1","session_restart_test",0,Direction::AToB,0,payload).unwrap());
+        assert!(store.accept_inbox("evt_received_1","session_restart_test",0,Direction::BToA,0,payload).unwrap());
+        std::process::exit(0);
+    }
+
+    #[test]
+    fn committed_state_survives_independent_process_exit_and_reopen() {
+        let path = db_path("restart");
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact","store::tests::crash_writer_child","--nocapture"])
+            .env("SUCP_CRASH_WRITER_DB",&path)
+            .status().unwrap();
+        assert!(child.success());
+        let mut recovered = DeliveryStore::open(&path).unwrap();
+        assert_eq!(recovered.pending_outbox().unwrap().len(),1);
+        assert!(recovered.inbox_contains("evt_received_1").unwrap());
+        assert_eq!(recovered.reserve_sequence("session_restart_test",0,Direction::AToB).unwrap(),1);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
+    #[test]
+    fn acknowledgements_and_inbox_replay_are_idempotent() {
+        let path = db_path("idempotency");
+        let mut store = setup(&path);
+        let payload = r#"{"ciphertext":"AA=="}"#;
+        assert!(store.enqueue_outbox("evt_out_1","session_restart_test",0,Direction::AToB,0,payload).unwrap());
+        assert!(store.acknowledge_outbox("evt_out_1").unwrap());
+        assert!(!store.acknowledge_outbox("evt_out_1").unwrap());
+        assert!(store.pending_outbox().unwrap().is_empty());
+        assert!(store.accept_inbox("evt_in_1","session_restart_test",0,Direction::BToA,0,payload).unwrap());
+        assert!(!store.accept_inbox("evt_in_1","session_restart_test",0,Direction::BToA,0,payload).unwrap());
+        // A second event cannot claim the same session/direction/sequence.
+        assert!(!store.accept_inbox("evt_in_2","session_restart_test",0,Direction::BToA,0,payload).unwrap());
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn session_ids_and_traffic_key_fingerprints_cannot_be_reused() {
+        let path = db_path("key-reuse");
+        let mut store = setup(&path);
+        assert!(matches!(store.register_session("session_restart_test",0,&[8u8;32]),Err(StoreError::SessionAlreadyRegistered)));
+        assert!(matches!(store.register_session("session_new",0,&[7u8;32]),Err(StoreError::SessionAlreadyRegistered)));
+        assert!(matches!(store.register_session("session_new",0,&[9u8;32]),Ok(())));
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+    }
+}
