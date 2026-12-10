@@ -232,4 +232,64 @@ mod tests {
         assert!(answer_json.get("signedAnswer").is_some());
         assert_eq!(answer_json["confirmation"],"confirm");
     }
+
+    #[test]
+    fn logical_outbox_reencrypts_after_fresh_handshake_without_reusing_ciphertext() {
+        use crate::durable::DurableLinkSession;
+        use crate::store::DeliveryStore;
+        use std::time::{SystemTime,UNIX_EPOCH};
+
+        fn pair() -> (LinkSession,LinkSession) {
+            let context=json!({"conversationId":"logical-replay-test","initiatorDevice":"a","responderDevice":"b"});
+            let mut a=LinkSession::initiator([1;32],trusted([2;32],2),context);
+            let mut b=LinkSession::responder([2;32],trusted([1;32],1));
+            let hello=a.start_link_message("link-b").unwrap();
+            let answer=b.receive_link_message("link-a",&hello["payload"]).unwrap().unwrap();
+            let finish=a.receive_link_message("link-b",&answer["payload"]).unwrap().unwrap();
+            let ack=b.receive_link_message("link-a",&finish["payload"]).unwrap().unwrap();
+            assert!(b.active());
+            assert_eq!(a.receive_link_message("link-b",&ack["payload"]).unwrap(),None);
+            assert!(a.active());
+            (a,b)
+        }
+
+        let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path=std::env::temp_dir().join(format!("sucp-logical-replay-{stamp}.sqlite"));
+        let key=[42u8;32];
+        let (a1,_b1)=pair();
+        let old_session=a1.session_id().unwrap().to_owned();
+        let metadata=json!({
+            "conversation_id":"logical-replay-test",
+            "event_id":"evt_stable_across_sessions_01",
+            "sender_account":"acct_a","sender_device":"device_a",
+            "scope":{"kind":"group","group_id":"logical-replay-test","epoch":0},
+            "event_type":"message","content_type":"text/plain","created_at":1700000000000u64
+        });
+        let mut first=DurableLinkSession::new_with_journal_key(
+            a1,DeliveryStore::open(&path).unwrap(),key
+        ).unwrap();
+        let old_record=first.queue_for_send(metadata.clone(),b"survive fresh handshake").unwrap();
+        assert_eq!(old_record["session_id"],old_session);
+        drop(first);
+
+        let (a2,mut b2)=pair();
+        let new_session=a2.session_id().unwrap().to_owned();
+        assert_ne!(old_session,new_session);
+        let mut recovered=DurableLinkSession::new_with_journal_key(
+            a2,DeliveryStore::open(&path).unwrap(),key
+        ).unwrap();
+        let replayed=recovered.replay_pending_logical().unwrap();
+        assert_eq!(replayed.len(),1);
+        assert_eq!(replayed[0]["event_id"],"evt_stable_across_sessions_01");
+        assert_eq!(replayed[0]["session_id"],new_session);
+        assert_ne!(replayed[0]["ciphertext"],old_record["ciphertext"]);
+        assert_eq!(b2.decrypt_record(&replayed[0]).unwrap(),b"survive fresh handshake");
+        assert!(recovered.acknowledge("evt_stable_across_sessions_01").unwrap());
+        assert!(recovered.replay_pending_logical().unwrap().is_empty());
+        drop(recovered);
+        let _=std::fs::remove_file(&path);
+        let _=std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _=std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
 }
