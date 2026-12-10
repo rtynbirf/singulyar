@@ -112,7 +112,7 @@ OHCA bridge запускает verifier.py отдельным subprocess и пе
 ## 8. Required acceptance extensions
 
 См. L-01…L-07 в `WP01-WP09_TRACEABILITY.md`. Минимальный блокирующий набор:
-- L-01 account/identity policy resolution;
+- L-01 exact preservation of PID equivalences and invariant functions;
 - L-02 local-vs-remote channel truth;
 - L-03 two-client LINK relay receipt;
 - L-04 provider bridge boundary and anti-echo;
@@ -125,5 +125,5 @@ OHCA bridge запускает verifier.py отдельным subprocess и пе
 - SOURCE_INSPECTED: архитектура ·19→·21→·22, LINK server entrypoint, LINK browser cascade, Python engine, OHCA bridge.
 - HISTORICAL_TEST_ARTIFACT: OHCA baseline and integration reports.
 - NOT_RUN on current PR HEAD: all LINK runtime, two-client, TURN-only, physical-device, assistive-technology and crash/restart acceptance.
-- OWNER_DECISION_REQUIRED: identity/account conflict; classification of external door ·56; final life-system assignment for 14 unassigned rooms.
+- OWNER_DECISION_REQUIRED: classification of external door ·56; final life-system assignment for 14 unassigned rooms. PID equivalences and their functions are fixed constraints, not owner-decision items.
 
