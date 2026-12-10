@@ -42,6 +42,19 @@ impl WebRtcDataChannel {
     /// short-lived control-plane inputs and must never enter the durable journal.
     /// SUCP_ICE_URLS accepts comma-separated stun:/turn: URLs; TURN credentials
     /// are supplied separately so deployment secret rotation needs no rebuild.
+    fn ice_servers_from_config(urls: Vec<String>, username: &str, credential: &str) -> Vec<RTCIceServer> {
+        urls.into_iter().map(|url| {
+            let is_turn = url.starts_with("turn:") || url.starts_with("turns:");
+            RTCIceServer {
+                urls: vec![url],
+                username: if is_turn { username.to_owned() } else { String::new() },
+                credential: if is_turn { credential.to_owned() } else { String::new() },
+                credential_type: if is_turn { RTCIceCredentialType::Password } else { RTCIceCredentialType::Unspecified },
+                ..Default::default()
+            }
+        }).collect()
+    }
+
     pub fn ice_servers_from_env() -> Vec<RTCIceServer> {
         let urls = std::env::var("SUCP_ICE_URLS")
             .ok()
@@ -50,19 +63,7 @@ impl WebRtcDataChannel {
             .unwrap_or_else(|| vec!["stun:stun.l.google.com:19302".to_owned()]);
         let username = std::env::var("SUCP_TURN_USERNAME").unwrap_or_default();
         let credential = std::env::var("SUCP_TURN_CREDENTIAL").unwrap_or_default();
-
-        // Keep STUN and TURN entries separate and make TURN's password
-        // credential type explicit instead of relying on the crate default.
-        urls.into_iter().map(|url| {
-            let is_turn = url.starts_with("turn:") || url.starts_with("turns:");
-            RTCIceServer {
-                urls: vec![url],
-                username: if is_turn { username.clone() } else { String::new() },
-                credential: if is_turn { credential.clone() } else { String::new() },
-                credential_type: if is_turn { RTCIceCredentialType::Password } else { RTCIceCredentialType::Unspecified },
-                ..Default::default()
-            }
-        }).collect()
+        Self::ice_servers_from_config(urls, &username, &credential)
     }
 
     pub async fn new() -> Result<Self, webrtc::Error> {
@@ -233,15 +234,28 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn ice_configuration_accepts_runtime_turn_credentials_without_persisting_them() {
-        let server = RTCIceServer {
-            urls: vec!["turn:turn.lab.invalid:3478?transport=udp".to_owned()],
-            username: "ephemeral-user".to_owned(),
-            credential: "ephemeral-secret".to_owned(),
-            ..Default::default()
-        };
-        assert_eq!(server.urls.len(), 1);
-        assert!(server.urls[0].starts_with("turn:"));
+    fn ice_configuration_separates_stun_and_turn_credentials() {
+        let servers = WebRtcDataChannel::ice_servers_from_config(
+            vec![
+                "stun:stun.lab.invalid:3478".to_owned(),
+                "turn:turn.lab.invalid:3478?transport=udp".to_owned(),
+                "turns:turn.lab.invalid:5349?transport=tcp".to_owned(),
+            ],
+            "ephemeral-user",
+            "ephemeral-secret",
+        );
+        assert_eq!(servers.len(), 3);
+        assert_eq!(servers[0].urls, vec!["stun:stun.lab.invalid:3478"]);
+        assert!(servers[0].username.is_empty());
+        assert!(servers[0].credential.is_empty());
+        assert_eq!(servers[1].urls.len(), 1);
+        assert_eq!(servers[1].username, "ephemeral-user");
+        assert_eq!(servers[1].credential, "ephemeral-secret");
+        assert!(matches!(&servers[1].credential_type, RTCIceCredentialType::Password));
+        assert_eq!(servers[2].urls.len(), 1);
+        assert_eq!(servers[2].username, "ephemeral-user");
+        assert_eq!(servers[2].credential, "ephemeral-secret");
+        assert!(matches!(&servers[2].credential_type, RTCIceCredentialType::Password));
     }
 
     // This exercises two independent native RTCPeerConnections, not a mocked
