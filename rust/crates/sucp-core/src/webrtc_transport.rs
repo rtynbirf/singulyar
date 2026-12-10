@@ -117,6 +117,12 @@ impl WebRtcDataChannel {
 
     pub fn try_next_event(&mut self) -> Result<WebRtcEvent, tokio::sync::mpsc::error::TryRecvError> { self.events.try_recv() }
 
+    pub fn is_open(&self) -> bool {
+        self.channel.try_lock().ok()
+            .and_then(|guard| guard.as_ref().map(|channel| channel.ready_state() == RTCDataChannelState::Open))
+            .unwrap_or(false)
+    }
+
     /// Serialize and send one encrypted SUCP session record.
     ///
     /// The transport deliberately accepts only the encrypted session envelope shape;

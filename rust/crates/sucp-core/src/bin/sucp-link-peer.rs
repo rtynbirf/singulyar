@@ -116,6 +116,49 @@ fn handle_envelope(
     Ok(())
 }
 
+
+/// Process a DataChannel frame only after its SUCP record is durably accepted.
+/// The ACK is emitted after decrypt_once commits the inbox/replay identity.
+fn handle_native_data(
+    bytes: &[u8],
+    link: &mut Option<DurableLinkSession>,
+    channel: &WebRtcDataChannel,
+    runtime: &tokio::runtime::Runtime,
+) -> Result<(), Box<dyn Error>> {
+    let frame: Value = serde_json::from_slice(bytes)?;
+    match frame["protocol"].as_str() {
+        Some("sucp-session") => {
+            let session = link.as_mut().ok_or("P2P record arrived before SUCP session")?;
+            if frame["session_id"].as_str() != session.session_id() {
+                return Err("P2P record belongs to a different SUCP session".into());
+            }
+            let event_id = frame["event_id"].as_str().ok_or("P2P record event_id missing")?.to_owned();
+            let plaintext = session.decrypt_once(&frame)?;
+            if let Some(plaintext) = plaintext {
+                emit(json!({"type":"received_p2p","event_id":event_id,"bytes":plaintext.len()}));
+            } else {
+                emit(json!({"type":"duplicate_suppressed_p2p","event_id":event_id}));
+            }
+            // decrypt_once returns only after the inbox and replay identity are
+            // committed in SQLite. Repeated ACKs are intentionally harmless.
+            let ack = json!({"protocol":"sucp-control","type":"ack",
+                "session_id":session.session_id(),"event_id":event_id});
+            runtime.block_on(channel.send(serde_json::to_string(&ack)?.as_bytes()))?;
+        }
+        Some("sucp-control") if frame["type"] == "ack" => {
+            let session = link.as_mut().ok_or("P2P ACK arrived before SUCP session")?;
+            if frame["session_id"].as_str() != session.session_id() {
+                return Err("P2P ACK belongs to a different SUCP session".into());
+            }
+            let event_id = frame["event_id"].as_str().ok_or("P2P ACK event_id missing")?;
+            let newly_acked = session.acknowledge(event_id)?;
+            emit(json!({"type":"outbox_acknowledged_p2p","event_id":event_id,"newly_acked":newly_acked}));
+        }
+        _ => return Err("unsupported P2P DataChannel frame".into()),
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
     if args.len()!=8 {
@@ -152,8 +195,31 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut sync_requested=false;
     let mut reconnecting=false;
     let mut reconnect_sync_count=0usize;
+    // A short socket timeout lets the single owner of DurableLinkSession service
+    // both LINK and WebRTC events without sharing SQLite across callback threads.
+    socket.get_mut().get_mut().set_read_timeout(Some(Duration::from_millis(40)))?;
     loop {
-        let message=socket.read()?;
+        if let Some(channel)=native_webrtc.as_mut() {
+            loop {
+                match channel.try_next_event() {
+                    Ok(WebRtcEvent::Data(bytes)) => handle_native_data(&bytes,&mut link,channel,&async_runtime)?,
+                    Ok(WebRtcEvent::DataChannelOpen) => emit(json!({"type":"webrtc_datachannel_open"})),
+                    Ok(WebRtcEvent::DataChannelClosed) => emit(json!({"type":"webrtc_datachannel_closed"})),
+                    Ok(WebRtcEvent::IceCandidate(candidate)) => {
+                        if let Some(route)=peer_link_id.as_ref() {
+                            send(&mut socket,json!({"type":"signal","to":route,"payload":{"candidate":candidate}}))?;
+                        }
+                    }
+                    Err(tokio::sync::mpsc::error::TryRecvError::Empty) => break,
+                    Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => break,
+                }
+            }
+        }
+        let message=match socket.read() {
+            Ok(message)=>message,
+            Err(tungstenite::Error::Io(error)) if matches!(error.kind(),std::io::ErrorKind::WouldBlock|std::io::ErrorKind::TimedOut)=>continue,
+            Err(error)=>return Err(error.into()),
+        };
         let text=match message { Message::Text(s)=>s, Message::Close(_)=>return Err("LINK socket closed".into()), _=>continue };
         let value: Value=serde_json::from_str(&text)?;
         match value["type"].as_str().unwrap_or("") {
@@ -279,6 +345,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 emit(json!({"type":"logical_queued","event_id":event_id,
                                     "ciphertext":record["ciphertext"],"nonce":record["nonce"],"session_id":record["session_id"]}));
                                 loop { std::thread::sleep(Duration::from_secs(60)); }
+                            }
+                            // Multipath send: when the incoming browser DataChannel is open,
+                            // send the exact encrypted record over P2P and retain Relay delivery
+                            // as the durable fallback. Receiver inbox deduplicates by event_id.
+                            if let Some(channel)=native_webrtc.as_ref().filter(|channel| channel.is_open()) {
+                                async_runtime.block_on(channel.send_sucp_record(&record))?;
+                                emit(json!({"type":"sent_p2p","event_id":event_id}));
                             }
                             send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
                             // Re-publish identical ciphertext/event_id. LINK must ACK as duplicate
