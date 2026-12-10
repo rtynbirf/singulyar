@@ -89,7 +89,9 @@ ok(await gran.evaluate(() => [...document.querySelectorAll('.tile:not(.self) vid
 // Реконнект: принудительно обрываем ОБА транспортных WebSocket на сервере.
 // Браузеры должны переподключиться, повторно войти в ту же комнату и получить историю.
 const roomId = new URL(link).searchParams.get("r");
-const before = await gran.$eval(".msg", e => e.length);
+// К31: $eval(".msg", e => e.length) звал length у ПЕРВОГО элемента (undefined ≥ 1 — ложь всегда);
+// честная доля истории — $$eval по массиву. Тест был мёртворождён (не доходил сюда до К28).
+const before = await gran.$$eval(".msg", els => els.length);
 const dropped = await app.rooms.get(roomId).members.size;
 ok(dropped === 2, "сервер видит два WebSocket перед аварийным обрывом");
 for (const socket of app.rooms.get(roomId).members.values()) socket.terminate();

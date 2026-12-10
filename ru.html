@@ -53,10 +53,17 @@ a{color:#00ff9e}
     })
     .catch(e => {
       statusEl.textContent = '✗ Ошибка загрузки';
-      errorEl.innerHTML = 'Не удалось загрузить title.html с raw.githubusercontent<br>' +
-        'Причина: ' + e.message + '<br><br>' +
-        'Открой напрямую: <a href="https://raw.githubusercontent.com/rtynbirf/singulyar/rumu/title.html?id=' + id + '">raw URL</a><br>' +
-        'Или запусти локально: <code>python3 tracker_proxy.py</code>';
+      /* К31 (CodeQL, XSS): errorEl.innerHTML склеивал e.message и ?id= из URLSearchParams
+         (оба под контролем источника) в HTML — канал инъекции закрыт: разметка живёт
+         в JS, данные — в текстовых узлах, параметр — через encodeURIComponent. */
+      const причина = document.createElement('p');
+      причина.textContent = 'Не удалось загрузить title.html с raw.githubusercontent. Причина: ' + ((e && e.message) || e);
+      const ссылка = document.createElement('a');
+      ссылка.href = 'https://raw.githubusercontent.com/rtynbirf/singulyar/rumu/title.html?id=' + encodeURIComponent(id);
+      ссылка.textContent = 'Открыть напрямую: raw URL';
+      const локально = document.createElement('p');
+      локально.textContent = 'Или запусти локально: python3 tracker_proxy.py';
+      errorEl.replaceChildren(причина, ссылка, локально);
     });
 })();
 </script>
