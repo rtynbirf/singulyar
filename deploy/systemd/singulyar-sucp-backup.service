@@ -10,7 +10,7 @@ Group=singulyar
 WorkingDirectory=/opt/singulyar/SINGULYAR-LINK-0.7.0
 EnvironmentFile=/etc/singulyar/sucp-backup.env
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/npm run sucp:backup:rotate
+ExecStart=/usr/bin/env node server/sucp/snapshot-tools.mjs rotate
 UMask=0077
 NoNewPrivileges=yes
 PrivateTmp=yes
