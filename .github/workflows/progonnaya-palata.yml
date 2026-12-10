@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
 
       # Ступень 2. Node 20 — среда для Playwright, http-server и palata.js.
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # был v4 — канон М-28
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # был v4 — канон М-28
         with:
           node-version: '20'
 
@@ -126,7 +126,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # был v4 — канон М-28
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # был v4 — канон М-28
         with:
           node-version: '20'
 
