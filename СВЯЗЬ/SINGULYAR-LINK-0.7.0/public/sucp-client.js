@@ -459,7 +459,7 @@ class SUCPClient {
     if(payload.kind==="offer"){
       // Мёртвый P2P-транспорт не отклоняет новую оферту восстановления:
       // PeerConnection пересобирается, SUCP-сессия и event_id сохраняются.
-      if(state && ["failed","closed"].includes(state.pc.connectionState)){
+      if(state && ["failed","closed","disconnected"].includes(state.pc.connectionState)){
         try{state.pc.close();}catch(_){}
         this.rtc.delete(peer.device);state=null;
       }

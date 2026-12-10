@@ -95,3 +95,13 @@ jobs:
         run: npm run test:e2e:sucp:rust
       - name: Mixed native Rust ↔ browser P2P recovery through Relay
         run: npm run test:e2e:sucp:rust:recovery
+      - name: Real video call with automatic media recovery (Chromium fake media)
+        run: npm run test:e2e:sucp:video
+      - name: Fault-tolerance lab (scenario matrix artifact)
+        run: npm run test:lab -- "$PWD/lab-out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fault-lab-matrix-${{ matrix.browser }}
+          path: СВЯЗЬ/SINGULYAR-LINK-0.7.0/lab-out/
+          retention-days: 14

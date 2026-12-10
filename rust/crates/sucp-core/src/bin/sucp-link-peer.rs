@@ -412,10 +412,6 @@ fn main() -> Result<(), Box<dyn Error>> {
                             send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"ice","candidate":candidate}}}))?;
                         }
                     }
-                        if let Some(route)=peer_link_id.as_ref() {
-                            send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"ice","candidate":candidate}}}))?;
-                        }
-                    }
                     Err(tokio::sync::mpsc::error::TryRecvError::Empty) => break,
                     Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => break,
                 }
