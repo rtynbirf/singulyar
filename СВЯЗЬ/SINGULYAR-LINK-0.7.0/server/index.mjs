@@ -21,6 +21,9 @@ const MIME = {
 
 export function createApp({ publicDir = path.join(HERE, "../public"), env = process.env, bridgesConfig, sucpStorePath = env.SUCP_STORE_PATH || null } = {}) {
   const MAX_ROOM = Number(env.MAX_ROOM_SIZE || 12);
+  if (env.NODE_ENV === "production" && !sucpStorePath) {
+    throw new Error("SUCP_STORE_PATH is required in production; refusing a memory-only SUCP mailbox");
+  }
   const HISTORY = 60;
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
@@ -65,8 +68,10 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), vibrate=(self)");
+    const wsConnectSources = env.NODE_ENV === "production" ? "'self' wss:" : "'self' ws: wss:";
     res.setHeader("Content-Security-Policy",
-      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'");
+      `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src ${wsConnectSources}; frame-ancestors 'none'`);
+    if (env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000");
 
     if (url.pathname === "/health") {
       res.writeHead(200, { "content-type": MIME[".json"] });
@@ -125,7 +130,11 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   }
 
   wss.on("connection", ws => {
-    const c = { id: crypto.randomUUID(), room: null, name: "Гость", needs: normNeeds(), t0: Date.now(), n: 0, chatT0: Date.now(), chatN: 0, alive: true };
+    const c = {
+      id: crypto.randomUUID(), room: null, name: "Гость", needs: normNeeds(),
+      t0: Date.now(), n: 0, chatT0: Date.now(), chatN: 0, alive: true,
+      sucpPublishT0: Date.now(), sucpPublishN: 0, sucpSyncT0: Date.now(), sucpSyncN: 0
+    };
     clients.set(ws, c);
     send(ws, { type: "welcome", id: c.id });
     ws.on("pong", () => { c.alive = true; });
@@ -140,6 +149,8 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
 
       switch (m.type) {
         case "sucp:publish": {
+          if (now - c.sucpPublishT0 >= 10_000) { c.sucpPublishT0 = now; c.sucpPublishN = 0; }
+          if (++c.sucpPublishN > 20) return send(ws, { type: "sucp:error", error: "publish rate limit" });
           if (!room) return;
           const conversationId = String(m.envelope?.conversation_id || "");
           const boundRoom = sucp.getRoom(conversationId) || sucpRooms.get(conversationId);
@@ -154,6 +165,8 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           return send(ws, { type: "sucp:accepted", event_id: m.envelope.event_id, cursor: result.cursor, duplicate: result.duplicate });
         }
         case "sucp:sync": {
+          if (now - c.sucpSyncT0 >= 10_000) { c.sucpSyncT0 = now; c.sucpSyncN = 0; }
+          if (++c.sucpSyncN > 20) return send(ws, { type: "sucp:error", error: "sync rate limit" });
           if (!room) return;
           const conversationId = String(m.conversation_id || "");
           const boundRoom = sucp.getRoom(conversationId) || sucpRooms.get(conversationId);
