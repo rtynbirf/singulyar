@@ -86,7 +86,7 @@
 Source audit зафиксировал отдельный контрактный аудит в [LINK_CONTRACT_AUDIT.md](LINK_CONTRACT_AUDIT.md). Ключевые требования к WP:
 
 - **WP01:** определить единый envelope для Intent/Event/Meaning/Representation/Channel/Transport/Storage и связать его с LINK intentHash, packet, ledger event и OHCA journal. Канонизация и hash vectors должны совпадать между Python и JS; не считать hash совпадение подтверждением авторства/доставки.
-- **WP02:** решить конфликт `ЧЕЛОВЕК = АККАУНТ = PID1` в ТЗ LINK 0.7.1 против Zero account / Explicit consent. До решения не объявлять identity model согласованной. Проверить key binding, signature verification, revocation и fallback HMAC отдельно.
+- **WP02:** криптографически проверять подписи, key binding, revocation и fallback HMAC отдельно. Сохранять заданные эквивалентности `PID1 ≡ ЧЕЛОВЕК` и `PID0/LFS ≡ БЫТИЕ/СУЩЕЕ`; не переопределять их и не менять закреплённые функции. Zero account не является отрицанием этих эквивалентностей: существование не зависит от регистрации, а Explicit consent регулирует действия системы.
 - **WP03:** различить LINK 0.7.0 WebSocket room relay, WebRTC signaling/media, bridge providers и браузерные local transports. Проверить реальный выбранный ICE pair, TURN-only и сетевые отказы; наличие `TURN_URL` в конфиге не является доказательством relay-only.
 - **WP05:** запретить `delivered=true` для BroadcastChannel fan-out, localStorage и IndexedDB queue как универсального delivery статуса. Ввести `local_committed`, `same_origin_broadcast`, `transport_accepted`, `remote_received`, `durable_committed`, `human_ack` как разные свидетельства; окончательные имена согласовать с WP01.
 - **WP07:** проверить получательское представление в браузерах и bridge paths; исходный смысловой payload и event identity не должны изменяться переводом/озвучкой/мостом.
@@ -96,7 +96,7 @@ Source audit зафиксировал отдельный контрактный 
 
 | ID | Проверка | PASS-критерий |
 |---|---|---|
-| L-01 | Account/identity policy | одна утверждённая модель; локальная identity работает без обязательной регистрации, если Zero account сохраняется; consent проверяется до каждого внешнего действия |
+| L-01 | PID equivalence and invariant functions | `PID1 ≡ ЧЕЛОВЕК` и `PID0/LFS ≡ БЫТИЕ/СУЩЕЕ` сохраняются буквально как эквивалентности; функции PID1 и PID0/LFS не изменяются; существование не зависит от регистрации (Zero account); Explicit consent проверяется для регулируемых внешних действий; аккаунт/сессия/capability не подменяют PID и не получают новых онтологических функций |
 | L-02 | Channel truth | CH_4 = same-origin broadcast; CH_7 = local storage buffer; CH_9 = local queue; ни один не даёт remote-delivery receipt |
 | L-03 | LINK relay | два независимых клиента через сервер; recipient receipt подтверждён вторым клиентом, не loopback/файловой записью |
 | L-04 | Bridge boundary | SMS/Telegram/прочие мосты имеют явный provider, allowlist, consent, provenance и anti-echo; отказ провайдера виден |
