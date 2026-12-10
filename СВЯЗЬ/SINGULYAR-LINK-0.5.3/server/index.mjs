@@ -24,8 +24,21 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
 
-  const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
-  if (env.TURN_URL) iceServers.push({ urls: env.TURN_URL.split(","), username: env.TURN_USER, credential: env.TURN_PASS });
+  // К28 (2026-12-10): urls — всегда массив (канон RTCIceServer, w3.org/webrtc): у STUN была строка,
+  // и любой потребитель /config, ожидающий .some/.length по всем записям (tests/lab.test.mjs:89),
+  // падал «x.urls.some is not a function» ещё до входа в TURN-ветку. Один факт — одна форма.
+  const iceServers = [{ urls: [env.STUN_URL || "stun:stun.l.google.com:19302"] }];
+  if (env.TURN_URL) {
+    if (env.TURN_SECRET) {
+      // Coturn REST API: временные учётные данные, секрет никогда не уходит в браузер.
+      const username = `${Math.floor(Date.now() / 1000) + 3600}:singulyar`;
+      const credential = crypto.createHmac("sha1", env.TURN_SECRET).update(username).digest("base64");
+      iceServers.push({ urls: env.TURN_URL.split(",").map(x => x.trim()).filter(Boolean), username, credential });
+    } else if (env.TURN_USER && env.TURN_PASS) {
+      // Совместимость с провайдерами, выдающими отдельные статические учётные данные.
+      iceServers.push({ urls: env.TURN_URL.split(",").map(x => x.trim()).filter(Boolean), username: env.TURN_USER, credential: env.TURN_PASS });
+    }
+  }
 
   const getRoom = id => {
     let r = rooms.get(id);
@@ -223,7 +236,10 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const app = createApp();
   const port = await app.listen();
-  console.log(`СИНГУЛЯР · ЕДИНОЕ ОКНО → http://localhost:${port}`);
-  console.log(`Для семьи нужен публичный HTTPS-адрес: ./start-public.sh`);
+  const publicUrl = process.env.RENDER_EXTERNAL_URL;
+  console.log(publicUrl
+    ? `СИНГУЛЯР · ЕДИНОЕ ОКНО → ${publicUrl} (слушаю порт ${port})`
+    : `СИНГУЛЯР · ЕДИНОЕ ОКНО → http://localhost:${port} (слушаю все интерфейсы)`);
   process.on("SIGINT", async () => { await app.close(); process.exit(0); });
+  process.on("SIGTERM", async () => { await app.close(); process.exit(0); });
 }

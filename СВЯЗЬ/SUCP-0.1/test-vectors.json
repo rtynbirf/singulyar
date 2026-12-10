@@ -1,0 +1,1143 @@
+{
+  "$comment": "SUCP 0.1 Gate 1 — canonical conformance vectors. Контракт: envelope.schema.json + ARCHITECTURE.md §3C. Обе независимые реализации (sucp.mjs, sucp.py) обязаны принимать/отклонять одинаковые случаи с одинаковыми reason. Поле store_compat=true помечает случаи, на которых третья реализация (LINK 0.7.0 server/sucp/store.mjs — транспортный гейт) обязана давать то же решение accept/reject.",
+  "profile": {
+    "protocol": "sucp",
+    "version": 1,
+    "policy_suites": [
+      "sucp-test-suite/1"
+    ],
+    "canonical": "JCS-compatible subset (RFC 8785): keys sorted by UTF-16 code units, minimal escaping, integers as plain digits, no fractional numbers in envelope",
+    "string_length_unit": "UTF-16 code units (ECMAScript semantics)"
+  },
+  "valid": [
+    {
+      "name": "device_scope_minimal",
+      "store_compat": true,
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "device_scope_full_optional",
+      "store_compat": false,
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAB",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "created_at": 1765300000,
+        "expires_at": 1765386400,
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA",
+          "session_ref": "sess00000001",
+          "signature": "c2ln"
+        },
+        "ciphertext": "aGVsbG8=",
+        "delivery": {
+          "client_sequence": 42,
+          "ack_stage": "queued"
+        }
+      }
+    },
+    {
+      "name": "account_scope",
+      "store_compat": true,
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000002",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAC",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "account",
+          "recipient_account": "acct0000000000000002"
+        },
+        "event_type": "receipt",
+        "content_type": "application/sucp-receipt",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "YWNr"
+      }
+    },
+    {
+      "name": "group_scope_epoch",
+      "store_compat": true,
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000003",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAD",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "group",
+          "group_id": "grp000000000000001",
+          "epoch": 7
+        },
+        "event_type": "key-package",
+        "content_type": "application/sucp-keypackage",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "a2V5"
+      }
+    },
+    {
+      "name": "event_type_device_manifest",
+      "store_compat": true,
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000004",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAE",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "account",
+          "recipient_account": "acct0000000000000002"
+        },
+        "event_type": "device-manifest",
+        "content_type": "application/sucp-manifest",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "bWFuaWZlc3Q="
+      }
+    },
+    {
+      "name": "event_type_call_control",
+      "store_compat": true,
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000005",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAF",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "call-control",
+        "content_type": "application/sucp-call",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "Y2FsbA=="
+      }
+    },
+    {
+      "name": "event_type_system",
+      "store_compat": true,
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000006",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAG",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "system",
+        "content_type": "application/sucp-system",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "c3lz"
+      }
+    },
+    {
+      "name": "event_type_attachment",
+      "store_compat": true,
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000007",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAH",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "attachment",
+        "content_type": "image/png",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "cG5n"
+      }
+    },
+    {
+      "name": "id_boundary_min_lengths",
+      "store_compat": true,
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000ab",
+        "event_id": "-22-char-event-id-AAAAA",
+        "sender_account": "acct0000000000000ab",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000001"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAA"
+        },
+        "ciphertext": "eA=="
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "null_envelope",
+      "store_compat": true,
+      "reason": "REJECT_NOT_OBJECT",
+      "envelope": null
+    },
+    {
+      "name": "array_envelope",
+      "store_compat": true,
+      "reason": "REJECT_NOT_OBJECT",
+      "envelope": []
+    },
+    {
+      "name": "string_envelope",
+      "store_compat": true,
+      "reason": "REJECT_NOT_OBJECT",
+      "envelope": "sucp"
+    },
+    {
+      "name": "unknown_top_level_field",
+      "store_compat": false,
+      "reason": "REJECT_UNKNOWN_FIELD",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8=",
+        "plaintext": "СЕРВЕР НЕ ДОЛЖЕН ВИДЕТЬ ЭТО"
+      }
+    },
+    {
+      "name": "unknown_field_inside_crypto",
+      "store_compat": false,
+      "reason": "REJECT_UNKNOWN_FIELD",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA",
+          "key_material": "dGVzdA=="
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "fail_closed_unknown_protocol",
+      "store_compat": true,
+      "reason": "REJECT_FAIL_CLOSED_PROTOCOL",
+      "envelope": {
+        "protocol": "sucp2",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "fail_closed_unknown_version",
+      "store_compat": true,
+      "reason": "REJECT_FAIL_CLOSED_VERSION",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 2,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "version_as_string",
+      "store_compat": true,
+      "reason": "REJECT_FAIL_CLOSED_VERSION",
+      "envelope": {
+        "protocol": "sucp",
+        "version": "1",
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "missing_ciphertext",
+      "store_compat": true,
+      "reason": "REJECT_MISSING_REQUIRED",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        }
+      }
+    },
+    {
+      "name": "missing_scope",
+      "store_compat": true,
+      "reason": "REJECT_MISSING_REQUIRED",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "conversation_id_too_short",
+      "store_compat": true,
+      "reason": "REJECT_LIMIT",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv00000000000",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "conversation_id_bad_char",
+      "store_compat": true,
+      "reason": "REJECT_PATTERN",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv000000000000000!",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "event_id_too_short_21",
+      "store_compat": true,
+      "reason": "REJECT_LIMIT",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "event_id_bad_char",
+      "store_compat": true,
+      "reason": "REJECT_PATTERN",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAA!",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "sender_device_too_short",
+      "store_compat": true,
+      "reason": "REJECT_LIMIT",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev0000",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "scope_unknown_kind",
+      "store_compat": true,
+      "reason": "REJECT_VALUE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "broadcast"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "scope_device_missing_recipient",
+      "store_compat": true,
+      "reason": "REJECT_VALUE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "scope_group_epoch_negative",
+      "store_compat": true,
+      "reason": "REJECT_VALUE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "group",
+          "group_id": "grp000000000000001",
+          "epoch": -1
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "scope_group_epoch_as_string",
+      "store_compat": true,
+      "reason": "REJECT_TYPE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "group",
+          "group_id": "grp000000000000001",
+          "epoch": "0"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "scope_extra_field",
+      "store_compat": false,
+      "reason": "REJECT_UNKNOWN_FIELD",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002",
+          "recipient_account": "acct0000000000000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "event_type_unknown",
+      "store_compat": true,
+      "reason": "REJECT_VALUE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "post",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "content_type_empty",
+      "store_compat": true,
+      "reason": "REJECT_LIMIT",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "content_type_utf16_length_overflow",
+      "store_compat": false,
+      "reason": "REJECT_LIMIT",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000и😊",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "crypto_missing_nonce",
+      "store_compat": true,
+      "reason": "REJECT_MISSING_REQUIRED",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "nonce_too_short",
+      "store_compat": true,
+      "reason": "REJECT_LIMIT",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "suite_policy_unknown",
+      "store_compat": true,
+      "reason": "REJECT_FAIL_CLOSED_SUITE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": " homemade-cipher/9",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      },
+      "layer": "accept"
+    },
+    {
+      "name": "ciphertext_empty",
+      "store_compat": true,
+      "reason": "REJECT_LIMIT",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": ""
+      }
+    },
+    {
+      "name": "created_at_negative",
+      "store_compat": true,
+      "reason": "REJECT_VALUE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "created_at": -5,
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "expires_at_fractional",
+      "store_compat": false,
+      "reason": "REJECT_TYPE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "expires_at": 1.5,
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      }
+    },
+    {
+      "name": "ack_stage_unknown",
+      "store_compat": false,
+      "reason": "REJECT_VALUE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8=",
+        "delivery": {
+          "client_sequence": 0,
+          "ack_stage": "seen"
+        }
+      }
+    },
+    {
+      "name": "client_sequence_negative",
+      "store_compat": false,
+      "reason": "REJECT_VALUE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8=",
+        "delivery": {
+          "client_sequence": -1
+        }
+      }
+    }
+  ],
+  "canonical": [
+    {
+      "name": "device_scope_minimal_key_order_independent",
+      "input": {
+        "event_type": "message",
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "recipient_device": "dev00000002",
+          "kind": "device"
+        },
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      },
+      "expected": "{\"ciphertext\":\"aGVsbG8=\",\"content_type\":\"text/plain\",\"conversation_id\":\"conv0000000000000001\",\"crypto\":{\"nonce\":\"AAAAAAAAAAAAAAAA\",\"suite\":\"sucp-test-suite/1\"},\"event_id\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"event_type\":\"message\",\"protocol\":\"sucp\",\"scope\":{\"kind\":\"device\",\"recipient_device\":\"dev00000002\"},\"sender_account\":\"acct0000000000000001\",\"sender_device\":\"dev00000001\",\"version\":1}"
+    },
+    {
+      "name": "unicode_not_escaped",
+      "input": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain+имя😊",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      },
+      "expected_starts": "{\"ciphertext\":\"aGVsbG8=\",\"content_type\":\"text/plain+имя😊\""
+    },
+    {
+      "name": "control_char_escaped_short_form",
+      "input": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text\tplain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      },
+      "expected_starts": "{\"ciphertext\":\"aGVsbG8=\",\"content_type\":\"text\\tplain\""
+    },
+    {
+      "name": "integers_plain_and_sorted",
+      "input": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "group",
+          "epoch": 42,
+          "group_id": "grp000000000000001"
+        },
+        "event_type": "message",
+        "created_at": 1765300000,
+        "expires_at": 253402300799,
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8=",
+        "delivery": {
+          "ack_stage": "queued",
+          "client_sequence": 7
+        }
+      },
+      "expected_contains": [
+        "\"created_at\":1765300000",
+        "\"expires_at\":253402300799",
+        "\"epoch\":42",
+        "\"client_sequence\":7",
+        "\"delivery\":{\"ack_stage\":\"queued\",\"client_sequence\":7}"
+      ]
+    }
+  ],
+  "transport_invariance": [
+    {
+      "name": "same_envelope_three_channels",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8="
+      },
+      "channels": [
+        "direct",
+        "relay",
+        "store_forward"
+      ]
+    }
+  ],
+  "ack_ordering": {
+    "stages": [
+      "queued",
+      "relay_accepted",
+      "device_delivered",
+      "read"
+    ],
+    "allowed_progressions": [
+      [
+        "queued",
+        "relay_accepted"
+      ],
+      [
+        "queued",
+        "queued"
+      ],
+      [
+        "relay_accepted",
+        "device_delivered"
+      ],
+      [
+        "device_delivered",
+        "read"
+      ],
+      [
+        "queued",
+        "read"
+      ],
+      [
+        "device_delivered",
+        "device_delivered"
+      ]
+    ],
+    "forbidden_progressions": [
+      [
+        "relay_accepted",
+        "queued"
+      ],
+      [
+        "device_delivered",
+        "relay_accepted"
+      ],
+      [
+        "read",
+        "device_delivered"
+      ],
+      [
+        "read",
+        "queued"
+      ]
+    ]
+  },
+  "synthetic_cases": [
+    {
+      "name": "oversize_ciphertext_over_10MiB",
+      "synthetic": "oversize_ciphertext",
+      "reason": "REJECT_LIMIT",
+      "store_compat": false
+    },
+    {
+      "name": "raw_json_truncated",
+      "synthetic": "raw_truncated",
+      "reason": "REJECT_MALFORMED_JSON",
+      "store_compat": false
+    },
+    {
+      "name": "raw_json_deep_nesting_10000",
+      "synthetic": "raw_deep_nesting",
+      "reason": "REJECT_MALFORMED_JSON",
+      "store_compat": false
+    },
+    {
+      "name": "raw_json_invalid_escape",
+      "synthetic": "raw_invalid_escape",
+      "reason": "REJECT_MALFORMED_JSON",
+      "store_compat": false
+    }
+  ]
+}

@@ -241,6 +241,42 @@ function connect() {
 }
 const updateCount = () => setStatus(`в пространстве · ${S.peers.size + 1} чел.`, true);
 
+/* Сетевое восстановление: короткий DISCONNECTED может быть handover Wi-Fi/LTE.
+   Даём ICE 4 секунды на самовосстановление, затем инициируем ICE restart.
+   Ограничиваем число автоматических попыток, чтобы не зациклить переговоры. */
+function armIceRecovery(pc, label = "peer") {
+  let timer = null, attempts = 0;
+  const recover = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (pc.connectionState === "closed" || pc.iceConnectionState === "closed") return;
+      if (pc.iceConnectionState !== "disconnected" && pc.iceConnectionState !== "failed") return;
+      if (attempts >= 3) {
+        console.warn("ICE recovery exhausted", label, pc.iceConnectionState);
+        toast("Связь с участником потеряна. Переподключаем канал…");
+        return;
+      }
+      attempts++;
+      try {
+        pc.restartIce();
+        console.info("ICE restart", label, attempts);
+      } catch (e) { console.warn("ICE restart failed", label, e); }
+    }, pc.iceConnectionState === "failed" ? 0 : 4000);
+  };
+  pc.addEventListener("iceconnectionstatechange", () => {
+    if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+      attempts = 0; clearTimeout(timer);
+    } else if (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed") recover();
+  });
+  pc.addEventListener("connectionstatechange", () => {
+    if (pc.connectionState === "connected") { attempts = 0; clearTimeout(timer); }
+    else if (pc.connectionState === "failed") recover();
+  });
+  pc.addEventListener("signalingstatechange", () => {
+    if (pc.signalingState === "closed") clearTimeout(timer);
+  });
+}
+
 /* ---------- WebRTC (Perfect Negotiation, mesh) ---------- */
 /* Firefox бросает NS_ERROR_UNEXPECTED (пустое сообщение) на iceServers, которые ему не нравятся
    (например, stun:127.0.0.1:1), Chromium молча терпит. Рана: чужая конфигурация убивала всю комнату.
@@ -273,7 +309,7 @@ function createPeer(id) {
     catch (e) { console.warn("negotiation", e); } finally { peer.making = false; }
   };
   pc.onicecandidate = e => { if (e.candidate) wsSend({ type: "signal", to: id, payload: { candidate: e.candidate } }); };
-  pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === "failed") pc.restartIce(); };
+  armIceRecovery(pc, id);
   return peer;
 }
 async function handleSignal(from, payload) {
@@ -323,7 +359,7 @@ function joinBridge(c) {
   pc.onnegotiationneeded = async () => {
     try { await pc.setLocalDescription(); wsSend({ type: "signal", to: c.id, payload: { description: pc.localDescription } }); } catch (e) { console.warn("bridge offer", e); }
   };
-  pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === "failed") pc.restartIce(); };
+  armIceRecovery(pc, c.name);
   addSys(`📞 ${c.name} в разговоре`);
   applyMixerRole(call);
 }
