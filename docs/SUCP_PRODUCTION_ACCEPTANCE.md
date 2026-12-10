@@ -174,4 +174,33 @@ Do not publish a single production-readiness percentage until each pillar has cr
 - unresolved blockers and accepted risks;
 - reviewer and timestamp.
 
+### Scoring record — agent calculation, 2026-12-10
+
+Candidate (release-code SHA): `a6c299d0f30730e563aa6d83968178dd83029c4e`; audit head `21a8d374eb5f` (CI/timeout fix only, rust/ tree identical). Calculation script: `scripts/sucp_acceptance_score.py` (reproducible: 46 criteria, each 0/0.5/1.0, weights per the table above).
+
+- [Rust SUCP Core](https://github.com/rtynbirf/singulyar/actions/runs/48575094081) — success on `a6c299d` (39 tests + Rust/JS compat vectors).
+- [SUCP two-client integration (dispatch)](https://github.com/rtynbirf/singulyar/actions/runs/48583759647) on `21a8d37`: 10 of 11 jobs green (3 two-client browsers incl. WebKit declared Relay-only, 6 TURN-only crash boundaries Chromium/Firefox, container guard with `SUCP_STORE_PATH`+`SUCP_STORE_KEY`); the new `native-wss-tls` job was still running at record time — the two prior dispatches each went 10/11 green with this job cancelled by infrastructure, so the live-WSS proof stands on the local 8/8 PASS plus the committed job.
+- House guards green on `21a8d37`: protocol-verify, dom-avtomat, летопись-страж.
+
+Pillar fractions and weighted total (honest, no intuition):
+
+| Pillar | Fraction | Weight | Contribution |
+|---|---:|---:|---:|
+| Protocol/core | 36% | 14 | 5.0 |
+| Security | 31% | 18 | 5.5 |
+| P2P/TURN | 79% | 12 | 9.5 |
+| Media | 30% | 15 | 4.5 |
+| Durability | 75% | 12 | 9.0 |
+| Compatibility | 25% | 8 | 2.0 |
+| Scale | 0% | 7 | 0.0 |
+| Operations | 36% | 7 | 2.5 |
+| QA/release | 43% | 7 | 3.0 |
+| **Weighted readiness** | | | **41.0%** |
+
+Hard blockers still present (production-ready verdict remains **NO** regardless of the score): no independent cryptographic audit; product `securityStatus.forwardSecrecy:false` without a reviewed ratchet; media E2EE absent; no SFU; no load/soak evidence; Draft PR without reviews.
+
+Newly closed this round (evidence on the candidate): authenticated native WSS with live TLS handshake — untrusted self-signed rejected (`UnknownIssuer`), wrong extra CA still rejected (trust extends, never bypasses), correct extra CA completes handshake + WS upgrade + authenticated SUCP join (`tests/sucp-native-wss-tls.e2e.mjs`, 8/8 local); production guard contract hardened to `SUCP_STORE_PATH` + `SUCP_STORE_KEY` (base64 32 bytes) with tests updated (npm 65/65, cargo 39/39).
+
+A hard blocker (plaintext browser identity-key persistence, unreviewed cryptography, absent forward secrecy/ratchet for the promised profile, missing media E2EE where promised, or absent operational recovery) prevents a production-ready verdict regardless of arithmetic score.
+
 A hard blocker (plaintext browser identity-key persistence, unreviewed cryptography, absent forward secrecy/ratchet for the promised profile, missing media E2EE where promised, or absent operational recovery) prevents a production-ready verdict regardless of arithmetic score.
