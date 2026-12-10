@@ -22,6 +22,60 @@ Weighted readiness is the sum of each pillar's verified completion fraction mult
 | 8. Deployment, operations and observability | 7% | Runtime persistence variables documented: stable identity seed, journal key and persistent SQLite path | Reproducible production deployment; mandatory durable relay store and encrypted backups; TLS termination/WSS enforcement (Node server itself is HTTP); secrets/KMS lifecycle and rotation; per-SUCP publish/sync rate limits and global quotas; TURN/SFU HA; health/readiness; metrics/traces/log redaction; SLOs/alerts; incident runbooks; restore drills; data retention/deletion controls |
 | 9. QA, supply chain and release governance | 7% | Exact-head CI evidence exists for Rust core, Chromium, Firefox, WebKit fallback and crash/restart suite | One immutable release candidate SHA with all required workflows; real-device and load evidence; SBOM and vulnerability policy; signed artifacts/provenance; release/rollback procedure; all critical issues closed and review approvals recorded |
 
+### Criterion-level point allocation (100 points total)
+
+Each criterion below is scored `0`, `0.5` or `1.0` of its point value. A half score is allowed only when a criterion has multiple explicitly testable subparts and the passing evidence is linked. No points are awarded for code existence alone when the criterion requires an operational or security proof.
+
+| Pillar | Criterion | Points |
+|---|---|---:|
+| Protocol/core | Frozen protocol specification, version negotiation and compatibility contract | 3 |
+| Protocol/core | Rust/JS/native byte-level compatibility vectors on candidate SHA | 4 |
+| Protocol/core | Parser/state-machine fuzzing and malformed-input bounds | 3 |
+| Protocol/core | Downgrade, unknown-field and replay semantics reviewed | 2 |
+| Protocol/core | Released-client compatibility matrix | 2 |
+| Security | Reviewed threat model and trust boundaries | 2 |
+| Security | Independent cryptographic audit; critical/high findings closed | 4 |
+| Security | Production forward secrecy and ratchet/key lifecycle | 4 |
+| Security | Authenticated group epoch distribution and crash-safe recovery | 3 |
+| Security | Private-key storage and identity revocation/recovery | 2 |
+| Security | CSP/XSS, dependency, fuzz and abuse/rate-limit controls | 3 |
+| P2P/TURN | Native↔browser direct-ICE DataChannel proof | 3 |
+| P2P/TURN | Native↔browser TURN relay proof | 3 |
+| P2P/TURN | Chromium/Firefox browser P2P compatibility | 2 |
+| P2P/TURN | ICE restart, handover, credential expiry/rotation and failure recovery | 2 |
+| P2P/TURN | Authenticated WSS/TLS signaling, including invalid-certificate rejection | 2 |
+| Media | Real-device 1:1 audio/video | 3 |
+| Media | Screen share, camera/mic switching and device-loss recovery | 2 |
+| Media | Application-layer media E2EE and rekey | 4 |
+| Media | SFU group calling | 3 |
+| Media | Simulcast/SVC and congestion control | 2 |
+| Media | Constrained-network media quality/fault tests | 1 |
+| Durability | Three crash boundaries and durable inbox/outbox replay | 4 |
+| Durability | Disk-full, corruption and multi-process behavior | 2 |
+| Durability | Backup/restore and recovery drill | 2 |
+| Durability | Retention, compaction, TTL and global storage quotas | 2 |
+| Durability | Downstream sink idempotency/transaction boundary | 2 |
+| Compatibility | Chromium/Firefox/WebKit declared feature matrix | 2 |
+| Compatibility | iOS/Android and mobile browser coverage | 2 |
+| Compatibility | Real camera/mic hardware, permissions and device changes | 2 |
+| Compatibility | Background/resume, localization and accessibility | 2 |
+| Scale | Load and soak test at declared concurrency | 2 |
+| Scale | Latency/jitter/loss targets under load | 2 |
+| Scale | CPU/memory/network profile and capacity model | 1 |
+| Scale | Overload, backpressure and graceful degradation | 1 |
+| Scale | SFU capacity and autoscaling proof | 1 |
+| Operations | Reproducible production deployment and secret lifecycle | 2 |
+| Operations | Metrics, logs, traces, SLOs and alerting | 2 |
+| Operations | TLS edge, TURN/SFU high availability | 1 |
+| Operations | Backup/restore and key-rotation drills | 1 |
+| Operations | Incident, rollback and compromise runbooks | 1 |
+| QA/release | All required workflows green on one immutable candidate SHA | 2 |
+| QA/release | SBOM and vulnerability/dependency scan | 1 |
+| QA/release | Signed build artifacts and provenance | 1 |
+| QA/release | Release and rollback procedure | 1 |
+| QA/release | Critical/high issues closed and review approvals recorded | 2 |
+| **Total** |  | **100** |
+
 ## Verified baseline evidence at audit start
 
 Candidate SHA: `dded7b513a504a91a56aeecacb616bcedac04640`
