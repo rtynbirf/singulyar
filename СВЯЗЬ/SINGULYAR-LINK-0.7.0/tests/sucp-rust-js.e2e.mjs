@@ -119,8 +119,11 @@ try{
     client.__e2eSent=[];
     client.__e2eHandshakeLog=[];
     client.__e2eHeldAcks=[];
+    client.__e2eAckCalls=[];
+    client.__e2eReceiveResults=[];
     client.__e2eOriginalSendP2PAck=client.sendP2PAck.bind(client);
     client.sendP2PAck=(dc,envelope)=>{
+      client.__e2eAckCalls.push({event_id:envelope.event_id,session_id:envelope.session_id,readyState:dc.readyState});
       client.__e2eHeldAcks.push({event_id:envelope.event_id,session_id:envelope.session_id});
     };
     const transmit=client.transmitEnvelope.bind(client);
@@ -128,7 +131,9 @@ try{
     const receive=client.receive.bind(client);
     client.receive=async(envelope,cursor)=>{
       if(envelope?.event_type==="message")client.__e2eReceived.push(envelope.event_id);
-      return receive(envelope,cursor);
+      const accepted=await receive(envelope,cursor);
+      client.__e2eReceiveResults.push({event_id:envelope?.event_id,accepted});
+      return accepted;
     };
     const onHandshake=client.onHandshakeSignal.bind(client);
     client.onHandshakeSignal=async(from,payload)=>{
@@ -199,7 +204,21 @@ try{
   check(p2pSent.event_id===queued.event_id,"Rust sent the durable logical event over P2P before the crash");
   await js.waitForFunction(id=>window.__singulyarSUCP.vault.get("inbox:"+id).then(Boolean),queued.event_id,{timeout:20000});
   check(true,"browser committed the P2P logical event to persistent inbox before ACK");
-  await js.waitForFunction(id=>window.__singulyarSUCP.__e2eHeldAcks.some(packet=>packet.event_id===id),queued.event_id,{timeout:20000});
+  try{
+    await js.waitForFunction(id=>window.__singulyarSUCP.__e2eHeldAcks.some(packet=>packet.event_id===id),queued.event_id,{timeout:20000});
+  }catch(error){
+    const diagnostics=await js.evaluate(()=>({
+      status:document.querySelector("#sucpStatus")?.textContent,
+      ackCalls:window.__singulyarSUCP.__e2eAckCalls,
+      receiveResults:window.__singulyarSUCP.__e2eReceiveResults,
+      heldAcks:window.__singulyarSUCP.__e2eHeldAcks,
+      rtc:[...window.__singulyarSUCP.rtc.entries()].map(([device,state])=>({
+        device,connectionState:state.pc.connectionState,iceState:state.pc.iceConnectionState,
+        channelState:state.channel?.readyState
+      }))
+    }));
+    throw new Error(error.message+"; P2P ACK diagnostics: "+JSON.stringify(diagnostics));
+  }
   const heldAcks=await js.evaluate(()=>window.__singulyarSUCP.__e2eHeldAcks.map(packet=>packet.event_id));
   check(heldAcks.includes(queued.event_id),"browser deliberately withheld ACK after durable inbox commit");
   await js.evaluate(()=>{
