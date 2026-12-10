@@ -27,12 +27,14 @@ fn main(){
   let n=c["name"].as_str().unwrap();let e=&c["envelope"];
   let r=if c["layer"]=="accept"{
    let shape=sucp_core::wire::validate(e);
-   let a=if shape.is_ok(){sucp_core::wire::accept(e,&policy)}else{shape};
-   json!({"decision":if shape.is_ok(){"accept"}else{"reject"},
-    "validate_reason":shape.err().unwrap_or("OK"),
+   let shape_ok=shape.is_ok();
+   let shape_reason=shape.as_ref().err().copied().unwrap_or("OK");
+   let a=if shape_ok{sucp_core::wire::accept(e,&policy)}else{Err(shape_reason)};
+   json!({"decision":if shape_ok{"accept"}else{"reject"},
+    "validate_reason":shape_reason,
     "accept_decision":if a.is_ok(){"accept"}else{"reject"},
     "accept_reason":a.err().unwrap_or("OK"),
-    "canonical_hex":if shape.is_ok(){sucp_core::wire::canonical(e).ok().map(|s|hex(&s))}else{None}})
+    "canonical_hex":if shape_ok{sucp_core::wire::canonical(e).ok().map(|s|hex(&s))}else{None}})
   }else{decision(n,e,&policy)};
   cases.insert(format!("invalid/{n}"),r);
  }
