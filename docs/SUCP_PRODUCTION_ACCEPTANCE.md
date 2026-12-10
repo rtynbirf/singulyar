@@ -179,9 +179,9 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 
 ## Evidence-weighted production score (last fully green candidate)
 
-**Scored SHA:** `4829d09ec88d1c088b49dc2ef3b1fd3c632f0679`  
-**Evidence:** [SUCP integration run #186](https://github.com/rtynbirf/singulyar/actions/runs/48565520648), 10/10 jobs green.  
-**Score:** **25.5 / 100 = 25.5% production readiness**. This is a conservative acceptance score, not a feature-count estimate.
+**Scored SHA:** `9e8307bac9757cb83fa1243c57a543283cbf4f6b`  
+**Evidence:** [SUCP integration run #201](https://github.com/rtynbirf/singulyar/actions/runs/48569554646), 10/10 jobs green.  
+**Score:** **27.5 / 100 = 27.5% production readiness**. This is a conservative acceptance score, not a feature-count estimate.
 
 | Pillar | Weight | Awarded | Evidence basis / why points remain open |
 |---|---:|---:|---|
@@ -189,17 +189,17 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 | Cryptography and security | 18 | 3.5 | Draft threat model, non-extractable browser CryptoKeys and partial CSP/rate-limit controls; no independent audit, production ratchet/forward secrecy or reviewed group epoch lifecycle. |
 | P2P, signaling and TURN | 12 | 5.0 | TURN-only native↔browser delivery and Chromium/Firefox P2P pass; native direct ICE, WSS certificate matrix and ICE restart/handover remain unproven. |
 | Real-time media and calling | 15 | 2.5 | Synthetic 1:1 media, adaptive bitrate and fallback/recovery tests; no real-device certification, media E2EE/SFrame or SFU/group calling. |
-| Durability, delivery and recovery | 12 | 4.0 | All six TURN-only crash/restart/replay boundaries pass; disk-full/corruption/multiprocess, backup/restore, TTL/global quotas and downstream sink idempotency were not yet accepted on this scored SHA. |
+| Durability, delivery and recovery | 12 | 6.0 | All six TURN-only crash/restart/replay boundaries pass; rollback after failed durable writes is tested; global quotas and TTL pruning pass. Disk-full/corruption/multiprocess, backup/restore and downstream sink idempotency remain open. |
 | Browser, device and accessibility compatibility | 8 | 2.0 | Explicit Chromium/Firefox P2P and WebKit Relay-fallback matrix; no iOS/Android, hardware-device, background/resume or accessibility certification. |
 | Scale and performance | 7 | 0.0 | No load/soak, SLO, capacity or SFU autoscaling evidence. |
-| Deployment, operations and observability | 7 | 1.0 | Explicit production image builds and refuses memory-only startup; no encrypted snapshot/key lifecycle, restore drills, telemetry/SLOs, HA or incident runbooks on the scored SHA. |
+| Deployment, operations and observability | 7 | 1.0 | Explicit production image builds, requires persistent path and key, and encrypts snapshots with AES-256-GCM. KMS/key rotation, restore drills, telemetry/SLOs, HA and incident runbooks remain open. |
 | QA, supply chain and release governance | 7 | 1.0 | 10/10 integration/container jobs passed on one SHA; complete Rust+browser+security+release gates are not yet all green on one immutable candidate; no SBOM/signing/provenance or release approval. |
-| **Total** | **100** | **25.5** | |
+| **Total** | **100** | **27.5** | |
 
 ### Scoring discipline
 
 - A green test receives credit only for the path it actually exercises. WebKit Relay fallback does not earn WebKit P2P points.
 - Implemented code without passing exact-candidate tests does not receive acceptance points.
 - A draft threat model is not an independent audit; non-extractable CryptoKeys are not proof of profile-at-rest encryption or XSS resistance.
-- Changes after the scored SHA are tracked separately as pending. The quota/TTL/AES-256-GCM mailbox work now on PR #175 is **not included** until the exact current head completes its required workflows.
+- Changes after the scored SHA are tracked separately as pending. The later room-binding rollback fix and aligned Rust Core/SUCP workflow triggers on PR head `ad1d4281bf732d4fc5a345ccbb727d031bf54964` await exact-head CI.
 - The prototype's messaging and TURN crash-recovery paths are substantially more mature than the production score suggests; the low score reflects missing production security, media, scale and operations evidence, not a claim that the prototype does not work.
