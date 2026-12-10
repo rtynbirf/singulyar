@@ -207,13 +207,15 @@ mod tests {
         });
         alice.send_sucp_record(&alice_record).await.expect("alice sends encrypted record");
 
-        let received_by_bob = tokio::time::timeout(Duration::from_secs(5), async {
+        let received_by_bob_frame = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
                 if let Some(WebRtcEvent::Data(bytes)) = bob.next_event().await {
-                    break serde_json::from_slice::<serde_json::Value>(&bytes).expect("record JSON");
+                    break serde_json::from_slice::<serde_json::Value>(&bytes).expect("record frame JSON");
                 }
             }
         }).await.expect("bob receives record");
+        assert_eq!(received_by_bob_frame["kind"], "envelope");
+        let received_by_bob = received_by_bob_frame["envelope"].clone();
         assert_eq!(received_by_bob, alice_record);
         assert!(received_by_bob.get("plaintext").is_none());
 
@@ -226,13 +228,15 @@ mod tests {
         });
         bob.send_sucp_record(&bob_record).await.expect("bob sends encrypted record");
 
-        let received_by_alice = tokio::time::timeout(Duration::from_secs(5), async {
+        let received_by_alice_frame = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
                 if let Some(WebRtcEvent::Data(bytes)) = alice.next_event().await {
-                    break serde_json::from_slice::<serde_json::Value>(&bytes).expect("record JSON");
+                    break serde_json::from_slice::<serde_json::Value>(&bytes).expect("record frame JSON");
                 }
             }
         }).await.expect("alice receives record");
+        assert_eq!(received_by_alice_frame["kind"], "envelope");
+        let received_by_alice = received_by_alice_frame["envelope"].clone();
         assert_eq!(received_by_alice, bob_record);
         assert!(received_by_alice.get("plaintext").is_none());
 
