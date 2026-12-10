@@ -20,7 +20,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -155,11 +155,13 @@ function поднятьСтенд() {
         let путь = decodeURIComponent(new URL(req.url, 'http://стенд').pathname);
         if (путь === '/') путь = '/index.html';
         const файл = join(КОРЕНЬ, путь);
-        if (!файл.startsWith(КОРЕНЬ) || !existsSync(файл) || !statSync(файл).isFile()) {
-          res.writeHead(404); res.end(); return;
-        }
+        /* К33 (CodeQL #184): одно чтение вместо «проверь-потом-читай» — гонки нет;
+           отсутствующее и каталог ловятся catch'ем (EISDIR), как и раньше 404'ом */
+        if (!файл.startsWith(КОРЕНЬ)) { res.writeHead(404); res.end(); return; }
+        let тело;
+        try { тело = readFileSync(файл); } catch (чтение) { res.writeHead(404); res.end(); return; }
         res.writeHead(200, { 'Content-Type': МИМЕ[extname(файл).toLowerCase()] || 'application/octet-stream' });
-        res.end(readFileSync(файл));
+        res.end(тело);
       } catch (е) { try { res.writeHead(500); res.end(); } catch (е2) {} }
     });
     const релей = привинтитьФейкРелей(сервер);
