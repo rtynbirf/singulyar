@@ -15,3 +15,4 @@
 - [Аудит комнат и межорганных контрактов](EVIDENCE/WO-0_ROOM_AUDIT.md)
 - [Матрица 53 комнат × 8 инвариантов](EVIDENCE/INVARIANT_ROOM_MATRIX.md)
 - [Машинный инвентарь href](EVIDENCE/room-inventory.json)
+- [Трассировка требований в WP01–WP09 и acceptance](EVIDENCE/WP01-WP09_TRACEABILITY.md)
