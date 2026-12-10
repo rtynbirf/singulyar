@@ -4,13 +4,13 @@
 
 - PR #175 is Draft and unmerged. Latest PR head is `ad1d4281bf732d4fc5a345ccbb727d031bf54964`.
 - Last fully green integration candidate: `4829d09ec88d1c088b49dc2ef3b1fd3c632f0679`, [10/10 jobs passed](https://github.com/rtynbirf/singulyar/actions/runs/48565520648). This covers container build and the memory-only startup guard, Chromium/Firefox/WebKit jobs, and six native Rust↔browser JS TURN-only crash/restart boundaries.
-- Global mailbox quotas, rollback-safe eviction, 30-day default TTL pruning, AES-256-GCM snapshot encryption and production `SUCP_STORE_KEY` guard passed [run #201](https://github.com/rtynbirf/singulyar/actions/runs/48569554646), 10/10 jobs green on `9e8307bac9757cb83fa1243c57a543283cbf4f6b`. The subsequent binding rollback fix and paired Rust Core/SUCP workflow trigger changes are pending on current head `ad1d4281bf732d4fc5a345ccbb727d031bf54964`.
+- Global mailbox quotas, rollback-safe eviction, 30-day default TTL pruning, AES-256-GCM snapshot encryption and production `SUCP_STORE_KEY` guard passed [run #201](https://github.com/rtynbirf/singulyar/actions/runs/48569554646), 10/10 jobs green on `9e8307bac9757cb83fa1243c57a543283cbf4f6b`. The binding rollback fix and paired Rust Core/SUCP workflow triggers are included in current head `ad1d4281bf732d4fc5a345ccbb727d031bf54964`; [SUCP run #204](https://github.com/rtynbirf/singulyar/actions/runs/48570572712) is 10/10 green and [Rust Core run #178](https://github.com/rtynbirf/singulyar/actions/runs/48570572958) is 39/39 green plus JS compatibility vectors on that same SHA.
 - Native Rust↔browser TURN-only P2P is proven; native↔browser direct ICE, ICE restart/handover, TURN credential rotation/expiry and live WSS certificate-validation matrix remain open.
 - Chromium and Firefox have bidirectional browser P2P/DataChannel and synthetic audio/video evidence. WebKit only has authenticated Relay fallback evidence, not P2P.
 - Browser identity private JWK migration to non-extractable WebCrypto CryptoKeys passed browser E2E; this is API-level non-exportability, not raw IndexedDB/profile encryption and not XSS protection.
 - Native Rust WSS support compiles with rustls/WebPKI; a live WSS handshake and negative certificate tests are not yet proven.
 - The legacy LINK chat/history and bridges are not made E2EE by SUCP. SUCP is a separate experimental encrypted session/envelope path. Product metadata still declares `forwardSecrecy: false`; no independent crypto audit, production ratchet/MLS group lifecycle, media E2EE/SFrame or SFU is accepted.
-- Production score on the last fully green candidate is **27.5/100**, using the weighted criterion sheet in [SUCP production acceptance](../../docs/SUCP_PRODUCTION_ACCEPTANCE.md). Do not award points to later unverified changes.
+- Production score on the last fully green candidate is **28.5/100**, using the weighted criterion sheet in [SUCP production acceptance](../../docs/SUCP_PRODUCTION_ACCEPTANCE.md). Do not award points to later unverified changes.
 
 
 Updated: 2026-12-09
