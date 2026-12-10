@@ -16,6 +16,8 @@ on:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
       - "rust/**"
       - ".github/workflows/sucp-two-client-e2e.yml"
+      - "Dockerfile.sucp"
+      - "Dockerfile.sucp.dockerignore"
   workflow_dispatch:
 
 permissions:
