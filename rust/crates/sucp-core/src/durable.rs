@@ -148,9 +148,14 @@ impl DurableLinkSession {
     /// event was already committed and must not be applied a second time.
     pub fn decrypt_once(&mut self, record: &Value) -> Result<Option<Vec<u8>>, DurableError> {
         self.ensure_registered()?;
-        let plaintext = self.session.decrypt_record(record)?;
         let session_id = record["session_id"].as_str().ok_or(DurableError::InvalidRecord)?;
         let event_id = record["event_id"].as_str().ok_or(DurableError::InvalidRecord)?;
+        let already_committed = self.store.inbox_contains(event_id)?;
+        let plaintext = match self.session.decrypt_record(record) {
+            Ok(plaintext) => plaintext,
+            Err(SessionError::Authentication) if already_committed => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
         let epoch = record["epoch"].as_u64().filter(|n| *n <= u32::MAX as u64)
             .ok_or(DurableError::InvalidRecord)? as u32;
         let sequence = record["sequence"].as_u64().filter(|n| *n <= u32::MAX as u64)

@@ -278,7 +278,7 @@ mod tests {
             "logical message bodies must be AEAD-protected at rest");
         drop(disk);
 
-        let (a2,mut b2)=pair();
+        let (a2,b2)=pair();
         let new_session=a2.session_id().unwrap().to_owned();
         assert_ne!(old_session,new_session);
         let mut recovered=DurableLinkSession::new_with_journal_key(
@@ -289,10 +289,20 @@ mod tests {
         assert_eq!(replayed[0]["event_id"],"evt_stable_across_sessions_01");
         assert_eq!(replayed[0]["session_id"],new_session);
         assert_ne!(replayed[0]["ciphertext"],old_record["ciphertext"]);
-        assert_eq!(b2.decrypt_record(&replayed[0]).unwrap(),b"survive fresh handshake");
+        let receiver_path=std::env::temp_dir().join(format!("sucp-logical-receiver-{stamp}.sqlite"));
+        let mut receiver=DurableLinkSession::new_with_journal_key(
+            b2,DeliveryStore::open(&receiver_path).unwrap(),key
+        ).unwrap();
+        assert_eq!(receiver.decrypt_once(&replayed[0]).unwrap().as_deref(),Some(&b"survive fresh handshake"[..]));
+        assert!(receiver.decrypt_once(&replayed[0]).unwrap().is_none(),
+            "a repeated ciphertext must be recognized by durable inbox after session replay rejection");
         assert!(recovered.acknowledge("evt_stable_across_sessions_01").unwrap());
         assert!(recovered.replay_pending_logical().unwrap().is_empty());
         drop(recovered);
+        drop(receiver);
+        let _=std::fs::remove_file(&receiver_path);
+        let _=std::fs::remove_file(receiver_path.with_extension("sqlite-wal"));
+        let _=std::fs::remove_file(receiver_path.with_extension("sqlite-shm"));
         let _=std::fs::remove_file(&path);
         let _=std::fs::remove_file(path.with_extension("sqlite-wal"));
         let _=std::fs::remove_file(path.with_extension("sqlite-shm"));
