@@ -5,6 +5,7 @@ pub mod crypto;
 pub mod session;
 pub mod link;
 pub mod store;
+pub mod durable;
 
 use std::collections::{HashSet, VecDeque};
 use std::fmt;
