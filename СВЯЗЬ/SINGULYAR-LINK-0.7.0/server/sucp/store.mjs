@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 const ID = /^[A-Za-z0-9_-]{16,128}$/;
 const EVENT_ID = /^[A-Za-z0-9_-]{22,128}$/; // 128+ бит по envelope.schema.json
@@ -48,11 +49,17 @@ export function createSUCPStore({
   maxTotalEvents = 10_000,
   maxTotalCiphertextBytes = 512 * 1024 * 1024,
   retentionMs = 30 * 24 * 60 * 60 * 1000,
+  encryptionKey = null,
   filePath = null
 } = {}) {
   for (const [name, value] of Object.entries({ maxPerConversation, maxConversations, maxTotalEvents, maxTotalCiphertextBytes, retentionMs })) {
     if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(`${name} must be a positive safe integer`);
   }
+  const key = encryptionKey == null ? null : (Buffer.isBuffer(encryptionKey) ? Buffer.from(encryptionKey) : Buffer.from(encryptionKey, "base64"));
+  if (key && key.length !== 32) throw new TypeError("SUCP_STORE_KEY must decode to exactly 32 bytes");
+  const snapshotAad = Buffer.from("singulyar-sucp-mailbox-v2", "utf8");
+  let needsEncryptionMigration = false;
+
   const conversations = new Map();
   const ids = new Map();
   const bindings = new Map();
@@ -74,7 +81,21 @@ export function createSUCPStore({
     if (!filePath) return;
     const dir = path.dirname(filePath);
     fs.mkdirSync(dir, { recursive: true });
-    const data = JSON.stringify({ version: 1, conversations: [...conversations.entries()], bindings: [...bindings.entries()] });
+    const snapshot = JSON.stringify({ version: 1, conversations: [...conversations.entries()], bindings: [...bindings.entries()] });
+    let data = snapshot;
+    if (key) {
+      const nonce = randomBytes(12);
+      const cipher = createCipheriv("aes-256-gcm", key, nonce);
+      cipher.setAAD(snapshotAad);
+      const ciphertext = Buffer.concat([cipher.update(snapshot, "utf8"), cipher.final()]);
+      data = JSON.stringify({
+        version: 2,
+        algorithm: "aes-256-gcm",
+        nonce: nonce.toString("base64"),
+        tag: cipher.getAuthTag().toString("base64"),
+        ciphertext: ciphertext.toString("base64")
+      });
+    }
     const tmp = filePath + ".tmp";
     const fd = fs.openSync(tmp, "w", 0o600);
     try { fs.writeFileSync(fd, data, "utf8"); fs.fsyncSync(fd); }
@@ -88,7 +109,25 @@ export function createSUCPStore({
     persistError = null;
   }
   if (filePath && fs.existsSync(filePath)) {
-    const saved = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    let saved = raw;
+    if (raw.version === 2) {
+      if (!key) throw new Error("SUCP_STORE_KEY is required to open the encrypted mailbox snapshot");
+      if (raw.algorithm !== "aes-256-gcm" || typeof raw.nonce !== "string" || typeof raw.tag !== "string" || typeof raw.ciphertext !== "string") {
+        throw new Error("Invalid encrypted SUCP mailbox snapshot");
+      }
+      try {
+        const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(raw.nonce, "base64"));
+        decipher.setAAD(snapshotAad);
+        decipher.setAuthTag(Buffer.from(raw.tag, "base64"));
+        const plaintext = Buffer.concat([decipher.update(Buffer.from(raw.ciphertext, "base64")), decipher.final()]);
+        saved = JSON.parse(plaintext.toString("utf8"));
+      } catch {
+        throw new Error("Unable to authenticate/decrypt SUCP mailbox snapshot");
+      }
+    } else if (raw.version === 1 && key) {
+      needsEncryptionMigration = true;
+    }
     if (saved.version !== 1 || !Array.isArray(saved.conversations)) throw new Error("Unsupported SUCP mailbox snapshot");
     for (const [conversationId, roomId] of saved.bindings || []) {
       if (ID.test(conversationId) && /^[A-Z0-9_-]{6,32}$/.test(roomId)) {
@@ -169,6 +208,7 @@ export function createSUCPStore({
   }
 
   pruneExpired();
+  if (needsEncryptionMigration) persist();
 
   function bindRoom(conversationId, roomId) {
     if (!ID.test(conversationId || "") || !/^[A-Z0-9_-]{6,32}$/.test(roomId || "")) return false;
