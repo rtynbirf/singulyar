@@ -249,6 +249,18 @@ def main():
         print("JS runner FAILED:", js.stderr.strip()[-1500:])
         sys.exit(1)
     verdict_js = json.loads(node_out.read_text(encoding="utf-8"))
+    # Rust verdict runner consumes the same immutable corpus on this checkout.
+    rust_out = tmp / "verdict-rust.json"
+    rust_cmd = ["cargo", "run", "--quiet", "--manifest-path", str(HERE.parent / "rust" / "Cargo.toml"),
+                "-p", "sucp-core", "--bin", "sucp-conformance", "--",
+                "--vectors", str(HERE / "test-vectors.json"), "--out", str(rust_out)]
+    rust = subprocess.run(rust_cmd, capture_output=True, text=True, timeout=300, cwd=HERE.parent)
+    print(rust.stdout.strip())
+    if rust.returncode != 0:
+        print("Rust runner FAILED:", rust.stderr.strip()[-3000:])
+        sys.exit(1)
+    verdict_rust = json.loads(rust_out.read_text(encoding="utf-8"))
+
 
     # interop: node-конверты принимает python
     interop_ok = True
@@ -266,30 +278,28 @@ def main():
 
     # сравнение вердиктов двух реализаций
     diffs = []
-    keys = set(verdict_py["cases"]) | set(verdict_js["cases"])
+    keys = set(verdict_py["cases"]) | set(verdict_js["cases"]) | set(verdict_rust["cases"])
     for k in sorted(keys):
-        p = verdict_py["cases"].get(k)
-        j = verdict_js["cases"].get(k)
-        if p is None or j is None:
-            diffs.append({"case": k, "problem": "missing side", "py": p, "js": j})
+        sides = {"py": verdict_py["cases"].get(k), "js": verdict_js["cases"].get(k),
+                 "rust": verdict_rust["cases"].get(k)}
+        if any(v is None for v in sides.values()):
+            diffs.append({"case": k, "problem": "missing side", **sides})
             continue
         raw_case = k.startswith("synthetic/raw_")
-        if p["decision"] != j["decision"]:
-            diffs.append({"case": k, "py": (p["decision"], p["validate_reason"]), "js": (j["decision"], j["validate_reason"])})
-        elif not raw_case and p["validate_reason"] != j["validate_reason"]:
-            diffs.append({"case": k, "py": p["validate_reason"], "js": j["validate_reason"]})
-        if p["accept_decision"] != j["accept_decision"]:
-            diffs.append({"case": k, "layer": "accept", "py": (p["accept_decision"], p["accept_reason"]), "js": (j["accept_decision"], j["accept_reason"])})
-        elif not raw_case and p["accept_decision"] == "reject" and p["accept_reason"] != j["accept_reason"]:
-            diffs.append({"case": k, "layer": "accept-reason", "py": p["accept_reason"], "js": j["accept_reason"]})
-        if p["canonical_hex"] is not None and p["canonical_hex"] != j["canonical_hex"]:
-            diffs.append({"case": k, "problem": "canonical bytes differ"})
+        for field in ("decision", "validate_reason", "accept_decision", "accept_reason", "canonical_hex"):
+            if field == "validate_reason" and raw_case:
+                continue
+            values = {name: result.get(field) for name, result in sides.items()}
+            if len({json.dumps(value, sort_keys=True) for value in values.values()}) != 1:
+                diffs.append({"case": k, "field": field, **values})
 
-    for k in set(verdict_py["canonical"]) | set(verdict_js["canonical"]):
+    for k in set(verdict_py["canonical"]) | set(verdict_js["canonical"]) | set(verdict_rust["canonical"]):
         p = verdict_py["canonical"].get(k, {})
         j = verdict_js["canonical"].get(k, {})
-        if p.get("got") != j.get("got"):
-            diffs.append({"case": "canonical/" + k, "problem": "canonical string differs"})
+        r = verdict_rust["canonical"].get(k, {})
+        if p.get("got") != j.get("got") or p.get("got") != r.get("got"):
+            diffs.append({"case": "canonical/" + k, "problem": "canonical string differs",
+                          "py": p.get("got"), "js": j.get("got"), "rust": r.get("got")})
 
     fz_p, fz_j = verdict_py["fuzz"], verdict_js["fuzz"]
     if fz_p["decisions"] != fz_j["decisions"]:
@@ -332,7 +342,7 @@ def main():
     if self_fail or diffs or not interop_ok:
         print("GATE 1: FAIL")
         sys.exit(1)
-    print("GATE 1: PASS — две независимые реализации согласованы байт в байт, fuzz fail-closed без крашей")
+    print("GATE 1: PASS — JS/Python/Rust shared vectors and canonical bytes agree; JS/Python fuzz fail-closed without crashes")
 
 
 if __name__ == "__main__":
