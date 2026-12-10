@@ -30,7 +30,7 @@
 
 - **Browser application origin:** JavaScript, dependencies, service worker, DOM and browser extensions share a powerful execution boundary. Same-origin XSS can use non-extractable CryptoKeys even when it cannot export them.
 - **Browser IndexedDB:** persistent storage can be copied or modified outside the live origin. Non-extractable CryptoKey persistence prevents ordinary WebCrypto API export, but does not prove that a copied raw IndexedDB/profile is encrypted and is not a defense against a compromised runtime.
-- **LINK signaling/Relay service:** treated as an untrusted message carrier for application confidentiality. It may observe routing metadata, timing, sizes and connection relationships. Current PR head adds a production startup guard requiring `SUCP_STORE_PATH`, WSS-only CSP/HSTS and per-connection publish/sync limits (CI pending). The JSON snapshot is not application-layer encrypted and TTL pruning is implemented with configurable `SUCP_RETENTION_MS` (default 30 days), including startup cleanup and durable rewrite; still needs durable-volume, backup/restore and at-rest protection proof. Global conversation/event/ciphertext quotas and per-connection publish/sync limits are now implemented on the candidate, pending CI.
+- **LINK signaling/Relay service:** treated as an untrusted message carrier for application confidentiality. It may observe routing metadata, timing, sizes and connection relationships. The server binds a `conversation_id` to a LINK room and validates envelope shape, but it does not authenticate the claimed sender account/device or verify the SUCP signature itself; peers perform cryptographic verification. A malicious room member may still consume mailbox resources or inject invalid envelopes that honest peers must reject. Current code candidate requires `SUCP_STORE_PATH` and a stable 32-byte `SUCP_STORE_KEY` in production; snapshots use AES-256-GCM with authenticated metadata and legacy plaintext snapshots are migrated when the key is supplied. Global conversation/event/ciphertext quotas, rollback-safe eviction and configurable 30-day default TTL pruning are implemented but await exact-head CI. KMS/key rotation, remote backup/restore, durable-volume proof, multi-process locking and corruption recovery remain open.
 - **TURN server:** forwards encrypted WebRTC packets. It must not be trusted with SUCP application plaintext; TURN credentials require rotation, quotas and abuse controls.
 - **Peer device:** the peer is not trusted until its identity fingerprint is verified through an independent channel. A fingerprint received only through the same relay is not independent verification.
 - **Native process and host:** environment variables, process memory, SQLite files, backups and logs are sensitive trust boundaries; production key management must not rely on ad-hoc plaintext environment handling.
@@ -61,10 +61,10 @@
 | Group membership changes and epoch rollback | Epoch derivation primitive exists | Authenticated epoch distribution, membership authorization, persistence, rollback protection and crash recovery |
 | Media interception by SFU/intermediary | WebRTC transport encryption | Application-layer media E2EE/SFrame and group rekeying if SFU is in product scope |
 | Replay or duplicate logical delivery | Sequence replay checks; durable event_id ledger; crash-boundary tests | External side-effect sink must be idempotent or transactional; do not claim universal exactly-once |
-| Resource exhaustion / malicious peer | Input validation and some bounded protocol paths | Fuzzing, quotas, rate limits, allocation caps, connection limits and overload tests |
+| Resource exhaustion / malicious peer | Input validation, per-connection publish/sync limits (20/10s), global conversation/event/ciphertext quotas and TTL pruning are implemented (new quota/TTL tests await exact-head CI) | Fuzzing, global connection/room limits, bandwidth/backpressure controls, load and overload tests |
 | Device loss, disk corruption, backup theft | SQLite WAL and durable inbox/outbox | Encrypted backups, restore drills, corruption recovery, retention/compaction and key rotation |
 | TURN credential theft / relay abuse | Authenticated TURN test configuration | Short-lived credentials, rotation, quotas, monitoring, abuse detection and production secret storage |
-| Relay storage exhaustion / restart loss | Production guard requires `SUCP_STORE_PATH`; per-connection publish/sync limits of 20/10s and global conversation/event/ciphertext quotas are implemented (CI pending) | TTL/retention, encrypted backup/restore, durable-volume proof and corruption tests |
+| Relay storage exhaustion / restart loss | Production requires `SUCP_STORE_PATH` + `SUCP_STORE_KEY`; AES-256-GCM snapshot, quotas, rollback-safe eviction and 30-day default TTL are implemented (exact-head CI pending) | Remote backup/restore drills, key rotation/KMS, durable-volume proof, multi-process locking and corruption recovery |
 
 ## Release-blocking security gates
 
@@ -72,8 +72,8 @@
 - [ ] Production forward-secrecy/ratchet profile; legacy static-ECDH mode disabled or explicitly restricted.
 - [ ] Authenticated group-key/epoch distribution, membership changes and rollback/recovery.
 - [ ] Browser XSS/CSP/dependency threat review; non-extractable keys are not treated as an XSS defense.
-- [ ] Relay store is configured on a durable volume, encrypted at rest, globally quota-limited and recoverable; production cannot silently fall back to memory-only mode (startup guard and per-connection rate limits implemented; CI pending).
-- [ ] Server edge enforces HTTPS/WSS; per-SUCP publish/sync rate limits, global mailbox quotas and retention are tested.
+- [ ] Relay store is configured on a durable volume, AES-256-GCM encrypted, globally quota-limited and recoverable; production requires both `SUCP_STORE_PATH` and `SUCP_STORE_KEY` (new encryption/key guard and quota/TTL tests await exact-head CI).
+- [ ] Server edge enforces HTTPS/WSS; per-SUCP publish/sync rate limits, global mailbox quotas and TTL retention pass exact-head tests.
 - [ ] Rust identity seed, journal key and TURN secrets managed through a production secret manager/KMS with rotation.
 - [ ] Authenticated WSS handshake tested with valid, expired, wrong-host and untrusted certificates.
 - [ ] Media E2EE/SFrame architecture and tests if group/SFU media is promised.
