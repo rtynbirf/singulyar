@@ -525,6 +525,11 @@ class SUCPClient {
         pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P канал активен");}else if(["failed","closed"].includes(pc.connectionState)){state.channel=null;this.transport="relay";this.status("P2P недоступен · Relay активен");}};
       }
       if(state.pc.signalingState!=="stable" && state.pc.remoteDescription)throw new Error("Unexpected WebRTC offer in "+state.pc.signalingState);
+      // The peer state may predate local media capture. Always attach newly
+      // acquired tracks before answering a renegotiation offer; only doing this
+      // when the RTCPeerConnection is first created silently drops the responder's
+      // audio/video tracks on an already-open DataChannel session.
+      this.attachLocalMedia(state);
       await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;
       this.startMediaAdaptation(peer.device);
       for(const candidate of state.iceQueue.splice(0)){try{await state.pc.addIceCandidate(candidate);}catch(error){this.status("ICE candidate rejected: "+error.message);}}
