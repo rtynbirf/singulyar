@@ -155,8 +155,10 @@ mod tests {
         assert_eq!(hello["payload"]["sucpHandshake"]["kind"],"hello");
         let answer = b.receive_link_message("link-a",&hello["payload"]).unwrap().unwrap();
         assert_eq!(answer["payload"]["sucpHandshake"]["kind"],"answer");
+        assert_eq!(b.receive_link_message("link-a",&hello["payload"]).unwrap(),Some(answer.clone()));
         let finish = a.receive_link_message("link-b",&answer["payload"]).unwrap().unwrap();
         assert_eq!(finish["payload"]["sucpHandshake"]["kind"],"finish");
+        assert_eq!(a.receive_link_message("link-b",&answer["payload"]).unwrap(),Some(finish.clone()));
         let ack = b.receive_link_message("link-a",&finish["payload"]).unwrap().unwrap();
         assert_eq!(ack["payload"]["sucpHandshake"]["kind"],"finish-ack");
         assert!(b.active());
