@@ -2,7 +2,7 @@
 use serde_json::{Map,Value};
 
 pub fn utf16_len(s:&str)->usize{s.encode_utf16().count()}
-fn reason(s:&'static str)->Result<(), &'static str>{Err(s)}
+fn reason<T>(s:&'static str)->Result<T, &'static str>{Err(s)}
 fn string(v:&Value,min:usize,max:usize,pattern:bool)->Result<(), &'static str>{
  let s=v.as_str().ok_or("REJECT_TYPE")?; let n=utf16_len(s);
  if n<min||n>max{return reason("REJECT_LIMIT")}
