@@ -78,15 +78,15 @@ Each criterion below is scored `0`, `0.5` or `1.0` of its point value. A half sc
 
 ## Latest candidate evidence (2026-12-10)
 
-Candidate PR head: `0d274f21d610bd551a32f2c192f281469fe17fcc`
+Candidate PR head: `2875522e7e51e0dbc74d5ec6e472faa1a775e004`
 
-- [SUCP two-client integration run #179](https://github.com/rtynbirf/singulyar/actions/runs/48563740157): **9/9 jobs passed** on this exact SHA.
-- [Rust SUCP Core run](https://github.com/rtynbirf/singulyar/actions/runs/48563740177): **39 Rust tests passed**, JavaScript/Rust compatibility vectors passed; this candidate compiles with tungstenite Rustls/WebPKI support enabled.
-- Chromium and Firefox browser jobs pass bidirectional P2P media/DataChannel; WebKit passes the authenticated Relay fallback only and is not P2P evidence.
-- All six native Rust↔browser TURN-only crash boundaries pass: pre-send, post-send/pre-receive, post-receive/pre-ACK on Chromium and Firefox.
-- Native Rust WSS client support is compiled with rustls/WebPKI roots and a nonblocking timeout path. A live WSS handshake with valid/untrusted/expired/wrong-host certificates remains untested and open.
-- Browser identity key hardening (legacy JWK migration to non-extractable CryptoKeys) remains green across the three browser jobs; this establishes WebCrypto API-level non-exportability, not raw profile encryption.
-- Production Relay guardrails have been added to PR head `4829d09ec88d1c088b49dc2ef3b1fd3c632f0679`: startup rejects `NODE_ENV=production` without `SUCP_STORE_PATH`; production CSP allows WSS rather than plaintext WS and emits HSTS; per-connection SUCP publish/sync limits are 20 per 10 seconds. An explicit `Dockerfile.sucp`, scoped dockerignore, production package Dockerfile and deployment guide were added. [SUCP run #186](https://github.com/rtynbirf/singulyar/actions/runs/48565520648) is now **10/10 jobs green** on exact head `4829d09ec88d1c088b49dc2ef3b1fd3c632f0679`: container image build + in-container missing-store guard; Chromium, Firefox, WebKit browser jobs; and all six native Rust↔JS TURN-only crash boundaries. The Chromium unit suite reports 60 passing tests, including the new production guard and publish/sync rate-limit tests. Global conversation/event/ciphertext quotas and a rollback-safe eviction path are now implemented on PR head `cb388c4cf9ee0ebe9f40df1f278acb33fa29fd90`; exact-head CI is pending. A configurable 30-day default TTL now prunes expired events during restart, publish and sync, with durable snapshot update and rollback on write failure; tests were added (exact-head CI pending). Still open: encrypted backup/restore, raw snapshot at-rest protection, durable-volume proof, multi-process coordination and external TLS termination.
+- [SUCP two-client integration run #214](https://github.com/rtynbirf/singulyar/actions/runs/48577766609): **10/10 jobs passed** on this exact SHA, including Chromium, Firefox, WebKit Relay fallback, all six Rust↔browser TURN-only crash boundaries, and the production Docker image/lock-release smoke test.
+- [Rust SUCP Core run #188](https://github.com/rtynbirf/singulyar/actions/runs/48577766535): **39 Rust tests passed** plus JavaScript/Rust compatibility vectors on the same SHA.
+- Chromium and Firefox prove browser P2P media/DataChannel; WebKit proves authenticated Relay fallback only. Do not count WebKit as P2P.
+- Six TURN-only crash jobs cover pre-send, post-send/pre-receive and post-receive/pre-ACK in Chromium and Firefox. These tests prove the tested client inbox/outbox replay behavior, not exactly-once side effects in arbitrary external sinks.
+- Relay persistence requires a durable store path and encryption key in production; global quotas, TTL pruning, rollback-safe persistence, encrypted snapshots and a single-writer lock are implemented. The Docker smoke test verifies graceful SIGTERM releases the lock. After SIGKILL, stale-lock recovery remains a documented manual operator action.
+- Encrypted local backup/restore is tested. The new `rotateSUCPBackups` path creates timestamped AES-GCM-verified generations and prunes only its own matching filenames; tests create three generations, retain the newest two and verify a retained generation can be restored. The scheduler, monitoring, offsite replication and an actual recovery drill are not established by this code/test.
+- Current score remains **30.5/100**. The new backup-rotation code is included in the scored SHA, but does not close the operational backup/restore drill criterion.
 
 ## Verified baseline evidence at audit start
 
@@ -179,9 +179,9 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 
 ## Evidence-weighted production score (last fully green candidate)
 
-**Scored SHA:** `a06f762455dbf2cd86194008c429aabe4d9bb897`  
-**Evidence:** [SUCP integration run #213](https://github.com/rtynbirf/singulyar/actions/runs/48576739425), 10/10 jobs green including a real Docker SIGTERM/lock-release smoke test; [Rust Core run #187](https://github.com/rtynbirf/singulyar/actions/runs/48576739669), 39 Rust tests plus JS compatibility vectors passed on the same SHA.  
-**Score:** **30.5 / 100 = 30.5% production readiness**. This is a conservative acceptance score, not a feature-count estimate.
+**Scored SHA:** `2875522e7e51e0dbc74d5ec6e472faa1a775e004`  
+**Evidence:** [SUCP integration run #214](https://github.com/rtynbirf/singulyar/actions/runs/48577766609), 10/10 jobs green including the Docker SIGTERM/mailbox-lock release smoke test; [Rust Core run #188](https://github.com/rtynbirf/singulyar/actions/runs/48577766535), 39 Rust tests plus JS compatibility vectors passed on the same SHA.  
+**Score:** **30.5 / 100 = 30.5% production readiness**. The score is unchanged: timestamped backup rotation and retention tests are now green, but there is still no proven offsite copy, monitored scheduler, restore drill, key rotation or disaster-recovery RTO/RPO. This is a conservative acceptance score, not a feature-count estimate.
 
 | Pillar | Weight | Awarded | Evidence basis / why points remain open |
 |---|---:|---:|---|
@@ -189,10 +189,10 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 | Cryptography and security | 18 | 3.5 | Draft threat model, non-extractable browser CryptoKeys and partial CSP/rate-limit controls; no independent audit, production ratchet/forward secrecy or reviewed group epoch lifecycle. |
 | P2P, signaling and TURN | 12 | 5.0 | TURN-only native↔browser delivery and Chromium/Firefox P2P pass; native direct ICE, WSS certificate matrix and ICE restart/handover remain unproven. |
 | Real-time media and calling | 15 | 2.5 | Synthetic 1:1 media, adaptive bitrate and fallback/recovery tests; no real-device certification, media E2EE/SFrame or SFU/group calling. |
-| Durability, delivery and recovery | 12 | 7.5 | All six TURN-only crash/restart/replay boundaries pass; rollback after failed durable writes is tested; global quotas and TTL pruning pass; encrypted local backup/restore is tested; exclusive single-writer lock and SIGTERM lock release pass. Offsite/automated backup, disk-full/corruption, distributed locking and downstream sink idempotency remain open. |
+| Durability, delivery and recovery | 12 | 7.5 | All six TURN-only crash/restart/replay boundaries pass; rollback after failed durable writes is tested; global quotas and TTL pruning pass; encrypted local backup/restore and timestamped rotation/retention are tested; exclusive single-writer lock and SIGTERM lock release pass. No independent restore drill, offsite copy, disk-full/corruption recovery, distributed locking or downstream sink idempotency proof. |
 | Browser, device and accessibility compatibility | 8 | 2.0 | Explicit Chromium/Firefox P2P and WebKit Relay-fallback matrix; no iOS/Android, hardware-device, background/resume or accessibility certification. |
 | Scale and performance | 7 | 0.0 | No load/soak, SLO, capacity or SFU autoscaling evidence. |
-| Deployment, operations and observability | 7 | 1.5 | Explicit production image builds, requires persistent path and key, encrypts snapshots, and has a verified local backup/restore command. Offsite replication, scheduled generations, KMS/key rotation, rehearsed disaster recovery, telemetry/SLOs, HA and incident runbooks remain open. |
+| Deployment, operations and observability | 7 | 1.5 | Explicit production image builds, mandatory persistent path/key, encrypted snapshots, verified local backup/restore and timestamped backup-rotation command with retention are present. Actual scheduler installation/monitoring, offsite replication, KMS/key rotation, rehearsed recovery, telemetry/SLOs, HA and incident runbooks remain open. |
 | QA, supply chain and release governance | 7 | 2.0 | SUCP integration 10/10 and Rust Core 39/39 plus JS compatibility vectors passed on the same immutable SHA; no SBOM/signing/provenance, independent audit or release approval. |
 | **Total** | **100** | **30.5** | |
 
@@ -201,5 +201,5 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 - A green test receives credit only for the path it actually exercises. WebKit Relay fallback does not earn WebKit P2P points.
 - Implemented code without passing exact-candidate tests does not receive acceptance points.
 - A draft threat model is not an independent audit; non-extractable CryptoKeys are not proof of profile-at-rest encryption or XSS resistance.
-- The scored candidate includes the room-binding rollback fix, aligned Rust Core/SUCP workflow triggers, verified encrypted local backup/restore, WebKit startup-timeout diagnostic, exclusive single-writer lock and Docker SIGTERM lock-release proof. Both required core workflows passed on the same SHA. Repository PWA-shell workflow `ПАЛАТА-ПРОВЕРОК-0.1` is separate from the SUCP live-transport gate and is not included in this score.
+- The scored candidate includes the room-binding rollback fix, aligned Rust Core/SUCP workflow triggers, verified encrypted local backup/restore, timestamped backup rotation with retention tests, WebKit startup-timeout diagnostic, exclusive single-writer lock and Docker SIGTERM lock-release proof. Both required core workflows passed on the same SHA. Repository PWA-shell workflow `ПАЛАТА-ПРОВЕРОК-0.1` is separate from the SUCP live-transport gate and is not included in this score.
 - The prototype's messaging and TURN crash-recovery paths are substantially more mature than the production score suggests; the low score reflects missing production security, media, scale and operations evidence, not a claim that the prototype does not work.
