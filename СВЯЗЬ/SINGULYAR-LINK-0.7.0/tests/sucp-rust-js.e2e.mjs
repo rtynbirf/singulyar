@@ -15,7 +15,7 @@ const browserType=pw[browserName];
 if(!browserType || typeof browserType.launch!=="function")throw new Error("Unsupported Playwright browser: "+browserName);
 const binary=process.env.SUCP_RUST_BIN || fileURLToPath(new URL("../../../rust/target/debug/sucp-link-peer",import.meta.url));
 console.log("SUCP Rust ↔ JS lab browser:",browserName);
-const browser=await browserType.launch({headless:true});
+const browser=await browserType.launch({headless:true,args:["--disable-features=WebRtcHideLocalIpsWithMdns"]});
 const app=createApp({bridgesConfig:[],env:{STUN_URL:"stun:127.0.0.1:9"}});
 const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
 const waitPage=async(page,predicate,message,timeout=20000)=>{await page.waitForFunction(predicate,null,{timeout});console.log("PASS: "+message);};

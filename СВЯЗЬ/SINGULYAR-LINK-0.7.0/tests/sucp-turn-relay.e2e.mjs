@@ -58,13 +58,17 @@ function spawnPeer(role,opts){
       SUCP_TURN_CREDENTIAL:opts.turn.credential,
       SUCP_P2P_PROBE_TEXT:"релеиный probe через TURN-стенд",
       SUCP_DETERMINISTIC_OFFERER:"1",
-      SUCP_TEST_AUTOSEND:"0"}
+      SUCP_TEST_AUTOSEND:"0",
+      SUCP_DEBUG_ICE:"1"}
   });
   let buf="";
   child.stdout.setEncoding("utf8");
   child.stdout.on("data",c=>{buf+=c;
     for(;;){const i=buf.indexOf("\n");if(i<0)break;const line=buf.slice(0,i);buf=buf.slice(i+1);
       try{const e=JSON.parse(line);if(e.type==="link_error")console.error("LINKERR",role,JSON.stringify(e));events.push(e);}catch{}}});
+  // stderr нативного пира — в файл: молчаливый exit-1 без трассы больше не потеряется.
+  const errFile=require("node:fs").openSync(join(stateRoot,opts.phase+"-"+role+"-stderr.log"),"a");
+  child.stderr.on("data",c=>require("node:fs").writeSync(errFile,c));
   children.push(child);
   const exited=new Promise(r=>child.on("exit",(code,signal)=>r({code,signal})));
   const waitEvent=(type,pred=null,timeout=30000)=>new Promise((resolve,reject)=>{

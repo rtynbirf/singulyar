@@ -211,6 +211,16 @@ impl WebRtcDataChannel {
         self.send(&encoded).await
     }
 
+    /// Liveness frame identical to the JS peer's `{"kind":"ping"}`: it wakes the
+    /// SCTP queue, which otherwise sleeps without incoming traffic and strands
+    /// queued records on the native side.
+    pub async fn send_heartbeat(&self) -> Result<(), webrtc::Error> {
+        let frame = serde_json::json!({"kind":"ping"});
+        let encoded = serde_json::to_vec(&frame)
+            .map_err(|e| webrtc::Error::new(format!("heartbeat serialization failed: {e}")))?;
+        self.send(&encoded).await
+    }
+
     /// Only authenticated SUCP ciphertext records should be sent here.
     pub async fn send(&self, ciphertext: &[u8]) -> Result<(), webrtc::Error> {
         let guard = self.channel.lock().await;

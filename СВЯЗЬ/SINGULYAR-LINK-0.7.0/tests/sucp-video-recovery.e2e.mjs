@@ -214,6 +214,31 @@ try{
   const ids=new Set(tracksA.map(t=>t.id));
   check(ids.size>=2,"a fresh media track negotiated after rebuild: "+tracksA.length+" video tracks seen");
 
+  // ── Renegotiation: повторный старт медиа в УСТАНОВЛЕННОЙ сессии — обе стороны ──
+  const sidRe=await a.evaluate(()=>window.__sessionId());
+  for(const page of [a,b])await page.evaluate(async()=>{
+    const client=window.__singulyarSUCP;
+    const peer=[...client.peers.values()][0];
+    await client.startMedia(peer.device);
+  });
+  await a.waitForFunction(()=>window.__singulyarSUCP.transport==="p2p",null,{timeout:25000});
+  await b.waitForFunction(()=>window.__singulyarSUCP.transport==="p2p",null,{timeout:25000});
+  await new Promise(r=>setTimeout(r,2500));
+  const ren1=await a.evaluate(()=>window.__videoStats());
+  const ren2=await b.evaluate(()=>window.__videoStats());
+  check(ren1.inFrames>0&&ren2.inFrames>0,
+    `renegotiation: video decodes on BOTH sides after re-offer (A ${ren1.inFrames}f, B ${ren2.inFrames}f)`);
+  const auA=await a.evaluate(()=>window.__audioStats());
+  const auB=await b.evaluate(()=>window.__audioStats());
+  await new Promise(r=>setTimeout(r,2000));
+  const auA2=await a.evaluate(()=>window.__audioStats());
+  const auB2=await b.evaluate(()=>window.__audioStats());
+  check(auA2-auA>=200&&auB2-auB>=200,
+    `renegotiation: audio flows BOTH ways after re-offer (A +${auA2-auA}B, B +${auB2-auB}B)`);
+  const sidReA2=await a.evaluate(()=>window.__sessionId());
+  const sidReB2=await b.evaluate(()=>window.__sessionId());
+  check(sidReA2===sidRe&&sidReB2===sidRe,"renegotiation: same SUCP session (no re-handshake)");
+
   console.log("SUCP VIDEO CALL + RECOVERY E2E: PASS");
 }catch(error){
   console.error("VIDEO E2E FAILED:",error.message);

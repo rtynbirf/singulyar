@@ -338,6 +338,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // автоматическая новая оферта возвращает P2P без перерукопожатия.
     let mut p2p_active=false;
     let mut last_retransmit=std::time::Instant::now();
+    let mut last_ping=std::time::Instant::now();
     let mut recovery_due=false;
     let mut recovery_attempts=0usize;
     let mut recovery_in_progress=false;
@@ -463,6 +464,16 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
             }
         }
+        // Нативный heartbeat — тот же liveness-кадр, что и у JS-пира ({"kind":"ping"}).
+        // Без входящего трафика SCTP-очередь webrtc-rs не всплывает: кадры залипают.
+        if p2p_active && last_ping.elapsed()>=std::time::Duration::from_millis(350) {
+            if let Some(channel)=native_webrtc.as_ref() {
+                if channel.is_open() {
+                    last_ping=std::time::Instant::now();
+                    let _=async_runtime.block_on(channel.send_heartbeat());
+                }
+            }
+        }
         // Разрыв P2P без события onclose (failed/disconnected) — та же реакция перехода на Relay.
         if p2p_active {
             if let Some(channel)=native_webrtc.as_ref() {
@@ -487,6 +498,70 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 let _=async_runtime.block_on(channel.send_sucp_record(&record));
                             }
                         }
+                    }
+                }
+            }
+        }
+        // Loop-level autosend: блок в arm "signal_processed" недостижим, когда handshake
+        // завершён и новых ws-сообщений не приходит (continue на read-таймауте минует
+        // конец итерации). Отправка durable записи обязана случиться на первой же
+        // итерации после открытия канала — поэтому проверка стоит ДО read.
+        if let Some(session)=link.as_mut() {
+            if session.active() && !sent_record
+                && std::env::var("SUCP_TEST_AUTOSEND").as_deref()!=Ok("0") {
+                let crash_after_queue = std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()==Ok("1");
+                let channel_open = native_webrtc.as_ref().is_some_and(|channel| channel.is_open());
+                // В crash-сценарии ждём фактического открытия канала, но НЕ останавливаем
+                // главный цикл: continue здесь голодал ICE-обработку (answer не применялся).
+                if !crash_after_queue || channel_open {
+                    let metadata=json!({
+                        "conversation_id":conversation,
+                        "event_id":format!("evt_{}",random_url(20)),
+                        "sender_account":account,
+                        "sender_device":device,
+                        "scope":{"kind":"group","group_id":conversation,"epoch":0},
+                        "event_type":"message","content_type":"text/plain; charset=utf-8",
+                        "created_at":now_ms()
+                    });
+                    let record=session.queue_for_send(metadata,b"Rust client over real LINK")?;
+                    let event_id=record["event_id"].clone();
+                    if crash_after_queue {
+                        // Crash-flow: durable запись уходит ТОЛЬКО по P2P, процесс ждёт
+                        // SIGKILL харнесса после durable-коммита браузера (как в arm-версии).
+                        if let Some(channel)=native_webrtc.as_ref().filter(|channel| channel.is_open()) {
+                            emit(json!({"type":"logical_queued","event_id":event_id,
+                                "ciphertext":record["ciphertext"],"nonce":record["nonce"],"session_id":record["session_id"]}));
+                            async_runtime.block_on(channel.send_sucp_record(&record))?;
+                            emit(json!({"type":"logical_p2p_sent","event_id":event_id}));
+                            // Дождаться фактического выталкивания первой записи SCTP-очереди:
+                            // без входящего трафика вторая (probe) может остаться застрявшей.
+                            for _ in 0..100 {
+                                if async_runtime.block_on(channel.buffered_amount())==0 { break; }
+                                std::thread::sleep(Duration::from_millis(30));
+                            }
+                            let probe_meta=json!({
+                                "conversation_id":conversation,"event_id":format!("evt_{}",random_url(20)),
+                                "sender_account":account,"sender_device":device,
+                                "scope":{"kind":"group","group_id":conversation,"epoch":0},
+                                "event_type":"message","content_type":"text/plain; charset=utf-8","created_at":now_ms()
+                            });
+                            let probe=session.queue_for_send(probe_meta,b"Rust P2P probe")?;
+                            let probe_id=probe["event_id"].clone();
+                            async_runtime.block_on(channel.send_sucp_record(&probe))?;
+                            emit(json!({"type":"p2p_probe_sent","event_id":probe_id}));
+                            sent_record=true;
+                        } else {
+                            return Err("crash-recovery fault injection requires an open P2P DataChannel".into());
+                        }
+                    } else {
+                        if let Some(channel)=native_webrtc.as_ref().filter(|channel| channel.is_open()) {
+                            async_runtime.block_on(channel.send_sucp_record(&record))?;
+                            emit(json!({"type":"sent_p2p","event_id":event_id}));
+                        }
+                        send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
+                        send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
+                        sent_record=true;
+                        emit(json!({"type":"session_active","session_id":session.session_id(),"event_id":event_id}));
                     }
                 }
             }
@@ -756,9 +831,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
                 // Танец реконнекта принадлежит crash-flow смешанного e2e. В probe-режиме
                 // (P2P-probe/recovery-испытания) дубликат чека не должен рвать socket:
-                // ICE-answer теряется, канал не собирается.
+                // ICE-answer теряется, канал не собирается. В crash-режиме (SUCP_CRASH_AFTER_QUEUE)
+                // танец тоже запрещён: харнесс сам решает, когда убить процесс.
                 if value["duplicate"]==true && sent_record && !reconnecting && !recovery_test
-                    && p2p_probe_text.is_none() && std::env::var("SUCP_TEST_AUTOSEND").as_deref()!=Ok("0") {
+                    && p2p_probe_text.is_none()
+                    && std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()!=Ok("1")
+                    && std::env::var("SUCP_TEST_AUTOSEND").as_deref()!=Ok("0") {
                     reconnecting=true;
                     if let Some(session)=link.as_mut() { session.transport_lost()?; }
                     socket.close(None)?;
