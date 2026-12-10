@@ -97,6 +97,7 @@ impl LinkSession {
         self.session.traffic_keys()
     }
     pub fn session_id(&self) -> Option<&str> { self.session.session_id() }
+    pub fn tx_direction(&self) -> crate::store::Direction { self.session.tx_direction() }
     pub fn encrypt_record(&mut self, metadata: Value, plaintext: &[u8]) -> Result<Value, SessionError> {
         if !self.active() { return Err(SessionError::State); }
         self.session.encrypt_record(metadata,plaintext)
