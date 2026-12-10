@@ -60,7 +60,7 @@ try{
   await js.fill("#name","JavaScript client");
   await js.click("#btnJoin");
   await js.waitForSelector("#view-room:not(.hidden)");
-  await waitPage(js,()=>!!window.__singulyarSUCP,"JavaScript SUCP client initialized");
+  await waitPage(js,()=>!!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId,"JavaScript SUCP identity and LINK route initialized");
   const local=await js.evaluate(()=>({
     room:new URL(location.href).searchParams.get("r"),
     conversationId:window.__singulyarSUCP.conversationId,

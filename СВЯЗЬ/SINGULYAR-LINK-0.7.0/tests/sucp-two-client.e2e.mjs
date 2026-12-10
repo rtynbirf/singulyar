@@ -40,7 +40,7 @@ try {
   await alice.fill("#name", "SUCP Alice");
   await alice.click("#btnJoin");
   await alice.waitForSelector("#view-room:not(.hidden)");
-  await waitFor(alice, () => !!window.__singulyarSUCP, "Alice SUCP client initialized");
+  await waitFor(alice, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "Alice SUCP identity and LINK route initialized");
 
   const invite = await alice.evaluate(() => location.href);
   check(/[?&]r=[A-Z0-9]{10}/.test(invite), "real LINK invite URL generated");
@@ -49,7 +49,7 @@ try {
   await bob.fill("#name", "SUCP Bob");
   await bob.click("#btnJoin");
   await bob.waitForSelector("#view-room:not(.hidden)");
-  await waitFor(bob, () => !!window.__singulyarSUCP, "Bob SUCP client initialized");
+  await waitFor(bob, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "Bob SUCP identity and LINK route initialized");
 
   // Each context has its own browser storage, device identity and IndexedDB.
   const identities = await Promise.all([alice,bob].map(p => p.evaluate(() => ({
