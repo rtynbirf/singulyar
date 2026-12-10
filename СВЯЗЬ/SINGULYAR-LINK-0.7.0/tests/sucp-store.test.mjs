@@ -95,6 +95,30 @@ test("SUCP mailbox expires retained events on restart and frees quota", t => {
   assert.equal(persisted.conversations[0][1].length, 1);
 });
 
+test("SUCP TTL pruning restores room binding when durable rewrite fails", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-ttl-rollback-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "mailbox");
+  fs.mkdirSync(dir);
+  const filePath = path.join(dir, "mailbox.json");
+  const store = createSUCPStore({ filePath, retentionMs: 1 });
+  assert.equal(store.bindRoom(envelope.conversation_id, "ROOMA01"), true);
+  assert.equal(store.publish(envelope).ok, true);
+  await new Promise(resolve => setTimeout(resolve, 5));
+
+  const moved = path.join(root, "moved");
+  fs.renameSync(dir, moved);
+  fs.writeFileSync(dir, "not-a-directory");
+  assert.deepEqual(store.sync(envelope.conversation_id), []);
+  assert.equal(store.getRoom(envelope.conversation_id), "ROOMA01");
+  assert.match(store.persistError, /ENOTDIR|EEXIST/);
+
+  fs.unlinkSync(dir);
+  fs.renameSync(moved, dir);
+  assert.deepEqual(store.sync(envelope.conversation_id), []);
+  assert.equal(store.getRoom(envelope.conversation_id), null);
+});
+
 test("SUCP TTL removes stale room binding and releases conversation quota", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-bound-ttl-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
