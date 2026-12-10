@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createSUCPStore } from "../server/sucp/store.mjs";
+import { backupSUCPMailbox, restoreSUCPMailbox } from "../server/sucp/snapshot-tools.mjs";
 
 const envelope = {
   protocol: "sucp", version: 1,
@@ -185,6 +186,45 @@ test("SUCP mailbox migrates a legacy plaintext snapshot when an encryption key i
   const migrated = JSON.parse(fs.readFileSync(filePath, "utf8"));
   assert.equal(migrated.version, 2);
   assert.equal(JSON.stringify(migrated).includes(envelope.ciphertext), false);
+});
+
+test("encrypted SUCP mailbox backup and restore are verified and atomic", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-backup-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const key = Buffer.alloc(32, 11).toString("base64");
+  const sourcePath = path.join(dir, "live", "mailbox.json");
+  const backupPath = path.join(dir, "offsite", "mailbox-001.json.enc");
+  const targetPath = path.join(dir, "restore", "mailbox.json");
+
+  const source = createSUCPStore({ filePath: sourcePath, encryptionKey: key });
+  assert.equal(source.publish(envelope).ok, true);
+  assert.equal(backupSUCPMailbox({ sourcePath, backupPath, encryptionKey: key }), backupPath);
+  const backupText = fs.readFileSync(backupPath, "utf8");
+  assert.equal(JSON.parse(backupText).version, 2);
+  assert.equal(backupText.includes(envelope.ciphertext), false);
+  assert.throws(() => backupSUCPMailbox({ sourcePath, backupPath, encryptionKey: key }), /already exists/);
+
+  const other = createSUCPStore({ filePath: targetPath, encryptionKey: key });
+  const otherEnvelope = {
+    ...envelope,
+    conversation_id: "conversation_restore_002",
+    event_id: "event_restore_000000000001",
+    ciphertext: "RESTORE_TARGET_ONLY"
+  };
+  assert.equal(other.publish(otherEnvelope).ok, true);
+
+  assert.equal(restoreSUCPMailbox({ backupPath, targetPath, encryptionKey: key }), targetPath);
+  const restored = createSUCPStore({ filePath: targetPath, encryptionKey: key });
+  assert.equal(restored.sync(envelope.conversation_id).length, 1);
+  assert.equal(restored.sync(envelope.conversation_id)[0].envelope.event_id, envelope.event_id);
+  assert.equal(restored.sync(otherEnvelope.conversation_id).length, 0);
+
+  const before = fs.readFileSync(targetPath, "utf8");
+  assert.throws(
+    () => restoreSUCPMailbox({ backupPath, targetPath, encryptionKey: Buffer.alloc(32, 12).toString("base64") }),
+    /authenticate\/decrypt/
+  );
+  assert.equal(fs.readFileSync(targetPath, "utf8"), before);
 });
 
 test("SUCP session envelope is accepted by the relay mailbox", () => {

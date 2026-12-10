@@ -27,12 +27,26 @@ docker run --detach --name singulyar-sucp \
 
 The application intentionally refuses to start in production mode when either `SUCP_STORE_PATH` or `SUCP_STORE_KEY` is absent. Generate a 32-byte key once (for example, `openssl rand -base64 32`), store it in the deployment secret manager, and inject it as `SUCP_STORE_KEY`; do not regenerate it on each deploy or existing snapshots become unreadable. The mailbox snapshot uses AES-256-GCM authenticated encryption and automatically migrates a legacy plaintext snapshot on first startup with the key configured. Keep an offline, access-controlled copy of the key and rehearse key recovery before accepting real data. The path must reside on a persistent volume, not the container writable layer. The default retention is 30 days (`SUCP_RETENTION_MS=2592000000`). The image exposes HTTP on port 8787; terminate HTTPS/WSS at a reverse proxy, keep the application port private to that proxy, and configure the proxy to forward WebSocket upgrades.
 
+Create an encrypted, verified local snapshot copy while the service is running:
+
+```sh
+npm run sucp:backup -- /secure-backups/singulyar/mailbox-$(date -u +%Y%m%dT%H%M%SZ).json.enc
+```
+
+The backup tool validates the AES-256-GCM authentication tag before publishing the copy, writes through a temporary file, fsyncs it and atomically renames it. The backup contains no key; keep `SUCP_STORE_KEY` in a separate secret manager/offline recovery channel. Restore only after stopping the LINK service:
+
+```sh
+npm run sucp:restore -- /secure-backups/singulyar/mailbox-20261210T120000Z.json.enc /data/sucp/mailbox.json
+```
+
+Restore validates the backup with the supplied key before atomically replacing the target. This is a local filesystem backup/restore primitive, not offsite replication, scheduled backup, retention policy for backup generations, KMS key rotation or a rehearsed disaster-recovery service. Replicate the encrypted backup to an independent failure domain and test recovery before production use.
+
 Configure TURN through `TURN_URL`, `TURN_USER`, and `TURN_PASS`. Keep credentials in the deployment secret manager; do not bake them into the image. Native client secrets such as identity seed and journal key are separate from server configuration.
 
 ## Known limitations
 
 - Relay snapshots are encrypted with AES-256-GCM when `SUCP_STORE_KEY` is configured; production startup requires this key. Key loss means mailbox loss. Key rotation and managed KMS integration are not implemented.
-- A persistent volume is required. Global conversation/event/ciphertext quotas and TTL pruning are implemented, but backup/restore, corruption recovery, multi-process locking, filesystem durability and restore drills are not yet production-validated.
+- A persistent volume is required. Global conversation/event/ciphertext quotas and TTL pruning are implemented. A verified encrypted local backup/restore helper is available, but offsite replication, scheduled generations, corruption recovery, multi-process locking, filesystem durability and disaster-recovery drills are not yet production-validated.
 - The production startup guard, WSS-only CSP, HSTS and SUCP publish/sync rate limits are in PR #175; exact-head CI must pass before these are treated as accepted.
 - The image health check verifies only `/health`; it does not prove TURN, DataChannel, media or store durability.
 - This packaging target is not a substitute for live TLS certificate tests, independent cryptographic audit, real-device tests, load tests or production operations review.
