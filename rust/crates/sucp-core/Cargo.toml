@@ -18,3 +18,4 @@ hmac = "0.12"
 serde = { version = "1", features = ["derive"] }
 
 tungstenite = "0.24"
+rusqlite = { version = "0.32", features = ["bundled"] }
