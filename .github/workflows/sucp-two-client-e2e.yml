@@ -128,6 +128,26 @@ jobs:
         if: always()
         run: docker logs singulyar-coturn 2>&1 | tail -n 250 || true
 
+  native-wss-tls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - name: Install test dependencies
+        run: npm install
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+      - name: Build native Rust LINK peer with rustls
+        run: cargo build --bin sucp-link-peer
+        working-directory: rust
+      - name: Native WSS handshake with certificate validation and rejection
+        run: node tests/sucp-native-wss-tls.e2e.mjs
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+
   container:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

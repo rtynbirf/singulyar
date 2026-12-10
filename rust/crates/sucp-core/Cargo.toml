@@ -18,6 +18,13 @@ hmac = "0.12"
 serde = { version = "1", features = ["derive"] }
 
 tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+# Explicit TLS trust assembly for native WSS signaling: WebPKI roots plus an
+# optional operator-provided extra CA (SUCP_TLS_EXTRA_CA). rustls stays on
+# tungstenite's version; the ring provider is enabled explicitly so the
+# handshake does not depend on a process-default provider being installed.
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
+webpki-roots = "0.26"
+rustls-pemfile = "2"
 rusqlite = { version = "0.32", features = ["bundled"] }
 
 # Native WebRTC DataChannel transport and async signaling primitives

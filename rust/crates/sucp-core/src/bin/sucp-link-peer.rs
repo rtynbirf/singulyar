@@ -16,7 +16,76 @@ use sucp_core::session::{create_identity_key_package, TrustedIdentity};
 use sucp_core::TransportKind;
 use sucp_core::webrtc_transport::{WebRtcDataChannel, WebRtcEvent};
 use webrtc::{ice_transport::ice_candidate::RTCIceCandidateInit, peer_connection::sdp::{sdp_type::RTCSdpType, session_description::RTCSessionDescription}};
-use tungstenite::{connect, Message};
+use tungstenite::{Message};
+use tungstenite::client::IntoClientRequest;
+use tungstenite::stream::MaybeTlsStream;
+
+/// Native WSS signaling trust assembly: WebPKI roots plus an optional
+/// operator-provided extra CA (`SUCP_TLS_EXTRA_CA`, PEM file) for on-prem
+/// endpoints with private certificate authorities. The extra CA extends
+/// trust; it never bypasses it — the certificate check always runs.
+fn build_tls_config(extra_ca: Option<&str>) -> Result<std::sync::Arc<rustls::ClientConfig>, Box<dyn Error>> {
+    use rustls::RootCertStore;
+    let mut roots = RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    if let Some(ca_path) = extra_ca {
+        let file = std::fs::File::open(ca_path)
+            .map_err(|e| format!("SUCP_TLS_EXTRA_CA unreadable ({ca_path}): {e}"))?;
+        let mut reader = std::io::BufReader::new(file);
+        let mut added = 0usize;
+        for cert in rustls_pemfile::certs(&mut reader) {
+            let cert = cert.map_err(|e| format!("SUCP_TLS_EXTRA_CA parse error: {e}"))?;
+            roots.add(cert).map_err(|e| format!("SUCP_TLS_EXTRA_CA rejected: {e}"))?;
+            added += 1;
+        }
+        if added == 0 {
+            return Err("SUCP_TLS_EXTRA_CA contained no certificates".into());
+        }
+    }
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(std::sync::Arc::new(config))
+}
+
+/// Connector used everywhere in this binary. On WSS the TLS layer is driven
+/// explicitly so an invalid certificate fails loudly BEFORE any SUCP traffic.
+fn connect(url: &str)
+    -> Result<(tungstenite::WebSocket<MaybeTlsStream<std::net::TcpStream>>,
+               tungstenite::http::Response<Option<Vec<u8>>>), Box<dyn Error>> {
+    let extra_ca = std::env::var("SUCP_TLS_EXTRA_CA").ok().filter(|v| !v.is_empty());
+    if url.starts_with("wss://") {
+        let config = build_tls_config(extra_ca.as_deref())?;
+        let authority = url.trim_start_matches("wss://").split(['/', '?']).next().unwrap_or("");
+        let (host, port) = match authority.rsplit_once(':') {
+            Some((h, p)) if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) =>
+                (h.to_string(), p.parse::<u16>()?),
+            Some((h, _)) if !h.is_empty() => (h.to_string(), 443u16),
+            _ => (authority.to_string(), 443u16),
+        };
+        if host.is_empty() { return Err("WSS URL has no host".into()); }
+        let server_name = rustls::pki_types::ServerName::try_from(host.clone())
+            .map_err(|_| format!("WSS host {host:?} is not a valid TLS name"))?
+            .to_owned();
+        let tcp = std::net::TcpStream::connect((host.as_str(), port))
+            .map_err(|e| format!("WSS TCP connect to {host}:{port} failed: {e}"))?;
+        let conn = rustls::ClientConnection::new(config, server_name)
+            .map_err(|e| format!("TLS client init failed: {e}"))?;
+        let mut stream = rustls::StreamOwned::new(conn, tcp);
+        {
+            let rustls::StreamOwned { conn, sock } = &mut stream;
+            conn.complete_io(sock)
+                .map_err(|e| format!("TLS handshake failed (certificate check): {e}"))?;
+        }
+        let request = url.into_client_request()?;
+        let (socket, response) = tungstenite::client::client(request, MaybeTlsStream::Rustls(stream))
+            .map_err(|e| format!("WSS handshake failed: {e}"))?;
+        return Ok((socket, response));
+    }
+    Ok(tungstenite::connect(url)?)
+}
 
 fn emit(value: Value) {
     println!("{}", value);

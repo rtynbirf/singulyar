@@ -110,9 +110,18 @@ test("production refuses a memory-only SUCP mailbox and requires TLS-only WebSoc
     () => createApp({ bridgesConfig: [], env: { NODE_ENV: "production" } }),
     /SUCP_STORE_PATH is required/
   );
+  // Усиленный guard: без ключа шифрования снапшота production тоже отказывается стартовать.
+  assert.throws(
+    () => createApp({
+      bridgesConfig: [],
+      env: { NODE_ENV: "production" },
+      sucpStorePath: "/tmp/singulyar-sucp-production-acceptance.json"
+    }),
+    /SUCP_STORE_KEY is required/
+  );
   const app = createApp({
     bridgesConfig: [],
-    env: { NODE_ENV: "production" },
+    env: { NODE_ENV: "production", SUCP_STORE_KEY: Buffer.alloc(32).toString("base64") },
     sucpStorePath: "/tmp/singulyar-sucp-production-acceptance.json"
   });
   const port = await app.listen(0, "127.0.0.1");
