@@ -170,6 +170,13 @@ class SUCPClient {
         const prior=this.peers.get(raw.device);
         if(prior && prior.fingerprint!==raw.fingerprint){this.status("ОТКЛОНЕНО: ключ устройства изменился; требуется повторная проверка");this.peers.set(raw.device,{...raw,verified:false});}
         const samePinnedKey=!!prior && prior.fingerprint===raw.fingerprint;
+        const routeChanged=!!prior && prior.linkId!==raw.linkId;
+        if(routeChanged){
+          // A restarted native/browser peer has a new LINK route and MUST negotiate
+          // fresh traffic keys. Never keep using the old volatile session for a new route.
+          this.sessions.delete(raw.device);
+          this.sessionOffers.delete(raw.device);
+        }
         this.peers.set(raw.device,{...raw,verified:samePinnedKey && !!prior.verified});
         await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderPeers();
         if(this.peers.get(raw.device).verified){
