@@ -209,9 +209,17 @@ fn main() -> Result<(), Box<dyn Error>> {
                     }
                 }
             },
-            "sucp:accepted" if value["duplicate"]==true => {
-                emit(json!({"type":"duplicate_accepted","event_id":value["event_id"]}));
-                if sent_record && !reconnecting {
+            "sucp:accepted" => {
+                if let Some(event_id)=value["event_id"].as_str() {
+                    if let Some(session)=link.as_mut() {
+                        let newly_acked=session.acknowledge(event_id)?;
+                        emit(json!({"type":"outbox_acknowledged","event_id":event_id,"newly_acked":newly_acked}));
+                    }
+                }
+                if value["duplicate"]==true {
+                    emit(json!({"type":"duplicate_accepted","event_id":value["event_id"]}));
+                }
+                if value["duplicate"]==true && sent_record && !reconnecting {
                     reconnecting=true;
                     if let Some(session)=link.as_mut() { session.transport_lost()?; }
                     socket.close(None)?;

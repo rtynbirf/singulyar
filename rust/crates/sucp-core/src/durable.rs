@@ -6,7 +6,7 @@
 use crate::link::LinkSession;
 use crate::session::SessionError;
 use crate::store::{DeliveryStore, Direction, StoreError};
-use crate::{ProtocolError, TransportKind};
+use crate::TransportKind;
 use sha2::{Digest, Sha256};
 use serde_json::Value;
 
@@ -37,7 +37,7 @@ pub struct DurableLinkSession {
 impl DurableLinkSession {
     /// Bind an active, freshly negotiated session to its local journal.
     /// The journal stores only a fingerprint of both directional traffic keys.
-    pub fn new(session: LinkSession, mut store: DeliveryStore) -> Result<Self, DurableError> {
+    pub fn new(session: LinkSession, store: DeliveryStore) -> Result<Self, DurableError> {
         // Handshakes are still in progress when the runtime creates this adapter.
         // Register only after the session becomes active and keys are available.
         Ok(Self { session, store, registered: false })
