@@ -70,9 +70,13 @@ mod tests {
    assert_eq!(accept(e,&suites),Ok(()),"accept/{name}");
   }
   for c in v["invalid"].as_array().unwrap(){let name=c["name"].as_str().unwrap();let e=&c["envelope"];let expected=c["reason"].as_str().unwrap();
-   let got=validate(e).unwrap_err();assert_eq!(got,expected,"invalid/{name}");
-   if c["layer"]!="accept"{assert_eq!(accept(e,&suites).unwrap_err(),expected,"accept/{name}");}
-   else{assert_eq!(validate(e),Ok(()),"shape/{name}");assert_eq!(accept(e,&suites).unwrap_err(),expected,"policy/{name}");}
+   if c["layer"]=="accept"{
+    assert_eq!(validate(e),Ok(()),"shape/{name}");
+    assert_eq!(accept(e,&suites).unwrap_err(),expected,"policy/{name}");
+   }else{
+    assert_eq!(validate(e).unwrap_err(),expected,"invalid/{name}");
+    assert_eq!(accept(e,&suites).unwrap_err(),expected,"accept/{name}");
+   }
   }
  }
  #[test] fn shared_canonical_vectors_match(){
