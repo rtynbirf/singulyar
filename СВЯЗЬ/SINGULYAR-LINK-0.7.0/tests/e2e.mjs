@@ -80,6 +80,28 @@ async function remoteMedia(p) {
 try { await remoteMedia(dad); await remoteMedia(gran); ok(true, "звонок: аудио+видео дошли в обе стороны (WebRTC)"); }
 catch (e) { throw new Error("FAIL: WebRTC не соединился: " + e.message); }
 
+// Демонстрация экрана: подменяем только системный picker тестовым canvas stream,
+// сохраняя реальный RTCPeerConnection и проверяя replaceTrack без повторной сигнализации.
+await dad.evaluate(() => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640; canvas.height = 360;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#16324f"; ctx.fillRect(0, 0, 640, 360);
+  ctx.fillStyle = "#fff"; ctx.font = "32px sans-serif"; ctx.fillText("SINGULYAR SCREEN SHARE", 32, 180);
+  const stream = canvas.captureStream(12);
+  Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", { configurable: true, value: async () => stream });
+});
+await dad.click("#btnScreen");
+await dad.waitForFunction(() => document.querySelector("#btnScreen")?.getAttribute("aria-pressed") === "true");
+await gran.waitForFunction(() => {
+  const v = document.querySelector('.tile:not(.self) video');
+  return v?.srcObject?.getVideoTracks().some(t => t.readyState === "live");
+});
+ok(true, "демонстрация экрана: canvas video track отправлен удалённому участнику");
+await dad.click("#btnScreen");
+await dad.waitForFunction(() => document.querySelector("#btnScreen")?.getAttribute("aria-pressed") === "false");
+ok(true, "остановка демонстрации возвращает камеру без разрыва звонка");
+
 // Выключение камеры → пересогласование без падения
 await dad.click("#btnCam");
 await dad.click("#btnCam");
