@@ -119,7 +119,7 @@ try{
   const rustPeer=await js.evaluate(()=>[...window.__singulyarSUCP.peers.values()][0]);
   check(rustPeer.fingerprint===identity.fingerprint,"JavaScript verifies Rust Ed25519 package and fingerprint");
 
-  await js.evaluate(()=>{
+  await js.evaluate(dropP2P=>{
     const client=window.__singulyarSUCP;
     client.__e2eReceived=[];
     client.__e2eSent=[];
@@ -137,7 +137,7 @@ try{
     const receive=client.receive.bind(client);
     client.__e2eDroppedP2P=[];
     client.receive=async(envelope,cursor)=>{
-      if(crashAfterSendBeforeReceive && cursor===0 && envelope?.event_type==="message"){
+      if(dropP2P && cursor===0 && envelope?.event_type==="message"){
         client.__e2eDroppedP2P.push(envelope.event_id);
         return false;
       }
@@ -152,7 +152,7 @@ try{
       try{const result=await onHandshake(from,payload);client.__e2eHandshakeLog.push({kind:payload?.kind,ok:true});return result;}
       catch(error){client.__e2eHandshakeError=String(error);throw error;}
     };
-  });
+  },crashAfterSendBeforeReceive);
   await js.fill("#sucpCompare",identity.fingerprint);
   await js.click("#sucpVerify");
   await waitRust("peer_pinned");
