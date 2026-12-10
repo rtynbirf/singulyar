@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, canonicalize, canonicalBytes, securityStatus } from "../public/sucp-crypto.js";
+import { createIdentity, protectIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, canonicalize, canonicalBytes, securityStatus } from "../public/sucp-crypto.js";
 
 test("SUCP crypto prototype: two identities derive matching key and authenticate ciphertext", async () => {
   const alice = await createIdentity();
@@ -29,6 +29,30 @@ test("SUCP crypto prototype: two identities derive matching key and authenticate
   }));
   assert.equal(securityStatus.forwardSecrecy, false);
   assert.equal(securityStatus.authenticatedIdentity, true);
+});
+
+
+test("SUCP identity private keys are non-extractable and legacy JWKs migrate without breaking crypto", async () => {
+  const legacyEcdh = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const legacySigning = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const legacy = {
+    publicKey: await crypto.subtle.exportKey("jwk", legacyEcdh.publicKey),
+    privateKey: await crypto.subtle.exportKey("jwk", legacyEcdh.privateKey),
+    signingPublicKey: await crypto.subtle.exportKey("jwk", legacySigning.publicKey),
+    signingPrivateKey: await crypto.subtle.exportKey("jwk", legacySigning.privateKey)
+  };
+  const migrated = await protectIdentity(legacy);
+  assert.equal(migrated.privateKey.type, "private");
+  assert.equal(migrated.privateKey.extractable, false);
+  assert.equal(migrated.signingPrivateKey.type, "private");
+  assert.equal(migrated.signingPrivateKey.extractable, false);
+  await assert.rejects(() => crypto.subtle.exportKey("jwk", migrated.privateKey));
+  await assert.rejects(() => crypto.subtle.exportKey("jwk", migrated.signingPrivateKey));
+  const proof = await signIdentity(migrated, { purpose: "migration-test" });
+  assert.equal(await verifyIdentitySignature({ purpose: "migration-test" }, proof), true);
+  const fresh = await createIdentity();
+  assert.equal(fresh.privateKey.extractable, false);
+  assert.equal(fresh.signingPrivateKey.extractable, false);
 });
 
 test("SUCP identity: Ed25519 signatures authenticate key packages and reject tampering", async () => {
@@ -77,6 +101,7 @@ test("SUCP session handshake: signed ephemeral ECDH transcript and mutual key co
   const bob = await createIdentity();
   const context = { conversationId: "conv_session_test", initiatorDevice: "alice-device", responderDevice: "bob-device" };
   const offer = await createSessionOffer(alice, context);
+  assert.equal(offer.ephemeralPrivateKey.extractable, false, "ephemeral initiator key must be non-extractable");
   const accepted = await acceptSessionOffer(bob, alice.signingPublicKey, offer);
   const finished = await finishSessionOffer(alice, bob.signingPublicKey, offer, accepted.signedAnswer, accepted.confirmation);
   assert.equal(await verifySessionConfirmation(accepted.session, finished.confirmation), true);
