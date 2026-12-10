@@ -229,7 +229,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                     Ok(WebRtcEvent::Data(bytes)) => handle_native_data(&bytes,&mut link,channel,&async_runtime)?,
                     Ok(WebRtcEvent::DataChannelOpen) => emit(json!({"type":"webrtc_datachannel_open"})),
                     Ok(WebRtcEvent::DataChannelClosed) => emit(json!({"type":"webrtc_datachannel_closed"})),
+                    Ok(WebRtcEvent::IceConnectionState(state)) => emit(json!({"type":"webrtc_ice_state","state":state})),
+                    Ok(WebRtcEvent::PeerConnectionState(state)) => emit(json!({"type":"webrtc_peer_state","state":state})),
+                    Ok(WebRtcEvent::IceGatheringState(state)) => emit(json!({"type":"webrtc_gathering_state","state":state})),
                     Ok(WebRtcEvent::IceCandidate(candidate)) => {
+                        let candidate_text=candidate.candidate.clone();
+                        emit(json!({"type":"webrtc_local_candidate","candidate":candidate_text}));
                         if let Some(route)=peer_link_id.as_ref() {
                             send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"ice","candidate":candidate}}}))?;
                         }
@@ -298,12 +303,19 @@ fn main() -> Result<(), Box<dyn Error>> {
                     match rtc_signal["kind"].as_str().unwrap_or("") {
                         "ice" => {
                             let candidate: RTCIceCandidateInit=serde_json::from_value(rtc_signal["candidate"].clone())?;
+                            let candidate_text=candidate.candidate.clone();
                             if remote_description_ready {
                                 if let Some(pc)=native_webrtc.as_ref() {
-                                    async_runtime.block_on(pc.add_ice_candidate(candidate))?;
+                                    match async_runtime.block_on(pc.add_ice_candidate(candidate)) {
+                                        Ok(()) => emit(json!({"type":"webrtc_remote_candidate_applied","candidate":candidate_text})),
+                                        Err(error) => emit(json!({"type":"webrtc_remote_candidate_rejected","candidate":candidate_text,"error":error.to_string()})),
+                                    }
                                 }
                             } else if pending_ice.len()<256 {
                                 pending_ice.push_back(candidate);
+                                emit(json!({"type":"webrtc_remote_candidate_queued","queue_len":pending_ice.len()}));
+                            } else {
+                                emit(json!({"type":"webrtc_remote_candidate_dropped","reason":"candidate_queue_full"}));
                             }
                         }
                         "offer" => {
@@ -316,7 +328,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                             let answer=async_runtime.block_on(pc.accept_offer(description))?;
                             remote_description_ready = true;
                             while let Some(candidate)=pending_ice.pop_front() {
-                                async_runtime.block_on(pc.add_ice_candidate(candidate))?;
+                                let candidate_text=candidate.candidate.clone();
+                                match async_runtime.block_on(pc.add_ice_candidate(candidate)) {
+                                    Ok(()) => emit(json!({"type":"webrtc_remote_candidate_applied","candidate":candidate_text})),
+                                    Err(error) => emit(json!({"type":"webrtc_remote_candidate_rejected","candidate":candidate_text,"error":error.to_string()})),
+                                }
                             }
                             send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"answer","description":answer}}}))?;
                             emit(json!({"type":"webrtc_answer_sent","to":route}));

@@ -20,6 +20,9 @@ pub enum WebRtcEvent {
     DataChannelOpen,
     Data(Vec<u8>),
     DataChannelClosed,
+    IceConnectionState(String),
+    PeerConnectionState(String),
+    IceGatheringState(String),
 }
 
 pub struct WebRtcDataChannel {
@@ -31,7 +34,13 @@ pub struct WebRtcDataChannel {
 
 impl WebRtcDataChannel {
     pub async fn new() -> Result<Self, webrtc::Error> {
-        Self::new_with_ice_servers(Vec::new()).await
+        // Match the browser's default STUN policy. Without a server-reflexive
+        // candidate, native↔browser ICE often stalls behind host NAT/firewalls.
+        let servers = vec![RTCIceServer {
+            urls: vec!["stun:stun.l.google.com:19302".to_owned()],
+            ..Default::default()
+        }];
+        Self::new_with_ice_servers(servers).await
     }
 
     /// Construct a native peer with deployment-provided STUN/TURN servers.
@@ -54,6 +63,21 @@ impl WebRtcDataChannel {
                     }
                 }
             })
+        }));
+        let ice_state_tx = tx.clone();
+        peer.on_ice_connection_state_change(Box::new(move |state| {
+            let tx = ice_state_tx.clone();
+            Box::pin(async move { let _ = tx.send(WebRtcEvent::IceConnectionState(format!("{state:?}"))); })
+        }));
+        let peer_state_tx = tx.clone();
+        peer.on_peer_connection_state_change(Box::new(move |state| {
+            let tx = peer_state_tx.clone();
+            Box::pin(async move { let _ = tx.send(WebRtcEvent::PeerConnectionState(format!("{state:?}"))); })
+        }));
+        let gathering_tx = tx.clone();
+        peer.on_ice_gathering_state_change(Box::new(move |state| {
+            let tx = gathering_tx.clone();
+            Box::pin(async move { let _ = tx.send(WebRtcEvent::IceGatheringState(format!("{state:?}"))); })
         }));
         let channel_slot = Arc::new(Mutex::new(None));
         let incoming_tx = tx.clone();
