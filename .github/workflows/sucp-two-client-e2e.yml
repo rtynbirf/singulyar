@@ -65,6 +65,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox]
+        crash_point: [before_send, after_send_before_receive, after_receive_before_ack]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -117,6 +118,7 @@ jobs:
           SUCP_ICE_URLS: turn:${{ steps.turn.outputs.lab_ip }}:3478?transport=udp
           SUCP_TURN_USERNAME: singulyar-ci
           SUCP_TURN_CREDENTIAL: singulyar-ci-secret
+          SUCP_CRASH_POINT: ${{ matrix.crash_point }}
         run: npm run test:e2e:sucp:rust
       - name: Capture isolated TURN allocation diagnostics
         if: always()

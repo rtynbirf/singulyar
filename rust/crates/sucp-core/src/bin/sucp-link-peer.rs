@@ -265,8 +265,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         // opens asynchronously after the final handshake signal, and no further
         // LINK signal is guaranteed to arrive to wake that handler.
         if !sent_record && link.as_ref().is_some_and(|session| session.active()) {
+            let crash_before_send = std::env::var("SUCP_CRASH_BEFORE_SEND").as_deref()==Ok("1");
             let crash_after_queue = std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()==Ok("1");
-            if !crash_after_queue || native_webrtc.as_ref().is_some_and(|channel| channel.is_open()) {
+            if crash_before_send || !crash_after_queue || native_webrtc.as_ref().is_some_and(|channel| channel.is_open()) {
                 let session=link.as_mut().ok_or("active SUCP session missing")?;
                 let metadata=json!({
                     "conversation_id":conversation,
@@ -279,7 +280,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 });
                 let record=session.queue_for_send(metadata,b"Rust client over real LINK")?;
                 let event_id=record["event_id"].clone();
-                if crash_after_queue {
+                if crash_before_send {
+                    emit(json!({"type":"logical_queued","event_id":event_id,
+                        "ciphertext":record["ciphertext"],"nonce":record["nonce"],"session_id":record["session_id"]}));
+                    // The parent test process SIGKILLs this process at the
+                    // durable-queue / pre-network-send boundary.
+                    sent_record=true;
+                } else if crash_after_queue {
                     emit(json!({"type":"logical_queued","event_id":event_id,
                         "ciphertext":record["ciphertext"],"nonce":record["nonce"],"session_id":record["session_id"]}));
                     let channel=native_webrtc.as_ref().filter(|channel| channel.is_open())
