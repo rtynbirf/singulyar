@@ -31,9 +31,10 @@ on:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-crypto.js"
       - ".github/workflows/sucp-two-client-e2e.yml"
 
+      - "deploy/systemd/**"
+
 permissions:
   contents: read
-      - "deploy/systemd/**"
 
 jobs:
   test:
