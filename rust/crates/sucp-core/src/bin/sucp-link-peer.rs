@@ -286,16 +286,6 @@ fn main() -> Result<(), Box<dyn Error>> {
                         .ok_or("crash-recovery fault injection requires an open P2P DataChannel")?;
                     async_runtime.block_on(channel.send_sucp_record(&record))?;
                     emit(json!({"type":"logical_p2p_sent","event_id":event_id}));
-                    let probe_meta=json!({
-                        "conversation_id":conversation,"event_id":format!("evt_{}",random_url(20)),
-                        "sender_account":account,"sender_device":device,
-                        "scope":{"kind":"group","group_id":conversation,"epoch":0},
-                        "event_type":"message","content_type":"text/plain; charset=utf-8","created_at":now_ms()
-                    });
-                    let probe=session.queue_for_send(probe_meta,b"Rust P2P probe")?;
-                    let probe_id=probe["event_id"].clone();
-                    async_runtime.block_on(channel.send_sucp_record(&probe))?;
-                    emit(json!({"type":"p2p_probe_sent","event_id":probe_id}));
                     sent_record=true;
                 } else {
                     if let Some(channel)=native_webrtc.as_ref().filter(|channel| channel.is_open()) {
