@@ -1,0 +1,10 @@
+{
+  "schema": "organism-evidence-v1",
+  "candidate_sha": null,
+  "baseline_reference": {
+    "deploy_sha": "181f9a0ed095a9ea699529ae771022ea12710e28",
+    "source": "historический meta sng-deploy-sha из загруженного пакета",
+    "verified_current": false
+  },
+  "entries": []
+}
