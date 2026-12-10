@@ -158,7 +158,16 @@ try {
       client.attachLocalMedia(state);
       return state.pc.getTransceivers().map(t=>({kind:t.sender.track?.kind,direction:t.direction}));
     },devices[index])));
-    const initiatorIndex=devices[0].localeCompare(devices[1])<0?0:1;
+    const localDevices=await Promise.all(pages.map(page=>page.evaluate(()=>window.__singulyarSUCP.device)));
+    const initiatorIndex=localDevices[0].localeCompare(localDevices[1])<0?0:1;
+    const mediaSenders=await Promise.all(pages.map((page,index)=>page.evaluate(device=>{
+      const state=window.__singulyarSUCP.rtc.get(device);
+      return state.pc.getTransceivers().map(t=>({kind:t.sender.track?.kind,direction:t.direction}));
+    },devices[index])));
+    for(const [index,senders] of mediaSenders.entries()){
+      check(senders.some(item=>item.kind==="video"&&item.direction==="sendrecv"),
+        (index?"Bob":"Alice")+" has a bidirectional local video sender before SDP offer");
+    }
     await pages[initiatorIndex].evaluate(async device=>{
       const client=window.__singulyarSUCP,state=client.rtc.get(device);
       state.mediaNegotiationPending=true;
