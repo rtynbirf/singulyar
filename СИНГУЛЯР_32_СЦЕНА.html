@@ -265,7 +265,7 @@ body.scene-concert #панСцена{box-shadow:0 0 25px #42dcff,0 0 60px #c34df
 /* С32 · ПОЛНАЯ ПЕРЕСБОРКА ПО УТВЕРЖДЁННОМУ НЕОНОВОМУ МАКЕТУ */
 :root{--neo-cyan:#4bdcff;--neo-blue:#268cff;--neo-gold:#ffd45c;--neo-violet:#bd65ff;--glass:rgba(5,13,31,.84)}
 html,body{min-height:100%;background:#030817;color:#f5f8ff}
-body{padding-bottom:32px;overflow-x:hidden;background:#030817}
+body{padding-bottom:32px;overflow-x:hidden;background:#030817;isolation:isolate}
 body:before{content:"";position:fixed;inset:0;z-index:-2;background:linear-gradient(180deg,#02081755,#02081799),url("./МУЗЫ/karaoke-dream.svg") center/cover no-repeat;opacity:.96}
 body:after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 50% 70%,transparent 12%,#01050e88 100%)}
 header{position:relative;z-index:20;background:linear-gradient(180deg,#020817ed,#02081755);border:0;backdrop-filter:blur(16px);box-shadow:0 8px 30px #0007}
@@ -912,9 +912,13 @@ window.S32_ЯДРО = (function () {
       var файлМинуса = п.id === '9ys_TVEtda8' ? 'prosto-lubi.mp3' : п.id + '.mp3';
       var путьМинуса = 'чистый-минус/' + файлМинуса;
       а.onerror = function () {
-        а.onerror = function () { а.onerror = null; недоступна(п, 'минусовка не открылась на выкладке, raw и зеркале'); };
-        ставьСиг(а, window.minusUrlMirror(путьМинуса));
-        статус('караоке-минусовка ловит последнее зеркало', 'warn');
+        а.onerror = function () {
+          а.onerror = function () { а.onerror = null; недоступна(п, 'минусовка не открылась на выкладке, raw и зеркале'); };
+          ставьСиг(а, window.minusUrlMirror(путьМинуса));
+          статус('караоке-минусовка ловит последнее зеркало', 'warn');
+        };
+        ставьСиг(а, window.minusUrl(путьМинуса));
+        статус('караоке-минусовка не найдена в Pages — проверяется raw', 'warn');
       };
       ставьСиг(а, './minus/' + encodeURIComponent('чистый-минус') + '/' + encodeURIComponent(файлМинуса));
       меткаГотовности('КАРАОКЕ · натуральная минусовка');
