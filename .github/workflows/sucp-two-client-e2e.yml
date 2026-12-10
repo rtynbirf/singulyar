@@ -93,7 +93,7 @@ jobs:
             --realm=singulyar-ci --user=singulyar-ci:singulyar-ci-secret \
             --listening-ip=127.0.0.1 --relay-ip=127.0.0.1 \
             --listening-port=3478 --min-port=49160 --max-port=49200 \
-            --allow-loopback-peers --fingerprint
+            --allow-loopback-peers --fingerprint --verbose
           for attempt in $(seq 1 30); do
             if docker exec singulyar-coturn turnutils_stunclient -p 3478 127.0.0.1 >/dev/null 2>&1; then
               echo "coturn is accepting allocations"
@@ -114,3 +114,6 @@ jobs:
           SUCP_TURN_USERNAME: singulyar-ci
           SUCP_TURN_CREDENTIAL: singulyar-ci-secret
         run: npm run test:e2e:sucp:rust
+      - name: Capture isolated TURN allocation diagnostics
+        if: always()
+        run: docker logs singulyar-coturn 2>&1 | tail -n 250 || true

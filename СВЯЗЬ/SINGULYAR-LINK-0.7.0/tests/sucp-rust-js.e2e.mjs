@@ -83,6 +83,10 @@ try{
         this.addEventListener("iceconnectionstatechange",()=>window.__sucpIceTrace.push({
           iceState:this.iceConnectionState,connectionState:this.connectionState
         }));
+        this.addEventListener("icecandidateerror",event=>window.__sucpIceTrace.push({
+          type:"icecandidateerror",errorCode:event.errorCode,errorText:event.errorText,
+          url:event.url,address:event.address,port:event.port
+        }));
       }
     };
   });
