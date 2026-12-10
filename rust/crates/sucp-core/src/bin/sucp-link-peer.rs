@@ -61,7 +61,7 @@ fn publish_key_package(
 fn handle_envelope(
     envelope: &Value, own_device: &str, expected_peer_device: &str, expected_fingerprint: &str,
     seed: &[u8;32], conversation: &str, own_link_id: &str, own_device_id: &str,
-    peer_link_id: &mut Option<String>, link: &mut Option<DurableLinkSession>, seen: &mut HashSet<String>,
+    db_path: &std::path::Path, peer_link_id: &mut Option<String>, link: &mut Option<DurableLinkSession>, seen: &mut HashSet<String>,
     socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
     sent_record: &mut bool, sync_requested: &mut bool
 ) -> Result<(), Box<dyn Error>> {
@@ -81,7 +81,7 @@ fn handle_envelope(
             let hello=session.start_link_message(&route)?;
             send(socket,hello)?;
             emit(json!({"type":"hello_sent","to":route}));
-            *link=Some(DurableLinkSession::new(session,DeliveryStore::open(&db_path)?)?);
+            *link=Some(DurableLinkSession::new(session,DeliveryStore::open(db_path)?)?);
         } else {
             *link=Some(DurableLinkSession::new(LinkSession::responder(*seed,trusted),DeliveryStore::open(&db_path)?)?);
         }
@@ -147,7 +147,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "sucp:event" => {
                 if let Some(envelope)=value.get("envelope") {
                     handle_envelope(envelope,device,peer_device,peer_fingerprint,&seed,conversation,&own_link_id,device,
-                        &mut peer_link_id,&mut link,&mut seen,&mut socket,&mut sent_record,&mut sync_requested)?;
+                        &db_path,&mut peer_link_id,&mut link,&mut seen,&mut socket,&mut sent_record,&mut sync_requested)?;
                 }
             },
             "sucp:sync-result" => {

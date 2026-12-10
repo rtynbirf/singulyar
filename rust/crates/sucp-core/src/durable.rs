@@ -35,8 +35,8 @@ pub struct DurableLinkSession {
 }
 
 impl DurableLinkSession {
-    /// Bind an active, freshly negotiated session to its local journal.
-    /// The journal stores only a fingerprint of both directional traffic keys.
+    /// Bind a negotiating or active session to its local journal. Registration is lazy
+    /// so the adapter can own the session throughout the handshake.
     pub fn new(session: LinkSession, store: DeliveryStore) -> Result<Self, DurableError> {
         // Handshakes are still in progress when the runtime creates this adapter.
         // Register only after the session becomes active and keys are available.
