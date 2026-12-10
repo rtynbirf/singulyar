@@ -237,7 +237,7 @@ impl DeliveryStore {
                 "SELECT metadata,nonce,protected_payload FROM logical_outbox WHERE event_id=?1",
                 params![event_id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
             )?;
-            if existing.0 != metadata || existing.1 != nonce || existing.2 != protected_payload {
+            if existing.0 != metadata || existing.1.as_slice() != nonce.as_slice() || existing.2.as_slice() != protected_payload {
                 return Err(StoreError::LogicalConflict);
             }
         }
@@ -400,7 +400,7 @@ mod tests {
         let pending=recovered.pending_logical().unwrap();
         assert_eq!(pending.len(),1);
         assert_eq!(pending[0].0,"evt_logical_1");
-        assert_eq!(pending[0].3,b"protected bytes");
+        assert_eq!(pending[0].3.as_slice(),b"protected bytes");
         drop(recovered);
         let _=std::fs::remove_file(&path);
     }
