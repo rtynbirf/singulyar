@@ -40,6 +40,43 @@ test("SUCP mailbox survives store restart and preserves opaque ciphertext/cursor
 });
 
 
+
+test("SUCP mailbox enforces global conversation, event and ciphertext quotas", () => {
+  const store = createSUCPStore({
+    maxPerConversation: 5, maxConversations: 1, maxTotalEvents: 2, maxTotalCiphertextBytes: 10
+  });
+  const base = { ...envelope, conversation_id: "conversation_quota_001", ciphertext: "123456" };
+  assert.equal(store.publish({ ...base, event_id: "event_quota_000000000001" }).ok, true);
+  const tooLarge = store.publish({ ...base, event_id: "event_quota_000000000002", ciphertext: "12345" });
+  assert.match(tooLarge.error, /ciphertext quota/);
+  assert.equal(store.publish({ ...base, event_id: "event_quota_000000000003", ciphertext: "1234" }).ok, true);
+  const tooManyEvents = store.publish({ ...base, event_id: "event_quota_000000000004", ciphertext: "1" });
+  assert.match(tooManyEvents.error, /event quota/);
+  const tooManyConversations = store.publish({
+    ...base, conversation_id: "conversation_quota_002", event_id: "event_quota_000000000005", ciphertext: "1"
+  });
+  assert.match(tooManyConversations.error, /conversation quota/);
+});
+
+test("SUCP failed durable write restores the evicted prior event", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-rollback-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "mailbox");
+  fs.mkdirSync(dir);
+  const filePath = path.join(dir, "mailbox.json");
+  const store = createSUCPStore({ filePath, maxPerConversation: 1 });
+  assert.equal(store.publish(envelope).ok, true);
+
+  const moved = path.join(root, "moved");
+  fs.renameSync(dir, moved);
+  fs.writeFileSync(dir, "not-a-directory");
+  const failed = store.publish({ ...envelope, event_id: "event_persist_000000000002", ciphertext: "NEXT_CIPHERTEXT" });
+  assert.equal(failed.ok, false);
+  assert.equal(store.sync(envelope.conversation_id).length, 1);
+  assert.equal(store.sync(envelope.conversation_id)[0].envelope.event_id, envelope.event_id);
+  assert.equal(store.publish(envelope).duplicate, true);
+});
+
 test("SUCP session envelope is accepted by the relay mailbox", () => {
   const store = createSUCPStore();
   const sessionEnvelope = {
