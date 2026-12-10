@@ -104,6 +104,26 @@ test("защита: плохой код, лимиты, XSS-имя, кривой 
   await app.close();
 });
 
+
+test("production refuses a memory-only SUCP mailbox and requires TLS-only WebSocket policy", async () => {
+  assert.throws(
+    () => createApp({ bridgesConfig: [], env: { NODE_ENV: "production" } }),
+    /SUCP_STORE_PATH is required/
+  );
+  const app = createApp({
+    bridgesConfig: [],
+    env: { NODE_ENV: "production" },
+    sucpStorePath: "/tmp/singulyar-sucp-production-acceptance.json"
+  });
+  const port = await app.listen(0, "127.0.0.1");
+  const res = await fetch(`http://127.0.0.1:${port}/`);
+  assert.equal(res.headers.get("strict-transport-security"), "max-age=31536000");
+  const csp = res.headers.get("content-security-policy");
+  assert.match(csp, /connect-src 'self' wss:/);
+  assert.doesNotMatch(csp, /connect-src[^;]*\\bws:/);
+  await app.close();
+});
+
 test("TURN из переменных окружения попадает в /config", async () => {
   const app = createApp({ bridgesConfig: [], env: { TURN_URL: "turn:t.example:3478,turns:t.example:5349", TURN_USER: "u", TURN_PASS: "p" } });
   const port = await app.listen(0, "127.0.0.1");
@@ -218,6 +238,34 @@ test("SUCP: два независимых узла обмениваются то
   assert.match((await a.until(m => m.type === "sucp:error")).error, /ciphertext/);
 
   a.ws.close(); b.ws.close(); await app.close();
+});
+
+
+test("SUCP relay applies tighter per-connection publish and sync limits", async () => {
+  const app = createApp({ bridgesConfig: [] });
+  const port = await app.listen(0, "127.0.0.1");
+  const a = client(port); await a.open();
+  a.send({ type: "join", room: ROOM, name: "SUCP-rate-test" });
+  await a.until(m => m.type === "joined");
+  const base = {
+    protocol: "sucp", version: 1, conversation_id: "conversation_rate_limit_001",
+    sender_account: "account_identifier_0001", sender_device: "device_identifier_01",
+    scope: { kind: "account", recipient_account: "account_identifier_0002" },
+    event_type: "message", created_at: Date.now(), content_type: "application/octet-stream",
+    crypto: { suite: "test-aead-v1", nonce: "nonce-00000001" }, ciphertext: "OPAQUE"
+  };
+  for (let i = 0; i < 21; i++) {
+    a.send({ type: "sucp:publish", envelope: { ...base, event_id: "event_rate_limit_0000000000" + i } });
+  }
+  const publishLimit = await a.until(m => m.type === "sucp:error" && /publish rate limit/.test(m.error));
+  assert.match(publishLimit.error, /rate limit/);
+
+  for (let i = 0; i < 21; i++) {
+    a.send({ type: "sucp:sync", conversation_id: base.conversation_id, after: 0, limit: 1 });
+  }
+  const syncLimit = await a.until(m => m.type === "sucp:error" && /sync rate limit/.test(m.error));
+  assert.match(syncLimit.error, /rate limit/);
+  a.ws.close(); await app.close();
 });
 
 test("SUCP: двухсторонний сигналинг WebRTC проходит через LINK и ограничен комнатой", async () => {
