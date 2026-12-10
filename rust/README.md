@@ -15,13 +15,16 @@ the existing JavaScript `SUCP-SESSION-1` profile.
   `finish`, `finish-ack`).
 - JS-compatible encrypted session records: canonical AAD, AES-256-GCM,
   directional keys, sequence-derived nonce, and in-session replay rejection.
+- SQLite delivery journal in `store.rs`: FULL-synchronous WAL transactions,
+  durable inbox/outbox, persistent replay identities, monotonic sequence
+  reservation, idempotent ACKs, and unique session/key-fingerprint registration.
+- A subprocess restart test that commits inbox/outbox and sequence state in one
+  process, exits, then reopens the same database in another process.
 - Native `sucp-link-peer` integration peer. It joins the real LINK WebSocket
   relay, publishes a signed Rust identity package, verifies a pinned JS peer,
   completes the handshake, and exchanges encrypted records.
 - Shared JavaScript/Rust golden vectors for canonical JSON, Ed25519, P-256
   ECDH, identity fingerprints, HKDF, confirmation HMACs and AES-GCM records.
-- Relay event-ID idempotency and sync replay suppression are exercised by the
-  mixed-runtime integration test.
 
 ## Verification
 
@@ -31,16 +34,23 @@ native Rust process connected to the same in-process LINK server/Relay. The
 existing two-browser suite separately tests WebRTC DataChannel, Relay fallback
 and browser reconnect delivery.
 
-## Explicit non-claims and remaining work
+## Explicit non-claims and remaining integration work
 
 This is **not a production-ready or fully audited E2EE implementation**.
 The native Rust peer is currently an integration-test client, not a packaged
 end-user application. The mixed-runtime test exercises LINK signaling and
 encrypted records over Relay; it does not yet implement Rust WebRTC DataChannel.
 
-Rust replay/event deduplication is currently in memory. Durable Rust inbox and
-outbox transactions, crash/restart recovery, persistent sequence allocation,
-ratcheting/key updates, key rotation, native/WASM client packaging, and an
-independent cryptographic audit remain incomplete. The current JS session
-profile has epoch 0 and no forward secrecy; the Rust implementation preserves
-that v1 behavior rather than claiming stronger properties.
+The SQLite journal is an available durable storage primitive; the current
+`sucp-link-peer` still uses its in-memory `HashSet` and `LinkSession`
+counters. Production send/receive paths must be wired to reserve sequence
+numbers before encryption, persist ciphertext before network send, and commit
+inbox/replay state before applying plaintext. Session keys are deliberately
+not persisted: after a process restart the peer must establish a fresh
+authenticated session with a fresh session ID and fresh traffic keys. The
+journal rejects reuse of a session ID or traffic-key fingerprint in its
+database; it does not implement key ratcheting or key rotation.
+
+The current JS session profile has epoch 0 and no forward secrecy; the Rust
+implementation preserves that v1 behavior rather than claiming stronger
+properties. An independent cryptographic audit remains outstanding.
