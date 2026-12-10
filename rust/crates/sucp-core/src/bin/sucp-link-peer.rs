@@ -199,8 +199,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             "signal" => {
                 // Native WebRTC uses the browser-compatible LINK description/candidate fields.
                 if let Some(description)=value["payload"].get("description") {
-                    let description: RTCSessionDescription=serde_json::from_value(description.clone())?;
                     let route=value["from"].as_str().ok_or("LINK signal sender missing")?.to_owned();
+                    if peer_link_id.as_deref()!=Some(route.as_str()) || !link.as_ref().is_some_and(|session| session.active()) {
+                        emit(json!({"type":"webrtc_signal_rejected","from":route,"reason":"untrusted_or_inactive_peer"}));
+                        continue;
+                    }
+                    let description: RTCSessionDescription=serde_json::from_value(description.clone())?;
                     let pc=match native_webrtc.as_mut() {
                         Some(pc)=>pc,
                         None=>{ native_webrtc=Some(async_runtime.block_on(WebRtcDataChannel::new())?); native_webrtc.as_mut().unwrap() }
@@ -216,6 +220,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                     continue;
                 }
                 if let Some(candidate)=value["payload"].get("candidate") {
+                    let route=value["from"].as_str().ok_or("LINK ICE sender missing")?.to_owned();
+                    if peer_link_id.as_deref()!=Some(route.as_str()) || !link.as_ref().is_some_and(|session| session.active()) {
+                        emit(json!({"type":"webrtc_ice_rejected","from":route,"reason":"untrusted_or_inactive_peer"}));
+                        continue;
+                    }
                     let candidate: RTCIceCandidateInit=serde_json::from_value(candidate.clone())?;
                     if let Some(pc)=native_webrtc.as_mut() { async_runtime.block_on(pc.add_ice_candidate(candidate))?; }
                     continue;
