@@ -4,6 +4,7 @@
 pub mod crypto;
 pub mod session;
 pub mod link;
+pub mod store;
 
 use std::collections::{HashSet, VecDeque};
 use std::fmt;
@@ -164,7 +165,6 @@ impl SessionLifecycle {
 }
 impl Default for SessionLifecycle { fn default() -> Self { Self::new() } }
 
-
 /// Canonical JSON subset used by the current JS SUCP adapter. This deliberately
 /// mirrors its sorted-key/compact JSON profile for the shared integer/string/bool
 /// fixtures. Full RFC 8785 number edge cases remain a separate conformance task.
@@ -219,7 +219,6 @@ mod tests {
     use super::*;
 
     fn id(s: &str) -> EventId { EventId::parse(s).unwrap() }
-
 
     #[test]
     fn shared_js_canonicalization_vectors_match() {
@@ -276,38 +275,28 @@ mod tests {
         let mut s = SessionLifecycle::new();
         assert_eq!(s.status(), SessionStatus::Handshaking);
         assert_eq!(s.transport(), None);
-
-        // A transport cannot be selected before the cryptographic handshake.
         assert_eq!(s.switch_transport(TransportKind::Relay), Err(ProtocolError::SessionNotActive));
         assert_eq!(s.suspend(), Err(ProtocolError::InvalidTransition));
         assert_eq!(s.resume(TransportKind::Relay), Err(ProtocolError::InvalidTransition));
-
-        // First activation, then P2P -> Relay failover without changing session state.
         assert_eq!(s.activate(TransportKind::PeerToPeer), Ok(()));
         assert_eq!(s.activate(TransportKind::Relay), Err(ProtocolError::InvalidTransition));
         assert_eq!(s.switch_transport(TransportKind::Relay), Ok(()));
         assert_eq!(s.status(), SessionStatus::Active);
         assert_eq!(s.transport(), Some(TransportKind::Relay));
-
-        // Disconnect suspends transport use; duplicate disconnect is rejected.
         assert_eq!(s.suspend(), Ok(()));
         assert_eq!(s.status(), SessionStatus::Suspended);
         assert_eq!(s.transport(), None);
         assert_eq!(s.suspend(), Err(ProtocolError::InvalidTransition));
         assert_eq!(s.switch_transport(TransportKind::PeerToPeer), Err(ProtocolError::SessionNotActive));
-
-        // Reconnect may resume over either supported transport.
         assert_eq!(s.resume(TransportKind::PeerToPeer), Ok(()));
         assert_eq!(s.status(), SessionStatus::Active);
         assert_eq!(s.transport(), Some(TransportKind::PeerToPeer));
-
-        // Closed sessions are terminal; reconnect requires a fresh handshake/session.
         s.close();
         assert_eq!(s.status(), SessionStatus::Closed);
         assert_eq!(s.transport(), None);
         assert_eq!(s.resume(TransportKind::Relay), Err(ProtocolError::InvalidTransition));
         assert_eq!(s.activate(TransportKind::Relay), Err(ProtocolError::InvalidTransition));
-        s.close(); // idempotent terminal close
+        s.close();
         assert_eq!(s.status(), SessionStatus::Closed);
     }
 
