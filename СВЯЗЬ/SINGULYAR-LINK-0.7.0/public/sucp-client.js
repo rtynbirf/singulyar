@@ -117,7 +117,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -306,10 +306,53 @@ class SUCPClient {
     try{
       const pc=new RTCPeerConnection(this.rtcConfig());const state={pc,channel:null,peer,remoteReady:false,iceQueue:[]};this.rtc.set(peer.device,state);
       const dc=pc.createDataChannel("sucp-v1",{ordered:true});this.attachDataChannel(state,dc);
+      this.attachLocalMedia(state);this.bindRemoteMedia(state);
       pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};
       pc.onconnectionstatechange=()=>{if(["failed","closed","disconnected"].includes(pc.connectionState)){state.channel=null;this.scheduleRtcRecovery(state);}else if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P DataChannel активен");}};
       const offer=await pc.createOffer();await pc.setLocalDescription(offer);this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"offer",description:pc.localDescription}}});
     }finally{this.rtcStarting.delete(peer.device);}
+  }
+  attachLocalMedia(state){
+    const stream=this.mediaStreams.get(state.peer.device);if(!stream)return;
+    state.mediaTrackIds??=new Set();
+    for(const track of stream.getTracks()){
+      if(state.mediaTrackIds.has(track.id))continue;
+      state.pc.addTrack(track,stream);state.mediaTrackIds.add(track.id);
+    }
+  }
+  bindRemoteMedia(state){
+    state.pc.ontrack=event=>{
+      const detail={peerDevice:state.peer.device,track:event.track,streams:event.streams};
+      window.dispatchEvent(new CustomEvent("sucp:remote-track",{detail}));
+      this.status("SUCP · получен удалённый "+event.track.kind+"-трек");
+    };
+  }
+  async startMedia(peerDevice,constraints={audio:true,video:true}){
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error("Media capture requires a secure context and browser permission");
+    const peer=this.peers.get(peerDevice);
+    if(!peer?.verified)throw new Error("Verify the peer fingerprint before starting media");
+    const stream=await navigator.mediaDevices.getUserMedia(constraints);
+    const previous=this.mediaStreams.get(peerDevice);
+    if(previous)for(const track of previous.getTracks())track.stop();
+    this.mediaStreams.set(peerDevice,stream);
+    let state=this.rtc.get(peerDevice);
+    if(!state){await this.startRtc(peer);state=this.rtc.get(peerDevice);}
+    if(!state)throw new Error("WebRTC negotiation could not be started");
+    this.attachLocalMedia(state);
+    if(state.pc.signalingState==="stable"){
+      const offer=await state.pc.createOffer();await state.pc.setLocalDescription(offer);
+      this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"offer",description:state.pc.localDescription}}});
+    }
+    this.status("SUCP · локальные аудио/видео треки подключены");
+    return stream;
+  }
+  stopMedia(peerDevice){
+    const stream=this.mediaStreams.get(peerDevice);if(!stream)return;
+    for(const track of stream.getTracks())track.stop();
+    this.mediaStreams.delete(peerDevice);
+    const state=this.rtc.get(peerDevice);
+    if(state)for(const sender of state.pc.getSenders())if(sender.track)state.pc.removeTrack(sender);
+    this.status("SUCP · локальные медиатрекы остановлены");
   }
   scheduleRtcRecovery(state){
     const peer=state.peer,device=peer?.device;
@@ -371,6 +414,7 @@ class SUCPClient {
         state={pc,channel:null,peer,remoteReady:false,iceQueue:this.iceQueues.get(peer.device)||[]};
         this.iceQueues.delete(peer.device);this.rtc.set(peer.device,state);
         pc.ondatachannel=e=>this.attachDataChannel(state,e.channel);
+        this.attachLocalMedia(state);this.bindRemoteMedia(state);
         pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:from,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};
         pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P канал активен");}else if(["failed","closed"].includes(pc.connectionState)){state.channel=null;this.transport="relay";this.status("P2P недоступен · Relay активен");}};
       }
