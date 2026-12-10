@@ -14,6 +14,7 @@ on:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/hub.test.mjs"
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-client.js"
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-crypto.js"
+      - "СВЯЗЬ/SUCP-0.1/**"
       - ".github/workflows/sucp-two-client-e2e.yml"
       - "deploy/systemd/**"
   pull_request:
@@ -51,3 +52,5 @@ jobs:
       - name: Test
         run: cargo test --workspace
         working-directory: rust
+      - name: Three-runtime SUCP 0.1 conformance (Python + Node + Rust)
+        run: python3 СВЯЗЬ/SUCP-0.1/run-conformance.py
