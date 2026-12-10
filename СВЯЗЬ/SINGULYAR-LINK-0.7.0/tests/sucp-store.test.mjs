@@ -58,6 +58,20 @@ test("SUCP mailbox enforces global conversation, event and ciphertext quotas", (
   assert.match(tooManyConversations.error, /conversation quota/);
 });
 
+test("SUCP rejected publish releases its newly-created room binding", () => {
+  const store = createSUCPStore({ maxConversations: 2, maxTotalEvents: 1 });
+  assert.equal(store.bindRoom(envelope.conversation_id, "ROOMA01"), true);
+  assert.equal(store.publish(envelope).ok, true);
+
+  const rejectedConversation = "conversation_quota_002";
+  assert.equal(store.bindRoom(rejectedConversation, "ROOMB02"), true);
+  const rejected = store.publish({ ...envelope, conversation_id: rejectedConversation, event_id: "event_quota_000000000002" });
+  assert.match(rejected.error, /event quota/);
+  assert.equal(store.unbindRoom(rejectedConversation, "ROOMB02"), true);
+  assert.equal(store.getRoom(rejectedConversation), null);
+  assert.equal(store.bindRoom("conversation_quota_003", "ROOMC03"), true);
+});
+
 test("SUCP failed durable write restores the evicted prior event", t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-rollback-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

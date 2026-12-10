@@ -12,6 +12,7 @@ on:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/hub.test.mjs"
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-client.js"
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-crypto.js"
+      - ".github/workflows/sucp-two-client-e2e.yml"
   pull_request:
     paths:
       - "rust/**"
@@ -23,6 +24,7 @@ on:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/fixtures/sucp-js-v1.json"
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-client.js"
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-crypto.js"
+      - ".github/workflows/sucp-two-client-e2e.yml"
 
 permissions:
   contents: read

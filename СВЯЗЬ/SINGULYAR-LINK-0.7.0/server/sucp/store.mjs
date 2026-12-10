@@ -244,6 +244,21 @@ export function createSUCPStore({
     return true;
   }
 
+  function unbindRoom(conversationId, roomId) {
+    if (!ID.test(conversationId || "") || bindings.get(conversationId) !== roomId || conversations.has(conversationId)) return false;
+    bindings.delete(conversationId);
+    knownConversations.delete(conversationId);
+    try {
+      persist();
+      return true;
+    } catch (error) {
+      bindings.set(conversationId, roomId);
+      knownConversations.add(conversationId);
+      persistError = error.message;
+      return false;
+    }
+  }
+
   function getRoom(conversationId) { return bindings.get(conversationId) || null; }
 
   function publish(envelope) {
@@ -306,5 +321,5 @@ export function createSUCPStore({
       .map(x => structuredClone(x));
   }
 
-  return { publish, sync, bindRoom, getRoom, validateEnvelope, get persistError() { return persistError; } };
+  return { publish, sync, bindRoom, unbindRoom, getRoom, validateEnvelope, get persistError() { return persistError; } };
 }

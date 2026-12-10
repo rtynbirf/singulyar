@@ -164,12 +164,18 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (++c.sucpPublishN > 20) return send(ws, { type: "sucp:error", error: "publish rate limit" });
           if (!room) return;
           const conversationId = String(m.envelope?.conversation_id || "");
-          const boundRoom = sucp.getRoom(conversationId) || sucpRooms.get(conversationId);
+          const persistentBinding = sucp.getRoom(conversationId);
+          const ephemeralBinding = sucpRooms.get(conversationId);
+          const boundRoom = persistentBinding || ephemeralBinding;
           if (boundRoom && boundRoom !== c.room) return send(ws, { type: "sucp:error", error: "conversation room mismatch" });
           if (sucp.validateEnvelope(m.envelope)) return send(ws, { type: "sucp:error", error: sucp.validateEnvelope(m.envelope) });
+          const createdBinding = !persistentBinding;
           if (!sucp.bindRoom(conversationId, c.room)) return send(ws, { type: "sucp:error", error: "conversation room binding failed" });
           const result = sucp.publish(m.envelope);
-          if (!result.ok) return send(ws, { type: "sucp:error", error: result.error });
+          if (!result.ok) {
+            if (createdBinding) sucp.unbindRoom(conversationId, c.room);
+            return send(ws, { type: "sucp:error", error: result.error });
+          }
           sucpRooms.set(conversationId, c.room);
           // Relay opaque ciphertext only; never decode or append it to legacy plaintext history.
           if (!result.duplicate) broadcast(room, { type: "sucp:event", cursor: result.cursor, envelope: m.envelope }, c.id);
