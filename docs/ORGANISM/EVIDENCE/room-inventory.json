@@ -3,12 +3,13 @@
   "source": {
     "path": "index.html",
     "ref": "main",
-    "sha": "e3b00e77d32716c88161031052a07900a184270c",
     "meta_build": "v1.60.0",
     "meta_cache": "v269",
     "footer_cache": "v271",
     "footer_declared_room_count": 52,
-    "extracted_room_links": 53
+    "extracted_room_links": 53,
+    "blob_sha": "e3b00e77d32716c88161031052a07900a184270c",
+    "commit_sha": "cd3da1da39ce965bb41fd470c2e4ef89ed50394d"
   },
   "limitations": "Инвентаризация только по ссылкам/карточкам главной страницы. Не является проверкой содержимого, offline-режима, тестов или жизненной системы.",
   "duplicate_numbers": [
