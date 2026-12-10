@@ -179,9 +179,9 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 
 ## Evidence-weighted production score (last fully green candidate)
 
-**Scored SHA:** `9e8307bac9757cb83fa1243c57a543283cbf4f6b`  
-**Evidence:** [SUCP integration run #201](https://github.com/rtynbirf/singulyar/actions/runs/48569554646), 10/10 jobs green.  
-**Score:** **27.5 / 100 = 27.5% production readiness**. This is a conservative acceptance score, not a feature-count estimate.
+**Scored SHA:** `ad1d4281bf732d4fc5a345ccbb727d031bf54964`  
+**Evidence:** [SUCP integration run #204](https://github.com/rtynbirf/singulyar/actions/runs/48570572712), 10/10 jobs green; [Rust Core run #178](https://github.com/rtynbirf/singulyar/actions/runs/48570572958), 39 Rust tests plus JS compatibility vectors passed on the same SHA.  
+**Score:** **28.5 / 100 = 28.5% production readiness**. This is a conservative acceptance score, not a feature-count estimate.
 
 | Pillar | Weight | Awarded | Evidence basis / why points remain open |
 |---|---:|---:|---|
@@ -193,13 +193,13 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 | Browser, device and accessibility compatibility | 8 | 2.0 | Explicit Chromium/Firefox P2P and WebKit Relay-fallback matrix; no iOS/Android, hardware-device, background/resume or accessibility certification. |
 | Scale and performance | 7 | 0.0 | No load/soak, SLO, capacity or SFU autoscaling evidence. |
 | Deployment, operations and observability | 7 | 1.0 | Explicit production image builds, requires persistent path and key, and encrypts snapshots with AES-256-GCM. KMS/key rotation, restore drills, telemetry/SLOs, HA and incident runbooks remain open. |
-| QA, supply chain and release governance | 7 | 1.0 | 10/10 integration/container jobs passed on one SHA; complete Rust+browser+security+release gates are not yet all green on one immutable candidate; no SBOM/signing/provenance or release approval. |
-| **Total** | **100** | **27.5** | |
+| QA, supply chain and release governance | 7 | 2.0 | SUCP integration 10/10 and Rust Core 39/39 plus JS compatibility vectors passed on the same immutable SHA; no SBOM/signing/provenance, independent audit or release approval. |
+| **Total** | **100** | **28.5** | |
 
 ### Scoring discipline
 
 - A green test receives credit only for the path it actually exercises. WebKit Relay fallback does not earn WebKit P2P points.
 - Implemented code without passing exact-candidate tests does not receive acceptance points.
 - A draft threat model is not an independent audit; non-extractable CryptoKeys are not proof of profile-at-rest encryption or XSS resistance.
-- Changes after the scored SHA are tracked separately as pending. The later room-binding rollback fix and aligned Rust Core/SUCP workflow triggers on PR head `ad1d4281bf732d4fc5a345ccbb727d031bf54964` await exact-head CI.
+- The scored candidate includes the room-binding rollback fix and aligned Rust Core/SUCP workflow triggers; both required core workflows passed on the same SHA. Repository PWA-shell workflow `ПАЛАТА-ПРОВЕРОК-0.1` is separate from the SUCP live-transport gate and is not included in this score.
 - The prototype's messaging and TURN crash-recovery paths are substantially more mature than the production score suggests; the low score reflects missing production security, media, scale and operations evidence, not a claim that the prototype does not work.
