@@ -152,7 +152,6 @@ jobs:
               if (!rejects({ NODE_ENV: "production", SUCP_STORE_PATH: "/data/mailbox.json" }, /SUCP_STORE_KEY is required/)) process.exit(2);
             }).catch(() => process.exit(3));
           '
-          '
       - name: Verify SIGTERM releases the production mailbox writer lock
         run: |
           set -euo pipefail
