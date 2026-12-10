@@ -1,5 +1,18 @@
 # SUCP 0.1 — implementation status
 
+> **Current authoritative status — 2026-12-10.** Sections below this notice are historical development notes and may describe earlier states; do not use their old “not implemented” statements as current status.
+
+- PR #175 is Draft and unmerged. Latest PR head is `4960729f25368c738c43554d2b75aaccd4ed9d5f`; the latest code candidate is `c372b44875de48c908520d35ddc41fa15b79aefa` (the PR-head commit after it changes deployment documentation only).
+- Last fully green integration candidate: `4829d09ec88d1c088b49dc2ef3b1fd3c632f0679`, [10/10 jobs passed](https://github.com/rtynbirf/singulyar/actions/runs/48565520648). This covers container build and the memory-only startup guard, Chromium/Firefox/WebKit jobs, and six native Rust↔browser JS TURN-only crash/restart boundaries.
+- New global mailbox quotas, rollback-safe eviction, 30-day default TTL pruning, AES-256-GCM snapshot encryption, production `SUCP_STORE_KEY` guard and associated tests are committed after that green candidate. [Run #198](https://github.com/rtynbirf/singulyar/actions/runs/48568132677) is pending; **these changes are not yet CI-accepted**.
+- Native Rust↔browser TURN-only P2P is proven; native↔browser direct ICE, ICE restart/handover, TURN credential rotation/expiry and live WSS certificate-validation matrix remain open.
+- Chromium and Firefox have bidirectional browser P2P/DataChannel and synthetic audio/video evidence. WebKit only has authenticated Relay fallback evidence, not P2P.
+- Browser identity private JWK migration to non-extractable WebCrypto CryptoKeys passed browser E2E; this is API-level non-exportability, not raw IndexedDB/profile encryption and not XSS protection.
+- Native Rust WSS support compiles with rustls/WebPKI; a live WSS handshake and negative certificate tests are not yet proven.
+- The legacy LINK chat/history and bridges are not made E2EE by SUCP. SUCP is a separate experimental encrypted session/envelope path. Product metadata still declares `forwardSecrecy: false`; no independent crypto audit, production ratchet/MLS group lifecycle, media E2EE/SFrame or SFU is accepted.
+- Production score on the last fully green candidate is **25.5/100**, using the weighted criterion sheet in [SUCP production acceptance](../../docs/SUCP_PRODUCTION_ACCEPTANCE.md). Do not award points to later unverified changes.
+
+
 Updated: 2026-12-09
 
 ## Implemented in LINK 0.7.0
