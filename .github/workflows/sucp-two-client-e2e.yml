@@ -9,6 +9,8 @@ on:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
       - "rust/**"
       - ".github/workflows/sucp-two-client-e2e.yml"
+      - "Dockerfile.sucp"
+      - "Dockerfile.sucp.dockerignore"
   pull_request:
     paths:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
@@ -123,3 +125,23 @@ jobs:
       - name: Capture isolated TURN allocation diagnostics
         if: always()
         run: docker logs singulyar-coturn 2>&1 | tail -n 250 || true
+
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build SUCP-enabled production image
+        run: docker build -f Dockerfile.sucp -t singulyar-sucp:ci .
+      - name: Verify production image refuses memory-only relay storage
+        run: |
+          docker run --rm --entrypoint node singulyar-sucp:ci -e '
+            import("./server/index.mjs").then(({ createApp }) => {
+              let rejected = false;
+              try { createApp({ env: { NODE_ENV: "production" } }); }
+              catch (error) { rejected = /SUCP_STORE_PATH is required/.test(error.message); }
+              if (!rejected) process.exit(1);
+            }).catch(() => process.exit(2));
+          '
