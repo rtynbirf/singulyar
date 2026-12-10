@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "repository": "rtynbirf/singulyar",
+  "baseline_observed": {
+    "branch": "feat/rust-core-foundation",
+    "sha": "e840bd3354320f2b2e0b1cee3e7b6ee8ac21d8ec",
+    "pr": 175,
+    "pr_state": "open",
+    "pr_draft": true,
+    "pr_merged": false,
+    "observed_at": "2026-12-10"
+  },
+  "planning_estimate": {
+    "prototype_complete_percent": 33,
+    "prototype_remaining_percent": 67,
+    "source": "project owner statement",
+    "note": "Planning estimate only; not evidence-derived."
+  },
+  "historical_evidence_from_pr_description": [
+    {
+      "claim": "SUCP integration run #228 reported 10/10 jobs; Rust Core run #199 reported 39 tests plus 4 native LINK URL guard tests and JS compatibility vectors.",
+      "sha": "bd095f0e95b2b5b9b4f300835d6d3e51331eb3f5",
+      "integration_run": "https://github.com/rtynbirf/singulyar/actions/runs/48597649278",
+      "rust_run": "https://github.com/rtynbirf/singulyar/actions/runs/48597649402",
+      "status": "historical_claim_in_pr_description",
+      "reverified_at_current_head": false
+    },
+    {
+      "claim": "CycloneDX SBOM artifact reported for 12 production components and npm audit reported zero production vulnerabilities.",
+      "sha": "bd095f0e95b2b5b9b4f300835d6d3e51331eb3f5",
+      "artifact": "https://github.com/rtynbirf/singulyar/actions/runs/48597649278/artifacts/16429424163",
+      "status": "historical_claim_in_pr_description",
+      "reverified_at_current_head": false
+    },
+    {
+      "claim": "Chromium and Firefox browser P2P media/DataChannel; WebKit authenticated Relay fallback only; six TURN-only crash/replay boundaries passed.",
+      "sha": "bd095f0e95b2b5b9b4f300835d6d3e51331eb3f5",
+      "status": "historical_claim_in_pr_description",
+      "reverified_at_current_head": false
+    }
+  ],
+  "criteria": [],
+  "rule": "Empty criteria are NOT accepted. Add each AC-ID with candidate SHA, test command, CI job/run, artifact, verifier and limitations."
+}
