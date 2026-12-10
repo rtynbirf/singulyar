@@ -145,6 +145,7 @@ jobs:
       - name: Generate and validate CycloneDX production dependency SBOM
         working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
         run: |
+          npm ci --omit=dev
           npm sbom --omit=dev --sbom-format=cyclonedx > "$RUNNER_TEMP/sucp-production-sbom.cdx.json"
           node --input-type=module -e '
             import fs from "node:fs";
