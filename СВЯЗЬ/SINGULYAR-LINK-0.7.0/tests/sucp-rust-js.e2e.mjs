@@ -120,21 +120,6 @@ try{
     client.__e2eHandshakeLog=[];
     client.__e2eHoldP2PAcks=true;
     client.__e2eHeldAcks=[];
-    const attach=client.attachDataChannel.bind(client);
-    client.attachDataChannel=(state,dc)=>{
-      attach(state,dc);
-      const send=dc.send.bind(dc);
-      dc.send=(data)=>{
-        try{
-          const packet=JSON.parse(data);
-          if(packet?.kind==="ack" && client.__e2eHoldP2PAcks){
-            client.__e2eHeldAcks.push(packet);
-            return;
-          }
-        }catch{}
-        return send(data);
-      };
-    };
     const transmit=client.transmitEnvelope.bind(client);
     client.transmitEnvelope=(envelope,peer)=>{client.__e2eSent.push(envelope.event_id);return transmit(envelope,peer);};
     const receive=client.receive.bind(client);
