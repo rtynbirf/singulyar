@@ -146,28 +146,25 @@ try {
       page.evaluate(()=>[...window.__singulyarSUCP.peers.values()].find(peer=>peer.verified)?.device)
     ));
     const pages=[alice,bob];
-    // Acquire and register both local streams before SDP renegotiation begins.
-    // This models two participants accepting a call at nearly the same time
-    // and ensures the first offer already has sendrecv audio/video m-lines.
+    // Acquire both local streams and install their senders before producing
+    // one deterministic SDP offer. This prevents a renegotiation-request from
+    // racing ahead of the second participant's video transceiver.
     await Promise.all(pages.map((page,index)=>page.evaluate(async device=>{
       const client=window.__singulyarSUCP;
       const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:true});
       client.mediaStreams.set(device,stream);
-      return stream.getTracks().map(track=>track.kind);
+      const state=client.rtc.get(device);
+      if(!state)throw new Error("P2P state missing before media negotiation");
+      client.attachLocalMedia(state);
+      return state.pc.getTransceivers().map(t=>({kind:t.sender.track?.kind,direction:t.direction}));
     },devices[index])));
-    // Stage the responder first so its local senders/transceivers exist
-    // before the deterministic offerer creates the media SDP. This avoids
-    // simultaneous renegotiation glare and verifies true sendrecv directions.
     const initiatorIndex=devices[0].localeCompare(devices[1])<0?0:1;
-    const responderIndex=1-initiatorIndex;
-    await pages[responderIndex].evaluate(
-      device=>window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),
-      devices[responderIndex]
-    );
-    await pages[initiatorIndex].evaluate(
-      device=>window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),
-      devices[initiatorIndex]
-    );
+    await pages[initiatorIndex].evaluate(async device=>{
+      const client=window.__singulyarSUCP,state=client.rtc.get(device);
+      state.mediaNegotiationPending=true;
+      await client.negotiateMedia(state);
+      return true;
+    },devices[initiatorIndex]);
     for(const [index,page] of pages.entries()){
       try{
         await waitFor(page,()=>["audio","video"].every(kind=>window.__sucpRemoteKinds.includes(kind)),

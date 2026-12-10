@@ -60,7 +60,11 @@ try{
   // this test can accidentally validate two different candidate topologies.
   const turnOnly=process.env.SUCP_ICE_POLICY==="relay";
   const iceServers=turnOnly
-    ? [{urls:[process.env.SUCP_ICE_URLS||"turn:127.0.0.1:3478?transport=udp"]}]
+    ? [{
+        urls:[process.env.SUCP_ICE_URLS||"turn:127.0.0.1:3478?transport=udp"],
+        username:process.env.SUCP_TURN_USERNAME||"singulyar-ci",
+        credential:process.env.SUCP_TURN_CREDENTIAL||"singulyar-ci-secret"
+      }]
     : [{urls:["stun:stun.l.google.com:19302"]}];
   await js.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
     iceServers,iceTransportPolicy:turnOnly?"relay":"all"
