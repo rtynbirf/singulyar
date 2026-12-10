@@ -222,7 +222,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                                     emit(json!({"type":"logical_outbox_replayed","event_id":event_id,
                                         "ciphertext":replay_ciphertext,"session_id":replay_session}));
                                 }
-                                journal_replayed_session=Some(active_session);
+                                journal_replayed_session=Some(active_session.clone());
+                            }
+                            if replay_only {
+                                emit(json!({"type":"session_active","session_id":active_session,"recovered":true}));
                             }
                         }
                         if session.active() && !sent_record {
