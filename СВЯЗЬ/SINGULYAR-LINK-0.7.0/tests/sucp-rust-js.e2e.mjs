@@ -122,7 +122,18 @@ try{
   await js.evaluate(()=>window.__singulyarSUCP.sendText("Browser P2P reply").then(()=>true));
   const inboundP2p=await waitRust("received_p2p");
   check(inboundP2p.event_id!==queued.event_id,"browser -> Rust encrypted SUCP record reached the durable inbox over DataChannel");
-  await waitRust("outbox_acknowledged_p2p");
+  const browserInbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("inbox:"+id),p2pProbe.event_id);
+  check(!!browserInbox,"browser committed P2P envelope to persistent inbox before sending ACK");
+  await new Promise((resolve,reject)=>{
+    const deadline=Date.now()+10000;
+    const poll=()=>{const ack=rustEvents.find(x=>x.type==="outbox_acknowledged_p2p"&&x.event_id===p2pProbe.event_id);
+      if(ack)return resolve(ack);
+      if(Date.now()>deadline)return reject(new Error("Timed out waiting for P2P ACK of "+p2pProbe.event_id));
+      setTimeout(poll,25);
+    };poll();
+  });
+  const browserOutbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("outbox:"+id),inboundP2p.event_id);
+  check(!browserOutbox,"browser persisted its outgoing envelope and retired it only after Rust's durable-inbox ACK");
   rust.kill("SIGKILL");
   const killed=await new Promise(resolve=>rust.once("exit",(code,signal)=>resolve({code,signal})));
   check(killed.signal==="SIGKILL","first Rust process was forcibly terminated with SIGKILL");
