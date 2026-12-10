@@ -78,15 +78,15 @@ Each criterion below is scored `0`, `0.5` or `1.0` of its point value. A half sc
 
 ## Latest candidate evidence (2026-12-10)
 
-Candidate PR head: `2875522e7e51e0dbc74d5ec6e472faa1a775e004`
+Candidate PR head: `29ade73b470b04b04369994585dac9cedd5c3d73`
 
-- [SUCP two-client integration run #214](https://github.com/rtynbirf/singulyar/actions/runs/48577766609): **10/10 jobs passed** on this exact SHA, including Chromium, Firefox, WebKit Relay fallback, all six Rust↔browser TURN-only crash boundaries, and the production Docker image/lock-release smoke test.
-- [Rust SUCP Core run #188](https://github.com/rtynbirf/singulyar/actions/runs/48577766535): **39 Rust tests passed** plus JavaScript/Rust compatibility vectors on the same SHA.
-- Chromium and Firefox prove browser P2P media/DataChannel; WebKit proves authenticated Relay fallback only. Do not count WebKit as P2P.
-- Six TURN-only crash jobs cover pre-send, post-send/pre-receive and post-receive/pre-ACK in Chromium and Firefox. These tests prove the tested client inbox/outbox replay behavior, not exactly-once side effects in arbitrary external sinks.
+- [SUCP two-client integration run #217](https://github.com/rtynbirf/singulyar/actions/runs/48588817869): **10/10 jobs passed** on this exact SHA, including Chromium, Firefox, WebKit Relay fallback, all six Rust↔browser TURN-only crash boundaries, and production Docker image/lock-release smoke test.
+- [Rust SUCP Core run #189](https://github.com/rtynbirf/singulyar/actions/runs/48588818273): **39 Rust tests passed** plus JavaScript/Rust compatibility vectors on the same SHA.
+- Chromium and Firefox each passed **72/72 Node tests**. Both logs explicitly show the backup-generation retention test and the offline mailbox-key rotation test passing. WebKit's E2E remains Relay fallback only; do not count it as P2P.
+- The six TURN-only crash jobs cover pre-send, post-send/pre-receive and post-receive/pre-ACK in Chromium and Firefox. These tests prove the tested client inbox/outbox replay behavior, not exactly-once side effects in arbitrary external sinks.
 - Relay persistence requires a durable store path and encryption key in production; global quotas, TTL pruning, rollback-safe persistence, encrypted snapshots and a single-writer lock are implemented. The Docker smoke test verifies graceful SIGTERM releases the lock. After SIGKILL, stale-lock recovery remains a documented manual operator action.
-- Encrypted local backup/restore is tested. The new `rotateSUCPBackups` path creates timestamped AES-GCM-verified generations and prunes only its own matching filenames; tests create three generations, retain the newest two and verify a retained generation can be restored. The scheduler, monitoring, offsite replication and an actual recovery drill are not established by this code/test.
-- Current score remains **30.5/100**. The new backup-rotation code is included in the scored SHA, but does not close the operational backup/restore drill criterion.
+- Encrypted local backup/restore and timestamped backup rotation are tested. Offline `sucp:rekey` re-encrypts the live server mailbox snapshot under a new at-rest key, rejects a wrong old key, refuses an active writer lock, and preserves mailbox events. It does not rotate SUCP session/group keys, browser identity keys, TURN credentials or KMS keys. Backup generations created before rekey remain under the old key.
+- Current score remains **30.5/100**. The rekey primitive is tested on this SHA, but no managed KMS, monitored scheduler, offsite replication or independent restore/key-rotation drill has been completed.
 
 ## Verified baseline evidence at audit start
 
@@ -179,9 +179,9 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 
 ## Evidence-weighted production score (last fully green candidate)
 
-**Scored SHA:** `2875522e7e51e0dbc74d5ec6e472faa1a775e004`  
-**Evidence:** [SUCP integration run #214](https://github.com/rtynbirf/singulyar/actions/runs/48577766609), 10/10 jobs green including the Docker SIGTERM/mailbox-lock release smoke test; [Rust Core run #188](https://github.com/rtynbirf/singulyar/actions/runs/48577766535), 39 Rust tests plus JS compatibility vectors passed on the same SHA.  
-**Score:** **30.5 / 100 = 30.5% production readiness**. The score is unchanged: timestamped backup rotation and retention tests are now green, but there is still no proven offsite copy, monitored scheduler, restore drill, key rotation or disaster-recovery RTO/RPO. This is a conservative acceptance score, not a feature-count estimate.
+**Scored SHA:** `29ade73b470b04b04369994585dac9cedd5c3d73`  
+**Evidence:** [SUCP integration run #217](https://github.com/rtynbirf/singulyar/actions/runs/48588817869), 10/10 jobs green; [Rust Core run #189](https://github.com/rtynbirf/singulyar/actions/runs/48588818273), 39 Rust tests plus JS compatibility vectors passed on the same SHA. Chromium and Firefox unit suites each passed 72/72, including backup rotation and offline mailbox-key re-encryption.  
+**Score:** **30.5 / 100 = 30.5% production readiness**. The score remains unchanged: the tested rekey command rotates only the server snapshot-at-rest key; there is still no managed KMS lifecycle, automated/offsite backup operation, monitored scheduler, independent restore drill or proven disaster-recovery RTO/RPO. This is a conservative acceptance score, not a feature-count estimate.
 
 | Pillar | Weight | Awarded | Evidence basis / why points remain open |
 |---|---:|---:|---|
@@ -189,10 +189,10 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 | Cryptography and security | 18 | 3.5 | Draft threat model, non-extractable browser CryptoKeys and partial CSP/rate-limit controls; no independent audit, production ratchet/forward secrecy or reviewed group epoch lifecycle. |
 | P2P, signaling and TURN | 12 | 5.0 | TURN-only native↔browser delivery and Chromium/Firefox P2P pass; native direct ICE, WSS certificate matrix and ICE restart/handover remain unproven. |
 | Real-time media and calling | 15 | 2.5 | Synthetic 1:1 media, adaptive bitrate and fallback/recovery tests; no real-device certification, media E2EE/SFrame or SFU/group calling. |
-| Durability, delivery and recovery | 12 | 7.5 | All six TURN-only crash/restart/replay boundaries pass; rollback after failed durable writes is tested; global quotas and TTL pruning pass; encrypted local backup/restore and timestamped rotation/retention are tested; exclusive single-writer lock and SIGTERM lock release pass. No independent restore drill, offsite copy, disk-full/corruption recovery, distributed locking or downstream sink idempotency proof. |
+| Durability, delivery and recovery | 12 | 7.5 | All six TURN-only crash/restart/replay boundaries pass; rollback after failed durable writes is tested; global quotas and TTL pruning pass; encrypted local backup/restore, timestamped rotation/retention and offline snapshot-key re-encryption are tested; exclusive single-writer lock and SIGTERM lock release pass. No independent restore drill, offsite copy, disk-full/corruption recovery, distributed locking or downstream sink idempotency proof. |
 | Browser, device and accessibility compatibility | 8 | 2.0 | Explicit Chromium/Firefox P2P and WebKit Relay-fallback matrix; no iOS/Android, hardware-device, background/resume or accessibility certification. |
 | Scale and performance | 7 | 0.0 | No load/soak, SLO, capacity or SFU autoscaling evidence. |
-| Deployment, operations and observability | 7 | 1.5 | Explicit production image builds, mandatory persistent path/key, encrypted snapshots, verified local backup/restore and timestamped backup-rotation command with retention are present. Actual scheduler installation/monitoring, offsite replication, KMS/key rotation, rehearsed recovery, telemetry/SLOs, HA and incident runbooks remain open. |
+| Deployment, operations and observability | 7 | 1.5 | Explicit production image builds, mandatory persistent path/key, encrypted snapshots, verified local backup/restore, timestamped backup rotation and an offline atomic snapshot-at-rest rekey command are tested. Actual scheduler installation/monitoring, offsite replication, managed KMS/secret lifecycle, rehearsed recovery, telemetry/SLOs, HA and incident runbooks remain open. |
 | QA, supply chain and release governance | 7 | 2.0 | SUCP integration 10/10 and Rust Core 39/39 plus JS compatibility vectors passed on the same immutable SHA; no SBOM/signing/provenance, independent audit or release approval. |
 | **Total** | **100** | **30.5** | |
 
@@ -201,5 +201,5 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 - A green test receives credit only for the path it actually exercises. WebKit Relay fallback does not earn WebKit P2P points.
 - Implemented code without passing exact-candidate tests does not receive acceptance points.
 - A draft threat model is not an independent audit; non-extractable CryptoKeys are not proof of profile-at-rest encryption or XSS resistance.
-- The scored candidate includes the room-binding rollback fix, aligned Rust Core/SUCP workflow triggers, verified encrypted local backup/restore, timestamped backup rotation with retention tests, WebKit startup-timeout diagnostic, exclusive single-writer lock and Docker SIGTERM lock-release proof. Both required core workflows passed on the same SHA. Repository PWA-shell workflow `ПАЛАТА-ПРОВЕРОК-0.1` is separate from the SUCP live-transport gate and is not included in this score.
+- The scored candidate includes the room-binding rollback fix, aligned Rust Core/SUCP workflow triggers, verified encrypted local backup/restore, timestamped backup rotation with retention tests, offline snapshot-at-rest key re-encryption with failure/lock tests, WebKit startup-timeout diagnostic, exclusive single-writer lock and Docker SIGTERM lock-release proof. Both required core workflows passed on the same SHA. Repository PWA-shell workflow `ПАЛАТА-ПРОВЕРОК-0.1` is separate from the SUCP live-transport gate and is not included in this score.
 - The prototype's messaging and TURN crash-recovery paths are substantially more mature than the production score suggests; the low score reflects missing production security, media, scale and operations evidence, not a claim that the prototype does not work.
