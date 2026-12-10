@@ -19,18 +19,20 @@ docker run --detach --name singulyar-sucp \
   -e NODE_ENV=production \
   -e PORT=8787 \
   -e SUCP_STORE_PATH=/data/sucp/mailbox.json \
+  -e SUCP_STORE_KEY="$SUCP_STORE_KEY" \
+  -e SUCP_RETENTION_MS=2592000000 \
   -v /var/lib/singulyar-sucp:/data \
   singulyar-sucp:candidate
 ```
 
-The application intentionally refuses to start in production mode when `SUCP_STORE_PATH` is absent. The path must reside on a persistent volume, not the container writable layer. The image exposes HTTP on port 8787; terminate HTTPS/WSS at a reverse proxy, keep the application port private to that proxy, and configure the proxy to forward WebSocket upgrades.
+The application intentionally refuses to start in production mode when either `SUCP_STORE_PATH` or `SUCP_STORE_KEY` is absent. Generate a 32-byte key once (for example, `openssl rand -base64 32`), store it in the deployment secret manager, and inject it as `SUCP_STORE_KEY`; do not regenerate it on each deploy or existing snapshots become unreadable. The mailbox snapshot uses AES-256-GCM authenticated encryption and automatically migrates a legacy plaintext snapshot on first startup with the key configured. Keep an offline, access-controlled copy of the key and rehearse key recovery before accepting real data. The path must reside on a persistent volume, not the container writable layer. The default retention is 30 days (`SUCP_RETENTION_MS=2592000000`). The image exposes HTTP on port 8787; terminate HTTPS/WSS at a reverse proxy, keep the application port private to that proxy, and configure the proxy to forward WebSocket upgrades.
 
 Configure TURN through `TURN_URL`, `TURN_USER`, and `TURN_PASS`. Keep credentials in the deployment secret manager; do not bake them into the image. Native client secrets such as identity seed and journal key are separate from server configuration.
 
 ## Known limitations
 
-- The relay mailbox is a JSON snapshot containing opaque ciphertext envelopes and routing metadata. It is not application-layer encrypted.
-- A persistent volume is required, but backup/restore, corruption recovery, multi-process locking, global storage quotas, TTL/retention and restore drills are not yet production-validated.
+- Relay snapshots are encrypted with AES-256-GCM when `SUCP_STORE_KEY` is configured; production startup requires this key. Key loss means mailbox loss. Key rotation and managed KMS integration are not implemented.
+- A persistent volume is required. Global conversation/event/ciphertext quotas and TTL pruning are implemented, but backup/restore, corruption recovery, multi-process locking, filesystem durability and restore drills are not yet production-validated.
 - The production startup guard, WSS-only CSP, HSTS and SUCP publish/sync rate limits are in PR #175; exact-head CI must pass before these are treated as accepted.
 - The image health check verifies only `/health`; it does not prove TURN, DataChannel, media or store durability.
 - This packaging target is not a substitute for live TLS certificate tests, independent cryptographic audit, real-device tests, load tests or production operations review.
