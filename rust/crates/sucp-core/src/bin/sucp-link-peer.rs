@@ -90,7 +90,7 @@ fn handle_envelope(
             let hello=session.start_link_message(&route)?;
             send(socket,hello)?;
             emit(json!({"type":"hello_sent","to":route}));
-            *link=Some(DurableLinkSession::new_with_journal_key(session,DeliveryStore::open(db_path)?,journal_key)?);
+            *link=Some(DurableLinkSession::new_with_journal_key(session,DeliveryStore::open(db_path)?,*journal_key)?);
         } else {
             *link=Some(DurableLinkSession::new_with_journal_key(LinkSession::responder(*seed,trusted),DeliveryStore::open(db_path)?,journal_key)?);
         }
