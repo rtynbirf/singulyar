@@ -115,6 +115,8 @@ impl WebRtcDataChannel {
 
     pub async fn next_event(&mut self) -> Option<WebRtcEvent> { self.events.recv().await }
 
+    pub fn try_next_event(&mut self) -> Result<WebRtcEvent, tokio::sync::mpsc::error::TryRecvError> { self.events.try_recv() }
+
     /// Serialize and send one encrypted SUCP session record.
     ///
     /// The transport deliberately accepts only the encrypted session envelope shape;

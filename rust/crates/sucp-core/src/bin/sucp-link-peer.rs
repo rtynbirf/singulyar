@@ -14,6 +14,8 @@ use sucp_core::durable::DurableLinkSession;
 use sucp_core::store::DeliveryStore;
 use sucp_core::session::{create_identity_key_package, TrustedIdentity};
 use sucp_core::TransportKind;
+use sucp_core::webrtc_transport::{WebRtcDataChannel, WebRtcEvent};
+use webrtc::{ice_transport::ice_candidate::RTCIceCandidateInit, peer_connection::sdp::{sdp_type::RTCSdpType, session_description::RTCSessionDescription}};
 use tungstenite::{connect, Message};
 
 fn emit(value: Value) {
@@ -132,6 +134,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("process-restart recovery requires stable SUCP_IDENTITY_SEED and SUCP_JOURNAL_KEY; ephemeral defaults are active");
     }
     let (mut socket,_)=connect(url.as_str())?;
+    let async_runtime=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let mut native_webrtc: Option<WebRtcDataChannel>=None;
+    let mut webrtc_offer_sent=false;
     send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;
     let mut own_link_id=String::new();
     let mut own_fingerprint=String::new();
@@ -192,8 +197,29 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
             },
             "signal" => {
-                // This native peer currently participates in Relay signaling only;
-                // unrelated WebRTC payloads are intentionally ignored.
+                // Native WebRTC uses the browser-compatible LINK description/candidate fields.
+                if let Some(description)=value["payload"].get("description") {
+                    let description: RTCSessionDescription=serde_json::from_value(description.clone())?;
+                    let route=value["from"].as_str().ok_or("LINK signal sender missing")?.to_owned();
+                    let pc=match native_webrtc.as_mut() {
+                        Some(pc)=>pc,
+                        None=>{ native_webrtc=Some(async_runtime.block_on(WebRtcDataChannel::new())?); native_webrtc.as_mut().unwrap() }
+                    };
+                    if description.sdp_type == RTCSdpType::Offer {
+                        let answer=async_runtime.block_on(pc.accept_offer(description))?;
+                        send(&mut socket,json!({"type":"signal","to":route,"payload":{"description":answer}}))?;
+                        emit(json!({"type":"webrtc_answer_sent","to":route}));
+                    } else {
+                        async_runtime.block_on(pc.accept_answer(description))?;
+                        emit(json!({"type":"webrtc_answer_applied","from":route}));
+                    }
+                    continue;
+                }
+                if let Some(candidate)=value["payload"].get("candidate") {
+                    let candidate: RTCIceCandidateInit=serde_json::from_value(candidate.clone())?;
+                    if let Some(pc)=native_webrtc.as_mut() { async_runtime.block_on(pc.add_ice_candidate(candidate))?; }
+                    continue;
+                }
                 if value["payload"].get("sucpHandshake").is_none() { continue; }
                 if let (Some(session),Some(route))=(link.as_mut(),peer_link_id.as_ref()) {
                     let from_matches=value["from"].as_str()==Some(route.as_str());
