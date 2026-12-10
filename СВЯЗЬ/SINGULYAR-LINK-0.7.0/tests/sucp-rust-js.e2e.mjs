@@ -118,8 +118,11 @@ try{
     client.__e2eReceived=[];
     client.__e2eSent=[];
     client.__e2eHandshakeLog=[];
-    client.__e2eHoldP2PAcks=true;
     client.__e2eHeldAcks=[];
+    client.__e2eOriginalSendP2PAck=client.sendP2PAck.bind(client);
+    client.sendP2PAck=(dc,envelope)=>{
+      client.__e2eHeldAcks.push({event_id:envelope.event_id,session_id:envelope.session_id});
+    };
     const transmit=client.transmitEnvelope.bind(client);
     client.transmitEnvelope=(envelope,peer)=>{client.__e2eSent.push(envelope.event_id);return transmit(envelope,peer);};
     const receive=client.receive.bind(client);
@@ -211,7 +214,10 @@ try{
   const killed=await new Promise(resolve=>rust.once("exit",(code,signal)=>resolve({code,signal})));
   check(killed.signal==="SIGKILL","first Rust process was forcibly terminated with SIGKILL before its P2P ACK");
   rustEvents.length=0;
-  await js.evaluate(()=>{window.__singulyarSUCP.__e2eHoldP2PAcks=false;});
+  await js.evaluate(()=>{
+    const client=window.__singulyarSUCP;
+    client.sendP2PAck=client.__e2eOriginalSendP2PAck;
+  });
 
   // New OS process, same SQLite file, identity seed and local journal key.
   // The handshake is fresh; the pending logical event must be re-encrypted

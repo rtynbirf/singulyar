@@ -485,6 +485,10 @@ class SUCPClient {
       }
     },250);
   }
+  sendP2PAck(dc,envelope){
+    dc.send(JSON.stringify({kind:"ack",session_id:envelope.session_id,event_id:envelope.event_id}));
+  }
+
   attachDataChannel(state,dc){
     state.channel=dc;
     dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");};
@@ -496,13 +500,7 @@ class SUCPClient {
         if(packet.kind==="envelope"){
           const accepted=await this.receive(packet.envelope,0);
           if(accepted && dc.readyState==="open"){
-            const acknowledgement={kind:"ack",session_id:packet.envelope.session_id,event_id:packet.envelope.event_id};
-            if(this.__e2eHoldP2PAcks===true){
-              this.__e2eHeldAcks??=[];
-              this.__e2eHeldAcks.push(acknowledgement);
-            }else{
-              dc.send(JSON.stringify(acknowledgement));
-            }
+            this.sendP2PAck(dc,packet.envelope);
           }
         }else if(packet.kind==="ack"){
           const pending=await this.vault.get("outbox:"+packet.event_id);
