@@ -136,7 +136,8 @@ impl WebRtcDataChannel {
         if !valid {
             return Err(webrtc::Error::new("invalid encrypted SUCP session record".to_string()));
         }
-        let encoded = serde_json::to_vec(record)
+        let frame = serde_json::json!({"kind":"envelope","envelope":record});
+        let encoded = serde_json::to_vec(&frame)
             .map_err(|e| webrtc::Error::new(format!("SUCP record serialization failed: {e}")))?;
         self.send(&encoded).await
     }

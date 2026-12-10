@@ -4,7 +4,7 @@
 use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
 use rand_core::{OsRng, RngCore};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::error::Error;
 use std::io::{self, Write};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -117,8 +117,8 @@ fn handle_envelope(
 }
 
 
-/// Process a DataChannel frame only after its SUCP record is durably accepted.
-/// The ACK is emitted after decrypt_once commits the inbox/replay identity.
+/// Process a browser-compatible DataChannel frame. Inbox/replay is committed
+/// before ACK; duplicate envelopes are ACKed again so a lost ACK is recoverable.
 fn handle_native_data(
     bytes: &[u8],
     link: &mut Option<DurableLinkSession>,
@@ -126,26 +126,27 @@ fn handle_native_data(
     runtime: &tokio::runtime::Runtime,
 ) -> Result<(), Box<dyn Error>> {
     let frame: Value = serde_json::from_slice(bytes)?;
-    match frame["protocol"].as_str() {
-        Some("sucp-session") => {
+    match frame["kind"].as_str() {
+        Some("envelope") => {
+            let envelope = &frame["envelope"];
             let session = link.as_mut().ok_or("P2P record arrived before SUCP session")?;
-            if frame["session_id"].as_str() != session.session_id() {
-                return Err("P2P record belongs to a different SUCP session".into());
+            if envelope["protocol"].as_str() != Some("sucp-session")
+                || envelope["session_id"].as_str() != Some(session.session_id().unwrap_or("")) {
+                return Err("P2P record belongs to a different or invalid SUCP session".into());
             }
-            let event_id = frame["event_id"].as_str().ok_or("P2P record event_id missing")?.to_owned();
-            let plaintext = session.decrypt_once(&frame)?;
+            let event_id = envelope["event_id"].as_str().ok_or("P2P record event_id missing")?.to_owned();
+            let plaintext = session.decrypt_once(envelope)?;
             if let Some(plaintext) = plaintext {
                 emit(json!({"type":"received_p2p","event_id":event_id,"bytes":plaintext.len()}));
             } else {
                 emit(json!({"type":"duplicate_suppressed_p2p","event_id":event_id}));
             }
-            // decrypt_once returns only after the inbox and replay identity are
-            // committed in SQLite. Repeated ACKs are intentionally harmless.
-            let ack = json!({"protocol":"sucp-control","type":"ack",
-                "session_id":session.session_id(),"event_id":event_id});
+            // decrypt_once commits the authenticated inbox + replay identity in
+            // SQLite before returning. ACKs are idempotent and may be repeated.
+            let ack = json!({"kind":"ack","session_id":session.session_id(),"event_id":event_id});
             runtime.block_on(channel.send(serde_json::to_string(&ack)?.as_bytes()))?;
         }
-        Some("sucp-control") if frame["type"] == "ack" => {
+        Some("ack") => {
             let session = link.as_mut().ok_or("P2P ACK arrived before SUCP session")?;
             if frame["session_id"].as_str() != session.session_id() {
                 return Err("P2P ACK belongs to a different SUCP session".into());
@@ -180,6 +181,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let async_runtime=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let mut native_webrtc: Option<WebRtcDataChannel>=None;
     let mut webrtc_offer_sent=false;
+    let mut pending_ice: VecDeque<RTCIceCandidateInit> = VecDeque::new();
     send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;
     let mut own_link_id=String::new();
     let mut own_fingerprint=String::new();
@@ -207,7 +209,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     Ok(WebRtcEvent::DataChannelClosed) => emit(json!({"type":"webrtc_datachannel_closed"})),
                     Ok(WebRtcEvent::IceCandidate(candidate)) => {
                         if let Some(route)=peer_link_id.as_ref() {
-                            send(&mut socket,json!({"type":"signal","to":route,"payload":{"candidate":candidate}}))?;
+                            send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"ice","candidate":candidate}}}))?;
                         }
                     }
                     Err(tokio::sync::mpsc::error::TryRecvError::Empty) => break,
@@ -263,36 +265,49 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
             },
             "signal" => {
-                // Native WebRTC uses the browser-compatible LINK description/candidate fields.
-                if let Some(description)=value["payload"].get("description") {
-                    let route=value["from"].as_str().ok_or("LINK signal sender missing")?.to_owned();
+                // Browser SUCP sends all WebRTC messages under payload.sucpRtc.
+                // Queue trickled ICE that arrives before the offer/PeerConnection.
+                if let Some(rtc_signal)=value["payload"].get("sucpRtc") {
+                    let route=value["from"].as_str().ok_or("LINK WebRTC sender missing")?.to_owned();
                     if peer_link_id.as_deref()!=Some(route.as_str()) || !link.as_ref().is_some_and(|session| session.active()) {
                         emit(json!({"type":"webrtc_signal_rejected","from":route,"reason":"untrusted_or_inactive_peer"}));
                         continue;
                     }
-                    let description: RTCSessionDescription=serde_json::from_value(description.clone())?;
-                    let pc=match native_webrtc.as_mut() {
-                        Some(pc)=>pc,
-                        None=>{ native_webrtc=Some(async_runtime.block_on(WebRtcDataChannel::new())?); native_webrtc.as_mut().unwrap() }
-                    };
-                    if description.sdp_type == RTCSdpType::Offer {
-                        let answer=async_runtime.block_on(pc.accept_offer(description))?;
-                        send(&mut socket,json!({"type":"signal","to":route,"payload":{"description":answer}}))?;
-                        emit(json!({"type":"webrtc_answer_sent","to":route}));
-                    } else {
-                        async_runtime.block_on(pc.accept_answer(description))?;
-                        emit(json!({"type":"webrtc_answer_applied","from":route}));
+                    match rtc_signal["kind"].as_str().unwrap_or("") {
+                        "ice" => {
+                            let candidate: RTCIceCandidateInit=serde_json::from_value(rtc_signal["candidate"].clone())?;
+                            if let Some(pc)=native_webrtc.as_ref() {
+                                async_runtime.block_on(pc.add_ice_candidate(candidate))?;
+                            } else if pending_ice.len()<256 {
+                                pending_ice.push_back(candidate);
+                            }
+                        }
+                        "offer" => {
+                            let description: RTCSessionDescription=serde_json::from_value(rtc_signal["description"].clone())?;
+                            if description.sdp_type != RTCSdpType::Offer { return Err("sucpRtc offer carried a non-offer SDP".into()); }
+                            if native_webrtc.is_none() {
+                                native_webrtc=Some(async_runtime.block_on(WebRtcDataChannel::new())?);
+                            }
+                            let pc=native_webrtc.as_ref().unwrap();
+                            let answer=async_runtime.block_on(pc.accept_offer(description))?;
+                            while let Some(candidate)=pending_ice.pop_front() {
+                                async_runtime.block_on(pc.add_ice_candidate(candidate))?;
+                            }
+                            send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"answer","description":answer}}}))?;
+                            emit(json!({"type":"webrtc_answer_sent","to":route}));
+                        }
+                        "answer" => {
+                            let description: RTCSessionDescription=serde_json::from_value(rtc_signal["description"].clone())?;
+                            if description.sdp_type != RTCSdpType::Answer { return Err("sucpRtc answer carried a non-answer SDP".into()); }
+                            let pc=native_webrtc.as_ref().ok_or("sucpRtc answer arrived before native offer")?;
+                            async_runtime.block_on(pc.accept_answer(description))?;
+                            while let Some(candidate)=pending_ice.pop_front() {
+                                async_runtime.block_on(pc.add_ice_candidate(candidate))?;
+                            }
+                            emit(json!({"type":"webrtc_answer_applied","from":route}));
+                        }
+                        other => emit(json!({"type":"webrtc_signal_ignored","kind":other})),
                     }
-                    continue;
-                }
-                if let Some(candidate)=value["payload"].get("candidate") {
-                    let route=value["from"].as_str().ok_or("LINK ICE sender missing")?.to_owned();
-                    if peer_link_id.as_deref()!=Some(route.as_str()) || !link.as_ref().is_some_and(|session| session.active()) {
-                        emit(json!({"type":"webrtc_ice_rejected","from":route,"reason":"untrusted_or_inactive_peer"}));
-                        continue;
-                    }
-                    let candidate: RTCIceCandidateInit=serde_json::from_value(candidate.clone())?;
-                    if let Some(pc)=native_webrtc.as_mut() { async_runtime.block_on(pc.add_ice_candidate(candidate))?; }
                     continue;
                 }
                 if value["payload"].get("sucpHandshake").is_none() { continue; }
@@ -310,6 +325,18 @@ fn main() -> Result<(), Box<dyn Error>> {
                         emit(json!({"type":"signal_processed","kind":received_kind,"active":session.active()}));
                         if session.active() {
                             let active_session=session.session_id().ok_or("active session id missing")?.to_owned();
+                            // Native device is the deterministic P2P offerer for this mixed
+                            // runtime. SUCP is active first; browser SDP/ICE then uses LINK's
+                            // dedicated sucpRtc envelope, not the generic media peer path.
+                            if !webrtc_offer_sent {
+                                if native_webrtc.is_none() {
+                                    native_webrtc=Some(async_runtime.block_on(WebRtcDataChannel::new())?);
+                                }
+                                let offer=async_runtime.block_on(native_webrtc.as_ref().unwrap().create_offer_channel())?;
+                                send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"offer","description":offer}}}))?;
+                                webrtc_offer_sent=true;
+                                emit(json!({"type":"webrtc_offer_sent","to":route}));
+                            }
                             if journal_replayed_session.as_deref()!=Some(active_session.as_str()) {
                                 for pending in session.replay_pending_logical()? {
                                     let event_id=pending["event_id"].as_str().ok_or("replayed event_id missing")?.to_owned();
