@@ -58,10 +58,19 @@ The service runs as the dedicated `singulyar` account, uses a restrictive umask,
 protects the host filesystem read-only except for the live store and backup mount,
 and requires both storage mount paths before running.
 
-Provision the `singulyar` account and persistent mounts first. Put the actual
-`SUCP_STORE_KEY` in your secret manager, then render the environment file as
-root-owned and readable only by the service group. Do not deploy the example
-placeholder key. Install and enable the timer:
+Provision the service account and persistent mounts first (adapt mount
+ownership to your deployment):
+```sh
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin singulyar
+sudo chown singulyar:singulyar /data/sucp /secure-backups/singulyar
+sudo chmod 0750 /data/sucp /secure-backups/singulyar
+```
+
+Put the actual `SUCP_STORE_KEY` in your secret manager, then render the
+environment file as root-owned and readable only by the service group (mode
+0640, owner `root:singulyar`). Do not deploy the example placeholder key.
+The live mailbox file and its lock must be accessible to the `singulyar`
+service account. Install and enable the timer:
 
 ```sh
 sudo install -D -o root -g root -m 0644 deploy/systemd/singulyar-sucp-backup.service /etc/systemd/system/singulyar-sucp-backup.service

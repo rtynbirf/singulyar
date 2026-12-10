@@ -15,6 +15,7 @@ on:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-client.js"
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/sucp-crypto.js"
       - ".github/workflows/sucp-two-client-e2e.yml"
+      - "deploy/systemd/**"
   pull_request:
     paths:
       - "rust/**"
