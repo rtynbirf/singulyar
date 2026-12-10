@@ -133,6 +133,7 @@ try{
   const replay=await waitRust("logical_outbox_replayed");
   check(replay.event_id===queued.event_id,"restart preserved the original logical event_id");
   check(replay.ciphertext!==queued.ciphertext,"restart generated fresh ciphertext instead of reusing pre-crash ciphertext");
+  check(replay.nonce!==queued.nonce,"restart did not reuse the prior session nonce");
   check(replay.session_id!==queued.session_id,"restart completed a fresh cryptographic session before replay");
   const rustText="Rust client over real LINK";
   await js.waitForFunction(value=>document.querySelector("#sucpMessages")?.textContent.includes(value),rustText,{timeout:20000});

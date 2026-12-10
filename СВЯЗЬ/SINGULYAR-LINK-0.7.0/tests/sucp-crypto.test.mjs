@@ -129,6 +129,26 @@ test("SUCP session records use directional traffic keys, sequence nonces and rej
 });
 
 
+test("SUCP nonce prefix is session-bound across fresh handshakes", async () => {
+  const alice = await createIdentity();
+  const bob = await createIdentity();
+  const make = async () => {
+    const offer = await createSessionOffer(alice, { conversationId:"conv_nonce_epoch", initiatorDevice:"alice", responderDevice:"bob" });
+    const accepted = await acceptSessionOffer(bob, alice.signingPublicKey, offer);
+    const finished = await finishSessionOffer(alice, bob.signingPublicKey, offer, accepted.signedAnswer, accepted.confirmation);
+    return encryptSessionRecord(finished.session, {
+      conversation_id:"conv_nonce_epoch",event_id:"evt_nonce_"+offer.offer.sessionId,
+      sender_account:"alice",sender_device:"alice",event_type:"message",content_type:"text/plain"
+    },"nonce uniqueness");
+  };
+  const first = await make();
+  const second = await make();
+  assert.equal(first.sequence,0);
+  assert.equal(second.sequence,0);
+  assert.notEqual(first.session_id,second.session_id);
+  assert.notEqual(first.nonce,second.nonce,"fresh sessions must not repeat the nonce prefix");
+});
+
 test("SUCP concurrent sends allocate unique monotonic nonces per direction", async () => {
   const alice = await createIdentity();
   const bob = await createIdentity();

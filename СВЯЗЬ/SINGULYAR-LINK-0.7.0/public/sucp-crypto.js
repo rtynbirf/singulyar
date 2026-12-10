@@ -185,9 +185,11 @@ export async function finishSessionOffer(identity, trustedSigningKey, localOffer
   return { session: { ...material, sessionId: offer.sessionId, role: "initiator", txKey: material.aToB, rxKey: material.bToA, txSeq: 0, rxSeen: new Set() }, confirmation: initiatorConfirmation };
 }
 
-const sessionNonce = (seq) => {
+const sessionNonce = async (sessionId, seq) => {
   if (!Number.isSafeInteger(seq) || seq < 0 || seq > 0xffffffff) throw new Error("SUCP sequence exhausted; re-handshake required");
   const nonce = new Uint8Array(12);
+  const prefix = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(sessionId)));
+  nonce.set(prefix.subarray(0,4),0);
   new DataView(nonce.buffer).setBigUint64(4, BigInt(seq), false);
   return nonce;
 };
@@ -195,7 +197,7 @@ export async function encryptSessionRecord(session, metadata, plaintext) {
   if (!session?.txKey || !session.sessionId) throw new Error("SUCP session is not active");
   const seq = session.txSeq++;
   const header = { protocol:"sucp-session", version:1, session_id:session.sessionId, epoch:0, direction:session.role==="initiator"?"a2b":"b2a", sequence:seq, ...metadata, metadata };
-  const nonce = sessionNonce(seq);
+  const nonce = await sessionNonce(session.sessionId,seq);
   const bytes = typeof plaintext === "string" ? enc.encode(plaintext) : enc.encode(JSON.stringify(plaintext));
   const ciphertext = await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,additionalData:enc.encode(canonical(header)),tagLength:128},session.txKey,bytes);
   return {...header,nonce:b64(nonce),ciphertext:b64(ciphertext)};
@@ -205,7 +207,7 @@ export async function decryptSessionRecord(session, record) {
   const expectedDirection=session.role==="initiator"?"b2a":"a2b";
   if(record.direction!==expectedDirection || !Number.isSafeInteger(record.sequence) || record.sequence<0 || record.sequence>0xffffffff) throw new Error("Invalid SUCP direction/sequence");
   if(session.rxSeen.has(record.sequence)) throw new Error("SUCP replay rejected");
-  const nonce=sessionNonce(record.sequence);
+  const nonce=await sessionNonce(session.sessionId,record.sequence);
   if(b64(nonce)!==record.nonce) throw new Error("SUCP nonce/sequence mismatch");
   const {nonce:ignored,ciphertext,...header}=record;
   const plaintext=await crypto.subtle.decrypt({name:"AES-GCM",iv:nonce,additionalData:enc.encode(canonical(header)),tagLength:128},session.rxKey,unb64(record.ciphertext));

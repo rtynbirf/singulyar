@@ -220,7 +220,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                                     }
                                     replayed_event_ids.insert(event_id.clone());
                                     emit(json!({"type":"logical_outbox_replayed","event_id":event_id,
-                                        "ciphertext":replay_ciphertext,"session_id":replay_session}));
+                                        "ciphertext":replay_ciphertext,"nonce":pending["nonce"],"session_id":replay_session}));
                                 }
                                 journal_replayed_session=Some(active_session.clone());
                             }
@@ -242,7 +242,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                             let event_id=record["event_id"].clone();
                             if std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()==Ok("1") {
                                 emit(json!({"type":"logical_queued","event_id":event_id,
-                                    "ciphertext":record["ciphertext"],"session_id":record["session_id"]}));
+                                    "ciphertext":record["ciphertext"],"nonce":record["nonce"],"session_id":record["session_id"]}));
                                 loop { std::thread::sleep(Duration::from_secs(60)); }
                             }
                             send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
