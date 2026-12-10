@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::error::Error;
 use std::io::{self, Write};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use sha2::{Digest, Sha256};
 use sucp_core::link::LinkSession;
 use sucp_core::durable::DurableLinkSession;
 use sucp_core::store::DeliveryStore;
@@ -28,6 +29,14 @@ fn random_url(bytes: usize) -> String {
     let mut raw = vec![0u8; bytes];
     OsRng.fill_bytes(&mut raw);
     URL_SAFE_NO_PAD.encode(raw)
+}
+fn key_from_env(name: &str) -> Result<Option<[u8;32]>, Box<dyn Error>> {
+    let Some(value)=std::env::var_os(name) else { return Ok(None); };
+    let value=value.into_string().map_err(|_| format!("{name} must be UTF-8 hex"))?;
+    if value.len()!=64 { return Err(format!("{name} must contain exactly 64 hex characters").into()); }
+    let mut key=[0u8;32];
+    for i in 0..32 { key[i]=u8::from_str_radix(&value[i*2..i*2+2],16)?; }
+    Ok(Some(key))
 }
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
@@ -81,9 +90,9 @@ fn handle_envelope(
             let hello=session.start_link_message(&route)?;
             send(socket,hello)?;
             emit(json!({"type":"hello_sent","to":route}));
-            *link=Some(DurableLinkSession::new(session,DeliveryStore::open(db_path)?)?);
+            *link=Some(DurableLinkSession::new_with_journal_key(session,DeliveryStore::open(db_path)?,journal_key)?);
         } else {
-            *link=Some(DurableLinkSession::new(LinkSession::responder(*seed,trusted),DeliveryStore::open(db_path)?)?);
+            *link=Some(DurableLinkSession::new_with_journal_key(LinkSession::responder(*seed,trusted),DeliveryStore::open(db_path)?,journal_key)?);
         }
         seen.insert(event_id);
         emit(json!({"type":"peer_pinned","device":peer,"fingerprint":expected_fingerprint}));
@@ -112,8 +121,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let (url,room,conversation,peer_device,peer_fingerprint,device,name)=
         (&args[1],&args[2],&args[3],&args[4],&args[5],&args[6],&args[7]);
-    let seed: [u8;32] = { let mut b=[0u8;32]; OsRng.fill_bytes(&mut b); b };
-    let account=random_url(20);
+    let seed: [u8;32] = match key_from_env("SUCP_IDENTITY_SEED")? {
+        Some(value)=>value,
+        None=>{ let mut b=[0u8;32]; OsRng.fill_bytes(&mut b); b }
+    };
+    let account=format!("acct_{}",URL_SAFE_NO_PAD.encode(&Sha256::digest(seed)[..15]));
+    let journal_key=key_from_env("SUCP_JOURNAL_KEY")?.unwrap_or_else(|| Sha256::digest(seed).into());
     let (mut socket,_)=connect(url.as_str())?;
     send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;
     let mut own_link_id=String::new();
@@ -121,6 +134,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let db_path=std::env::var_os("SUCP_DELIVERY_DB").map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join(format!("sucp-link-peer-{device}.sqlite")));
     let mut link: Option<DurableLinkSession>=None;
+    let mut journal_replayed_session: Option<String>=None;
     let mut peer_link_id: Option<String>=None;
     let mut seen=HashSet::new();
     let mut sent_record=false;
@@ -187,6 +201,16 @@ fn main() -> Result<(), Box<dyn Error>> {
                             send(&mut socket,next)?;
                         }
                         emit(json!({"type":"signal_processed","kind":received_kind,"active":session.active()}));
+                        if session.active() {
+                            let active_session=session.session_id().ok_or("active session id missing")?.to_owned();
+                            if journal_replayed_session.as_deref()!=Some(active_session.as_str()) {
+                                for pending in session.replay_pending_logical()? {
+                                    send(&mut socket,json!({"type":"sucp:publish","envelope":pending}))?;
+                                    emit(json!({"type":"logical_outbox_replayed","event_id":pending["event_id"]}));
+                                }
+                                journal_replayed_session=Some(active_session);
+                            }
+                        }
                         if session.active() && !sent_record {
                             let metadata=json!({
                                 "conversation_id":conversation,
@@ -197,7 +221,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 "event_type":"message","content_type":"text/plain; charset=utf-8",
                                 "created_at":now_ms()
                             });
-                            let record=session.encrypt_for_send(metadata,b"Rust client over real LINK")?;
+                            let record=session.queue_for_send(metadata,b"Rust client over real LINK")?;
                             let event_id=record["event_id"].clone();
                             send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
                             // Re-publish identical ciphertext/event_id. LINK must ACK as duplicate
