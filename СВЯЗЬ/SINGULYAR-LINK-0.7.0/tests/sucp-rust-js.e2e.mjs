@@ -61,9 +61,10 @@ try{
   const turnOnly=process.env.SUCP_ICE_POLICY==="relay";
   const iceServers=turnOnly
     ? [{
-        urls:[process.env.SUCP_ICE_URLS||"turn:127.0.0.1:3478?transport=udp"],
+        urls:process.env.SUCP_ICE_URLS||"turn:127.0.0.1:3478?transport=udp",
         username:process.env.SUCP_TURN_USERNAME||"singulyar-ci",
-        credential:process.env.SUCP_TURN_CREDENTIAL||"singulyar-ci-secret"
+        credential:process.env.SUCP_TURN_CREDENTIAL||"singulyar-ci-secret",
+        credentialType:"password"
       }]
     : [{urls:["stun:stun.l.google.com:19302"]}];
   await js.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({
@@ -167,6 +168,7 @@ try{
         const stats=await state.pc.getStats();
         return {device,signalingState:state.pc.signalingState,iceConnectionState:state.pc.iceConnectionState,
           connectionState:state.pc.connectionState,iceGatheringState:state.pc.iceGatheringState,
+          configuration:state.pc.getConfiguration(),
           localSdp:state.pc.localDescription?.sdp,remoteSdp:state.pc.remoteDescription?.sdp,
           candidates:[...stats.values()].filter(item=>["local-candidate","remote-candidate","candidate-pair"].includes(item.type))
             .map(item=>({type:item.type,candidateType:item.candidateType,state:item.state,nominated:item.nominated,
