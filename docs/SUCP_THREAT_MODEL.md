@@ -20,6 +20,7 @@
 | P-256 identity ECDH private key | Legacy static-ECDH traffic confidentiality compromised |
 | Ephemeral ECDH private key and session traffic keys | Current session confidentiality and integrity compromised |
 | Message plaintext and local inbox/outbox | User privacy and message integrity compromised |
+| Relay snapshot and mailbox metadata | Conversation graph, timing, identities and event history exposed; storage exhaustion |
 | Event IDs, sender/device IDs, conversation metadata | Correlation, replay and privacy leakage |
 | Rust identity seed and SQLite journal key | Device impersonation or local durable-store disclosure |
 | TURN credentials and signaling session | Relay abuse, resource exhaustion or connection manipulation |
@@ -29,11 +30,12 @@
 
 - **Browser application origin:** JavaScript, dependencies, service worker, DOM and browser extensions share a powerful execution boundary. Same-origin XSS can use non-extractable CryptoKeys even when it cannot export them.
 - **Browser IndexedDB:** persistent storage can be copied or modified outside the live origin. Non-extractable CryptoKey persistence reduces offline key extraction but is not a defense against a compromised runtime.
-- **LINK signaling/Relay service:** treated as an untrusted message carrier for application confidentiality. It may observe routing metadata, timing, sizes and connection relationships.
+- **LINK signaling/Relay service:** treated as an untrusted message carrier for application confidentiality. It may observe routing metadata, timing, sizes and connection relationships. The optional file-backed mailbox is memory-only by default unless `SUCP_STORE_PATH` is configured; its JSON snapshot is not application-layer encrypted, has no global quota/TTL, and must not be mistaken for production durability.
 - **TURN server:** forwards encrypted WebRTC packets. It must not be trusted with SUCP application plaintext; TURN credentials require rotation, quotas and abuse controls.
 - **Peer device:** the peer is not trusted until its identity fingerprint is verified through an independent channel. A fingerprint received only through the same relay is not independent verification.
 - **Native process and host:** environment variables, process memory, SQLite files, backups and logs are sensitive trust boundaries; production key management must not rely on ad-hoc plaintext environment handling.
 - **WebRTC media plane:** DTLS-SRTP protects transport hops, but an SFU or media intermediary can terminate media transport unless application-layer media E2EE is added.
+- **HTTP/TLS edge:** the Node app creates a plain HTTP server. Production HTTPS/WSS depends on a correctly configured external TLS terminator; direct external plaintext access must be blocked.
 
 ## Current controls evidenced in source/tests
 
@@ -62,6 +64,7 @@
 | Resource exhaustion / malicious peer | Input validation and some bounded protocol paths | Fuzzing, quotas, rate limits, allocation caps, connection limits and overload tests |
 | Device loss, disk corruption, backup theft | SQLite WAL and durable inbox/outbox | Encrypted backups, restore drills, corruption recovery, retention/compaction and key rotation |
 | TURN credential theft / relay abuse | Authenticated TURN test configuration | Short-lived credentials, rotation, quotas, monitoring, abuse detection and production secret storage |
+| Relay storage exhaustion / restart loss | Optional JSON snapshot; 500 events per conversation; generic WebSocket rate limit | Require `SUCP_STORE_PATH`; global byte/conversation quotas, TTL/retention, tighter SUCP publish/sync limits, encrypted backup/restore and corruption tests |
 
 ## Release-blocking security gates
 
@@ -69,6 +72,8 @@
 - [ ] Production forward-secrecy/ratchet profile; legacy static-ECDH mode disabled or explicitly restricted.
 - [ ] Authenticated group-key/epoch distribution, membership changes and rollback/recovery.
 - [ ] Browser XSS/CSP/dependency threat review; non-extractable keys are not treated as an XSS defense.
+- [ ] Relay store is configured as durable, encrypted at rest, quota-limited and recoverable; production cannot silently fall back to memory-only mode.
+- [ ] Server edge enforces HTTPS/WSS; per-SUCP publish/sync rate limits, global mailbox quotas and retention are tested.
 - [ ] Rust identity seed, journal key and TURN secrets managed through a production secret manager/KMS with rotation.
 - [ ] Authenticated WSS handshake tested with valid, expired, wrong-host and untrusted certificates.
 - [ ] Media E2EE/SFrame architecture and tests if group/SFU media is promised.
