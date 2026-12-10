@@ -24,6 +24,9 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   if (env.NODE_ENV === "production" && !sucpStorePath) {
     throw new Error("SUCP_STORE_PATH is required in production; refusing a memory-only SUCP mailbox");
   }
+  if (env.NODE_ENV === "production" && !env.SUCP_STORE_KEY) {
+    throw new Error("SUCP_STORE_KEY is required in production; refusing an unencrypted SUCP mailbox snapshot");
+  }
   const HISTORY = 60;
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
@@ -33,6 +36,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     maxTotalEvents: Number(env.SUCP_MAX_TOTAL_EVENTS || 10_000),
     maxTotalCiphertextBytes: Number(env.SUCP_MAX_CIPHERTEXT_BYTES || 536_870_912),
     retentionMs: Number(env.SUCP_RETENTION_MS || 2_592_000_000),
+    encryptionKey: env.SUCP_STORE_KEY || null,
     filePath: sucpStorePath
   });
   const sucpRooms = new Map(); // conversation_id -> joined LINK room (routing scope only)
