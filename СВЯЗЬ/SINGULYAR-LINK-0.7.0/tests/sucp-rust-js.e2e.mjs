@@ -150,7 +150,7 @@ try{
   await waitRust("peer_pinned");
   try { await waitRust("logical_queued"); }
   catch(error) {
-    const diagnostics=await js.evaluate(()=>({
+    const diagnostics=await js.evaluate(async()=>({
       status:document.querySelector("#sucpStatus")?.textContent,
       handshakeLog:window.__singulyarSUCP.__e2eHandshakeLog,
       handshakeError:window.__singulyarSUCP.__e2eHandshakeError,
