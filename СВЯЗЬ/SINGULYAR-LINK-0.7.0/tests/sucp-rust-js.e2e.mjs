@@ -170,14 +170,27 @@ try{
   await waitRust("webrtc_offer_sent");
   await waitRust("webrtc_datachannel_open");
   if(turnOnly){
-    const browserRelay=await js.evaluate(async()=>{
+    const selectedPair=await js.evaluate(async()=>{
       const peer=[...window.__singulyarSUCP.rtc.values()][0];
       const stats=await peer.pc.getStats();
-      return [...stats.values()].some(item=>item.type==="local-candidate"&&item.candidateType==="relay");
+      const transport=[...stats.values()].find(item=>item.type==="transport"&&item.selectedCandidatePairId);
+      const pair=transport&&stats.get(transport.selectedCandidatePairId);
+      const local=pair&&stats.get(pair.localCandidateId);
+      const remote=pair&&stats.get(pair.remoteCandidateId);
+      return {
+        state:pair?.state,nominated:pair?.nominated,
+        localType:local?.candidateType,remoteType:remote?.candidateType
+      };
     });
-    check(browserRelay,"browser gathered a real TURN relay candidate under relay-only ICE policy");
+    check(selectedPair.state==="succeeded"&&selectedPair.nominated===true&&
+      selectedPair.localType==="relay"&&selectedPair.remoteType==="relay",
+      "browser selected and nominated a real TURN-to-TURN candidate pair under relay-only ICE policy");
     check(rustEvents.some(event=>event.type==="webrtc_local_candidate"&&event.candidate?.includes(" typ relay")),
       "native Rust peer gathered a real TURN relay candidate");
+    check(rustEvents.some(event=>event.type==="webrtc_remote_candidate_applied"&&event.candidate?.includes(" typ relay")),
+      "native Rust peer applied the browser's real TURN relay candidate");
+    check(rustEvents.some(event=>event.type==="webrtc_ice_state"&&event.state==="Connected"),
+      "native Rust ICE reached Connected over relay-only transport");
   }
   const queued=await waitRust("logical_queued");
   check(!!queued.event_id&&!!queued.ciphertext&&!!queued.session_id,
