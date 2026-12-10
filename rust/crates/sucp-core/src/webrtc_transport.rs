@@ -53,6 +53,19 @@ impl WebRtcDataChannel {
         }]
     }
 
+    /// coturn REST API credential: base64(HMAC-SHA1(secret, username)) with
+    /// username = unix expiry. The operator control plane issues short-lived
+    /// credentials; the native peer consumes the same format the browser does,
+    /// so infrastructure stays a replaceable operator resource on both runtimes.
+    pub fn turn_rest_credential(secret: &str, username: &str) -> String {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        use hmac::{Hmac, Mac};
+        type HmacSha1 = Hmac<sha1::Sha1>;
+        let mut mac = HmacSha1::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
+        mac.update(username.as_bytes());
+        STANDARD.encode(mac.finalize().into_bytes())
+    }
+
     pub async fn new() -> Result<Self, webrtc::Error> {
         Self::new_with_ice_servers(Self::ice_servers_from_env()).await
     }
@@ -320,5 +333,20 @@ mod tests {
 
         alice.close().await.expect("close alice");
         bob.close().await.expect("close bob");
+    }
+
+    // Креды coturn REST API, которые выдаёт control-plane LINK-сервера, и которые
+    // потребляет нативный пир, вычисляются одинаково (вектор из JS-теста на node:crypto).
+    #[test]
+    fn turn_rest_credentials_match_coturn_format_and_control_plane() {
+        assert_eq!(
+            WebRtcDataChannel::turn_rest_credential("test-secret", "1796903805"),
+            "Fs9ZkUUfMHrbnlFxHlh/14pZDpc="
+        );
+        // Другой секрет/пользователь — другая подпись (не коллизирует).
+        assert_ne!(
+            WebRtcDataChannel::turn_rest_credential("test-secret", "1796903806"),
+            "Fs9ZkUUfMHrbnlFxHlh/14pZDpc="
+        );
     }
 }

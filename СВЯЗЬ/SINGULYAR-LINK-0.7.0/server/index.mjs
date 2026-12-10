@@ -27,8 +27,24 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const sucp = createSUCPStore({ maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500), filePath: sucpStorePath });
   const sucpRooms = new Map(); // conversation_id -> joined LINK room (routing scope only)
 
-  const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
-  if (env.TURN_URL) iceServers.push({ urls: env.TURN_URL.split(","), username: env.TURN_USER, credential: env.TURN_PASS });
+  // TURN как заменяемый компонент оператора: секрет остаётся у control-plane, клиент
+  // получает только короткоживущие креды формата coturn REST API — username=<expiry>,
+  // credential=base64(HMAC-SHA1(secret, username)). Без SUCP_TURN_SECRET сохраняется
+  // прежняя статическая пара TURN_USER/TURN_PASS.
+  const TURN_TTL_SECONDS=Number(env.SUCP_TURN_TTL || 3600);
+  const buildIceServers=()=>{
+    const iceServers=[{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
+    if (env.TURN_URL){
+      if (env.SUCP_TURN_SECRET){
+        const username=String(Math.floor(Date.now()/1000)+TURN_TTL_SECONDS);
+        iceServers.push({ urls: env.TURN_URL.split(","), username,
+          credential: crypto.createHmac("sha1",env.SUCP_TURN_SECRET).update(username).digest("base64") });
+      } else {
+        iceServers.push({ urls: env.TURN_URL.split(","), username: env.TURN_USER, credential: env.TURN_PASS });
+      }
+    }
+    return iceServers;
+  };
 
   const getRoom = id => {
     let r = rooms.get(id);
@@ -74,7 +90,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     }
     if (url.pathname === "/config") {
       res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
-      return res.end(JSON.stringify({ iceServers, bridges: bridges.map(b => b.type) }));
+      return res.end(JSON.stringify({ iceServers: buildIceServers(), bridges: bridges.map(b => b.type) }));
     }
     if (url.pathname === "/api/platforms") {
       res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
