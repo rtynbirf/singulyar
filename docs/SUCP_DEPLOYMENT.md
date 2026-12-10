@@ -39,6 +39,14 @@ The backup tool validates the AES-256-GCM authentication tag before publishing t
 npm run sucp:restore -- /secure-backups/singulyar/mailbox-20261210T120000Z.json.enc /data/sucp/mailbox.json
 ```
 
+Generate and rotate timestamped local backups (default retention: 24 newest generations):
+
+```sh
+SUCP_BACKUP_DIR=/secure-backups/singulyar SUCP_BACKUP_KEEP=24 npm run sucp:backup:rotate
+```
+
+Run that command from a scheduler (for example, hourly cron). The rotation tool verifies each encrypted snapshot and prunes only older files matching its own backup naming scheme. Mount `SUCP_BACKUP_DIR` on a separate persistent volume and replicate it to an independent failure domain; local rotation alone is not offsite backup.
+
 Restore validates the backup with the supplied key before atomically replacing the target and refuses to run while the target mailbox writer lock exists. Stop the LINK service first. This is a local filesystem backup/restore primitive, not offsite replication, scheduled backup, retention policy for backup generations, KMS key rotation or a rehearsed disaster-recovery service. Replicate the encrypted backup to an independent failure domain and test recovery before production use.
 
 Configure TURN through `TURN_URL`, `TURN_USER`, and `TURN_PASS`. Keep credentials in the deployment secret manager; do not bake them into the image. Native client secrets such as identity seed and journal key are separate from server configuration.
@@ -46,7 +54,7 @@ Configure TURN through `TURN_URL`, `TURN_USER`, and `TURN_PASS`. Keep credential
 ## Known limitations
 
 - Relay snapshots are encrypted with AES-256-GCM when `SUCP_STORE_KEY` is configured; production startup requires this key. Key loss means mailbox loss. Key rotation and managed KMS integration are not implemented.
-- A persistent volume is required. Global conversation/event/ciphertext quotas and TTL pruning are implemented. Production uses an exclusive single-writer lock file; after an unclean crash an operator must verify the old process is gone and remove the stale lock. A verified encrypted local backup/restore helper is available, but offsite replication, scheduled generations, corruption recovery, distributed multi-host locking, filesystem durability and disaster-recovery drills are not yet production-validated.
+- A persistent volume is required. Global conversation/event/ciphertext quotas and TTL pruning are implemented. Production uses an exclusive single-writer lock file; graceful SIGTERM/SIGINT removes it, while an unclean crash requires manual stale-lock verification/removal. Verified encrypted local backup/restore and timestamped rotation are implemented; offsite replication, scheduled-job monitoring, corruption recovery, distributed multi-host locking, filesystem durability and disaster-recovery drills remain unvalidated.
 - The production startup guard, WSS-only CSP, HSTS and SUCP publish/sync rate limits are in PR #175; exact-head CI must pass before these are treated as accepted.
 - The image health check verifies only `/health`; it does not prove TURN, DataChannel, media or store durability.
 - This packaging target is not a substitute for live TLS certificate tests, independent cryptographic audit, real-device tests, load tests or production operations review.

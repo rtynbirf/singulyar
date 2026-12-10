@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createSUCPStore } from "../server/sucp/store.mjs";
-import { backupSUCPMailbox, restoreSUCPMailbox } from "../server/sucp/snapshot-tools.mjs";
+import { backupSUCPMailbox, restoreSUCPMailbox, rotateSUCPBackups } from "../server/sucp/snapshot-tools.mjs";
 
 const envelope = {
   protocol: "sucp", version: 1,
@@ -186,6 +186,29 @@ test("SUCP mailbox migrates a legacy plaintext snapshot when an encryption key i
   const migrated = JSON.parse(fs.readFileSync(filePath, "utf8"));
   assert.equal(migrated.version, 2);
   assert.equal(JSON.stringify(migrated).includes(envelope.ciphertext), false);
+});
+
+test("SUCP backup rotation keeps the newest verified encrypted generations", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-rotate-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const key = Buffer.alloc(32, 15).toString("base64");
+  const sourcePath = path.join(dir, "live", "mailbox.json");
+  const backupDir = path.join(dir, "backups");
+  const source = createSUCPStore({ filePath: sourcePath, encryptionKey: key });
+  assert.equal(source.publish(envelope).ok, true);
+
+  const first = rotateSUCPBackups({ sourcePath, backupDir, encryptionKey: key, keepCount: 2, now: new Date("2026-12-10T01:00:00.000Z") });
+  const second = rotateSUCPBackups({ sourcePath, backupDir, encryptionKey: key, keepCount: 2, now: new Date("2026-12-10T02:00:00.000Z") });
+  const third = rotateSUCPBackups({ sourcePath, backupDir, encryptionKey: key, keepCount: 2, now: new Date("2026-12-10T03:00:00.000Z") });
+  const files = fs.readdirSync(backupDir).sort();
+  assert.equal(files.length, 2);
+  assert.equal(files.includes(path.basename(first)), false);
+  assert.equal(files.includes(path.basename(second)), true);
+  assert.equal(files.includes(path.basename(third)), true);
+  for (const file of files) {
+    const restored = createSUCPStore({ filePath: path.join(backupDir, file), encryptionKey: key });
+    assert.equal(restored.sync(envelope.conversation_id).length, 1);
+  }
 });
 
 test("encrypted SUCP restore refuses to replace a mailbox held by a live writer", t => {

@@ -66,6 +66,31 @@ export function restoreSUCPMailbox({ backupPath, targetPath, encryptionKey }) {
   return atomicCopyEncryptedSnapshot(backupPath, targetPath, encryptionKey, { overwrite: true });
 }
 
+
+/**
+ * Create a timestamped verified backup and retain the newest keepCount files.
+ * The destination directory should be a separate persistent volume and
+ * replicated to an independent failure domain by the deployment.
+ */
+export function rotateSUCPBackups({ sourcePath, backupDir, encryptionKey, keepCount = 24, now = new Date() }) {
+  if (!Number.isSafeInteger(keepCount) || keepCount < 1) throw new TypeError("keepCount must be a positive safe integer");
+  if (!backupDir) throw new TypeError("backupDir is required");
+  fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+  const timestamp = now.toISOString().replace(/:/g, "-").replace(".", "-");
+  const backupPath = path.join(
+    backupDir,
+    `sucp-mailbox-${timestamp}-${randomBytes(4).toString("hex")}.json.enc`
+  );
+  backupSUCPMailbox({ sourcePath, backupPath, encryptionKey });
+  const pattern = /^sucp-mailbox-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[a-f0-9]{8}\.json\.enc$/;
+  const backups = fs.readdirSync(backupDir).filter(name => pattern.test(name)).sort();
+  for (const stale of backups.slice(0, Math.max(0, backups.length - keepCount))) {
+    fs.unlinkSync(path.join(backupDir, stale));
+  }
+  fsyncDirectory(backupDir);
+  return backupPath;
+}
+
 function main() {
   const [command, first, second] = process.argv.slice(2);
   const encryptionKey = process.env.SUCP_STORE_KEY;
@@ -79,6 +104,16 @@ function main() {
     process.stdout.write(`Encrypted SUCP backup verified: ${result}\n`);
     return;
   }
+  if (command === "rotate") {
+    const result = rotateSUCPBackups({
+      sourcePath: process.env.SUCP_STORE_PATH,
+      backupDir: process.env.SUCP_BACKUP_DIR,
+      encryptionKey,
+      keepCount: Number(process.env.SUCP_BACKUP_KEEP || 24)
+    });
+    process.stdout.write(`Encrypted SUCP backup generation verified: ${result}\n`);
+    return;
+  }
   if (command === "restore" && first) {
     const result = restoreSUCPMailbox({
       backupPath: first,
@@ -88,7 +123,7 @@ function main() {
     process.stdout.write(`Encrypted SUCP snapshot restored: ${result}\n`);
     return;
   }
-  throw new Error("Usage: node server/sucp/snapshot-tools.mjs backup <backup-path> | restore <backup-path> [target-path]");
+  throw new Error("Usage: node server/sucp/snapshot-tools.mjs backup <backup-path> | rotate | restore <backup-path> [target-path]");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
