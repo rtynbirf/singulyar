@@ -386,7 +386,16 @@ class SUCPClient {
     const previous=this.mediaStreams.get(peerDevice);
     this.mediaStreams.set(peerDevice,stream);
     let state=this.rtc.get(peerDevice);
-    if(!state){await this.startRtc(peer);state=this.rtc.get(peerDevice);}
+    if(!state && this.device.localeCompare(peer.device)<0){
+      await this.startRtc(peer);state=this.rtc.get(peerDevice);
+    }
+    if(!state && this.device.localeCompare(peer.device)>0){
+      // The deterministic offerer owns SDP creation. Keep local tracks ready;
+      // the incoming offer path adds them before creating the answer.
+      this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"renegotiate-request"}}});
+      this.status("SUCP · медиатрек готов; ожидается SDP offer собеседника");
+      return stream;
+    }
     if(!state)throw new Error("WebRTC negotiation could not be started");
     state.mediaSenders??=new Map();
     for(const track of stream.getTracks()){
