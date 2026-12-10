@@ -108,6 +108,7 @@ export function createSUCPStore({
     } catch { /* Some platforms do not permit fsync on directory handles. */ }
     persistError = null;
   }
+  let needsRetentionRewrite = false;
   if (filePath && fs.existsSync(filePath)) {
     const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
     let saved = raw;
@@ -143,6 +144,7 @@ export function createSUCPStore({
         x && Number.isSafeInteger(x.cursor) && !validateEnvelope(x.envelope) &&
         !(Number.isSafeInteger(x.accepted_at) && now - x.accepted_at >= retentionMs)
       ).slice(-maxPerConversation);
+      if (valid.length !== items.length) needsRetentionRewrite = true;
       if (!valid.length) continue;
       if (!knownConversations.has(conversationId) && knownConversations.size >= maxConversations) throw new Error("SUCP mailbox snapshot exceeds conversation quota");
       const copied = valid.map(x => structuredClone(x));
@@ -156,6 +158,15 @@ export function createSUCPStore({
       }
       conversations.set(conversationId, copied);
       knownConversations.add(conversationId);
+    }
+    // A binding without retained events is stale: it must not consume the
+    // global conversation quota or survive a retention sweep/restart.
+    for (const conversationId of [...bindings.keys()]) {
+      if (!conversations.has(conversationId)) {
+        bindings.delete(conversationId);
+        knownConversations.delete(conversationId);
+        needsRetentionRewrite = true;
+      }
     }
   }
 
@@ -187,7 +198,8 @@ export function createSUCPStore({
       totalCiphertextBytes -= itemBytes(item);
       if (!list.length) {
         conversations.delete(conversationId);
-        if (!bindings.has(conversationId)) knownConversations.delete(conversationId);
+        bindings.delete(conversationId);
+        knownConversations.delete(conversationId);
       }
     }
     try {
@@ -208,7 +220,7 @@ export function createSUCPStore({
   }
 
   pruneExpired();
-  if (needsEncryptionMigration) persist();
+  if (needsEncryptionMigration || needsRetentionRewrite) persist();
 
   function bindRoom(conversationId, roomId) {
     if (!ID.test(conversationId || "") || !/^[A-Z0-9_-]{6,32}$/.test(roomId || "")) return false;
