@@ -132,7 +132,7 @@ Candidate SHA: `dded7b513a504a91a56aeecacb616bcedac04640`
 - [ ] Independent cryptographic review completed; findings triaged and critical/high findings closed.
 - [ ] Production profile provides reviewed forward secrecy and key rotation/recovery; legacy static-ECDH profile is either removed or explicitly prohibited for sensitive use.
 - [ ] Group epoch changes are authenticated, persisted and crash-recoverable.
-- [ ] Browser identity private keys are stored as non-extractable CryptoKeys or encrypted at rest with a separately protected key; plaintext private JWK persistence is removed (remediation committed; CI acceptance pending).
+- [x] Browser identity private JWKs are migrated to non-extractable WebCrypto CryptoKeys and browser E2E confirms persistence (API-level non-exportability only; this does not prove raw IndexedDB/profile encryption or XSS resistance).
 - [ ] Identity pinning, identity-change warnings, key rotation and revocation are tested.
 - [ ] SBOM, dependency scanning, fuzzing and abuse/rate-limit controls meet release policy.
 
@@ -153,8 +153,8 @@ Candidate SHA: `dded7b513a504a91a56aeecacb616bcedac04640`
 
 ### Operations and release
 - [ ] Native signaling uses authenticated TLS/WSS; rustls support is committed, but a live certificate-validated WSS handshake and negative certificate tests are still required.
-- [ ] `SUCP_STORE_PATH` is mandatory in production (guard implemented; CI pending); restart preserves mailbox contents on a durable volume; encrypted backup/restore and corruption recovery are exercised.
-- [ ] Relay mailbox global conversation/event/ciphertext quotas and per-connection publish/sync limits are implemented (exact-head CI pending); TTL/retention is implemented with a 30-day default and configurable `SUCP_RETENTION_MS` (exact-head CI pending); backup/restore and corruption recovery remain open.
+- [ ] `SUCP_STORE_PATH` production guard and image build passed in SUCP run #186; the newer `SUCP_STORE_KEY` mandatory guard and AES-256-GCM snapshot encryption are implemented but await exact-head CI. Durable-volume restart, encrypted backup/restore and corruption recovery remain unproven.
+- [ ] Relay mailbox global conversation/event/ciphertext quotas, rollback-safe eviction, per-connection publish/sync limits, and 30-day default TTL pruning are implemented in code; exact-head CI is pending. Backup/restore, corruption recovery and multi-process behavior remain open.
 - [ ] Public traffic is HTTPS/WSS only behind a correctly configured TLS proxy (production CSP WSS-only and HSTS implemented; CI pending); plaintext external HTTP/WebSocket is rejected at the edge.
 - [ ] Production infrastructure is reproducible and secrets are managed/rotated outside source control.
 - [ ] Health checks, SLOs, dashboards, alerts and privacy-safe observability are operational.
