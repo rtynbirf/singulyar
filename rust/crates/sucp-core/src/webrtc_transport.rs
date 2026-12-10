@@ -151,3 +151,83 @@ impl WebRtcDataChannel {
 
     pub fn peer_connection(&self) -> Arc<RTCPeerConnection> { self.peer.clone() }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::time::Duration;
+
+    // This exercises two independent native RTCPeerConnections, not a mocked
+    // channel. SDP and trickled ICE are exchanged exactly as LINK transports them.
+    #[tokio::test]
+    async fn native_loopback_datachannel_exchanges_encrypted_sucp_records() {
+        let mut alice = WebRtcDataChannel::new().await.expect("alice peer");
+        let mut bob = WebRtcDataChannel::new().await.expect("bob peer");
+
+        let offer = alice.create_offer_channel().await.expect("create offer");
+        let answer = bob.accept_offer(offer).await.expect("accept offer");
+        alice.accept_answer(answer).await.expect("accept answer");
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        let mut alice_open = false;
+        let mut bob_open = false;
+        while !(alice_open && bob_open) {
+            tokio::select! {
+                event = alice.next_event() => match event.expect("alice event stream") {
+                    WebRtcEvent::IceCandidate(candidate) => bob.add_ice_candidate(candidate).await.expect("deliver ICE to bob"),
+                    WebRtcEvent::DataChannelOpen => alice_open = true,
+                    other => panic!("unexpected alice event before channel open: {other:?}"),
+                },
+                event = bob.next_event() => match event.expect("bob event stream") {
+                    WebRtcEvent::IceCandidate(candidate) => alice.add_ice_candidate(candidate).await.expect("deliver ICE to alice"),
+                    WebRtcEvent::DataChannelOpen => bob_open = true,
+                    other => panic!("unexpected bob event before channel open: {other:?}"),
+                },
+                _ = tokio::time::sleep_until(deadline) => panic!("native WebRTC DataChannel did not open; alice={:?}, bob={:?}", alice.connection_state(), bob.connection_state()),
+            }
+        }
+
+        let alice_record = json!({
+            "protocol": "sucp-session",
+            "event_id": "evt_native_alice_001",
+            "session_id": "session_native_loopback",
+            "nonce": "AAECAwQFBgcICQoL",
+            "ciphertext": "authenticated-ciphertext-alice"
+        });
+        alice.send_sucp_record(&alice_record).await.expect("alice sends encrypted record");
+
+        let received_by_bob = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if let Some(WebRtcEvent::Data(bytes)) = bob.next_event().await {
+                    break serde_json::from_slice::<serde_json::Value>(&bytes).expect("record JSON");
+                }
+            }
+        }).await.expect("bob receives record");
+        assert_eq!(received_by_bob, alice_record);
+        assert!(received_by_bob.get("plaintext").is_none());
+
+        let bob_record = json!({
+            "protocol": "sucp-session",
+            "event_id": "evt_native_bob_001",
+            "session_id": "session_native_loopback",
+            "nonce": "Dw4PEBESExQVFhcY",
+            "ciphertext": "authenticated-ciphertext-bob"
+        });
+        bob.send_sucp_record(&bob_record).await.expect("bob sends encrypted record");
+
+        let received_by_alice = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if let Some(WebRtcEvent::Data(bytes)) = alice.next_event().await {
+                    break serde_json::from_slice::<serde_json::Value>(&bytes).expect("record JSON");
+                }
+            }
+        }).await.expect("alice receives record");
+        assert_eq!(received_by_alice, bob_record);
+        assert!(received_by_alice.get("plaintext").is_none());
+
+        alice.close().await.expect("close alice");
+        bob.close().await.expect("close bob");
+    }
+}
