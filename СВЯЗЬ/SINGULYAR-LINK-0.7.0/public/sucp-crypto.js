@@ -189,8 +189,8 @@ const sessionNonce = async (sessionId, seq) => {
   if (!Number.isSafeInteger(seq) || seq < 0 || seq > 0xffffffff) throw new Error("SUCP sequence exhausted; re-handshake required");
   const nonce = new Uint8Array(12);
   const prefix = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(sessionId)));
-  nonce.set(prefix.subarray(0,4),0);
-  new DataView(nonce.buffer).setBigUint64(4, BigInt(seq), false);
+  nonce.set(prefix.subarray(0,8),0);
+  new DataView(nonce.buffer).setUint32(8, seq, false);
   return nonce;
 };
 export async function encryptSessionRecord(session, metadata, plaintext) {

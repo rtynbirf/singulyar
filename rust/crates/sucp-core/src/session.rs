@@ -398,8 +398,8 @@ impl Session {
         let aad = crate::canonical_json(&header).map_err(|_| SessionError::InvalidMessage)?;
         let mut nonce = [0u8;12];
         let nonce_prefix = Sha256::digest(sid.as_bytes());
-        nonce[..4].copy_from_slice(&nonce_prefix[..4]);
-        nonce[4..].copy_from_slice(&(sequence as u64).to_be_bytes());
+        nonce[..8].copy_from_slice(&nonce_prefix[..8]);
+        nonce[8..].copy_from_slice(&sequence.to_be_bytes());
         let key = self.tx_key.as_ref().ok_or(SessionError::State)?;
         let ciphertext = aes256gcm_encrypt(key,&nonce,aad.as_bytes(),plaintext)?;
         self.tx_sequence = self.tx_sequence.checked_add(1).ok_or(SessionError::State)?;
@@ -424,8 +424,8 @@ impl Session {
         if self.rx_seen.contains(&sequence) { return Err(SessionError::Authentication); }
         let mut nonce = [0u8;12];
         let nonce_prefix = Sha256::digest(record["session_id"].as_str().ok_or(SessionError::InvalidMessage)?.as_bytes());
-        nonce[..4].copy_from_slice(&nonce_prefix[..4]);
-        nonce[4..].copy_from_slice(&(sequence as u64).to_be_bytes());
+        nonce[..8].copy_from_slice(&nonce_prefix[..8]);
+        nonce[8..].copy_from_slice(&sequence.to_be_bytes());
         let supplied_nonce = STANDARD.decode(record["nonce"].as_str().ok_or(SessionError::InvalidMessage)?)
             .map_err(|_| SessionError::InvalidMessage)?;
         if supplied_nonce.as_slice() != nonce { return Err(SessionError::Authentication); }
