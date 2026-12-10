@@ -111,7 +111,18 @@ impl DeliveryStore {
                 UNIQUE(session_id, epoch, direction, sequence)
              );
              CREATE INDEX IF NOT EXISTS logical_outbox_pending ON logical_outbox(acknowledged, event_id);
-             CREATE INDEX IF NOT EXISTS outbox_attempts_pending ON outbox_attempts(acknowledged, event_id);"
+             CREATE INDEX IF NOT EXISTS outbox_attempts_pending ON outbox_attempts(acknowledged, event_id);
+             CREATE TABLE IF NOT EXISTS application_effects (
+                event_id TEXT PRIMARY KEY NOT NULL REFERENCES inbox(event_id),
+                nonce BLOB NOT NULL CHECK(length(nonce) = 12),
+                protected_payload BLOB NOT NULL,
+                state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','leased','completed')),
+                lease_owner TEXT,
+                lease_until_ms INTEGER,
+                attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0)
+             );
+             CREATE INDEX IF NOT EXISTS application_effects_pending
+                ON application_effects(state, lease_until_ms);"
         )?;
         Ok(Self { connection })
     }
@@ -189,6 +200,97 @@ impl DeliveryStore {
         )?;
         tx.commit()?;
         Ok(changed == 1)
+    }
+
+    /// Atomically persist an accepted inbox record and its locally encrypted
+    /// application-effect payload. A crash cannot leave an accepted inbox item
+    /// without a recoverable effect record.
+    pub fn accept_inbox_with_effect(
+        &mut self, event_id: &str, session_id: &str, epoch: u32,
+        direction: Direction, sequence: u32, payload: &str,
+        effect_nonce: &[u8; 12], protected_effect: &[u8],
+    ) -> Result<bool, StoreError> {
+        validate_identifier(event_id)?;
+        validate_identifier(session_id)?;
+        serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
+        if protected_effect.is_empty() { return Err(StoreError::InvalidPayload); }
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed = tx.execute(
+            "INSERT OR IGNORE INTO inbox(event_id,session_id,epoch,direction,sequence,payload)
+             VALUES(?1,?2,?3,?4,?5,?6)",
+            params![event_id, session_id, epoch, direction.as_str(), sequence, payload],
+        )?;
+        if changed == 1 {
+            tx.execute(
+                "INSERT INTO application_effects(event_id,nonce,protected_payload)
+                 VALUES(?1,?2,?3)",
+                params![event_id, effect_nonce.as_slice(), protected_effect],
+            )?;
+        }
+        tx.commit()?;
+        Ok(changed == 1)
+    }
+
+    /// Lease an effect for one worker. Expired leases are reclaimable after a
+    /// crash. The downstream effect MUST use event_id as its idempotency key:
+    /// a crash after the external commit but before complete() can cause retry.
+    pub fn claim_application_effect(
+        &mut self, event_id: &str, worker_id: &str, now_ms: u64, lease_ms: u64,
+    ) -> Result<Option<(Vec<u8>, Vec<u8>)>, StoreError> {
+        validate_identifier(event_id)?;
+        validate_identifier(worker_id)?;
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed = tx.execute(
+            "UPDATE application_effects
+             SET state='leased', lease_owner=?2, lease_until_ms=?3, attempts=attempts+1
+             WHERE event_id=?1 AND state!='completed'
+               AND (state='pending' OR lease_until_ms IS NULL OR lease_until_ms<=?4)",
+            params![event_id, worker_id, now_ms.saturating_add(lease_ms), now_ms],
+        )?;
+        let result = if changed == 1 {
+            Some(tx.query_row(
+                "SELECT nonce,protected_payload FROM application_effects
+                 WHERE event_id=?1 AND lease_owner=?2 AND state='leased'",
+                params![event_id, worker_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?)
+        } else { None };
+        tx.commit()?;
+        Ok(result)
+    }
+
+    pub fn complete_application_effect(
+        &mut self, event_id: &str, worker_id: &str,
+    ) -> Result<bool, StoreError> {
+        validate_identifier(event_id)?;
+        validate_identifier(worker_id)?;
+        let changed = self.connection.execute(
+            "UPDATE application_effects SET state='completed',lease_owner=NULL,lease_until_ms=NULL
+             WHERE event_id=?1 AND state='leased' AND lease_owner=?2",
+            params![event_id, worker_id],
+        )?;
+        Ok(changed == 1)
+    }
+
+    pub fn release_application_effect(
+        &mut self, event_id: &str, worker_id: &str,
+    ) -> Result<bool, StoreError> {
+        validate_identifier(event_id)?;
+        validate_identifier(worker_id)?;
+        let changed = self.connection.execute(
+            "UPDATE application_effects SET state='pending',lease_owner=NULL,lease_until_ms=NULL
+             WHERE event_id=?1 AND state='leased' AND lease_owner=?2",
+            params![event_id, worker_id],
+        )?;
+        Ok(changed == 1)
+    }
+
+    pub fn pending_application_effects(&self) -> Result<Vec<String>, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT event_id FROM application_effects WHERE state!='completed' ORDER BY rowid"
+        )?;
+        let rows = statement.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
     /// Persist an encrypted envelope before attempting network transmission.
@@ -416,6 +518,29 @@ mod tests {
         assert_eq!(pending[0].3.as_slice(),b"protected bytes");
         drop(recovered);
         let _=std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn application_effect_leases_recover_after_crash_and_complete_once() {
+        let path = db_path("effects");
+        let mut store = setup(&path);
+        let payload = r#"{"ciphertext":"AA=="}"#;
+        assert!(store.accept_inbox_with_effect(
+            "evt_effect_1", "session_restart_test", 0, Direction::BToA, 7,
+            payload, &[9u8;12], b"locally-encrypted-effect",
+        ).unwrap());
+        assert!(!store.accept_inbox_with_effect(
+            "evt_effect_1", "session_restart_test", 0, Direction::BToA, 7,
+            payload, &[9u8;12], b"locally-encrypted-effect",
+        ).unwrap());
+        assert!(store.claim_application_effect("evt_effect_1","worker-a",100,50).unwrap().is_some());
+        assert!(store.claim_application_effect("evt_effect_1","worker-b",120,50).unwrap().is_none());
+        assert!(store.claim_application_effect("evt_effect_1","worker-b",151,50).unwrap().is_some());
+        assert!(!store.complete_application_effect("evt_effect_1","worker-a").unwrap());
+        assert!(store.complete_application_effect("evt_effect_1","worker-b").unwrap());
+        assert!(store.claim_application_effect("evt_effect_1","worker-c",500,50).unwrap().is_none());
+        drop(store);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

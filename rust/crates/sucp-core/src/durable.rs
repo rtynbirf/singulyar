@@ -166,10 +166,56 @@ impl DurableLinkSession {
             _ => return Err(DurableError::InvalidRecord),
         };
         let payload = serde_json::to_string(record).map_err(|_| DurableError::InvalidRecord)?;
-        let accepted = self.store.accept_inbox(
-            event_id, session_id, epoch, direction, sequence, &payload,
-        )?;
+        let accepted = if let Some(key) = self.journal_key {
+            let mut nonce = [0u8; 12];
+            OsRng.fill_bytes(&mut nonce);
+            let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| DurableError::InvalidRecord)?;
+            let protected = cipher.encrypt(
+                Nonce::from_slice(&nonce),
+                Payload { msg: &plaintext, aad: event_id.as_bytes() },
+            ).map_err(|_| DurableError::InvalidRecord)?;
+            self.store.accept_inbox_with_effect(
+                event_id, session_id, epoch, direction, sequence, &payload, &nonce, &protected,
+            )?
+        } else {
+            self.store.accept_inbox(event_id, session_id, epoch, direction, sequence, &payload)?
+        };
         Ok(if accepted { Some(plaintext) } else { None })
+    }
+
+    /// Recover a previously accepted application effect after restart. The
+    /// plaintext is decrypted from the local AEAD-protected effect journal.
+    /// Pass event_id unchanged to the external sink as its idempotency key.
+    pub fn claim_application_effect(
+        &mut self, event_id: &str, worker_id: &str, now_ms: u64, lease_ms: u64,
+    ) -> Result<Option<Vec<u8>>, DurableError> {
+        let key = self.journal_key.ok_or(DurableError::InvalidRecord)?;
+        let Some((nonce, protected)) = self.store.claim_application_effect(
+            event_id, worker_id, now_ms, lease_ms,
+        )? else { return Ok(None); };
+        let nonce: [u8; 12] = nonce.try_into().map_err(|_| DurableError::InvalidRecord)?;
+        let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| DurableError::InvalidRecord)?;
+        let plaintext = cipher.decrypt(
+            Nonce::from_slice(&nonce),
+            Payload { msg: &protected, aad: event_id.as_bytes() },
+        ).map_err(|_| DurableError::InvalidRecord)?;
+        Ok(Some(plaintext))
+    }
+
+    pub fn complete_application_effect(
+        &mut self, event_id: &str, worker_id: &str,
+    ) -> Result<bool, DurableError> {
+        Ok(self.store.complete_application_effect(event_id, worker_id)?)
+    }
+
+    pub fn release_application_effect(
+        &mut self, event_id: &str, worker_id: &str,
+    ) -> Result<bool, DurableError> {
+        Ok(self.store.release_application_effect(event_id, worker_id)?)
+    }
+
+    pub fn pending_application_effects(&self) -> Result<Vec<String>, DurableError> {
+        Ok(self.store.pending_application_effects()?)
     }
 
     pub fn acknowledge(&mut self, event_id: &str) -> Result<bool, DurableError> {

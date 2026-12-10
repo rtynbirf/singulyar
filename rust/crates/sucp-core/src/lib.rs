@@ -6,6 +6,8 @@ pub mod session;
 pub mod link;
 pub mod store;
 pub mod durable;
+pub mod epoch;
+pub mod webrtc_transport;
 
 use std::collections::{HashSet, VecDeque};
 use std::fmt;
