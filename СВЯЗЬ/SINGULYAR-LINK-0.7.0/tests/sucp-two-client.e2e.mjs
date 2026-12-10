@@ -6,6 +6,7 @@ import { createApp } from "../server/index.mjs";
 const require = createRequire(import.meta.url);
 const pw = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const engine = process.env.SG_ENGINE || "chromium";
+const identityWaitTimeout = engine === "webkit" ? 30000 : 15000;
 const browser = await pw[engine].launch({ headless: true });
 const app = createApp({ bridgesConfig: [], env: { STUN_URL: "stun:127.0.0.1:9" } });
 let port;
@@ -55,7 +56,6 @@ try {
   await alice.waitForSelector("#view-room:not(.hidden)");
   await waitFor(alice, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "Alice SUCP identity and LINK route initialized", identityWaitTimeout);
 
-  const identityWaitTimeout = engine === "webkit" ? 30000 : 15000;
   const invite = await alice.evaluate(() => location.href);
   check(/[?&]r=[A-Z0-9]{10}/.test(invite), "real LINK invite URL generated");
   const bob = await isolatedPage("bob");
