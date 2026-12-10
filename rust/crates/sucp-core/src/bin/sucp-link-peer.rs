@@ -216,7 +216,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                                     let replay_session=pending["session_id"].as_str().unwrap_or("").to_owned();
                                     send(&mut socket,json!({"type":"sucp:publish","envelope":pending.clone()}))?;
                                     if std::env::var("SUCP_TEST_DUPLICATE_REPLAY").as_deref()==Ok("1") {
-                                        send(&mut socket,json!({"type":"sucp:publish","envelope":pending}))?;
+                                        send(&mut socket,json!({"type":"sucp:publish","envelope":pending.clone()}))?;
                                     }
                                     replayed_event_ids.insert(event_id.clone());
                                     emit(json!({"type":"logical_outbox_replayed","event_id":event_id,
