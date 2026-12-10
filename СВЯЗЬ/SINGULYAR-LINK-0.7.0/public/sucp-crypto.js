@@ -39,6 +39,37 @@ function unb64(s) {
   const raw = atob(s);
   return Uint8Array.from(raw, c => c.charCodeAt(0));
 }
+
+const isCryptoKey = value => value && typeof value === "object"
+  && ["private", "public", "secret"].includes(value.type)
+  && typeof value.extractable === "boolean"
+  && value.algorithm && Array.isArray(value.usages);
+
+async function nonExtractablePrivateKey(value, algorithm, usages) {
+  if (isCryptoKey(value)) {
+    if (value.type !== "private" || value.algorithm.name !== algorithm.name) {
+      throw new Error("Unexpected private CryptoKey type");
+    }
+    if (!value.extractable) return value;
+    value = await crypto.subtle.exportKey("jwk", value);
+  }
+  if (!value || typeof value.d !== "string") throw new Error("Private key material is unavailable");
+  return crypto.subtle.importKey("jwk", value, algorithm, false, usages);
+}
+
+// Migrate legacy extractable JWKs at load time. IndexedDB stores only
+// non-extractable CryptoKey handles after this conversion.
+export async function protectIdentity(identity) {
+  if (!identity?.publicKey || !identity?.signingPublicKey
+      || !identity?.privateKey || !identity?.signingPrivateKey) {
+    throw new Error("Incomplete SUCP identity");
+  }
+  const [privateKey, signingPrivateKey] = await Promise.all([
+    nonExtractablePrivateKey(identity.privateKey, { name: "ECDH", namedCurve: "P-256" }, ["deriveBits"]),
+    nonExtractablePrivateKey(identity.signingPrivateKey, { name: "Ed25519" }, ["sign"])
+  ]);
+  return { ...identity, privateKey, signingPrivateKey };
+}
 function aadFor(meta) {
   return enc.encode(canonical({
     protocol: "sucp", version: 1,
@@ -58,16 +89,17 @@ async function importPeerPublic(jwk) {
 export async function createIdentity() {
   const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
   const signing = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  return {
+  const identity = {
     publicKey: await crypto.subtle.exportKey("jwk", pair.publicKey),
     privateKey: await crypto.subtle.exportKey("jwk", pair.privateKey),
     signingPublicKey: await crypto.subtle.exportKey("jwk", signing.publicKey),
     signingPrivateKey: await crypto.subtle.exportKey("jwk", signing.privateKey)
   };
+  return protectIdentity(identity);
 }
 export async function signIdentity(identity, payload) {
   if (!identity?.signingPrivateKey || !identity?.signingPublicKey) throw new Error("Identity signing key unavailable");
-  const key = await crypto.subtle.importKey("jwk", identity.signingPrivateKey, { name: "Ed25519" }, false, ["sign"]);
+  const key = await nonExtractablePrivateKey(identity.signingPrivateKey, { name: "Ed25519" }, ["sign"]);
   const signature = await crypto.subtle.sign("Ed25519", key, enc.encode(canonical(payload)));
   return { algorithm: "Ed25519", publicKey: identity.signingPublicKey, signature: b64(signature) };
 }
@@ -83,7 +115,7 @@ export async function verifyIdentitySignature(payload, proof) {
 
 export async function signEnvelope(identity, envelope) {
   const { auth, ...unsigned } = envelope;
-  const key = await crypto.subtle.importKey("jwk", identity.signingPrivateKey, { name: "Ed25519" }, false, ["sign"]);
+  const key = await nonExtractablePrivateKey(identity.signingPrivateKey, { name: "Ed25519" }, ["sign"]);
   const signature = await crypto.subtle.sign("Ed25519", key, enc.encode(canonical(unsigned)));
   return { ...unsigned, auth: { algorithm: "Ed25519", signature: b64(signature) } };
 }
@@ -102,8 +134,8 @@ export async function fingerprint(publicJwk, signingPublicJwk = null) {
     .map(x => x.toString(16).padStart(2, "0")).join("").match(/.{1,4}/g).join(" ");
 }
 async function deriveAesKey(privateJwk, peerJwk, conversationId) {
-  if (!privateJwk?.d) throw new Error("Private identity key is missing");
-  const ownPrivate = await crypto.subtle.importKey("jwk", privateJwk, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+  if (!privateJwk) throw new Error("Private identity key is missing");
+  const ownPrivate = await nonExtractablePrivateKey(privateJwk, { name: "ECDH", namedCurve: "P-256" }, ["deriveBits"]);
   const peerPublic = await importPeerPublic(peerJwk);
   const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: peerPublic }, ownPrivate, 256);
   const material = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
@@ -148,7 +180,7 @@ async function verifyBytes(publicJwk, bytes, signature) {
   return crypto.subtle.verify("Ed25519", key, unb64(signature), bytes);
 }
 async function deriveSessionMaterial(privateKey, peerPublicKey, transcript) {
-  const own = await crypto.subtle.importKey("jwk", privateKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+  const own = await nonExtractablePrivateKey(privateKey, { name: "ECDH", namedCurve: "P-256" }, ["deriveBits"]);
   const peer = await importPeerPublic(peerPublicKey);
   const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: peer }, own, 256);
   const material = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey", "deriveBits"]);
@@ -161,7 +193,11 @@ async function deriveSessionMaterial(privateKey, peerPublicKey, transcript) {
 export async function createSessionOffer(identity, context) {
   const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
   const offer = { protocol: "SUCP-SESSION-1", sessionId: b64(crypto.getRandomValues(new Uint8Array(24))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""), nonce: b64(crypto.getRandomValues(new Uint8Array(32))), context, ephemeralPublicKey: await crypto.subtle.exportKey("jwk", ephemeral.publicKey), signingPublicKey: identity.signingPublicKey };
-  return { offer, signature: await signBytes(identity, enc.encode(canonical(offer))), ephemeralPrivateKey: await crypto.subtle.exportKey("jwk", ephemeral.privateKey) };
+  const ephemeralPrivateKey = await nonExtractablePrivateKey(
+    await crypto.subtle.exportKey("jwk", ephemeral.privateKey),
+    { name: "ECDH", namedCurve: "P-256" }, ["deriveBits"]
+  );
+  return { offer, signature: await signBytes(identity, enc.encode(canonical(offer))), ephemeralPrivateKey };
 }
 export async function acceptSessionOffer(identity, trustedSigningKey, signedOffer) {
   const { offer } = signedOffer || {};
@@ -169,7 +205,11 @@ export async function acceptSessionOffer(identity, trustedSigningKey, signedOffe
   const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
   const answer = { protocol: "SUCP-SESSION-1", sessionId: offer.sessionId, offerNonce: offer.nonce, nonce: b64(crypto.getRandomValues(new Uint8Array(32))), ephemeralPublicKey: await crypto.subtle.exportKey("jwk", ephemeral.publicKey), signingPublicKey: identity.signingPublicKey };
   const transcript = sessionTranscript(offer, answer);
-  const material = await deriveSessionMaterial(await crypto.subtle.exportKey("jwk", ephemeral.privateKey), offer.ephemeralPublicKey, transcript);
+  const ephemeralPrivateKey = await nonExtractablePrivateKey(
+    await crypto.subtle.exportKey("jwk", ephemeral.privateKey),
+    { name: "ECDH", namedCurve: "P-256" }, ["deriveBits"]
+  );
+  const material = await deriveSessionMaterial(ephemeralPrivateKey, offer.ephemeralPublicKey, transcript);
   const confirmation = b64(await crypto.subtle.sign("HMAC", material.confirmKey, enc.encode("responder|" + material.transcriptHash)));
   return { signedAnswer: { answer, signature: await signBytes(identity, enc.encode(canonical({ offer, answer }))) }, session: { ...material, sessionId: offer.sessionId, role: "responder", txKey: material.bToA, rxKey: material.aToB, txSeq: 0, rxSeen: new Set() }, confirmation };
 }
