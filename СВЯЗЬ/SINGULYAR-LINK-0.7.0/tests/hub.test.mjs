@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { WebSocket } from "ws";
 import { createApp } from "../server/index.mjs";
 
@@ -105,15 +108,24 @@ test("защита: плохой код, лимиты, XSS-имя, кривой 
 });
 
 
-test("production refuses a memory-only SUCP mailbox and requires TLS-only WebSocket policy", async () => {
+test("production requires persistent encrypted SUCP mailbox and TLS-only WebSocket policy", async t => {
   assert.throws(
     () => createApp({ bridgesConfig: [], env: { NODE_ENV: "production" } }),
     /SUCP_STORE_PATH is required/
   );
+  assert.throws(
+    () => createApp({ bridgesConfig: [], env: { NODE_ENV: "production", SUCP_STORE_PATH: "/tmp/sucp-no-key.json" } }),
+    /SUCP_STORE_KEY is required/
+  );
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-production-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const app = createApp({
     bridgesConfig: [],
-    env: { NODE_ENV: "production" },
-    sucpStorePath: "/tmp/singulyar-sucp-production-acceptance.json"
+    env: {
+      NODE_ENV: "production",
+      SUCP_STORE_PATH: path.join(dir, "mailbox.json"),
+      SUCP_STORE_KEY: Buffer.alloc(32, 5).toString("base64")
+    }
   });
   const port = await app.listen(0, "127.0.0.1");
   const res = await fetch(`http://127.0.0.1:${port}/`);
