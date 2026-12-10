@@ -163,6 +163,25 @@ try {
   check(fallbackEventId !== firstEventId, "fallback delivery uses a distinct event_id");
   console.log("PASS: Relay fallback delivered the event exactly once by event_id");
 
+  // Recovery gate: after the forced close, both endpoints must negotiate a NEW
+  // DataChannel. Replaying the same authenticated envelope over that channel
+  // must be deduplicated by the receiver's persistent inbox/replay ledger.
+  if (hadOpenChannel && requireP2P) {
+    await waitForChannel(alice, "Alice automatically re-establishes P2P after Relay fallback");
+    await waitForChannel(bob, "Bob automatically re-establishes P2P after Relay fallback");
+    const replayEnvelope = await alice.evaluate(async id => (await window.__singulyarSUCP.vault.get("outbox:"+id))?.envelope, fallbackEventId);
+    check(!!replayEnvelope, "sender retained the unacknowledged logical envelope across P2P loss");
+    await alice.evaluate(envelope => {
+      const peer=[...window.__singulyarSUCP.peers.values()].find(p=>p.verified);
+      const state=window.__singulyarSUCP.rtc.get(peer.device);
+      state.channel.send(JSON.stringify({kind:"envelope",envelope}));
+    }, replayEnvelope);
+    await bob.waitForFunction(id => window.__singulyarSUCP.vault.get("inbox:"+id).then(Boolean), fallbackEventId, {timeout:10000});
+    const replayCount=await bob.evaluate(id=>window.__singulyarSUCP.__e2eReceived.filter(x=>x===id).length,fallbackEventId);
+    check(replayCount===1, "same event_id replayed after P2P recovery is durably deduplicated");
+    console.log("PASS: P2P recovered and replay ledger prevented a second application");
+  }
+
   // Simulate recipient network loss: sender queues ciphertext at Relay while Bob is offline.
   await bob.context().setOffline(true);
   // Browsers may keep an established WebSocket half-open after offline emulation.

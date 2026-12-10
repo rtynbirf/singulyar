@@ -307,15 +307,29 @@ class SUCPClient {
       const pc=new RTCPeerConnection(this.rtcConfig());const state={pc,channel:null,peer,remoteReady:false,iceQueue:[]};this.rtc.set(peer.device,state);
       const dc=pc.createDataChannel("sucp-v1",{ordered:true});this.attachDataChannel(state,dc);
       pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};
-      pc.onconnectionstatechange=()=>{if(["failed","closed","disconnected"].includes(pc.connectionState)){state.channel=null;this.transport="relay";this.status("P2P потерян · сообщения дублируются через Relay");}else if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P DataChannel активен");}};
+      pc.onconnectionstatechange=()=>{if(["failed","closed","disconnected"].includes(pc.connectionState)){state.channel=null;this.scheduleRtcRecovery(state);}else if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P DataChannel активен");}};
       const offer=await pc.createOffer();await pc.setLocalDescription(offer);this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"offer",description:pc.localDescription}}});
     }finally{this.rtcStarting.delete(peer.device);}
+  }
+  scheduleRtcRecovery(state){
+    const peer=state.peer,device=peer?.device;
+    if(!device || this.rtc.get(device)!==state || state.recoveryScheduled)return;
+    state.recoveryScheduled=true;
+    this.transport="relay";
+    this.status("P2P потерян · Relay активен · восстанавливаем прямой канал");
+    try{state.pc.close();}catch{}
+    this.rtc.delete(device);
+    setTimeout(()=>{
+      if(peer.verified && !this.rtc.has(device)){
+        this.startRtc(peer).catch(error=>this.status("P2P recovery: "+error.message));
+      }
+    },250);
   }
   attachDataChannel(state,dc){
     state.channel=dc;
     dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");};
-    dc.onclose=()=>{state.channel=null;this.transport="relay";this.status("P2P потерян · Relay активен");};
-    dc.onerror=()=>{state.channel=null;this.transport="relay";};
+    dc.onclose=()=>{state.channel=null;this.scheduleRtcRecovery(state);};
+    dc.onerror=()=>{state.channel=null;this.scheduleRtcRecovery(state);};
     dc.onmessage=async e=>{
       let packet;try{packet=JSON.parse(e.data);}catch{return;}
       try{
