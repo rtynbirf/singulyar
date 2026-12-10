@@ -121,12 +121,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let (url,room,conversation,peer_device,peer_fingerprint,device,name)=
         (&args[1],&args[2],&args[3],&args[4],&args[5],&args[6],&args[7]);
-    let seed: [u8;32] = match key_from_env("SUCP_IDENTITY_SEED")? {
-        Some(value)=>value,
-        None=>{ let mut b=[0u8;32]; OsRng.fill_bytes(&mut b); b }
-    };
+    let configured_identity_seed=key_from_env("SUCP_IDENTITY_SEED")?;
+    let seed: [u8;32] = configured_identity_seed.unwrap_or_else(|| {
+        let mut b=[0u8;32]; OsRng.fill_bytes(&mut b); b
+    });
     let account=format!("acct_{}",URL_SAFE_NO_PAD.encode(&Sha256::digest(seed)[..15]));
-    let journal_key=key_from_env("SUCP_JOURNAL_KEY")?.unwrap_or_else(|| Sha256::digest(seed).into());
+    let configured_journal_key=key_from_env("SUCP_JOURNAL_KEY")?;
+    let journal_key=configured_journal_key.unwrap_or_else(|| Sha256::digest(seed).into());
+    if configured_identity_seed.is_none() || configured_journal_key.is_none() {
+        eprintln!("process-restart recovery requires stable SUCP_IDENTITY_SEED and SUCP_JOURNAL_KEY; ephemeral defaults are active");
+    }
     let (mut socket,_)=connect(url.as_str())?;
     send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;
     let mut own_link_id=String::new();
