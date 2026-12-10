@@ -77,6 +77,24 @@ test("SUCP failed durable write restores the evicted prior event", t => {
   assert.equal(store.publish(envelope).duplicate, true);
 });
 
+test("SUCP mailbox expires retained events on restart and frees quota", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-ttl-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
+  const first = createSUCPStore({ filePath, maxTotalEvents: 1 });
+  assert.equal(first.publish(envelope).ok, true);
+
+  const snapshot = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  snapshot.conversations[0][1][0].accepted_at = 1;
+  fs.writeFileSync(filePath, JSON.stringify(snapshot));
+
+  const restarted = createSUCPStore({ filePath, maxTotalEvents: 1, retentionMs: 1000 });
+  assert.equal(restarted.sync(envelope.conversation_id).length, 0);
+  assert.equal(restarted.publish(envelope).ok, true);
+  const persisted = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  assert.equal(persisted.conversations[0][1].length, 1);
+});
+
 test("SUCP session envelope is accepted by the relay mailbox", () => {
   const store = createSUCPStore();
   const sessionEnvelope = {
