@@ -38,14 +38,29 @@ export function validateEnvelope(e) {
 /**
  * Opaque ciphertext mailbox with optional atomic disk persistence.
  * Persistence is opt-in via filePath; the default remains memory-only for tests.
- * This is not a production queue until quotas, retention, authentication and
- * operational backup/restore are configured by the deployment.
+ * Global event/conversation/ciphertext quotas are enforced. Retention, encryption
+ * at rest, multi-process coordination and operational backup/restore remain
+ * deployment responsibilities.
  */
-export function createSUCPStore({ maxPerConversation = 500, filePath = null } = {}) {
+export function createSUCPStore({
+  maxPerConversation = 500,
+  maxConversations = 10_000,
+  maxTotalEvents = 10_000,
+  maxTotalCiphertextBytes = 512 * 1024 * 1024,
+  filePath = null
+} = {}) {
+  for (const [name, value] of Object.entries({ maxPerConversation, maxConversations, maxTotalEvents, maxTotalCiphertextBytes })) {
+    if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(`${name} must be a positive safe integer`);
+  }
   const conversations = new Map();
   const ids = new Map();
   const bindings = new Map();
+  const knownConversations = new Set();
+  let totalEvents = 0;
+  let totalCiphertextBytes = 0;
   let persistError = null;
+
+  const itemBytes = item => Buffer.byteLength(item.envelope.ciphertext, "utf8");
 
   function indexItem(item) {
     ids.set(item.envelope.event_id, {
@@ -64,17 +79,39 @@ export function createSUCPStore({ maxPerConversation = 500, filePath = null } = 
     try { fs.writeFileSync(fd, data, "utf8"); fs.fsyncSync(fd); }
     finally { fs.closeSync(fd); }
     fs.renameSync(tmp, filePath);
+    // Persist the directory entry where supported; the file itself was fsynced above.
+    try {
+      const dirFd = fs.openSync(dir, "r");
+      try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
+    } catch { /* Some platforms do not permit fsync on directory handles. */ }
     persistError = null;
   }
   if (filePath && fs.existsSync(filePath)) {
     const saved = JSON.parse(fs.readFileSync(filePath, "utf8"));
     if (saved.version !== 1 || !Array.isArray(saved.conversations)) throw new Error("Unsupported SUCP mailbox snapshot");
-    for (const [conversationId, roomId] of saved.bindings || []) { if (ID.test(conversationId) && /^[A-Z0-9_-]{6,32}$/.test(roomId)) bindings.set(conversationId, roomId); }
+    for (const [conversationId, roomId] of saved.bindings || []) {
+      if (ID.test(conversationId) && /^[A-Z0-9_-]{6,32}$/.test(roomId)) {
+        if (!knownConversations.has(conversationId) && knownConversations.size >= maxConversations) throw new Error("SUCP mailbox snapshot exceeds conversation quota");
+        bindings.set(conversationId, roomId);
+        knownConversations.add(conversationId);
+      }
+    }
     for (const [conversationId, items] of saved.conversations) {
       if (!ID.test(conversationId) || !Array.isArray(items)) continue;
       const valid = items.filter(x => x && Number.isSafeInteger(x.cursor) && !validateEnvelope(x.envelope)).slice(-maxPerConversation);
-      conversations.set(conversationId, valid.map(x => structuredClone(x)));
-      for (const item of valid) indexItem(item);
+      if (!valid.length) continue;
+      if (!knownConversations.has(conversationId) && knownConversations.size >= maxConversations) throw new Error("SUCP mailbox snapshot exceeds conversation quota");
+      const copied = valid.map(x => structuredClone(x));
+      for (const item of copied) {
+        const bytes = itemBytes(item);
+        if (totalEvents + 1 > maxTotalEvents) throw new Error("SUCP mailbox snapshot exceeds event quota");
+        if (totalCiphertextBytes + bytes > maxTotalCiphertextBytes) throw new Error("SUCP mailbox snapshot exceeds ciphertext quota");
+        totalEvents += 1;
+        totalCiphertextBytes += bytes;
+        indexItem(item);
+      }
+      conversations.set(conversationId, copied);
+      knownConversations.add(conversationId);
     }
   }
 
@@ -82,7 +119,18 @@ export function createSUCPStore({ maxPerConversation = 500, filePath = null } = 
     if (!ID.test(conversationId || "") || !/^[A-Z0-9_-]{6,32}$/.test(roomId || "")) return false;
     const prior = bindings.get(conversationId);
     if (prior && prior !== roomId) return false;
-    if (!prior) { bindings.set(conversationId, roomId); try { persist(); } catch (e) { bindings.delete(conversationId); persistError = e.message; return false; } }
+    if (!prior) {
+      if (!knownConversations.has(conversationId) && knownConversations.size >= maxConversations) return false;
+      bindings.set(conversationId, roomId);
+      try {
+        persist();
+        knownConversations.add(conversationId);
+      } catch (e) {
+        bindings.delete(conversationId);
+        persistError = e.message;
+        return false;
+      }
+    }
     return true;
   }
 
@@ -98,23 +146,41 @@ export function createSUCPStore({ maxPerConversation = 500, filePath = null } = 
       }
       return { ok: true, duplicate: true, cursor: prior.cursor };
     }
-    const list = conversations.get(envelope.conversation_id) || [];
-    const item = { cursor: list.length ? list[list.length - 1].cursor + 1 : 1, envelope: structuredClone(envelope), accepted_at: Date.now() };
-    list.push(item);
-    while (list.length > maxPerConversation) {
-      const removed = list.shift();
-      ids.delete(removed.envelope.event_id);
+    const conversationId = envelope.conversation_id;
+    const isNewConversation = !knownConversations.has(conversationId);
+    if (isNewConversation && knownConversations.size >= maxConversations) {
+      return { ok: false, error: "mailbox conversation quota exceeded" };
     }
-    conversations.set(envelope.conversation_id, list);
+    const list = conversations.get(conversationId) || [];
+    const evicted = list.length >= maxPerConversation ? list[0] : null;
+    const nextTotalEvents = totalEvents + (evicted ? 0 : 1);
+    const nextCiphertextBytes = totalCiphertextBytes - (evicted ? itemBytes(evicted) : 0) + Buffer.byteLength(envelope.ciphertext, "utf8");
+    if (nextTotalEvents > maxTotalEvents) return { ok: false, error: "mailbox event quota exceeded" };
+    if (nextCiphertextBytes > maxTotalCiphertextBytes) return { ok: false, error: "mailbox ciphertext quota exceeded" };
+
+    const item = { cursor: list.length ? list[list.length - 1].cursor + 1 : 1, envelope: structuredClone(envelope), accepted_at: Date.now() };
+    if (evicted) {
+      list.shift();
+      ids.delete(evicted.envelope.event_id);
+    }
+    list.push(item);
+    conversations.set(conversationId, list);
     indexItem(item);
     try { persist(); }
     catch (e) {
       list.pop();
       ids.delete(envelope.event_id);
-      if (!list.length) conversations.delete(envelope.conversation_id);
+      if (evicted) {
+        list.unshift(evicted);
+        indexItem(evicted);
+      }
+      if (!list.length) conversations.delete(conversationId);
       persistError = e.message;
       return { ok: false, error: "durable mailbox write failed" };
     }
+    totalEvents = nextTotalEvents;
+    totalCiphertextBytes = nextCiphertextBytes;
+    knownConversations.add(conversationId);
     return { ok: true, duplicate: false, cursor: item.cursor };
   }
 
