@@ -29,7 +29,7 @@
 ## Trust boundaries
 
 - **Browser application origin:** JavaScript, dependencies, service worker, DOM and browser extensions share a powerful execution boundary. Same-origin XSS can use non-extractable CryptoKeys even when it cannot export them.
-- **Browser IndexedDB:** persistent storage can be copied or modified outside the live origin. Non-extractable CryptoKey persistence reduces offline key extraction but is not a defense against a compromised runtime.
+- **Browser IndexedDB:** persistent storage can be copied or modified outside the live origin. Non-extractable CryptoKey persistence prevents ordinary WebCrypto API export, but does not prove that a copied raw IndexedDB/profile is encrypted and is not a defense against a compromised runtime.
 - **LINK signaling/Relay service:** treated as an untrusted message carrier for application confidentiality. It may observe routing metadata, timing, sizes and connection relationships. The optional file-backed mailbox is memory-only by default unless `SUCP_STORE_PATH` is configured; its JSON snapshot is not application-layer encrypted, has no global quota/TTL, and must not be mistaken for production durability.
 - **TURN server:** forwards encrypted WebRTC packets. It must not be trusted with SUCP application plaintext; TURN credentials require rotation, quotas and abuse controls.
 - **Peer device:** the peer is not trusted until its identity fingerprint is verified through an independent channel. A fingerprint received only through the same relay is not independent verification.
@@ -55,7 +55,7 @@
 | Network observer or active network attacker | AES-GCM authenticated records; ICE/TURN; WSS support now being enabled for native LINK | Validate actual WSS certificate chain and failure behavior; enforce TLS in production config |
 | Malicious Relay operator | Relay stores ciphertext envelopes; signatures and AEAD checked by peers | Metadata minimization, abuse limits, retention/deletion policy and independent protocol review |
 | Peer impersonation / MITM | Signed identity packages and session transcript; manual fingerprint verification | Trust-on-first-use policy, key-change warnings, revocation/recovery and verified UX |
-| Offline IndexedDB extraction | Non-extractable private CryptoKeys after migration | Confirm support across target browsers; protect local plaintext/message stores; document OS/device compromise limits |
+| Offline IndexedDB extraction | Non-extractable private CryptoKeys after migration | Proves API-level non-exportability only; separately validate raw profile/database at-rest protection, protect local plaintext/message stores, and document OS/device compromise limits |
 | Same-origin XSS or malicious dependency | No adequate complete mitigation established by this audit | Strict CSP, Trusted Types where possible, dependency pinning, script inventory, SRI/build provenance and XSS test suite |
 | Long-term key compromise / retrospective decryption | Ephemeral P-256 handshake exists in SUCP-SESSION-1 | Product security status still says `forwardSecrecy:false`; legacy static-ECDH path remains. Specify and audit a forward-secret production profile and ratchet; erase ephemeral material |
 | Group membership changes and epoch rollback | Epoch derivation primitive exists | Authenticated epoch distribution, membership authorization, persistence, rollback protection and crash recovery |
