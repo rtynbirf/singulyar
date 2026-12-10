@@ -8,6 +8,8 @@ use crate::session::SessionError;
 use crate::store::{DeliveryStore, Direction, StoreError};
 use crate::TransportKind;
 use sha2::{Digest, Sha256};
+use aes_gcm::{aead::{Aead, KeyInit, Payload}, Aes256Gcm, Nonce};
+use rand_core::{OsRng, RngCore};
 use serde_json::Value;
 
 #[derive(Debug)]
@@ -32,6 +34,7 @@ pub struct DurableLinkSession {
     session: LinkSession,
     store: DeliveryStore,
     registered: bool,
+    journal_key: Option<[u8; 32]>,
 }
 
 impl DurableLinkSession {
@@ -40,7 +43,15 @@ impl DurableLinkSession {
     pub fn new(session: LinkSession, store: DeliveryStore) -> Result<Self, DurableError> {
         // Handshakes are still in progress when the runtime creates this adapter.
         // Register only after the session becomes active and keys are available.
-        Ok(Self { session, store, registered: false })
+        Ok(Self { session, store, registered: false, journal_key: None })
+    }
+
+    /// Construct with a caller-managed, stable 256-bit local journal key. The key
+    /// must be supplied again after process restart; it is never stored in SQLite.
+    pub fn new_with_journal_key(
+        session: LinkSession, store: DeliveryStore, journal_key: [u8; 32],
+    ) -> Result<Self, DurableError> {
+        Ok(Self { session, store, registered: false, journal_key: Some(journal_key) })
     }
 
     fn ensure_registered(&mut self) -> Result<(), DurableError> {
@@ -74,6 +85,62 @@ impl DurableLinkSession {
         let payload = serde_json::to_string(&record).map_err(|_| DurableError::InvalidRecord)?;
         self.store.enqueue_outbox(event_id, &session_id, 0, direction, sequence, &payload)?;
         Ok(record)
+    }
+
+    /// Store the logical message under the local journal key, then create and
+    /// persist a session-specific ciphertext. The event_id and metadata remain
+    /// stable across future sessions; only the transport ciphertext changes.
+    pub fn queue_for_send(
+        &mut self, metadata: Value, plaintext: &[u8],
+    ) -> Result<Value, DurableError> {
+        let key = self.journal_key.ok_or(DurableError::InvalidRecord)?;
+        let event_id = metadata["event_id"].as_str().ok_or(DurableError::InvalidRecord)?.to_owned();
+        let metadata_text = serde_json::to_string(&metadata).map_err(|_| DurableError::InvalidRecord)?;
+        let mut nonce = [0u8; 12];
+        OsRng.fill_bytes(&mut nonce);
+        let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| DurableError::InvalidRecord)?;
+        let protected = cipher.encrypt(Nonce::from_slice(&nonce), Payload { msg: plaintext, aad: event_id.as_bytes() })
+            .map_err(|_| DurableError::InvalidRecord)?;
+        self.store.enqueue_logical(&event_id, &metadata_text, &nonce, &protected)?;
+        self.encrypt_logical_item(&event_id, metadata, plaintext)
+    }
+
+    fn encrypt_logical_item(
+        &mut self, event_id: &str, metadata: Value, plaintext: &[u8],
+    ) -> Result<Value, DurableError> {
+        self.ensure_registered()?;
+        let session_id = self.session.session_id().ok_or(DurableError::InvalidRecord)?.to_owned();
+        let direction = self.session.tx_direction();
+        let sequence = self.store.reserve_sequence(&session_id, 0, direction)?;
+        let record = self.session.encrypt_record(metadata, plaintext)?;
+        if record["sequence"].as_u64() != Some(sequence as u64) {
+            return Err(DurableError::SequenceMismatch);
+        }
+        let payload = serde_json::to_string(&record).map_err(|_| DurableError::InvalidRecord)?;
+        let attempt_id = format!("att_{}", {
+            let mut bytes=[0u8;16]; OsRng.fill_bytes(&mut bytes);
+            bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+        });
+        self.store.supersede_outbox_attempts(event_id)?;
+        self.store.enqueue_outbox_attempt(event_id,&attempt_id,&session_id,0,direction,sequence,&payload)?;
+        Ok(record)
+    }
+
+    /// Re-encrypt every unacknowledged logical message using this freshly
+    /// negotiated session. Old session ciphertext attempts are superseded first.
+    pub fn replay_pending_logical(&mut self) -> Result<Vec<Value>, DurableError> {
+        let key = self.journal_key.ok_or(DurableError::InvalidRecord)?;
+        let pending = self.store.pending_logical()?;
+        let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| DurableError::InvalidRecord)?;
+        let mut records=Vec::with_capacity(pending.len());
+        for (event_id, metadata_text, nonce_bytes, protected) in pending {
+            let nonce: [u8;12] = nonce_bytes.try_into().map_err(|_| DurableError::InvalidRecord)?;
+            let plaintext = cipher.decrypt(Nonce::from_slice(&nonce), Payload { msg: &protected, aad: event_id.as_bytes() })
+                .map_err(|_| DurableError::InvalidRecord)?;
+            let metadata: Value = serde_json::from_str(&metadata_text).map_err(|_| DurableError::InvalidRecord)?;
+            records.push(self.encrypt_logical_item(&event_id,metadata,&plaintext)?);
+        }
+        Ok(records)
     }
 
     /// Authenticate/decrypt first, then durably commit event-id and replay
