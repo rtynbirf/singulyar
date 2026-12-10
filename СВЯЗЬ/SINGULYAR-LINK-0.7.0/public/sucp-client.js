@@ -20,7 +20,13 @@ class LocalVault {
   }
   async put(key,value) {
     if (!this.db) return;
-    await new Promise((resolve,reject)=>{const t=this.db.transaction("records","readwrite");t.objectStore("records").put({key,value});t.oncomplete=resolve;t.onerror=()=>reject(t.error);});
+    await new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readwrite");
+      t.objectStore("records").put({key,value});
+      t.oncomplete=resolve;
+      t.onerror=()=>reject(t.error);
+      t.onabort=()=>reject(t.error||new Error("IndexedDB write aborted"));
+    });
   }
   async get(key) {
     if (!this.db) return null;
@@ -239,10 +245,19 @@ class SUCPClient {
       const message={text,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id};
       const accepted=await this.vault.acceptInbox(envelope,message);
       if(accepted==="replay")throw new Error("Persistent SUCP replay rejected");
-      this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);
-      if(accepted==="accepted")this.renderMessage(peer.name,text,false);
+      // acceptInbox is the durable commit point. Once it resolves, a later
+      // cursor/UI failure must never suppress the P2P ACK and cause needless
+      // retransmission of an already committed logical event.
+      this.seenEvents.add(envelope.event_id);
+      this.cursor=Math.max(this.cursor,cursor||0);
+      try{await this.vault.put("cursor:"+this.conversationId,this.cursor);}
+      catch(error){this.status("Inbox durable; cursor checkpoint deferred: "+error.message);}
+      if(accepted==="accepted"){
+        try{this.renderMessage(peer.name,text,false);}
+        catch(error){this.status("Inbox durable; message render deferred: "+error.message);}
+      }
       return accepted==="accepted"||accepted==="duplicate";
-    }catch{this.status("Не удалось расшифровать или сохранить: ключ/метаданные/журнал не совпадают");return false;}
+    }catch(error){this.status("Не удалось расшифровать или сохранить: "+error.message);return false;}
   }
 
   async drainDeferredSignals(peer){
