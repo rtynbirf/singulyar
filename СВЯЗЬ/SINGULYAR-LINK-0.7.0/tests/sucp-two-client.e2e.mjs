@@ -11,8 +11,8 @@ const app = createApp({ bridgesConfig: [], env: { STUN_URL: "stun:127.0.0.1:9" }
 let port;
 const contexts = [];
 const check = (condition, message) => { if (!condition) throw new Error("FAIL: " + message); console.log("PASS: " + message); };
-const waitFor = async (page, predicate, message, timeout=15000) => {
-  await page.waitForFunction(predicate, null, { timeout });
+const waitFor = async (page, predicate, message, timeout=15000, arg=null) => {
+  await page.waitForFunction(predicate, arg, { timeout });
   console.log("PASS: " + message);
 };
 try {
@@ -184,7 +184,7 @@ try {
           const state=window.__singulyarSUCP.rtc.get(device);
           return state?.pc.signalingState==="stable" &&
             state.pc.getTransceivers().some(t=>t.sender.track?.kind==="video"&&t.currentDirection==="sendrecv");
-        },(index?"Bob":"Alice")+" completes bidirectional video offer/answer negotiation");
+        },(index?"Bob":"Alice")+" completes bidirectional video offer/answer negotiation",15000,devices[index]);
         const negotiated=await page.evaluate(device=>{
           const state=window.__singulyarSUCP.rtc.get(device);
           return state.pc.getTransceivers().filter(t=>t.sender.track?.kind==="video")
