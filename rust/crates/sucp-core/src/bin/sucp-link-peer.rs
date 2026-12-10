@@ -141,7 +141,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut journal_replayed_session: Option<String>=None;
     let mut peer_link_id: Option<String>=None;
     let mut seen=HashSet::new();
-    let mut sent_record=false;
+    let mut sent_record=std::env::var("SUCP_REPLAY_ONLY").as_deref()==Ok("1");
+    let replay_only=sent_record;
+    let mut replayed_event_ids=HashSet::new();
     let mut sync_requested=false;
     let mut reconnecting=false;
     let mut reconnect_sync_count=0usize;
@@ -209,8 +211,16 @@ fn main() -> Result<(), Box<dyn Error>> {
                             let active_session=session.session_id().ok_or("active session id missing")?.to_owned();
                             if journal_replayed_session.as_deref()!=Some(active_session.as_str()) {
                                 for pending in session.replay_pending_logical()? {
+                                    let event_id=pending["event_id"].as_str().ok_or("replayed event_id missing")?.to_owned();
+                                    let replay_ciphertext=pending["ciphertext"].as_str().ok_or("replayed ciphertext missing")?.to_owned();
+                                    let replay_session=pending["session_id"].as_str().unwrap_or("").to_owned();
                                     send(&mut socket,json!({"type":"sucp:publish","envelope":pending}))?;
-                                    emit(json!({"type":"logical_outbox_replayed","event_id":pending["event_id"]}));
+                                    if std::env::var("SUCP_TEST_DUPLICATE_REPLAY").as_deref()==Ok("1") {
+                                        send(&mut socket,json!({"type":"sucp:publish","envelope":pending}))?;
+                                    }
+                                    replayed_event_ids.insert(event_id.clone());
+                                    emit(json!({"type":"logical_outbox_replayed","event_id":event_id,
+                                        "ciphertext":replay_ciphertext,"session_id":replay_session}));
                                 }
                                 journal_replayed_session=Some(active_session);
                             }
@@ -227,6 +237,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                             });
                             let record=session.queue_for_send(metadata,b"Rust client over real LINK")?;
                             let event_id=record["event_id"].clone();
+                            if std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()==Ok("1") {
+                                emit(json!({"type":"logical_queued","event_id":event_id,
+                                    "ciphertext":record["ciphertext"],"session_id":record["session_id"]}));
+                                loop { std::thread::sleep(Duration::from_secs(60)); }
+                            }
                             send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
                             // Re-publish identical ciphertext/event_id. LINK must ACK as duplicate
                             // without broadcasting a second copy to the JS peer.
@@ -246,6 +261,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
                 if value["duplicate"]==true {
                     emit(json!({"type":"duplicate_accepted","event_id":value["event_id"]}));
+                    if replay_only && value["event_id"].as_str().is_some_and(|id| replayed_event_ids.contains(id)) {
+                        emit(json!({"type":"restart_recovery_complete","event_id":value["event_id"]}));
+                        return Ok(());
+                    }
                 }
                 if value["duplicate"]==true && sent_record && !reconnecting {
                     reconnecting=true;
