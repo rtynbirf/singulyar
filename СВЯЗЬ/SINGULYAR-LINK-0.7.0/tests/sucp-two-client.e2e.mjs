@@ -145,15 +145,33 @@ try {
     const devices=await Promise.all([alice,bob].map(page=>
       page.evaluate(()=>[...window.__singulyarSUCP.peers.values()].find(peer=>peer.verified)?.device)
     ));
-    await Promise.all([alice,bob].map((page,index)=>
-      page.evaluate(device=>window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),devices[index])
-    ));
-    await Promise.all([alice,bob].map((page,index)=>waitFor(
-      page,
-      ()=>["audio","video"].every(kind=>window.__sucpRemoteKinds.includes(kind)),
-      (index?"Bob":"Alice")+" receives remote audio and video tracks",
-      20000
-    )));
+    // Serialize the initial offerer/responder media setup to avoid creating
+    // an avoidable simultaneous-renegotiation race in the test itself.
+    const initiatorIndex=identities[0].device.localeCompare(identities[1].device)<0?0:1;
+    const responderIndex=1-initiatorIndex;
+    const pages=[alice,bob];
+    await pages[initiatorIndex].evaluate(device=>
+      window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),
+      devices[initiatorIndex]
+    );
+    await pages[responderIndex].evaluate(device=>
+      window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),
+      devices[responderIndex]
+    );
+    for(const [index,page] of pages.entries()){
+      try{
+        await waitFor(page,()=>["audio","video"].every(kind=>window.__sucpRemoteKinds.includes(kind)),
+          (index?"Bob":"Alice")+" receives remote audio and video tracks",20000);
+      }catch(error){
+        const diagnostics=await page.evaluate(device=>{
+          const client=window.__singulyarSUCP,state=client.rtc.get(device);
+          return {remoteKinds:window.__sucpRemoteKinds,signalingState:state?.pc.signalingState,
+            connectionState:state?.pc.connectionState,localTracks:state?.pc.getSenders().map(sender=>sender.track?.kind||null),
+            transceivers:state?.pc.getTransceivers().map(t=>({mid:t.mid,direction:t.direction,currentDirection:t.currentDirection,sender:t.sender.track?.kind,receiver:t.receiver.track?.kind}))};
+        },devices[index]);
+        throw new Error(error.message+"; media diagnostics: "+JSON.stringify(diagnostics));
+      }
+    }
     for (const [index,page] of [alice,bob].entries()) {
       const quality=await page.evaluate(async device=>{
         const client=window.__singulyarSUCP;
