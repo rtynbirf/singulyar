@@ -317,7 +317,12 @@ class SUCPClient {
     const stream=this.mediaStreams.get(state.peer.device);if(!stream)return;
     state.mediaSenders??=new Map();
     for(const track of stream.getTracks()){
-      if(state.mediaSenders.has(track.kind))continue;
+      if(state.mediaSenders.has(track.kind)){
+        const existing=state.mediaSenders.get(track.kind);
+        const transceiver=state.pc.getTransceivers().find(item=>item.sender===existing);
+        if(transceiver && transceiver.direction!=="sendrecv")transceiver.direction="sendrecv";
+        continue;
+      }
       let sender;
       if(track.kind==="video"){
         try{
@@ -336,8 +341,11 @@ class SUCPClient {
     const state=this.rtc.get(peerDevice);if(!state)throw new Error("No active WebRTC peer");
     state.mediaSenders??=new Map();
     const sender=state.mediaSenders.get(track.kind);
-    if(sender)await sender.replaceTrack(track);
-    else{
+    if(sender){
+      await sender.replaceTrack(track);
+      const transceiver=state.pc.getTransceivers().find(item=>item.sender===sender);
+      if(transceiver && transceiver.direction!=="sendrecv")transceiver.direction="sendrecv";
+    }else{
       const stream=this.mediaStreams.get(peerDevice);
       if(!stream)throw new Error("No local media stream");
       stream.addTrack(track);this.attachLocalMedia(state);
@@ -531,6 +539,11 @@ class SUCPClient {
       // audio/video tracks on an already-open DataChannel session.
       this.attachLocalMedia(state);
       await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;
+      // Preserve bidirectional media intent when tracks are attached after the
+      // initial DataChannel-only offer.
+      for(const transceiver of state.pc.getTransceivers()){
+        if(transceiver.sender.track && transceiver.direction!=="sendrecv")transceiver.direction="sendrecv";
+      }
       this.startMediaAdaptation(peer.device);
       for(const candidate of state.iceQueue.splice(0)){try{await state.pc.addIceCandidate(candidate);}catch(error){this.status("ICE candidate rejected: "+error.message);}}
       const answer=await state.pc.createAnswer();await state.pc.setLocalDescription(answer);
