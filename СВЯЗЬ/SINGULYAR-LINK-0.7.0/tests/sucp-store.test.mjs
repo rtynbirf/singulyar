@@ -95,6 +95,24 @@ test("SUCP mailbox expires retained events on restart and frees quota", t => {
   assert.equal(persisted.conversations[0][1].length, 1);
 });
 
+test("SUCP TTL removes stale room binding and releases conversation quota", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-bound-ttl-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
+  const first = createSUCPStore({ filePath, maxConversations: 1, retentionMs: 1000 });
+  assert.equal(first.bindRoom(envelope.conversation_id, "ROOMA01"), true);
+  assert.equal(first.publish(envelope).ok, true);
+
+  const snapshot = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  snapshot.conversations[0][1][0].accepted_at = 1;
+  fs.writeFileSync(filePath, JSON.stringify(snapshot));
+
+  const restarted = createSUCPStore({ filePath, maxConversations: 1, retentionMs: 1000 });
+  assert.equal(restarted.getRoom(envelope.conversation_id), null);
+  assert.equal(restarted.bindRoom("conversation_quota_002", "ROOMB02"), true);
+  assert.equal(restarted.publish({ ...envelope, conversation_id: "conversation_quota_002" }).ok, true);
+});
+
 test("SUCP mailbox snapshot is AES-256-GCM encrypted and authenticated", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-encrypted-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
