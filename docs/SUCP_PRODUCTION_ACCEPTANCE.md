@@ -76,6 +76,18 @@ Each criterion below is scored `0`, `0.5` or `1.0` of its point value. A half sc
 | QA/release | Critical/high issues closed and review approvals recorded | 2 |
 | **Total** |  | **100** |
 
+## Latest candidate evidence (2026-12-10)
+
+Candidate PR head: `0d274f21d610bd551a32f2c192f281469fe17fcc`
+
+- [SUCP two-client integration run #179](https://github.com/rtynbirf/singulyar/actions/runs/48563740157): **9/9 jobs passed** on this exact SHA.
+- [Rust SUCP Core run](https://github.com/rtynbirf/singulyar/actions/runs/48563740177): **39 Rust tests passed**, JavaScript/Rust compatibility vectors passed; this candidate compiles with tungstenite Rustls/WebPKI support enabled.
+- Chromium and Firefox browser jobs pass bidirectional P2P media/DataChannel; WebKit passes the authenticated Relay fallback only and is not P2P evidence.
+- All six native Rust↔browser TURN-only crash boundaries pass: pre-send, post-send/pre-receive, post-receive/pre-ACK on Chromium and Firefox.
+- Native Rust WSS client support is compiled with rustls/WebPKI roots and a nonblocking timeout path. A live WSS handshake with valid/untrusted/expired/wrong-host certificates remains untested and open.
+- Browser identity key hardening (legacy JWK migration to non-extractable CryptoKeys) remains green across the three browser jobs; this establishes WebCrypto API-level non-exportability, not raw profile encryption.
+- Production Relay persistence remains a blocker: `SUCP_STORE_PATH` is optional and defaults to memory-only; global storage quotas, TTL, backup/restore and tighter SUCP rate limits are not yet implemented.
+
 ## Verified baseline evidence at audit start
 
 Candidate SHA: `dded7b513a504a91a56aeecacb616bcedac04640`
