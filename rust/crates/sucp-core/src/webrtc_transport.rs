@@ -161,6 +161,16 @@ impl WebRtcDataChannel {
             .unwrap_or(false)
     }
 
+    /// Bytes queued in the underlying SCTP stream — transport diagnostics for
+    /// the stuck-outbound-queue case (SUCP_DEBUG_ICE emits it on browser pings).
+    pub async fn buffered_amount(&self) -> usize {
+        let channel = self.channel.lock().await;
+        match channel.as_ref() {
+            Some(channel) => channel.buffered_amount().await,
+            None => 0,
+        }
+    }
+
     /// Serialize and send one encrypted SUCP session record.
     ///
     /// The transport deliberately accepts only the encrypted session envelope shape;

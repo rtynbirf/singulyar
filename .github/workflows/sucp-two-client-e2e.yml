@@ -93,3 +93,5 @@ jobs:
         env:
           SG_ENGINE: ${{ matrix.browser }}
         run: npm run test:e2e:sucp:rust
+      - name: Mixed native Rust ↔ browser P2P recovery through Relay
+        run: npm run test:e2e:sucp:rust:recovery

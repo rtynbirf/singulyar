@@ -453,4 +453,77 @@ mod tests {
         let _=std::fs::remove_file(path.with_extension("sqlite-shm"));
     }
 
+    // Пересобранный P2P-канал: та же запись идёт повторно (дедуп durable inbox подавляет
+    // повторное применение), квитанция device_delivered освобождает durable outbox.
+    #[test]
+    fn rebuilt_p2p_channel_replays_same_record_and_receipt_confirms_delivery() {
+        use crate::durable::DurableLinkSession;
+        use crate::store::DeliveryStore;
+        use std::time::{SystemTime,UNIX_EPOCH};
+
+        let context=json!({"conversationId":"p2p-recovery-test","initiatorDevice":"device_a","responderDevice":"device_b"});
+        let mut a=LinkSession::initiator([1;32],trusted([2;32],2),context);
+        let mut b=LinkSession::responder([2;32],trusted([1;32],1));
+        let hello=a.start_link_message("link-b").unwrap();
+        let answer=b.receive_link_message("link-a",&hello["payload"]).unwrap().unwrap();
+        let finish=a.receive_link_message("link-b",&answer["payload"]).unwrap().unwrap();
+        let ack=b.receive_link_message("link-a",&finish["payload"]).unwrap().unwrap();
+        assert!(a.receive_link_message("link-b",&ack["payload"]).unwrap().is_none());
+        assert!(a.active() && b.active());
+
+        let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let sender_path=std::env::temp_dir().join(format!("sucp-p2p-replay-sender-{stamp}.sqlite"));
+        let receiver_path=std::env::temp_dir().join(format!("sucp-p2p-replay-receiver-{stamp}.sqlite"));
+        let key=[9u8;32];
+        let mut sender=DurableLinkSession::new_with_journal_key(a,DeliveryStore::open(&sender_path).unwrap(),key).unwrap();
+        let mut receiver=DurableLinkSession::new_with_journal_key(b,DeliveryStore::open(&receiver_path).unwrap(),key).unwrap();
+
+        // Запись в durable outbox, отправка по P2P, ACK потерян вместе с каналом.
+        let metadata=json!({
+            "conversation_id":"p2p-recovery-test",
+            "event_id":"evt_p2p_replay_stable_000001",
+            "sender_account":"acct_sender","sender_device":"device_a",
+            "scope":{"kind":"group","group_id":"p2p-recovery-test","epoch":0},
+            "event_type":"message","content_type":"text/plain","created_at":1700000000000u64
+        });
+        let record=sender.queue_for_send(metadata,b"same record over a rebuilt channel").unwrap();
+        assert_eq!(record["event_id"],"evt_p2p_replay_stable_000001");
+        assert_eq!(sender.pending_outbox().unwrap().len(),1);
+        let first=receiver.decrypt_once(&record).unwrap();
+        assert_eq!(first.as_deref(),Some(&b"same record over a rebuilt channel"[..]));
+        // Канал пересобран: ТА ЖЕ запись (та же сессия, тот же event_id) повторно —
+        // durable inbox подавляет повторное применение без смены сессии.
+        assert!(receiver.decrypt_once(&record).unwrap().is_none());
+        // Квитанция device_delivered возвращается по релею тем же сеансом (b2a).
+        let rmeta=json!({
+            "conversation_id":"p2p-recovery-test",
+            "event_id":"evt_p2p_replay_receipt_000001",
+            "sender_account":"acct_receiver","sender_device":"device_b",
+            "scope":{"kind":"group","group_id":"p2p-recovery-test","epoch":0},
+            "event_type":"receipt","content_type":"application/json","created_at":1700000000001u64
+        });
+        let receipt=receiver.encrypt_for_send(rmeta,
+            serde_json::to_vec(&json!({"ack_stage":"device_delivered","acked_event_id":"evt_p2p_replay_stable_000001"})).unwrap().as_slice(),
+        ).unwrap();
+        assert_eq!(receipt["event_type"],"receipt");
+        assert_eq!(receipt["direction"],"b2a");
+        let ack_payload=sender.decrypt_once(&receipt).unwrap().unwrap();
+        let ack:Value=serde_json::from_slice(&ack_payload).unwrap();
+        assert_eq!(ack["ack_stage"],"device_delivered");
+        assert_eq!(ack["acked_event_id"],"evt_p2p_replay_stable_000001");
+        assert!(sender.acknowledge("evt_p2p_replay_stable_000001").unwrap(),
+            "device_delivered освобождает durable outbox");
+        assert!(sender.pending_outbox().unwrap().is_empty());
+        assert!(!sender.acknowledge("evt_p2p_replay_stable_000001").unwrap(),
+            "повторная квитанция идемпотентна");
+        drop(sender);
+        drop(receiver);
+        let _=std::fs::remove_file(&sender_path);
+        let _=std::fs::remove_file(sender_path.with_extension("sqlite-wal"));
+        let _=std::fs::remove_file(sender_path.with_extension("sqlite-shm"));
+        let _=std::fs::remove_file(&receiver_path);
+        let _=std::fs::remove_file(receiver_path.with_extension("sqlite-wal"));
+        let _=std::fs::remove_file(receiver_path.with_extension("sqlite-shm"));
+    }
+
 }

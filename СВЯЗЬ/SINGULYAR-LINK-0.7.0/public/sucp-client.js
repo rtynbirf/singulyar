@@ -222,6 +222,25 @@ class SUCPClient {
       }catch{}
       return false;
     }
+    if(envelope.event_type==="receipt"){
+      // Квитанция device_delivered: отправитель узнаёт, что запись зафиксирована
+      // в durable inbox собеседника (тот же SUCP-сеанс, plaintext квитанции скрыт).
+      const peer=this.peers.get(envelope.sender_device);
+      if(!peer||!peer.verified||envelope.protocol!=="sucp-session")return false;
+      const session=this.sessions.get(peer.device);
+      if(!session||session.sessionId!==envelope.session_id)return false;
+      try{
+        const ack=JSON.parse(dec.decode(await decryptSessionRecord(session,envelope)));
+        if(ack?.ack_stage==="device_delivered"&&ack.acked_event_id){
+          const pending=await this.vault.get("outbox:"+ack.acked_event_id);
+          if(pending)await this.vault.delete("outbox:"+ack.acked_event_id);
+          this.seenEvents.add(envelope.event_id);
+          this.status("Квитанция device_delivered · запись зафиксирована собеседником");
+          return true;
+        }
+      }catch(_){return false;}
+      return false;
+    }
     if(envelope.event_type!=="message")return false;
     const peer=this.peers.get(envelope.sender_device);
     if(!peer || !peer.verified){this.status("Получено сообщение от неизвестного или непроверенного ключа — отклонено");return false;}
@@ -240,7 +259,15 @@ class SUCPClient {
       const accepted=await this.vault.acceptInbox(envelope,message);
       if(accepted==="replay")throw new Error("Persistent SUCP replay rejected");
       this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);
-      if(accepted==="accepted")this.renderMessage(peer.name,text,false);
+      if(accepted==="accepted"){
+        this.renderMessage(peer.name,text,false);
+        // E2E-квитанция device_delivered по Relay: тот же SUCP-сеанс, содержимое не раскрывается.
+        try{
+          const rmeta={...this.baseMeta("receipt"),content_type:"application/json",created_at:Date.now()};
+          const renvelope=await encryptSessionRecord(session,rmeta,JSON.stringify({ack_stage:"device_delivered",acked_event_id:envelope.event_id}));
+          this.send({type:"sucp:publish",envelope:renvelope});
+        }catch(_){}
+      }
       return accepted==="accepted"||accepted==="duplicate";
     }catch{this.status("Не удалось расшифровать или сохранить: ключ/метаданные/журнал не совпадают");return false;}
   }
@@ -378,12 +405,18 @@ class SUCPClient {
   }
   attachDataChannel(state,dc){
     state.channel=dc;
-    dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");};
-    dc.onclose=()=>{state.channel=null;this.scheduleRtcRecovery(state);};
-    dc.onerror=()=>{state.channel=null;this.scheduleRtcRecovery(state);};
+    // Heartbeat канала: liveness-сигнал и будящий трафик для SCTP-очереди собеседника
+    // (без входящих пакетов исходящая очередь webrtc-rs может не всплывать).
+    const startPing=()=>{clearInterval(state.pingTimer);
+      state.pingTimer=setInterval(()=>{try{if(dc.readyState==="open")dc.send(JSON.stringify({kind:"ping",t:Date.now()}));else clearInterval(state.pingTimer);}catch(_){clearInterval(state.pingTimer);}},350);};
+    const stopPing=()=>clearInterval(state.pingTimer);
+    dc.onopen=()=>{startPing();this.transport="p2p";this.status("SUCP · P2P DataChannel активен");};
+    dc.onclose=()=>{stopPing();state.channel=null;this.scheduleRtcRecovery(state);};
+    dc.onerror=()=>{stopPing();state.channel=null;this.scheduleRtcRecovery(state);};
     dc.onmessage=async e=>{
       let packet;try{packet=JSON.parse(e.data);}catch{return;}
       try{
+        if(packet.kind==="ping")return; // liveness-кадр: не запись, применение не требуется
         if(packet.kind==="envelope"){
           const accepted=await this.receive(packet.envelope,0);
           if(accepted && dc.readyState==="open"){
@@ -424,6 +457,12 @@ class SUCPClient {
       return;
     }
     if(payload.kind==="offer"){
+      // Мёртвый P2P-транспорт не отклоняет новую оферту восстановления:
+      // PeerConnection пересобирается, SUCP-сессия и event_id сохраняются.
+      if(state && ["failed","closed"].includes(state.pc.connectionState)){
+        try{state.pc.close();}catch(_){}
+        this.rtc.delete(peer.device);state=null;
+      }
       if(!state){
         const pc=new RTCPeerConnection(this.rtcConfig());
         state={pc,channel:null,peer,remoteReady:false,iceQueue:this.iceQueues.get(peer.device)||[]};

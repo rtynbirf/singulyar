@@ -55,6 +55,57 @@ fn key_from_env(name: &str) -> Result<Option<[u8;32]>, Box<dyn Error>> {
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }
+fn account_from_seed(seed: &[u8;32]) -> String {
+    format!("acct_{}",URL_SAFE_NO_PAD.encode(&Sha256::digest(seed)[..15]))
+}
+fn message_metadata(conversation: &str, account: &str, device: &str, now: u64) -> Value {
+    json!({
+        "conversation_id":conversation,
+        "event_id":format!("evt_{}",random_url(20)),
+        "sender_account":account,
+        "sender_device":device,
+        "scope":{"kind":"group","group_id":conversation,"epoch":0},
+        "event_type":"message","content_type":"text/plain; charset=utf-8",
+        "created_at":now
+    })
+}
+fn receipt_metadata(conversation: &str, account: &str, device: &str, now: u64) -> Value {
+    json!({
+        "conversation_id":conversation,
+        "event_id":format!("evt_{}",random_url(20)),
+        "sender_account":account,
+        "sender_device":device,
+        "scope":{"kind":"group","group_id":conversation,"epoch":0},
+        "event_type":"receipt","content_type":"application/json",
+        "created_at":now
+    })
+}
+/// P2P потерян: сессия мгновенно продолжает работу через Relay (suspend→resume с теми
+/// же ключами и sequence), после чего запускается автовосстановление P2P новой офертой.
+fn transition_p2p_to_relay(
+    link: &mut Option<DurableLinkSession>,
+    socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
+    send_on_close_text: Option<&String>,
+    conversation: &str, seed: &[u8;32], device: &str,
+) -> Result<(), Box<dyn Error>> {
+    if let Some(session)=link.as_mut() {
+        let sid=session.session_id().unwrap_or("").to_owned();
+        session.transport_lost()?;
+        session.reconnect(TransportKind::Relay)?;
+        emit(json!({"type":"transport_switched","to":"relay","session_id":sid}));
+        if let Some(text)=send_on_close_text {
+            let record=session.queue_for_send(
+                message_metadata(conversation,&account_from_seed(seed),device,now_ms()),
+                text.as_bytes(),
+            )?;
+            let event_id=record["event_id"].clone();
+            let sid_out=record["session_id"].clone();
+            send(socket,json!({"type":"sucp:publish","envelope":record}))?;
+            emit(json!({"type":"sent_relay_only","event_id":event_id,"session_id":sid_out}));
+        }
+    }
+    Ok(())
+}
 fn decode_package(envelope: &Value) -> Result<(Value, Value), Box<dyn Error>> {
     let raw = STANDARD.decode(envelope["ciphertext"].as_str().ok_or("missing key package ciphertext")?)?;
     let package: Value = serde_json::from_slice(&raw)?;
@@ -112,6 +163,20 @@ fn handle_envelope(
         emit(json!({"type":"peer_pinned","device":peer,"fingerprint":expected_fingerprint}));
         return Ok(());
     }
+    if envelope["event_type"] == "receipt" {
+        // Квитанция device_delivered по релею: конец E2E-цепочки «запись → durable inbox → подтверждение».
+        if envelope["protocol"] != "sucp-session" { return Ok(()); }
+        let session=link.as_mut().ok_or("receipt arrived before session")?;
+        let Some(plaintext)=session.decrypt_once(envelope)? else { return Ok(()); };
+        let ack: Value=serde_json::from_slice(&plaintext)?;
+        if ack["ack_stage"] == "device_delivered" {
+            if let Some(acked)=ack["acked_event_id"].as_str() {
+                let newly_acked=session.acknowledge(acked)?;
+                emit(json!({"type":"relay_delivered","acked_event_id":acked,"newly_acked":newly_acked}));
+            }
+        }
+        return Ok(());
+    }
     if envelope["event_type"] != "message" || envelope["protocol"] != "sucp-session" { return Ok(()); }
     let session=link.as_mut().ok_or("encrypted record arrived before session")?;
     let Some(plaintext)=session.decrypt_once(envelope)? else {
@@ -120,6 +185,14 @@ fn handle_envelope(
     };
     let text=String::from_utf8(plaintext)?;
     emit(json!({"type":"received","event_id":event_id,"text":text}));
+    // E2E-квитанция по релею: relay-ACK сервера подтверждает только приём релеем,
+    // device_delivered подтверждает фиксацию записи у собеседника.
+    let receipt=session.encrypt_for_send(
+        receipt_metadata(conversation,&account_from_seed(seed),own_device,now_ms()),
+        serde_json::to_vec(&json!({"ack_stage":"device_delivered","acked_event_id":event_id}))?.as_slice(),
+    )?;
+    send(socket,json!({"type":"sucp:publish","envelope":receipt}))?;
+    emit(json!({"type":"relay_receipt_sent","acked_event_id":event_id}));
     if !*sync_requested {
         *sync_requested=true;
         send(socket,json!({"type":"sucp:sync","conversation_id":conversation,"after":0,"limit":100}))?;
@@ -131,12 +204,14 @@ fn handle_envelope(
 
 /// Process a browser-compatible DataChannel frame. Inbox/replay is committed
 /// before ACK; duplicate envelopes are ACKed again so a lost ACK is recoverable.
+/// Returns Ok(true) when the recovery record has been acknowledged (rebuild proven).
 fn handle_native_data(
     bytes: &[u8],
     link: &mut Option<DurableLinkSession>,
     channel: &WebRtcDataChannel,
     runtime: &tokio::runtime::Runtime,
-) -> Result<(), Box<dyn Error>> {
+    recovery_record_event_id: Option<&str>,
+) -> Result<bool, Box<dyn Error>> {
     let frame: Value = serde_json::from_slice(bytes)?;
     match frame["kind"].as_str() {
         Some("envelope") => {
@@ -157,6 +232,7 @@ fn handle_native_data(
             // SQLite before returning. ACKs are idempotent and may be repeated.
             let ack = json!({"kind":"ack","session_id":session.session_id(),"event_id":event_id});
             runtime.block_on(channel.send(serde_json::to_string(&ack)?.as_bytes()))?;
+            Ok(false)
         }
         Some("ack") => {
             let session = link.as_mut().ok_or("P2P ACK arrived before SUCP session")?;
@@ -166,13 +242,28 @@ fn handle_native_data(
             let event_id = frame["event_id"].as_str().ok_or("P2P ACK event_id missing")?;
             let newly_acked = session.acknowledge(event_id)?;
             emit(json!({"type":"outbox_acknowledged_p2p","event_id":event_id,"newly_acked":newly_acked}));
+            if recovery_record_event_id == Some(event_id) {
+                // Запись, отправленная по пересобранному P2P, подтверждена durable inbox
+                // собеседника — восстановление канала доказано без смены event_id.
+                return Ok(true);
+            }
+            Ok(false)
         }
+        Some("ping") => {
+            if std::env::var("SUCP_DEBUG_ICE").as_deref()==Ok("1") {
+                let buffered=runtime.block_on(channel.buffered_amount());
+                emit(json!({"type":"debug_ping_received","buffered":buffered}));
+            }
+            Ok(false)
+        } // liveness-кадр браузера: будит SCTP-очередь, применения не требует
         _ => return Err("unsupported P2P DataChannel frame".into()),
     }
-    Ok(())
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    if std::env::var("SUCP_DEBUG_ICE").as_deref()==Ok("1") {
+        let _=env_logger::try_init();
+    }
     let args: Vec<String> = std::env::args().collect();
     if args.len()!=8 {
         return Err("usage: sucp-link-peer <ws-url> <room> <conversation-id> <peer-device> <peer-fingerprint> <own-device> <name>".into());
@@ -190,7 +281,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("process-restart recovery requires stable SUCP_IDENTITY_SEED and SUCP_JOURNAL_KEY; ephemeral defaults are active");
     }
     let (mut socket,_)=connect(url.as_str())?;
-    let async_runtime=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    // Многопоточный рантайм: задачи webrtc-rs (SCTP write_loop, T3-rtx, DTLS, ICE)
+    // опрашиваются непрерывно на воркерах, а не только внутри block_on. На
+    // current_thread рантайме синхронное чтение LINK морило их голодом: send()
+    // возвращался Ok, но DATA-чанки оставались в очереди (bufferedAmount не таял),
+    // и связь Chromium↔native умирала после DCEP. Владелец SQLite по-прежнему один —
+    // основной цикл.
+    let async_runtime=tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     let mut native_webrtc: Option<WebRtcDataChannel>=None;
     let mut webrtc_offer_sent=false;
     let mut pending_ice: VecDeque<RTCIceCandidateInit> = VecDeque::new();
@@ -212,6 +309,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut sync_requested=false;
     let mut reconnecting=false;
     let mut reconnect_sync_count=0usize;
+    // P2P↔Relay жизненный цикл: канал закрывается → сессия мгновенно продолжает
+    // работу через Relay (suspend→resume, те же ключи/sequence/event_id), затем
+    // автоматическая новая оферта возвращает P2P без перерукопожатия.
+    let mut p2p_active=false;
+    let mut last_retransmit=std::time::Instant::now();
+    let mut recovery_due=false;
+    let mut recovery_attempts=0usize;
+    let mut recovery_in_progress=false;
+    let mut recovery_record_event_id:Option<String>=None;
+    let mut p2p_probe_event_id:Option<String>=None;
+    let p2p_probe_text=std::env::var("SUCP_P2P_PROBE_TEXT").ok();
+    let send_on_close_text=std::env::var("SUCP_SEND_ON_CLOSE_TEXT").ok();
+    let send_after_recovery_text=std::env::var("SUCP_SEND_AFTER_RECOVERY_TEXT").ok();
+    // Сценарий restart-теста (duplicate → reconnect → sync → exit) не нужен, когда
+    // прогоняется сценарий восстановления P2P: тот процесс должен остаться в цикле.
+    let recovery_test=send_after_recovery_text.is_some();
     // A short socket timeout lets the single owner of DurableLinkSession service
     // both LINK and WebRTC events without sharing SQLite across callback threads.
     match socket.get_mut() {
@@ -226,15 +339,79 @@ fn main() -> Result<(), Box<dyn Error>> {
         if let Some(channel)=native_webrtc.as_mut() {
             loop {
                 match channel.try_next_event() {
-                    Ok(WebRtcEvent::Data(bytes)) => handle_native_data(&bytes,&mut link,channel,&async_runtime)?,
-                    Ok(WebRtcEvent::DataChannelOpen) => emit(json!({"type":"webrtc_datachannel_open"})),
-                    Ok(WebRtcEvent::DataChannelClosed) => emit(json!({"type":"webrtc_datachannel_closed"})),
+                    Ok(WebRtcEvent::Data(bytes)) => {
+                        let finished=handle_native_data(&bytes,&mut link,channel,&async_runtime,recovery_record_event_id.as_deref())?;
+                        if finished {
+                            if let Some(session)=link.as_ref() {
+                                emit(json!({"type":"recovery_complete","session_id":session.session_id()}));
+                            }
+                            return Ok(());
+                        }
+                    }
+                    Ok(WebRtcEvent::DataChannelOpen) => {
+                        emit(json!({"type":"webrtc_datachannel_open"}));
+                        p2p_active=true;
+                        if let Some(session)=link.as_mut() {
+                            session.switch_transport(TransportKind::PeerToPeer)?;
+                            let sid=session.session_id().unwrap_or("").to_owned();
+                            if recovery_in_progress {
+                                // P2P пересобран новой офертой: та же SUCP-сессия, тот же event_id.
+                                recovery_in_progress=false;
+                                recovery_due=false;
+                                emit(json!({"type":"p2p_recovered","session_id":sid.clone(),"attempt":recovery_attempts}));
+                                if let Some(text)=send_after_recovery_text.as_ref() {
+                                    let record=session.queue_for_send(
+                                        message_metadata(conversation,&account_from_seed(&seed),device,now_ms()),
+                                        text.as_bytes(),
+                                    )?;
+                                    recovery_record_event_id=record["event_id"].as_str().map(str::to_owned);
+                                    let event_id=record["event_id"].clone();
+                                    let sid_out=record["session_id"].clone();
+                                    async_runtime.block_on(channel.send_sucp_record(&record))?;
+                                    emit(json!({"type":"sent_p2p","event_id":event_id,"session_id":sid_out,"recovered":true}));
+                                }
+                            } else if let (Some(text),None)=(&p2p_probe_text,&p2p_probe_event_id) {
+                                // Первый открытый канал: одноразовый P2P-probe (только P2P, без релея).
+                                let record=session.queue_for_send(
+                                    message_metadata(conversation,&account_from_seed(&seed),device,now_ms()),
+                                    text.as_bytes(),
+                                )?;
+                                p2p_probe_event_id=record["event_id"].as_str().map(str::to_owned);
+                                let event_id=record["event_id"].clone();
+                                let sid_out=record["session_id"].clone();
+                                async_runtime.block_on(channel.send_sucp_record(&record))?;
+                                emit(json!({"type":"p2p_probe_sent","event_id":event_id,"session_id":sid_out}));
+                            }
+                            emit(json!({"type":"transport_switched","to":"p2p","session_id":sid}));
+                        }
+                        if std::env::var("SUCP_DEBUG_ICE").as_deref()==Ok("1") {
+                            // Диагностика SCTP: крошечный и большой сырые фреймы сразу после открытия.
+                            let _=async_runtime.block_on(channel.send(br#"{"kind":"debug_tiny"}"#));
+                            let mut big=String::from("{\"kind\":\"debug_big\",\"pad\":\"");
+                            big.push_str(&"x".repeat(2000));
+                            big.push_str("\"}");
+                            let _=async_runtime.block_on(channel.send(big.as_bytes()));
+                        }
+                    }
+                    Ok(WebRtcEvent::DataChannelClosed) => {
+                        emit(json!({"type":"webrtc_datachannel_closed"}));
+                        p2p_active=false;
+                        recovery_due=true;
+                        transition_p2p_to_relay(&mut link,&mut socket,send_on_close_text.as_ref(),conversation,&seed,device)?;
+                    }
                     Ok(WebRtcEvent::IceConnectionState(state)) => emit(json!({"type":"webrtc_ice_state","state":state})),
                     Ok(WebRtcEvent::PeerConnectionState(state)) => emit(json!({"type":"webrtc_peer_state","state":state})),
                     Ok(WebRtcEvent::IceGatheringState(state)) => emit(json!({"type":"webrtc_gathering_state","state":state})),
                     Ok(WebRtcEvent::IceCandidate(candidate)) => {
                         let candidate_text=candidate.candidate.clone();
                         emit(json!({"type":"webrtc_local_candidate","candidate":candidate_text}));
+                        if std::env::var("SUCP_DEBUG_ICE").as_deref()==Ok("1") {
+                            emit(json!({"type":"debug_ice_local","candidate":candidate_text}));
+                        }
+                        if let Some(route)=peer_link_id.as_ref() {
+                            send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"ice","candidate":candidate}}}))?;
+                        }
+                    }
                         if let Some(route)=peer_link_id.as_ref() {
                             send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"ice","candidate":candidate}}}))?;
                         }
@@ -243,6 +420,50 @@ fn main() -> Result<(), Box<dyn Error>> {
                     Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => break,
                 }
             }
+        }
+        // Разрыв P2P без события onclose (failed/disconnected) — та же реакция перехода на Relay.
+        if p2p_active {
+            if let Some(channel)=native_webrtc.as_ref() {
+                use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
+                if matches!(channel.connection_state(),RTCPeerConnectionState::Failed|RTCPeerConnectionState::Closed|RTCPeerConnectionState::Disconnected) {
+                    p2p_active=false;
+                    recovery_due=true;
+                    transition_p2p_to_relay(&mut link,&mut socket,send_on_close_text.as_ref(),conversation,&seed,device)?;
+                }
+            }
+        }
+        // Ретрансмиссия неподтверждённых P2P-попыток: at-least-once поверх durable
+        // dedup по event_id даёт эффект ровно-однажды; потеря кадра или ACK не
+        // теряет сообщение. Потолок очереди — честный предел простого драйвера.
+        if p2p_active && last_retransmit.elapsed()>=Duration::from_millis(1500) {
+            last_retransmit=std::time::Instant::now();
+            if let (Some(channel),Some(session))=(native_webrtc.as_ref().filter(|c| c.is_open()),link.as_mut()) {
+                if let Ok(pending)=session.pending_outbox() {
+                    if pending.len()<=8 {
+                        for (_,payload) in pending {
+                            if let Ok(record)=serde_json::from_str::<Value>(&payload) {
+                                let _=async_runtime.block_on(channel.send_sucp_record(&record));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Автовосстановление P2P: новая оферта через LINK signaling, СУЩЕСТВУЮЩАЯ SUCP-сессия.
+        if recovery_due && link.as_ref().is_some_and(|s| s.active()) && recovery_attempts<3 {
+            recovery_attempts+=1;
+            recovery_due=false;
+            recovery_in_progress=true;
+            if let Some(old)=native_webrtc.take() {
+                let _=async_runtime.block_on(old.close());
+            }
+            native_webrtc=Some(async_runtime.block_on(WebRtcDataChannel::new())?);
+            let offer=async_runtime.block_on(native_webrtc.as_ref().unwrap().create_offer_channel())?;
+            if let Some(route)=peer_link_id.as_ref() {
+                send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"offer","description":offer}}}))?;
+            }
+            webrtc_offer_sent=true;
+            emit(json!({"type":"p2p_recovery_offer_sent","attempt":recovery_attempts}));
         }
         let message=match socket.read() {
             Ok(message)=>message,
@@ -306,6 +527,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                             let candidate_text=candidate.candidate.clone();
                             if remote_description_ready {
                                 if let Some(pc)=native_webrtc.as_ref() {
+                                    if std::env::var("SUCP_DEBUG_ICE").as_deref()==Ok("1") {
+                                        emit(json!({"type":"debug_ice_remote","candidate":candidate_text,"pc_state":pc.connection_state().to_string()}));
+                                    }
                                     match async_runtime.block_on(pc.add_ice_candidate(candidate)) {
                                         Ok(()) => emit(json!({"type":"webrtc_remote_candidate_applied","candidate":candidate_text})),
                                         Err(error) => emit(json!({"type":"webrtc_remote_candidate_rejected","candidate":candidate_text,"error":error.to_string()})),
@@ -482,7 +706,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         return Ok(());
                     }
                 }
-                if value["duplicate"]==true && sent_record && !reconnecting {
+                if value["duplicate"]==true && sent_record && !reconnecting && !recovery_test {
                     reconnecting=true;
                     if let Some(session)=link.as_mut() { session.transport_lost()?; }
                     socket.close(None)?;
