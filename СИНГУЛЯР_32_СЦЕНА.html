@@ -414,6 +414,8 @@ window.SG_ЗВУК_ТВ=function(){return ТВ||!ОПУС;};
     <button type="button" class="вкладка" id="вкСцена" aria-selected="true">СЦЕНА</button>
     <button type="button" class="вкладка" id="вкФонд" aria-selected="false">ФОНД</button>
     <button type="button" class="вкладка" id="вкСлова" aria-selected="false">СЛОВА</button>
+    <button type="button" class="вкладка" id="вкНастройки" aria-selected="false">НАСТРОЙКИ</button>
+    <button type="button" class="вкладка" id="вкПомощь" aria-selected="false">ПОМОЩЬ</button>
   </div>
   <section class="panel сцена" id="панСцена" aria-label="Сцена: слова песни">
     <div class="scene-seek" aria-label="Позиция воспроизведения">
@@ -1850,6 +1852,9 @@ new MutationObserver(function(){ суфлёрЖивая(); })
  if(play){function syncPlay(){var on=play.getAttribute('aria-pressed')==='true';if(play.firstChild)play.firstChild.nodeValue=on?'Ⅱ ':'▶ ';var label=play.querySelector('span');if(label)label.textContent=on?'Пауза':'Продолжить';}new MutationObserver(syncPlay).observe(play,{attributes:true,attributeFilter:['aria-pressed']});syncPlay();}
  var next=document.getElementById('stageNext'),forward=document.getElementById('кнТрекВперёд');
  if(next&&forward)next.addEventListener('click',function(){forward.click();});
+ var settingsTab=document.getElementById('вкНастройки'),helpTab=document.getElementById('вкПомощь');
+ if(settingsTab)settingsTab.addEventListener('click',function(){var target=document.querySelector('#сценаНижнийБлок>.scene-dock:last-child');if(target)target.scrollIntoView({behavior:'smooth',block:'center'});});
+ if(helpTab)helpTab.addEventListener('click',function(){var help=document.getElementById('кнЮзать');if(help)help.click();});
 })();
 </script>
 </body>
