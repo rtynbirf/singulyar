@@ -2,6 +2,7 @@
 //! This crate validates event framing, sequence windows and in-process deduplication.
 
 pub mod crypto;
+pub mod wire;
 pub mod session;
 pub mod link;
 pub mod store;
