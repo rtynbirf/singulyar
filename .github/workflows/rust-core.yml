@@ -33,6 +33,7 @@ on:
 
 permissions:
   contents: read
+      - "deploy/systemd/**"
 
 jobs:
   test:
