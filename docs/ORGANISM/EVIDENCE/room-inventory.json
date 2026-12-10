@@ -717,5 +717,24 @@
     "not_inspected_local": 0,
     "counts_as_of": "main commit cd3da1da39ce965bb41fd470c2e4ef89ed50394d",
     "scope": "All 52 local door targets fetched successfully. Source inspection only; runtime behavior and independent acceptance not verified."
+  },
+  "summary": {
+    "card_count": 53,
+    "local_room_count": 52,
+    "external_link_count": 1,
+    "provisional_system_assigned_count": 39,
+    "owner_decision_required_count": 14,
+    "system_counts": {
+      "UNASSIGNED": 14,
+      "Нервная система": 5,
+      "Действие и Голос": 9,
+      "Иммунная система": 4,
+      "Питание и Рост": 4,
+      "Кровообращение": 9,
+      "Граница": 5,
+      "Память": 3
+    },
+    "classification_status": "PROVISIONAL_NOT_OWNER_APPROVED",
+    "runtime_acceptance": "NOT_RUN"
   }
 }
