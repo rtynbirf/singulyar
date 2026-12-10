@@ -324,7 +324,17 @@ class SUCPClient {
         continue;
       }
       let sender;
-      if(track.kind==="video"){
+      // When answering an offer that already contains this media section,
+      // reuse its recvonly transceiver. Creating a second transceiver here can
+      // leave the negotiated m-line recvonly (Firefox/WebKit are strict about
+      // the offer/answer m-line mapping).
+      const reusable=state.pc.getTransceivers().find(item=>
+        item.receiver.track?.kind===track.kind && !item.sender.track &&
+        item.direction!=="inactive"
+      );
+      if(reusable){
+        sender=state.pc.addTrack(track,stream);
+      }else if(track.kind==="video"){
         try{
           const transceiver=state.pc.addTransceiver(track,{direction:"sendrecv",streams:[stream],sendEncodings:[
             {rid:"h",active:true,scaleResolutionDownBy:1,maxBitrate:2500000},
@@ -537,8 +547,10 @@ class SUCPClient {
       // acquired tracks before answering a renegotiation offer; only doing this
       // when the RTCPeerConnection is first created silently drops the responder's
       // audio/video tracks on an already-open DataChannel session.
-      this.attachLocalMedia(state);
       await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;
+      // Apply local tracks only after the remote offer has created its m-lines;
+      // addTrack() can then bind to the matching recvonly transceiver.
+      this.attachLocalMedia(state);
       // Preserve bidirectional media intent when tracks are attached after the
       // initial DataChannel-only offer.
       for(const transceiver of state.pc.getTransceivers()){
