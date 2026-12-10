@@ -253,6 +253,55 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
             }
         }
+        // Queue only after the authenticated SUCP session is active. This
+        // lives in the main pump (not the handshake-message handler): ICE/SCTP
+        // opens asynchronously after the final handshake signal, and no further
+        // LINK signal is guaranteed to arrive to wake that handler.
+        if !sent_record && link.as_ref().is_some_and(|session| session.active()) {
+            let crash_after_queue = std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()==Ok("1");
+            if !crash_after_queue || native_webrtc.as_ref().is_some_and(|channel| channel.is_open()) {
+                let session=link.as_mut().ok_or("active SUCP session missing")?;
+                let metadata=json!({
+                    "conversation_id":conversation,
+                    "event_id":format!("evt_{}",random_url(20)),
+                    "sender_account":account,
+                    "sender_device":device,
+                    "scope":{"kind":"group","group_id":conversation,"epoch":0},
+                    "event_type":"message","content_type":"text/plain; charset=utf-8",
+                    "created_at":now_ms()
+                });
+                let record=session.queue_for_send(metadata,b"Rust client over real LINK")?;
+                let event_id=record["event_id"].clone();
+                if crash_after_queue {
+                    emit(json!({"type":"logical_queued","event_id":event_id,
+                        "ciphertext":record["ciphertext"],"nonce":record["nonce"],"session_id":record["session_id"]}));
+                    let channel=native_webrtc.as_ref().filter(|channel| channel.is_open())
+                        .ok_or("crash-recovery fault injection requires an open P2P DataChannel")?;
+                    async_runtime.block_on(channel.send_sucp_record(&record))?;
+                    emit(json!({"type":"logical_p2p_sent","event_id":event_id}));
+                    let probe_meta=json!({
+                        "conversation_id":conversation,"event_id":format!("evt_{}",random_url(20)),
+                        "sender_account":account,"sender_device":device,
+                        "scope":{"kind":"group","group_id":conversation,"epoch":0},
+                        "event_type":"message","content_type":"text/plain; charset=utf-8","created_at":now_ms()
+                    });
+                    let probe=session.queue_for_send(probe_meta,b"Rust P2P probe")?;
+                    let probe_id=probe["event_id"].clone();
+                    async_runtime.block_on(channel.send_sucp_record(&probe))?;
+                    emit(json!({"type":"p2p_probe_sent","event_id":probe_id}));
+                    sent_record=true;
+                } else {
+                    if let Some(channel)=native_webrtc.as_ref().filter(|channel| channel.is_open()) {
+                        async_runtime.block_on(channel.send_sucp_record(&record))?;
+                        emit(json!({"type":"sent_p2p","event_id":event_id}));
+                    }
+                    send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
+                    send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
+                    sent_record=true;
+                    emit(json!({"type":"session_active","session_id":session.session_id(),"event_id":event_id}));
+                }
+            }
+        }
         let message=match socket.read() {
             Ok(message)=>message,
             Err(tungstenite::Error::Io(error)) if matches!(error.kind(),std::io::ErrorKind::WouldBlock|std::io::ErrorKind::TimedOut)=>continue,
@@ -407,67 +456,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 emit(json!({"type":"session_active","session_id":active_session,"recovered":true}));
                             }
                         }
-                        if session.active() && !sent_record {
-                            // The crash-recovery E2E must kill the sender only after
-                            // the durable logical event has actually crossed P2P.
-                            // Do not queue-and-mark-sent while ICE/SCTP is still opening:
-                            // that creates a race where the harness waits forever for a
-                            // P2P send that the process has already skipped.
-                            let crash_after_queue = std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()==Ok("1");
-                            if crash_after_queue && !native_webrtc.as_ref().is_some_and(|channel| channel.is_open()) {
-                                continue;
-                            }
-                            let metadata=json!({
-                                "conversation_id":conversation,
-                                "event_id":format!("evt_{}",random_url(20)),
-                                "sender_account":account,
-                                "sender_device":device,
-                                "scope":{"kind":"group","group_id":conversation,"epoch":0},
-                                "event_type":"message","content_type":"text/plain; charset=utf-8",
-                                "created_at":now_ms()
-                            });
-                            let record=session.queue_for_send(metadata,b"Rust client over real LINK")?;
-                            let event_id=record["event_id"].clone();
-                            if std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()==Ok("1") {
-                                emit(json!({"type":"logical_queued","event_id":event_id,
-                                    "ciphertext":record["ciphertext"],"nonce":record["nonce"],"session_id":record["session_id"]}));
-                                if let Some(channel)=native_webrtc.as_ref().filter(|channel| channel.is_open()) {
-                                    // Fault-injection path: send the actual durable logical event
-                                    // over P2P, then keep the process alive while the E2E harness
-                                    // withholds its ACK. The harness SIGKILLs this process only
-                                    // after the browser has committed the event to IndexedDB.
-                                    async_runtime.block_on(channel.send_sucp_record(&record))?;
-                                    emit(json!({"type":"logical_p2p_sent","event_id":event_id}));
-                                    let probe_meta=json!({
-                                        "conversation_id":conversation,"event_id":format!("evt_{}",random_url(20)),
-                                        "sender_account":account,"sender_device":device,
-                                        "scope":{"kind":"group","group_id":conversation,"epoch":0},
-                                        "event_type":"message","content_type":"text/plain; charset=utf-8","created_at":now_ms()
-                                    });
-                                    let probe=session.queue_for_send(probe_meta,b"Rust P2P probe")?;
-                                    let probe_id=probe["event_id"].clone();
-                                    async_runtime.block_on(channel.send_sucp_record(&probe))?;
-                                    emit(json!({"type":"p2p_probe_sent","event_id":probe_id}));
-                                } else {
-                                    return Err("crash-recovery fault injection requires an open P2P DataChannel".into());
-                                }
-                                sent_record=true;
-                                continue;
-                            }
-                            // Multipath send: when the incoming browser DataChannel is open,
-                            // send the exact encrypted record over P2P and retain Relay delivery
-                            // as the durable fallback. Receiver inbox deduplicates by event_id.
-                            if let Some(channel)=native_webrtc.as_ref().filter(|channel| channel.is_open()) {
-                                async_runtime.block_on(channel.send_sucp_record(&record))?;
-                                emit(json!({"type":"sent_p2p","event_id":event_id}));
-                            }
-                            send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
-                            // Re-publish identical ciphertext/event_id. LINK must ACK as duplicate
-                            // without broadcasting a second copy to the JS peer.
-                            send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
-                            sent_record=true;
-                            emit(json!({"type":"session_active","session_id":session.session_id(),"event_id":event_id}));
-                        }
+
                     }
                 }
             },
