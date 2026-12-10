@@ -88,7 +88,7 @@
           /* своя зачистка: самый старый ключ дома уходит, второй шанс */
           for (var и = 0; и < this.length; и++) {
             var чей = this.key(и);
-            if (чей && (/^sng|singulyar|снг/i).test(чей)) { this.removeItem(чей); break; }
+            if (чей && (/^(sng|singulyar|снг)/i).test(чей)) { this.removeItem(чей); break; }
           }
           return исхПоложи.call(this, ключ, значение);
         } catch (е2) {
