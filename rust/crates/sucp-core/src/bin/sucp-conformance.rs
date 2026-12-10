@@ -63,7 +63,19 @@ fn main(){
   let contains=c.get("expected_contains").and_then(Value::as_array).map(|a|a.iter().all(|s|got.contains(s.as_str().unwrap())));
   canonical.insert(n.to_string(),json!({"got":got,"exact_ok":exact,"starts_ok":starts,"contains_ok":contains}));
  }
- let verdict=json!({"implementation":"sucp-core (Rust)","protocol":v["profile"]["protocol"],"version":v["profile"]["version"],"cases":cases,"canonical":canonical});
+ let mut fuzz=Value::Null;
+ if let Some(i)=env::args().position(|x|x=="--fuzz"){
+  let args:Vec<String>=env::args().collect();let path=&args[i+1];
+  let corpus:Vec<Value>=serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+  let mut decisions=Vec::new();let mut crashed=0usize;
+  for c in &corpus{
+   let result=if let Some(raw)=c.get("raw_json").and_then(Value::as_str){sucp_core::wire::validate_raw(raw)}else{sucp_core::wire::validate(&c["envelope"])};
+   match result{Ok(())=>decisions.push("accept"),Err(_)=>decisions.push("reject")}
+  }
+  fuzz=json!({"total":corpus.len(),"rejected":decisions.iter().filter(|x|**x=="reject").count(),
+   "accepted":decisions.iter().filter(|x|**x=="accept").count(),"crashed":crashed,"decisions":decisions});
+ }
+ let verdict=json!({"implementation":"sucp-core (Rust)","protocol":v["profile"]["protocol"],"version":v["profile"]["version"],"cases":cases,"canonical":canonical,"fuzz":fuzz});
  fs::write(out_path,serde_json::to_vec_pretty(&verdict).unwrap()).unwrap();
  println!("Rust verdict written: {out_path}");
 }
