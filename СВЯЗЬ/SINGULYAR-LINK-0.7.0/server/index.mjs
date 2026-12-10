@@ -32,6 +32,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     maxConversations: Number(env.SUCP_MAX_CONVERSATIONS || 10_000),
     maxTotalEvents: Number(env.SUCP_MAX_TOTAL_EVENTS || 10_000),
     maxTotalCiphertextBytes: Number(env.SUCP_MAX_CIPHERTEXT_BYTES || 536_870_912),
+    retentionMs: Number(env.SUCP_RETENTION_MS || 2_592_000_000),
     filePath: sucpStorePath
   });
   const sucpRooms = new Map(); // conversation_id -> joined LINK room (routing scope only)
