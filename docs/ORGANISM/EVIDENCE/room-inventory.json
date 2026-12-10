@@ -29,7 +29,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·02",
@@ -41,7 +41,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·02",
@@ -53,7 +53,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·15",
@@ -65,7 +65,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·16",
@@ -77,7 +77,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·17",
@@ -89,7 +89,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·18",
@@ -101,7 +101,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·19",
@@ -113,7 +113,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·20",
@@ -125,7 +125,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·21",
@@ -137,7 +137,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·22",
@@ -149,7 +149,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·23",
@@ -161,7 +161,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·24",
@@ -173,7 +173,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·25",
@@ -185,7 +185,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·26",
@@ -197,7 +197,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·27",
@@ -209,7 +209,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·28",
@@ -221,7 +221,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·29",
@@ -233,7 +233,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·30",
@@ -245,7 +245,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·31",
@@ -257,7 +257,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·32",
@@ -269,7 +269,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·33",
@@ -281,7 +281,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·34",
@@ -293,7 +293,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·35",
@@ -305,7 +305,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·36",
@@ -317,7 +317,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·37",
@@ -329,7 +329,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·38",
@@ -341,7 +341,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·40",
@@ -353,7 +353,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·41",
@@ -365,7 +365,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·42",
@@ -377,7 +377,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·43",
@@ -389,7 +389,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·44",
@@ -401,19 +401,19 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·45",
       "name": "ДОКУМЕНТАЦИЯ",
       "href": "ДОКУМЕНТАЦИЯ.html",
       "description": "Дверь ·45 ДОКУМЕНТАЦИЯ: инварианты с тестами, открытый код, данные и 197 языков. Открыть комнату.",
-      "inventory_status": "NOT_INSPECTED",
+      "inventory_status": "SOURCE_OPENED",
       "system": null,
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальная страница ещё не открыта в WO-0."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·46",
@@ -425,7 +425,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·47",
@@ -437,31 +437,31 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·48",
       "name": "ПРОТОКОЛ ЭКРАНА",
       "href": "ПРОТОКОЛ_ВЫВОДА_НА_ЭКРАН.html",
       "description": "Дверь ·48 ПРОТОКОЛ ЭКРАНА: протокол вывода дома на экран: честный старт и живые проверки. Открыть комнату.",
-      "inventory_status": "MISSING_404",
+      "inventory_status": "SOURCE_OPENED",
       "system": null,
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "GitHub Contents API вернул 404 на проверенном main commit."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·49",
       "name": "ПОДДЕРЖАТЬ",
       "href": "ДОКУМЕНТЫ/ПОДДЕРЖАТЬ.html",
       "description": "Дверь ·49 ПОДДЕРЖАТЬ: как поддержать дом: фонд, реквизиты, честный отчёт. Открыть комнату.",
-      "inventory_status": "NOT_INSPECTED",
+      "inventory_status": "SOURCE_OPENED",
       "system": null,
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальная страница ещё не открыта в WO-0."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·51",
@@ -473,7 +473,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·52",
@@ -485,7 +485,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·53",
@@ -497,7 +497,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·54",
@@ -509,7 +509,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·55",
@@ -521,7 +521,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·56",
@@ -533,19 +533,19 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Ссылка ведёт за пределы репозитория; внешнее содержимое не открывалось."
+      "notes": "Ссылка ведёт за пределы репозитория; внешнее содержимое не включено в аудит локальных комнат."
     },
     {
       "number": "·39",
       "name": "ОРГАНИЗМ",
       "href": "organism-living-prototype.html",
       "description": "Дверь ·39 ОРГАНИЗМ: живой прототип интерфейса: колония частиц с геномом, мутация каждые 12 секунд, лаборатория поколения 1. Открыть комнату.",
-      "inventory_status": "NOT_INSPECTED",
+      "inventory_status": "SOURCE_OPENED",
       "system": null,
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальная страница ещё не открыта в WO-0."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·50",
@@ -557,7 +557,7 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·57",
@@ -569,67 +569,67 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·58",
       "name": "ЛАКОРНИЯ",
       "href": "streaming.html",
       "description": "Дверь ·58 ЛАКОРНИЯ: личный кинотеатр BL/GL: сам находит серии, мега-плеер с фолбэком источников. Открыть комнату.",
-      "inventory_status": "NOT_INSPECTED",
+      "inventory_status": "SOURCE_OPENED",
       "system": null,
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальная страница ещё не открыта в WO-0."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·59",
       "name": "МЕТА-МЕГА",
       "href": "metaplayer.html",
       "description": "Дверь ·59 МЕТА-МЕГА: мета-мега-плеер: слой достоверности поверх каталога — распознавание источника, цепочка фолбэков. Открыть комнату.",
-      "inventory_status": "NOT_INSPECTED",
+      "inventory_status": "SOURCE_OPENED",
       "system": null,
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальная страница ещё не открыта в WO-0."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·60",
       "name": "КАРТА КАНАЛОВ",
       "href": "singulyar-search-prototype.html",
       "description": "Дверь ·60 КАРТА КАНАЛОВ: SINGULYAR SEARCH: карта всех каналов v2.0 — без исключений. Открыть комнату.",
-      "inventory_status": "NOT_INSPECTED",
+      "inventory_status": "SOURCE_OPENED",
       "system": null,
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальная страница ещё не открыта в WO-0."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·61",
       "name": "ЛАДОМ v0.1",
       "href": "ladom-prototype/index.html",
       "description": "Дверь ·61 ЛАДОМ v0.1: первый прототип вечера «Просто люби» — предок ·31 ЛАДОМ. Открыть комнату.",
-      "inventory_status": "NOT_INSPECTED",
+      "inventory_status": "SOURCE_OPENED",
       "system": null,
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальная страница ещё не открыта в WO-0."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·62",
       "name": "ЛАДОМ v0.2",
       "href": "ladom-v2/index.html",
       "description": "Дверь ·62 ЛАДОМ v0.2: прототип вечера v0.2.0 «Просто люби» — предок ·31 ЛАДОМ. Открыть комнату.",
-      "inventory_status": "NOT_INSPECTED",
+      "inventory_status": "SOURCE_OPENED",
       "system": null,
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальная страница ещё не открыта в WO-0."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·63",
@@ -641,27 +641,28 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "HTML страницы открыт из main; просмотрены title/sections и заявленные зависимости. Runtime-поведение не проверялось."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     },
     {
       "number": "·64",
       "name": "ГАЛЕРЕЯ МУЗ",
       "href": "GALEREYA_MUZ.html",
       "description": "Дверь ·64 ГАЛЕРЕЯ МУЗ: все 64 картины кузни ПОЛИМАТ — живые комнаты и свод архива. Открыть комнату.",
-      "inventory_status": "NOT_INSPECTED",
+      "inventory_status": "SOURCE_OPENED",
       "system": null,
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальная страница ещё не открыта в WO-0."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
     }
   ],
   "audit_status": {
-    "opened_unique_local": 42,
-    "missing_404": 2,
-    "not_inspected_local": 9,
-    "external": 1,
+    "opened_local_room_links": 52,
+    "unique_local_paths": 52,
+    "external_links": 1,
+    "missing_local_hrefs": 0,
+    "not_inspected_local": 0,
     "counts_as_of": "main commit cd3da1da39ce965bb41fd470c2e4ef89ed50394d",
-    "scope": "Source inspection only; no runtime behavior verified."
+    "scope": "All 52 local door targets fetched successfully. Source inspection only; runtime behavior and independent acceptance not verified."
   }
 }
