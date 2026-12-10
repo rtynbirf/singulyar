@@ -268,7 +268,7 @@ function newPC() {
 function createPeer(id) {
   if (S.pcs.has(id)) return S.pcs.get(id);
   const pc = newPC();
-  const peer = { pc, polite: S.id > id, making: false, ignore: false, settingAnswer: false, senders: {} };
+  const peer = { pc, polite: S.id > id, making: false, ignore: false, settingAnswer: false, senders: {}, pendingCandidates: [], restartTimer: null, restartAttempts: 0 };
   S.pcs.set(id, peer);
   for (const t of S.local.getTracks()) peer.senders[t.kind] = pc.addTrack(t, S.local);
 
@@ -289,7 +289,39 @@ function createPeer(id) {
     catch (e) { console.warn("negotiation", e); } finally { peer.making = false; }
   };
   pc.onicecandidate = e => { if (e.candidate) wsSend({ type: "signal", to: id, payload: { candidate: e.candidate } }); };
-  pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === "failed") pc.restartIce(); };
+  // ICE restart must be negotiated and signalled; restartIce() alone only marks
+  // the next offer as an ICE restart and does not send that offer to the peer.
+  const scheduleIceRestart = (delay = 0) => {
+    if (peer.restartTimer || pc.signalingState === "closed") return;
+    peer.restartTimer = setTimeout(async () => {
+      peer.restartTimer = null;
+      if (pc.signalingState === "closed" || peer.making) return;
+      if (pc.signalingState !== "stable") return scheduleIceRestart(1200);
+      try {
+        peer.making = true;
+        pc.restartIce();
+        const offer = await pc.createOffer({ iceRestart: true });
+        await pc.setLocalDescription(offer);
+        wsSend({ type: "signal", to: id, payload: { description: pc.localDescription } });
+        peer.restartAttempts++;
+      } catch (e) {
+        console.warn("ICE restart", e);
+        scheduleIceRestart(Math.min(1000 * 2 ** peer.restartAttempts, 15000));
+      } finally { peer.making = false; }
+    }, delay);
+  };
+  pc.oniceconnectionstatechange = () => {
+    if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+      peer.restartAttempts = 0;
+      if (peer.restartTimer) { clearTimeout(peer.restartTimer); peer.restartTimer = null; }
+    } else if (pc.iceConnectionState === "disconnected") {
+      // Wi-Fi handoffs are often transient; give ICE a short grace period.
+      scheduleIceRestart(4000);
+    } else if (pc.iceConnectionState === "failed") scheduleIceRestart();
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === "failed") scheduleIceRestart();
+  };
   return peer;
 }
 async function handleSignal(from, payload) {
@@ -303,13 +335,17 @@ async function handleSignal(from, payload) {
     peer.settingAnswer = d.type === "answer";
     await pc.setRemoteDescription(d);
     peer.settingAnswer = false;
+    for (const candidate of peer.pendingCandidates.splice(0)) {
+      try { await pc.addIceCandidate(candidate); } catch (e) { console.warn("queued ICE", e); }
+    }
     if (d.type === "offer") { await pc.setLocalDescription(); wsSend({ type: "signal", to: from, payload: { description: pc.localDescription } }); }
   } else if (payload.candidate) {
+    if (!pc.remoteDescription) { peer.pendingCandidates.push(payload.candidate); return; }
     try { await pc.addIceCandidate(payload.candidate); } catch (e) { if (!peer.ignore) console.warn("ice", e); }
   }
 }
 function closePeer(id) {
-  const p = S.pcs.get(id); if (p) { try { p.pc.close(); } catch {} S.pcs.delete(id); }
+  const p = S.pcs.get(id); if (p) { if (p.restartTimer) clearTimeout(p.restartTimer); try { p.pc.close(); } catch {} S.pcs.delete(id); }
   document.querySelector(`[data-peer="${id}"]`)?.remove();
   refreshMix();
 }
