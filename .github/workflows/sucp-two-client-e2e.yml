@@ -12,6 +12,7 @@ on:
       - ".github/workflows/rust-core.yml"
       - "Dockerfile.sucp"
       - "Dockerfile.sucp.dockerignore"
+      - "deploy/systemd/**"
   pull_request:
     paths:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
@@ -152,6 +153,13 @@ jobs:
               if (!rejects({ NODE_ENV: "production", SUCP_STORE_PATH: "/data/mailbox.json" }, /SUCP_STORE_KEY is required/)) process.exit(2);
             }).catch(() => process.exit(3));
           '
+      - name: Verify systemd backup scheduler units
+        run: |
+          set -euo pipefail
+          sudo useradd --system --no-create-home --shell /usr/sbin/nologin singulyar || true
+          sudo mkdir -p /opt/singulyar/SINGULYAR-LINK-0.7.0 /etc/singulyar /data/sucp /secure-backups/singulyar
+          sudo touch /etc/singulyar/sucp-backup.env
+          systemd-analyze verify deploy/systemd/singulyar-sucp-backup.service deploy/systemd/singulyar-sucp-backup.timer
       - name: Verify SIGTERM releases the production mailbox writer lock
         run: |
           set -euo pipefail

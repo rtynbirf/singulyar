@@ -1,0 +1,12 @@
+[Unit]
+Description=Hourly Singulyar SUCP encrypted mailbox backup rotation
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5m
+AccuracySec=1m
+Unit=singulyar-sucp-backup.service
+
+[Install]
+WantedBy=timers.target

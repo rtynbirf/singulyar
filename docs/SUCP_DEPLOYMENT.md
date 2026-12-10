@@ -49,6 +49,39 @@ npm run sucp:rekey
 
 The operation authenticates/decrypts the existing AES-256-GCM snapshot, encrypts the unchanged mailbox payload under a fresh nonce and the new key, fsyncs a temporary file, and atomically replaces the snapshot. It refuses a wrong old key and leaves the original snapshot unchanged on failure. Verify startup with the new key before retiring the old secret. This rotates only the server mailbox-at-rest key; it does not rotate SUCP session/group keys, browser identity keys, TURN credentials or a KMS root key. Existing backup generations remain encrypted under the old key and must be retained with that key or regenerated after a verified restore/rekey.
 
+## Scheduled encrypted backup rotation
+
+The repository includes a systemd oneshot service and hourly persistent timer:
+`deploy/systemd/singulyar-sucp-backup.service`,
+`deploy/systemd/singulyar-sucp-backup.timer`, and an environment template.
+The service runs as the dedicated `singulyar` account, uses a restrictive umask,
+protects the host filesystem read-only except for the live store and backup mount,
+and requires both storage mount paths before running.
+
+Provision the `singulyar` account and persistent mounts first. Put the actual
+`SUCP_STORE_KEY` in your secret manager, then render the environment file as
+root-owned and readable only by the service group. Do not deploy the example
+placeholder key. Install and enable the timer:
+
+```sh
+sudo install -D -o root -g root -m 0644 deploy/systemd/singulyar-sucp-backup.service /etc/systemd/system/singulyar-sucp-backup.service
+sudo install -D -o root -g root -m 0644 deploy/systemd/singulyar-sucp-backup.timer /etc/systemd/system/singulyar-sucp-backup.timer
+sudo install -d -o root -g singulyar -m 0750 /etc/singulyar
+# Render /etc/singulyar/sucp-backup.env from the secret manager (mode 0640, root:singulyar).
+sudo systemctl daemon-reload
+sudo systemctl enable --now singulyar-sucp-backup.timer
+systemctl list-timers singulyar-sucp-backup.timer
+systemctl status singulyar-sucp-backup.timer
+```
+
+Check the oneshot result with
+`systemctl status singulyar-sucp-backup.service` and
+`journalctl -u singulyar-sucp-backup.service`. A failed run is recorded by
+systemd but this unit does not itself deliver alerts. Configure monitoring for
+failed/missed timer executions and replicate the backup directory to an
+independent failure domain. A local timer is not offsite replication and this
+unit is not a substitute for scheduled restore drills.
+
 Generate and rotate timestamped local backups (default retention: 24 newest generations):
 
 ```sh

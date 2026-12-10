@@ -1,0 +1,19 @@
+[Unit]
+Description=Singulyar SUCP encrypted mailbox backup rotation
+After=local-fs.target
+RequiresMountsFor=/data/sucp /secure-backups/singulyar
+
+[Service]
+Type=oneshot
+User=singulyar
+Group=singulyar
+WorkingDirectory=/opt/singulyar/SINGULYAR-LINK-0.7.0
+EnvironmentFile=/etc/singulyar/sucp-backup.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/npm run sucp:backup:rotate
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/data/sucp /secure-backups/singulyar
