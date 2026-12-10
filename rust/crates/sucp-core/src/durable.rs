@@ -192,5 +192,7 @@ impl DurableLinkSession {
         self.session.reconnect(transport).map_err(|_| DurableError::InvalidRecord)
     }
 
+    pub fn session_id(&self) -> Option<&str> { self.session.session_id() }
+
     pub fn active(&self) -> bool { self.session.active() }
 }

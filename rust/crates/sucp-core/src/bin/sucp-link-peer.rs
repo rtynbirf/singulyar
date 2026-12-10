@@ -70,7 +70,7 @@ fn publish_key_package(
 fn handle_envelope(
     envelope: &Value, own_device: &str, expected_peer_device: &str, expected_fingerprint: &str,
     seed: &[u8;32], conversation: &str, own_link_id: &str, own_device_id: &str,
-    db_path: &std::path::Path, peer_link_id: &mut Option<String>, link: &mut Option<DurableLinkSession>, seen: &mut HashSet<String>,
+    db_path: &std::path::Path, journal_key: &[u8;32], peer_link_id: &mut Option<String>, link: &mut Option<DurableLinkSession>, seen: &mut HashSet<String>,
     socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
     sent_record: &mut bool, sync_requested: &mut bool
 ) -> Result<(), Box<dyn Error>> {
@@ -161,7 +161,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "sucp:event" => {
                 if let Some(envelope)=value.get("envelope") {
                     handle_envelope(envelope,device,peer_device,peer_fingerprint,&seed,conversation,&own_link_id,device,
-                        &db_path,&mut peer_link_id,&mut link,&mut seen,&mut socket,&mut sent_record,&mut sync_requested)?;
+                        &db_path,&journal_key,&mut peer_link_id,&mut link,&mut seen,&mut socket,&mut sent_record,&mut sync_requested)?;
                 }
             },
             "sucp:sync-result" => {
