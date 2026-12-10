@@ -344,6 +344,35 @@ class SUCPClient {
     }
     this.status("SUCP · "+track.kind+" track replaced without restarting the session");
   }
+  async sampleMediaQuality(peerDevice){
+    const state=this.rtc.get(peerDevice);if(!state)return null;
+    const stats=await state.pc.getStats();
+    let available=0,loss=0;
+    for(const report of stats.values()){
+      if(report.type==="candidate-pair"&&(report.selected||report.nominated&&report.state==="succeeded")){
+        available=Math.max(available,report.availableOutgoingBitrate||0);
+      }else if(report.type==="remote-inbound-rtp"&&report.kind==="video"){
+        loss=Math.max(loss,report.fractionLost||0);
+      }
+    }
+    const profile=available<500000||loss>0.08?"low":available<1600000||loss>0.03?"balanced":"high";
+    if(profile!==state.mediaQualityProfile){
+      const changed=await this.adaptMediaQuality(peerDevice,profile);
+      if(changed)state.mediaQualityProfile=profile;
+    }
+    return {profile,availableOutgoingBitrate:available,fractionLost:loss};
+  }
+  startMediaAdaptation(peerDevice){
+    const state=this.rtc.get(peerDevice);if(!state||!state.mediaSenders?.has("video"))return;
+    this.stopMediaAdaptation(peerDevice);
+    const sample=()=>this.sampleMediaQuality(peerDevice).catch(error=>this.status("Media adaptation: "+error.message));
+    state.mediaAdaptationTimer=setInterval(sample,3000);
+    sample();
+  }
+  stopMediaAdaptation(peerDevice){
+    const state=this.rtc.get(peerDevice);
+    if(state?.mediaAdaptationTimer){clearInterval(state.mediaAdaptationTimer);state.mediaAdaptationTimer=null;}
+  }
   async adaptMediaQuality(peerDevice,profile="balanced"){
     const state=this.rtc.get(peerDevice);if(!state)throw new Error("No active WebRTC peer");
     const profiles={
@@ -410,11 +439,13 @@ class SUCPClient {
     }else{
       this.send({type:"signal",to:peer.linkId,payload:{sucpRtc:{kind:"renegotiate-request"}}});
     }
+    this.startMediaAdaptation(peerDevice);
     this.status("SUCP · локальные аудио/видео треки подключены");
     return stream;
   }
   stopMedia(peerDevice){
     const stream=this.mediaStreams.get(peerDevice);if(!stream)return;
+    this.stopMediaAdaptation(peerDevice);
     for(const track of stream.getTracks())track.stop();
     this.mediaStreams.delete(peerDevice);
     const state=this.rtc.get(peerDevice);
@@ -426,6 +457,7 @@ class SUCPClient {
     if(!device || this.rtc.get(device)!==state || state.recoveryScheduled)return;
     state.recoveryScheduled=true;
     this.transport="relay";
+    this.stopMediaAdaptation(device);
     this.status("P2P потерян · Relay активен · восстанавливаем прямой канал");
     try{state.pc.close();}catch{}
     this.rtc.delete(device);
@@ -494,6 +526,7 @@ class SUCPClient {
       }
       if(state.pc.signalingState!=="stable" && state.pc.remoteDescription)throw new Error("Unexpected WebRTC offer in "+state.pc.signalingState);
       await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;
+      this.startMediaAdaptation(peer.device);
       for(const candidate of state.iceQueue.splice(0)){try{await state.pc.addIceCandidate(candidate);}catch(error){this.status("ICE candidate rejected: "+error.message);}}
       const answer=await state.pc.createAnswer();await state.pc.setLocalDescription(answer);
       this.send({type:"signal",to:from,payload:{sucpRtc:{kind:"answer",description:state.pc.localDescription}}});
