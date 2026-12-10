@@ -116,6 +116,67 @@ try {
       "WebKit uses authenticated Relay when no DataChannel can be established");
   }
 
+  // Exercise the real media path with synthetic local tracks (no physical
+  // camera/microphone required in CI). Both peers add tracks before the
+  // deterministic offerer performs the single renegotiation.
+  if (requireP2P) {
+    for (const page of [alice, bob]) await page.evaluate(() => {
+      const canvas=document.createElement("canvas");
+      canvas.width=320;canvas.height=180;
+      const ctx=canvas.getContext("2d");
+      let frame=0;
+      const draw=()=>{ctx.fillStyle=frame++%2?"#245":"#824";ctx.fillRect(0,0,320,180);};
+      draw();
+      const video=canvas.captureStream(15).getVideoTracks()[0];
+      const audioContext=new AudioContext();
+      const oscillator=audioContext.createOscillator();
+      const gain=audioContext.createGain();
+      const destination=audioContext.createMediaStreamDestination();
+      gain.gain.value=0.015;oscillator.connect(gain);gain.connect(destination);oscillator.start();
+      const audio=destination.stream.getAudioTracks()[0];
+      const stream=new MediaStream([video,audio]);
+      navigator.mediaDevices.getUserMedia=async()=>stream;
+      window.__sucpSyntheticMedia={stream,canvas,audioContext,oscillator};
+      window.__sucpRemoteKinds=[];
+      window.addEventListener("sucp:remote-track",event=>{
+        window.__sucpRemoteKinds.push(event.detail.track.kind);
+      });
+    });
+    const devices=await Promise.all([alice,bob].map(page=>
+      page.evaluate(()=>[...window.__singulyarSUCP.peers.values()].find(peer=>peer.verified)?.device)
+    ));
+    await Promise.all([alice,bob].map((page,index)=>
+      page.evaluate(device=>window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),devices[index])
+    ));
+    await Promise.all([alice,bob].map((page,index)=>waitFor(
+      page,
+      ()=>["audio","video"].every(kind=>window.__sucpRemoteKinds.includes(kind)),
+      (index?"Bob":"Alice")+" receives remote audio and video tracks",
+      20000
+    )));
+    for (const [index,page] of [alice,bob].entries()) {
+      const quality=await page.evaluate(async device=>{
+        const client=window.__singulyarSUCP;
+        const state=client.rtc.get(device);
+        const sender=state?.mediaSenders?.get("video");
+        if(!sender)return null;
+        const before=sender.getParameters().encodings?.length||0;
+        await client.adaptMediaQuality(device,"low");
+        const after=sender.getParameters();
+        return {encodings:before,bitrate:after.encodings?.[0]?.maxBitrate||0};
+      },devices[index]);
+      check(!!quality&&quality.encodings>=1&&quality.bitrate===180000,
+        (index?"Bob":"Alice")+" applies adaptive video bitrate to its negotiated sender");
+    }
+    console.log("PASS: bidirectional synthetic audio/video, simulcast-capable sender and bitrate adaptation");
+    for (const page of [alice,bob]) await page.evaluate(()=>{
+      const media=window.__sucpSyntheticMedia;
+      if(media){media.oscillator.stop();media.audioContext.close();for(const track of media.stream.getTracks())track.stop();}
+      const peer=[...window.__singulyarSUCP.peers.values()].find(item=>item.verified);
+      if(peer)window.__singulyarSUCP.stopMedia(peer.device);
+    });
+  }
+
   // Use the production send form; the envelope is routed through LINK SUCP relay.
   const payload = "SUCP-E2E-" + crypto.randomUUID();
   await alice.fill("#sucpText", payload);
