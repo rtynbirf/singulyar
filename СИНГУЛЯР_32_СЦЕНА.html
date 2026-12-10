@@ -728,6 +728,7 @@ window.S32_ЯДРО = (function () {
   var аудио = null;             /* <audio> — создаём лениво */
   var контекст = null, анализатор = null, полосы = null;
   var индекс = -1;              /* выбранная песня */
+  var режимФонограммы = 'karaoke'; /* С32: karaoke=чистый минус, original=голос автора */
   var строки = [];              /* [{t0, t1, текст, слова:[{т, w, start, end}]}] */
   var текущаяСтрока = -1, текущееСлово = -1, спетоСлов = 0;
   var сдвигМс = 0, темп = 1.0, громкость = 1.0;
@@ -907,6 +908,19 @@ window.S32_ЯДРО = (function () {
     статус('SONG_UNAVAILABLE: «' + п.title + '» не открылась — ' + причина + '. Лестница отвечала отказом (OPFS → дверь-0 → чистый-минус): дом не молчит — это честный отказ (ТЗ §2).', 'err');
   }
   function лестницаСети(п, а) {
+    if (режимФонограммы === 'karaoke' && п.id !== 'Qb8xb0vUYDg') {
+      var файлМинуса = п.id === '9ys_TVEtda8' ? 'prosto-lubi.mp3' : п.id + '.mp3';
+      var путьМинуса = 'чистый-минус/' + файлМинуса;
+      а.onerror = function () {
+        а.onerror = function () { а.onerror = null; недоступна(п, 'минусовка не открылась на выкладке, raw и зеркале'); };
+        ставьСиг(а, window.minusUrlMirror(путьМинуса));
+        статус('караоке-минусовка ловит последнее зеркало', 'warn');
+      };
+      ставьСиг(а, './minus/' + encodeURIComponent('чистый-минус') + '/' + encodeURIComponent(файлМинуса));
+      меткаГотовности('КАРАОКЕ · натуральная минусовка');
+      статус('режим караоке: играет натуральная минусовка без ведущего вокала', 'ok');
+      return;
+    }
     var безголосые = { 'Qb8xb0vUYDg': 1 }; /* латка С140: «Где настоящее» получил голос 320k (С139) — исключение снято по его же закону v10.69; остаётся Сборник (компиляция — играет частями) */
     var звук = (п.id === '9ys_TVEtda8') ? 'minus/prosto-lubi.mp3' : (п.id === 'Qb8xb0vUYDg' ? './minus/' + encodeURIComponent('сборник') + '/сборник-01.mp3' : (безголосые[п.id] ? (window.minusUrl(п.id + '.mp3')) : (window.minusUrl('голос/' + п.id + '.mp3')))); /* v11.36: дом — СВОЯ mp3, не чужая запись; v11.40: фонд голоса; RUM23-7: единая лестница для ПК и ТВ; латка С140: Сборник — часть 1 цепи (полный мастер Drive «плейлист на 1 час», 7 × MP3 128k) */
     а.onerror = function () { /* латка С186 «ВТОРАЯ ДВЕРЬ» (2026-11-17): провайдер владельца душит raw/jsDelivr; голос живёт same-origin (дверь-0), но старая выкладка или 404 — трек ловится зеркалом jsDelivr (С172) прежде минуса; минус — raw, потом зеркалом; отказ — только честный, после обеих дверей */
@@ -954,6 +968,7 @@ window.S32_ЯДРО = (function () {
   }
   function ставьЗвук(п, i, а) {
     меткаГотовности('…спрашиваю хранилище дома…');
+    if (режимФонограммы === 'karaoke' && п.id !== 'Qb8xb0vUYDg') { лестницаСети(п, а); return; }
     try {
       if (п.id === 'Qb8xb0vUYDg') { меткаГотовности('компиляция — поёт частями с сети'); лестницаСети(п, а); return; }
       if (!window.__ОПФС || typeof window.__ОПФС.есть !== 'function' || typeof window.__ОПФС.взять !== 'function') {
@@ -1547,7 +1562,14 @@ window.S32_ЯДРО = (function () {
   window.S32_ТЕСТ = {                 /* под капот: диагностика и тесты дома */
     строки: function () { return строки; },
     позиция: function () { return аудио ? ((сборникАктивен() ? сборникВремя() : аудио.currentTime) - сдвигМс / 1000) : -1; }, /* латка С140: у Сборника — глобальное время */
-    состояние: function () { return { индекс: индекс, строка: текущаяСтрока, слово: текущееСлово, спето: спетоСлов, очки: очки, комбо: комбо }; }
+    состояние: function () { return { индекс: индекс, строка: текущаяСтрока, слово: текущееСлово, спето: спетоСлов, очки: очки, комбо: комбо }; },
+    режим: function (следующий) {
+      if (следующий !== 'karaoke' && следующий !== 'original') return режимФонограммы;
+      if (режимФонограммы === следующий) return режимФонограммы;
+      режимФонограммы = следующий;
+      if (индекс >= 0) { var продолжить = !!(аудио && !аудио.paused && !аудио.ended); выбрать(индекс, продолжить); }
+      return режимФонограммы;
+    }
   };
   function старт() {
     if (!ПЕСНИ.length) {
@@ -1777,6 +1799,7 @@ new MutationObserver(function(){ суфлёрЖивая(); })
  function setPressed(group,active){group.forEach(function(b){b.setAttribute('aria-pressed',String(b===active));});}
  modeButtons.forEach(function(btn){btn.addEventListener('click',function(){
    var mode=btn.dataset.sceneMode;
+   if((mode==='karaoke'||mode==='original')&&window.S32_ТЕСТ&&window.S32_ТЕСТ.режим)window.S32_ТЕСТ.режим(mode);
    body.classList.remove('scene-duet','scene-concert','scene-original');
    if(mode==='duet')body.classList.add('scene-duet');
    if(mode==='concert')body.classList.add('scene-concert');
@@ -1820,7 +1843,7 @@ new MutationObserver(function(){ суфлёрЖивая(); })
    syncMic();
  }
  var play=document.getElementById('кнПлей');
- if(play){function syncPlay(){var on=play.getAttribute('aria-pressed')==='true';play.innerHTML=(on?'Ⅱ':'▶')+' <span>'+(on?'Пауза':'Продолжить')+'</span>';}new MutationObserver(syncPlay).observe(play,{attributes:true,attributeFilter:['aria-pressed']});syncPlay();}
+ if(play){function syncPlay(){var on=play.getAttribute('aria-pressed')==='true';if(play.firstChild)play.firstChild.nodeValue=on?'Ⅱ ':'▶ ';var label=play.querySelector('span');if(label)label.textContent=on?'Пауза':'Продолжить';}new MutationObserver(syncPlay).observe(play,{attributes:true,attributeFilter:['aria-pressed']});syncPlay();}
  var next=document.getElementById('stageNext'),forward=document.getElementById('кнТрекВперёд');
  if(next&&forward)next.addEventListener('click',function(){forward.click();});
 })();
