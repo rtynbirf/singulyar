@@ -145,19 +145,22 @@ try {
     const devices=await Promise.all([alice,bob].map(page=>
       page.evaluate(()=>[...window.__singulyarSUCP.peers.values()].find(peer=>peer.verified)?.device)
     ));
-    // Serialize the initial offerer/responder media setup to avoid creating
-    // an avoidable simultaneous-renegotiation race in the test itself.
-    const initiatorIndex=identities[0].device.localeCompare(identities[1].device)<0?0:1;
-    const responderIndex=1-initiatorIndex;
     const pages=[alice,bob];
-    await pages[initiatorIndex].evaluate(device=>
-      window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),
-      devices[initiatorIndex]
-    );
-    await pages[responderIndex].evaluate(device=>
-      window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),
-      devices[responderIndex]
-    );
+    // Acquire and register both local streams before SDP renegotiation begins.
+    // This models two participants accepting a call at nearly the same time
+    // and ensures the first offer already has sendrecv audio/video m-lines.
+    await Promise.all(pages.map((page,index)=>page.evaluate(async device=>{
+      const client=window.__singulyarSUCP;
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:true});
+      client.mediaStreams.set(device,stream);
+      return stream.getTracks().map(track=>track.kind);
+    },devices[index])));
+    // startMedia reuses the already acquired synthetic stream; the lower-ID
+    // peer owns offer creation while the other peer requests renegotiation.
+    await Promise.all(pages.map((page,index)=>page.evaluate(
+      device=>window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),
+      devices[index]
+    )));
     for(const [index,page] of pages.entries()){
       try{
         await waitFor(page,()=>["audio","video"].every(kind=>window.__sucpRemoteKinds.includes(kind)),

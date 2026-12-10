@@ -432,7 +432,7 @@ class SUCPClient {
       if(sender)await sender.replaceTrack(track);
     }
     this.attachLocalMedia(state);
-    if(previous)for(const track of previous.getTracks())track.stop();
+    if(previous && previous!==stream)for(const track of previous.getTracks())track.stop();
     state.mediaNegotiationPending=true;
     if(this.device.localeCompare(peer.device)<0){
       if(state.pc.signalingState==="stable")await this.negotiateMedia(state);

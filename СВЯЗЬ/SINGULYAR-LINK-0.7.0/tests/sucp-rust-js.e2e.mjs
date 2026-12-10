@@ -127,7 +127,7 @@ try{
   await js.fill("#sucpCompare",identity.fingerprint);
   await js.click("#sucpVerify");
   await waitRust("peer_pinned");
-  await waitRust("hello_sent");
+  await waitRust("peer_pinned");
   try { await waitRust("logical_queued"); }
   catch(error) {
     const diagnostics=await js.evaluate(()=>({
