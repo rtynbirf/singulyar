@@ -30,7 +30,7 @@
 
 - **Browser application origin:** JavaScript, dependencies, service worker, DOM and browser extensions share a powerful execution boundary. Same-origin XSS can use non-extractable CryptoKeys even when it cannot export them.
 - **Browser IndexedDB:** persistent storage can be copied or modified outside the live origin. Non-extractable CryptoKey persistence prevents ordinary WebCrypto API export, but does not prove that a copied raw IndexedDB/profile is encrypted and is not a defense against a compromised runtime.
-- **LINK signaling/Relay service:** treated as an untrusted message carrier for application confidentiality. It may observe routing metadata, timing, sizes and connection relationships. Current PR head adds a production startup guard requiring `SUCP_STORE_PATH`, WSS-only CSP/HSTS and per-connection publish/sync limits (CI pending). The JSON snapshot is not application-layer encrypted, has no global quota/TTL, and still needs durable-volume, backup/restore and at-rest protection proof.
+- **LINK signaling/Relay service:** treated as an untrusted message carrier for application confidentiality. It may observe routing metadata, timing, sizes and connection relationships. Current PR head adds a production startup guard requiring `SUCP_STORE_PATH`, WSS-only CSP/HSTS and per-connection publish/sync limits (CI pending). The JSON snapshot is not application-layer encrypted and still needs TTL/retention, durable-volume, backup/restore and at-rest protection proof. Global conversation/event/ciphertext quotas and per-connection publish/sync limits are now implemented on the candidate, pending CI.
 - **TURN server:** forwards encrypted WebRTC packets. It must not be trusted with SUCP application plaintext; TURN credentials require rotation, quotas and abuse controls.
 - **Peer device:** the peer is not trusted until its identity fingerprint is verified through an independent channel. A fingerprint received only through the same relay is not independent verification.
 - **Native process and host:** environment variables, process memory, SQLite files, backups and logs are sensitive trust boundaries; production key management must not rely on ad-hoc plaintext environment handling.
@@ -64,7 +64,7 @@
 | Resource exhaustion / malicious peer | Input validation and some bounded protocol paths | Fuzzing, quotas, rate limits, allocation caps, connection limits and overload tests |
 | Device loss, disk corruption, backup theft | SQLite WAL and durable inbox/outbox | Encrypted backups, restore drills, corruption recovery, retention/compaction and key rotation |
 | TURN credential theft / relay abuse | Authenticated TURN test configuration | Short-lived credentials, rotation, quotas, monitoring, abuse detection and production secret storage |
-| Relay storage exhaustion / restart loss | Production guard requires `SUCP_STORE_PATH`; per-connection SUCP publish/sync limits of 20/10s are implemented (CI pending); 500 events per conversation | Global byte/conversation quotas, TTL/retention, encrypted backup/restore, durable-volume proof and corruption tests |
+| Relay storage exhaustion / restart loss | Production guard requires `SUCP_STORE_PATH`; per-connection publish/sync limits of 20/10s and global conversation/event/ciphertext quotas are implemented (CI pending) | TTL/retention, encrypted backup/restore, durable-volume proof and corruption tests |
 
 ## Release-blocking security gates
 
