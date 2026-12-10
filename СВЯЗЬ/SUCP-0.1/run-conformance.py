@@ -253,7 +253,7 @@ def main():
     rust_out = tmp / "verdict-rust.json"
     rust_cmd = ["cargo", "run", "--quiet", "--manifest-path", str(HERE.parent / "rust" / "Cargo.toml"),
                 "-p", "sucp-core", "--bin", "sucp-conformance", "--",
-                "--vectors", str(HERE / "test-vectors.json"), "--out", str(rust_out)]
+                "--vectors", str(HERE / "test-vectors.json"), "--fuzz", str(tmp / "fuzz-corpus.json"), "--out", str(rust_out)]
     rust = subprocess.run(rust_cmd, capture_output=True, text=True, timeout=300, cwd=HERE.parent)
     print(rust.stdout.strip())
     if rust.returncode != 0:
@@ -301,13 +301,13 @@ def main():
             diffs.append({"case": "canonical/" + k, "problem": "canonical string differs",
                           "py": p.get("got"), "js": j.get("got"), "rust": r.get("got")})
 
-    fz_p, fz_j = verdict_py["fuzz"], verdict_js["fuzz"]
-    if fz_p["decisions"] != fz_j["decisions"]:
-        for i, (a, b) in enumerate(zip(fz_p["decisions"], fz_j["decisions"])):
-            if a != b:
-                diffs.append({"case": f"fuzz[{i}]", "py": a, "js": b})
-    if fz_p["crashed"] or fz_j["crashed"]:
-        diffs.append({"case": "fuzz", "problem": "crash", "py": fz_p["crashed"], "js": fz_j["crashed"]})
+    fz_p, fz_j, fz_r = verdict_py["fuzz"], verdict_js["fuzz"], verdict_rust["fuzz"]
+    if fz_p["decisions"] != fz_j["decisions"] or fz_p["decisions"] != fz_r["decisions"]:
+        for i, values in enumerate(zip(fz_p["decisions"], fz_j["decisions"], fz_r["decisions"])):
+            if len(set(values)) != 1:
+                diffs.append({"case": "fuzz[{}]".format(i), "py": values[0], "js": values[1], "rust": values[2]})
+    if fz_p["crashed"] or fz_j["crashed"] or fz_r["crashed"]:
+        diffs.append({"case": "fuzz", "problem": "crash", "py": fz_p["crashed"], "js": fz_j["crashed"], "rust": fz_r["crashed"]})
 
     # self-checks python: ожидания векторов
     self_fail = []
