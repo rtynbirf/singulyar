@@ -4,6 +4,7 @@ use crate::session::{Session, SessionError, SignedAnswer, SignedOffer, TrustedId
 use crate::{ProtocolError, SessionLifecycle, SessionStatus, TransportKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -24,15 +25,19 @@ pub struct LinkSession {
     role: Role,
     session: Session,
     lifecycle: SessionLifecycle,
+    // LINK may redeliver the same signed handshake signal via sync/reconnect.
+    // Cache exact inputs so retransmission is idempotent and never replays
+    // a state transition or derives a second response.
+    processed: HashMap<String, Option<HandshakeSignal>>,
 }
 impl LinkSession {
     pub fn initiator(identity_seed: [u8;32], trusted_peer: TrustedIdentity, context: Value) -> Self {
         Self { role: Role::Initiator, session: Session::new_initiator(identity_seed, trusted_peer, context),
-            lifecycle: SessionLifecycle::new() }
+            lifecycle: SessionLifecycle::new(), processed: HashMap::new() }
     }
     pub fn responder(identity_seed: [u8;32], trusted_peer: TrustedIdentity) -> Self {
         Self { role: Role::Responder, session: Session::new_responder(identity_seed, trusted_peer),
-            lifecycle: SessionLifecycle::new() }
+            lifecycle: SessionLifecycle::new(), processed: HashMap::new() }
     }
     pub fn start(&mut self) -> Result<HandshakeSignal, SessionError> {
         if self.role != Role::Initiator { return Err(SessionError::State); }
@@ -59,27 +64,33 @@ impl LinkSession {
         self.receive(signal)?.map(|next| Self::encode_link_message(to, next)).transpose()
     }
     pub fn receive(&mut self, signal: HandshakeSignal) -> Result<Option<HandshakeSignal>, SessionError> {
-        match (self.role, signal) {
+        let key = serde_json::to_string(&signal).map_err(|_| SessionError::InvalidMessage)?;
+        if let Some(cached) = self.processed.get(&key) {
+            return Ok(cached.clone());
+        }
+        let next = match (self.role, signal) {
             (Role::Responder, HandshakeSignal::Hello { signed_offer }) => {
                 let (signed_answer, confirmation) = self.session.accept_offer(signed_offer)?;
-                Ok(Some(HandshakeSignal::Answer { signed_answer, confirmation }))
+                Some(HandshakeSignal::Answer { signed_answer, confirmation })
             }
             (Role::Initiator, HandshakeSignal::Answer { signed_answer, confirmation }) => {
                 let confirmation = self.session.finish_offer(signed_answer, &confirmation)?;
-                Ok(Some(HandshakeSignal::Finish { confirmation }))
+                Some(HandshakeSignal::Finish { confirmation })
             }
             (Role::Responder, HandshakeSignal::Finish { confirmation }) => {
                 let acknowledgement = self.session.create_finish_ack(&confirmation)?;
                 self.lifecycle.activate(TransportKind::Relay).map_err(|_| SessionError::State)?;
-                Ok(Some(HandshakeSignal::FinishAck { acknowledgement }))
+                Some(HandshakeSignal::FinishAck { acknowledgement })
             }
             (Role::Initiator, HandshakeSignal::FinishAck { acknowledgement }) => {
                 self.session.verify_finish_ack(&acknowledgement)?;
                 self.lifecycle.activate(TransportKind::Relay).map_err(|_| SessionError::State)?;
-                Ok(None)
+                None
             }
-            _ => Err(SessionError::State),
-        }
+            _ => return Err(SessionError::State),
+        };
+        self.processed.insert(key, next.clone());
+        Ok(next)
     }
     pub fn active(&self) -> bool {
         self.session.active() && self.lifecycle.status() == SessionStatus::Active
@@ -150,6 +161,10 @@ mod tests {
         assert_eq!(ack["payload"]["sucpHandshake"]["kind"],"finish-ack");
         assert!(b.active());
         assert_eq!(b.transport(), Some(TransportKind::Relay));
+        // Exact LINK retransmissions must return the cached response and must
+        // not replay handshake state transitions.
+        assert_eq!(b.receive_link_message("link-a",&finish["payload"]).unwrap(),Some(ack.clone()));
+        assert_eq!(a.receive_link_message("link-b",&ack["payload"]).unwrap(), None);
         assert_eq!(a.receive_link_message("link-b",&ack["payload"]).unwrap(), None);
         assert!(a.active() && b.active());
         assert_eq!(a.traffic_keys().unwrap().0, b.traffic_keys().unwrap().1);
