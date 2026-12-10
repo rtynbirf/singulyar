@@ -35,7 +35,9 @@ fn set_read_timeout(
         tungstenite::stream::MaybeTlsStream::Plain(stream) => {
             stream.set_read_timeout(Some(Duration::from_millis(40)))?;
         }
-        _ => {}
+        tungstenite::stream::MaybeTlsStream::Rustls(stream) => {
+            stream.get_ref().1.set_read_timeout(Some(Duration::from_millis(40)))?;
+        }
     }
     Ok(())
 }
@@ -230,14 +232,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut reconnect_sync_count=0usize;
     // A short socket timeout lets the single owner of DurableLinkSession service
     // both LINK and WebRTC events without sharing SQLite across callback threads.
-    match socket.get_mut() {
-        tungstenite::stream::MaybeTlsStream::Plain(stream) => {
-            stream.set_read_timeout(Some(Duration::from_millis(40)))?;
-        }
-        // TLS variants are feature-gated by tungstenite; plain ws:// is the
-        // native integration transport in this crate's current build.
-        _ => {}
-    }
+    set_read_timeout(&mut socket)?;
     loop {
         if let Some(channel)=native_webrtc.as_mut() {
             loop {
