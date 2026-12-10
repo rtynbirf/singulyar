@@ -61,8 +61,12 @@ jobs:
         run: timeout --signal=TERM --kill-after=15s 5m npm test
 
   rust-js:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
@@ -78,12 +82,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install project dependencies
         run: npm install
-      - name: Install Playwright Chromium
+      - name: Install Playwright browser
         run: |
           npm install --no-save playwright@1.57.0
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps ${{ matrix.browser }}
       - name: Build native Rust LINK peer
         run: cargo build --bin sucp-link-peer
         working-directory: rust
-      - name: Mixed native Rust ↔ browser JavaScript over real LINK Relay
+      - name: Mixed native Rust ↔ browser JavaScript over real LINK Relay and P2P
+        env:
+          SG_ENGINE: ${{ matrix.browser }}
         run: npm run test:e2e:sucp:rust
