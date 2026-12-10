@@ -331,17 +331,32 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   return {
     server, rooms, hub, sucp,
     async listen(port = Number(env.PORT || 8787), host = env.HOST || "0.0.0.0") {
-      bridges = await loadBridges({ env, hub, config: bridgesConfig });
-      for (const b of bridges) b.start?.();
-      await new Promise(r => server.listen(port, host, r));
-      return server.address().port;
+      try {
+        bridges = await loadBridges({ env, hub, config: bridgesConfig });
+        for (const b of bridges) b.start?.();
+        await new Promise((resolve, reject) => {
+          const onError = error => { server.off("listening", onListening); reject(error); };
+          const onListening = () => { server.off("error", onError); resolve(); };
+          server.once("error", onError);
+          server.listen(port, host, onListening);
+        });
+        return server.address().port;
+      } catch (error) {
+        for (const b of bridges) {
+          try { b.stop?.(); } catch {}
+        }
+        releaseSUCPMailboxLock();
+        throw error;
+      }
     },
     async close() {
       timers.forEach(clearInterval);
-      for (const b of bridges) b.stop?.();
+      for (const b of bridges) {
+        try { b.stop?.(); } catch {}
+      }
       for (const ws of wss.clients) ws.terminate();
       try {
-        await new Promise(r => server.close(r));
+        if (server.listening) await new Promise(r => server.close(r));
       } finally {
         releaseSUCPMailboxLock();
       }
@@ -351,8 +366,22 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const app = createApp();
+  let shuttingDown = false;
+  const shutdown = async signal => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    try {
+      await app.close();
+      console.log(`SUCP mailbox lock released after ${signal}`);
+      process.exit(0);
+    } catch (error) {
+      console.error(`Graceful shutdown failed after ${signal}: ${error.message}`);
+      process.exit(1);
+    }
+  };
+  process.once("SIGINT", () => { void shutdown("SIGINT"); });
+  process.once("SIGTERM", () => { void shutdown("SIGTERM"); });
   const port = await app.listen();
   console.log(`СИНГУЛЯР · ЕДИНОЕ ОКНО → http://localhost:${port}`);
   console.log(`Для семьи нужен публичный HTTPS-адрес: ./start-public.sh`);
-  process.on("SIGINT", async () => { await app.close(); process.exit(0); });
 }
