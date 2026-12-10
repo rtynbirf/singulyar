@@ -204,10 +204,13 @@ class SUCPClient {
         const samePinnedKey=!!prior && prior.fingerprint===raw.fingerprint;
         const routeChanged=!!prior && prior.linkId!==raw.linkId;
         if(routeChanged){
-          // A restarted native/browser peer has a new LINK route and MUST negotiate
-          // fresh traffic keys. Never keep using the old volatile session for a new route.
+          // A restarted peer has a new LINK route and MUST negotiate fresh SUCP
+          // traffic keys and a fresh RTCPeerConnection; never reuse old ICE/DTLS state.
           this.sessions.delete(raw.device);
           this.sessionOffers.delete(raw.device);
+          const oldRtc=this.rtc.get(raw.device);
+          if(oldRtc){try{oldRtc.pc.close();}catch{}this.rtc.delete(raw.device);}
+          this.iceQueues.delete(raw.device);
         }
         this.peers.set(raw.device,{...raw,verified:samePinnedKey && !!prior.verified});
         await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderPeers();
