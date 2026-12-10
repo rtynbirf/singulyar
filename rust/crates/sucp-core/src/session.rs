@@ -4,6 +4,7 @@
 use crate::crypto::{aes256gcm_decrypt, aes256gcm_encrypt, ed25519_sign, ed25519_verify, p256_ecdh, session_hkdf, CryptoError};
 use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
 use hmac::{Hmac, Mac};
+use hkdf::Hkdf;
 use p256::{SecretKey, elliptic_curve::sec1::ToEncodedPoint};
 use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
@@ -70,11 +71,31 @@ pub struct TrustedIdentity {
     signing_bytes: [u8; 32],
     fingerprint: String,
 }
+/// Derive the long-lived static ECDH identity key from the stable identity seed.
+/// This is domain-separated from Ed25519 signing and from all ephemeral session keys.
+/// Rejection sampling avoids modulo bias and makes the public fingerprint stable
+/// across process restarts without persisting an unencrypted private key.
+fn static_identity_ecdh(identity_seed: &[u8;32]) -> Result<SecretKey, SessionError> {
+    let hk = Hkdf::<Sha256>::new(Some(b"SUCP-IDENTITY-1/P256"), identity_seed);
+    for counter in 0u32..=u32::MAX {
+        let mut candidate = [0u8;32];
+        let info = format!("SUCP/IDENTITY/P256/{counter}");
+        hk.expand(info.as_bytes(), &mut candidate).map_err(|_| SessionError::KeyDerivation)?;
+        if let Ok(secret) = SecretKey::from_slice(&candidate) {
+            candidate.fill(0);
+            return Ok(secret);
+        }
+        candidate.fill(0);
+    }
+    Err(SessionError::KeyDerivation)
+}
+
 /// Build the same public identity package published by the JavaScript LINK client.
+/// The identity fingerprint is stable for the lifetime of identity_seed, including restarts.
 pub fn create_identity_key_package(
     identity_seed: &[u8;32], account: &str, device: &str, name: &str, link_id: &str, issued_at: u64
 ) -> Result<(Value, Value), SessionError> {
-    let static_ecdh = SecretKey::random(&mut OsRng);
+    let static_ecdh = static_identity_ecdh(identity_seed)?;
     let ecdh = p256_jwk(&static_ecdh)?;
     let signing = identity_jwk(identity_seed);
     let fingerprint = fingerprint_for_keys(&ecdh,&signing)?;
@@ -534,6 +555,27 @@ mod tests {
             x:URL_SAFE_NO_PAD.encode([0u8;32]), y:URL_SAFE_NO_PAD.encode([0u8;32]),
             key_ops:None, ext:None, extra:BTreeMap::new() };
         assert_eq!(peer_sec1(&invalid),Err(SessionError::InvalidMessage));
+    }
+
+    #[test]
+    fn identity_key_package_fingerprint_is_stable_across_process_restarts() {
+        let seed = [0x5au8;32];
+        let (first, first_proof) = create_identity_key_package(
+            &seed,"account","device","Native Rust","link-first",1
+        ).unwrap();
+        let (second, second_proof) = create_identity_key_package(
+            &seed,"account","device","Native Rust","link-second",2
+        ).unwrap();
+        assert_eq!(first["publicKey"], second["publicKey"]);
+        assert_eq!(first["signingPublicKey"], second["signingPublicKey"]);
+        assert_eq!(first["fingerprint"], second["fingerprint"]);
+        assert_ne!(first["linkId"], second["linkId"]);
+        assert_ne!(first["issuedAt"], second["issuedAt"]);
+        assert_ne!(first_proof["signature"], second_proof["signature"]);
+        let (other, _) = create_identity_key_package(
+            &[0x5bu8;32],"account","device","Native Rust","link-third",3
+        ).unwrap();
+        assert_ne!(first["fingerprint"], other["fingerprint"]);
     }
 
     #[test]
