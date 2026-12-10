@@ -194,6 +194,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut native_webrtc: Option<WebRtcDataChannel>=None;
     let mut webrtc_offer_sent=false;
     let mut pending_ice: VecDeque<RTCIceCandidateInit> = VecDeque::new();
+    // Trickle ICE may arrive before the remote SDP answer. Do not feed candidates
+    // to webrtc-rs until set_remote_description has completed.
+    let mut remote_description_ready = false;
     send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;
     let mut own_link_id=String::new();
     let mut own_fingerprint=String::new();
@@ -295,8 +298,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                     match rtc_signal["kind"].as_str().unwrap_or("") {
                         "ice" => {
                             let candidate: RTCIceCandidateInit=serde_json::from_value(rtc_signal["candidate"].clone())?;
-                            if let Some(pc)=native_webrtc.as_ref() {
-                                async_runtime.block_on(pc.add_ice_candidate(candidate))?;
+                            if remote_description_ready {
+                                if let Some(pc)=native_webrtc.as_ref() {
+                                    async_runtime.block_on(pc.add_ice_candidate(candidate))?;
+                                }
                             } else if pending_ice.len()<256 {
                                 pending_ice.push_back(candidate);
                             }
@@ -309,6 +314,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                             }
                             let pc=native_webrtc.as_ref().unwrap();
                             let answer=async_runtime.block_on(pc.accept_offer(description))?;
+                            remote_description_ready = true;
                             while let Some(candidate)=pending_ice.pop_front() {
                                 async_runtime.block_on(pc.add_ice_candidate(candidate))?;
                             }
@@ -320,6 +326,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                             if description.sdp_type != RTCSdpType::Answer { return Err("sucpRtc answer carried a non-answer SDP".into()); }
                             let pc=native_webrtc.as_ref().ok_or("sucpRtc answer arrived before native offer")?;
                             async_runtime.block_on(pc.accept_answer(description))?;
+                            remote_description_ready = true;
                             while let Some(candidate)=pending_ice.pop_front() {
                                 async_runtime.block_on(pc.add_ice_candidate(candidate))?;
                             }
