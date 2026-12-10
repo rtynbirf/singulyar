@@ -180,6 +180,11 @@ try {
       try{
         await waitFor(page,()=>["audio","video"].every(kind=>window.__sucpRemoteKinds.includes(kind)),
           (index?"Bob":"Alice")+" receives remote audio and video tracks",20000);
+        await waitFor(page,device=>{
+          const state=window.__singulyarSUCP.rtc.get(device);
+          return state?.pc.signalingState==="stable" &&
+            state.pc.getTransceivers().some(t=>t.sender.track?.kind==="video"&&t.currentDirection==="sendrecv");
+        },(index?"Bob":"Alice")+" completes bidirectional video offer/answer negotiation");
         const negotiated=await page.evaluate(device=>{
           const state=window.__singulyarSUCP.rtc.get(device);
           return state.pc.getTransceivers().filter(t=>t.sender.track?.kind==="video")
