@@ -139,6 +139,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Reject high-severity production dependency advisories
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+        run: npm audit --omit=dev --audit-level=high
       - name: Build SUCP-enabled production image
         run: docker build -f Dockerfile.sucp -t singulyar-sucp:ci .
       - name: Verify production image refuses memory-only relay storage
