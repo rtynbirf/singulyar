@@ -18,7 +18,7 @@ const waitPage=async(page,predicate,message,timeout=20000)=>{await page.waitForF
 const contexts=[];
 let port, rust;
 const rustEvents=[];
-const startRust=(env)=>{
+const startRust=(env,local)=>{
   const child=spawn(binary,[
     `ws://127.0.0.1:${port}/ws`,local.room,local.conversationId,local.device,
     local.fingerprint,"------------------------","Native Rust client"
@@ -69,7 +69,7 @@ try{
   }));
   check(!!local.room&&!!local.conversationId,"real LINK room and SUCP conversation are established");
 
-  rust=startRust({...stableEnv,SUCP_CRASH_AFTER_QUEUE:"1"});
+  rust=startRust({...stableEnv,SUCP_CRASH_AFTER_QUEUE:"1"},local);
   const identity=await waitRust("identity");
   check(identity.device==="------------------------","Rust peer joined LINK using an independent device identity");
   await waitPage(js,()=>window.__singulyarSUCP.peers.size===1,"JavaScript discovers the Rust identity package through Relay");
@@ -123,7 +123,7 @@ try{
 
   // New OS process, same SQLite file, identity seed and local journal key.
   // The handshake is fresh; the pending logical event must be re-encrypted.
-  rust=startRust({...stableEnv,SUCP_REPLAY_ONLY:"1",SUCP_TEST_DUPLICATE_REPLAY:"1"});
+  rust=startRust({...stableEnv,SUCP_REPLAY_ONLY:"1",SUCP_TEST_DUPLICATE_REPLAY:"1"},local);
   const restartedIdentity=await waitRust("identity");
   check(restartedIdentity.fingerprint===identity.fingerprint,
     "restart retained the pinned long-term identity");
