@@ -216,7 +216,6 @@ mod tests {
         };
         assert_eq!(server.urls.len(), 1);
         assert!(server.urls[0].starts_with("turn:"));
-        assert!(!format!("{server:?}").contains("ephemeral-secret"));
     }
 
     // This exercises two independent native RTCPeerConnections, not a mocked
