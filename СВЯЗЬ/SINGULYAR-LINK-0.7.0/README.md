@@ -3,6 +3,22 @@
 **Одна ссылка → один разговор → любой человек из любого мессенджера — тем каналом, который у него есть.**
 Текст, голос, видео, сигналы. Ничего ставить не нужно: ссылка открывается в обычном браузере телефона или компьютера.
 
+## SUCP 0.1 — текущий статус реализации (2026-12-10)
+
+SUCP теперь реализован как отдельный экспериментальный E2E-путь внутри LINK 0.7.0; это **не означает, что весь старый чат, история и мосты LINK автоматически стали E2EE**.
+
+- Browser Chromium/Firefox: два клиента, аутентифицированная сессия, DataChannel, двустороннее синтетическое аудио/видео, P2P↔Relay fallback.
+- WebKit: подтверждён authenticated Relay fallback; WebKit P2P/DataChannel пока не доказан.
+- Native Rust `sucp-link-peer` ↔ browser JS: TURN-only DataChannel, доставка SUCP-записей в обе стороны и шесть SIGKILL/restart/replay границ на Chromium/Firefox.
+- Браузерные identity JWK мигрируются в non-extractable WebCrypto private CryptoKeys; это блокирует обычный WebCrypto API export, но не доказывает шифрование raw IndexedDB/profile и не защищает от XSS.
+- Native WSS-клиент собирается с rustls/WebPKI; живой WSS handshake с валидным и недоверенным сертификатом ещё не проверен.
+- Production Docker image: `Dockerfile.sucp`; production старт требует `SUCP_STORE_PATH`. У Relay ещё открыты глобальные квоты, TTL, encrypted backup/restore и durable-volume drills.
+
+Последний полностью зелёный SUCP integration run на SHA `4829d09ec88d1c088b49dc2ef3b1fd3c632f0679`: [10/10 jobs passed](https://github.com/rtynbirf/singulyar/actions/runs/48565520648), включая container build/guard, три браузерных job и шесть TURN-only crash/restart job. PR #175 остаётся Draft и не смержен.
+
+Подробности: [текущий статус](../SUCP-0.1/IMPLEMENTATION-STATUS.md), [production acceptance](../../docs/SUCP_PRODUCTION_ACCEPTANCE.md), [threat model](../../docs/SUCP_THREAT_MODEL.md), [deployment](../../docs/SUCP_DEPLOYMENT.md).
+
+
 ## 0.7.0 — МОСТЫ: СМС — ТЕЛЕФОН (круг 9 мировых практик: docs/МИРОВЫЕ-ПРАКТИКИ-2026-11-12.md, п.17)
 
 Слово владельца: **СВЯЗЬ ПОЛНОЦЕННАЯ — ДО ПРЯМОГО ТЕЛЕФОНА.** Дверь «СМС» в приглашении была только дверью: открывала приложение СМС, но разговор туда не возвращался. Круг 9 ставит за дверью настоящий мост:
@@ -294,6 +310,6 @@ tests/                  hub.test.mjs, azbuki.test.mjs, translate.test.mjs, sip-c
 
 Новая спецификация единого транспортно-независимого протокола находится в `../SUCP-0.1/ARCHITECTURE.md`, начальная JSON Schema — `../SUCP-0.1/envelope.schema.json`.
 
-**Важно о статусе:** LINK 0.7.0 пока не является реализацией SUCP и не должен описываться как E2EE-коммуникатор. В частности, серверная история/объекты сообщений в текущем коде обрабатываются сервером как обычные данные; WebRTC DTLS защищает медиатранспорт, но сам по себе не скрывает от сервера содержимое, переданное через его хаб/историю. До прохождения Gate 2–3 SUCP нельзя заявлять сквозное шифрование сообщений, истории и сигналинга.
+**Текущая граница безопасности:** старый LINK-чат, его серверная история и текстовые мосты по-прежнему серверно-доступны и не становятся E2EE из-за наличия SUCP. SUCP 0.1 — отдельный зашифрованный envelope/session-путь: Relay пересылает opaque ciphertext, а браузерные и native Rust клиенты проверяют identity/session и AEAD. Не переносить это утверждение на обычный чат, SMS/Telegram/SIP-мосты или WebRTC media.
 
-Переход выполняется поэтапно: сначала совместимый envelope и тестовые векторы, затем переносимая identity/device trust, затем проверенная реализация Signal-подобного 1:1 E2EE и MLS для групп. Самодельные криптографические примитивы не допускаются.
+SUCP 0.1 остаётся экспериментальным и не production-ready. В текущем коде `securityStatus.forwardSecrecy` явно сообщает `false`; нет независимого криптографического аудита, production ratchet/MLS-группового жизненного цикла, media E2EE/SFrame, SFU, полного WebKit P2P и сертифицированной мобильной/реальной-device матрицы. Crash/replay тесты доказывают exactly-once только в проверенной durable inbox границе; внешние эффекты требуют собственной идемпотентности. См. production acceptance и threat model выше.
