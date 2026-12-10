@@ -3,7 +3,8 @@
 //! Construct this only after a fresh handshake. Keep the LinkSession owned by
 //! this wrapper so callers cannot accidentally send with its volatile counter.
 
-use crate::session::{LinkSession, SessionError};
+use crate::link::LinkSession;
+use crate::session::SessionError;
 use crate::store::{DeliveryStore, Direction, StoreError};
 use sha2::{Digest, Sha256};
 use serde_json::Value;
