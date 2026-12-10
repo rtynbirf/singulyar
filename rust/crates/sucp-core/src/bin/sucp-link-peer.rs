@@ -399,6 +399,15 @@ fn main() -> Result<(), Box<dyn Error>> {
                             }
                         }
                         if session.active() && !sent_record {
+                            // The crash-recovery E2E must kill the sender only after
+                            // the durable logical event has actually crossed P2P.
+                            // Do not queue-and-mark-sent while ICE/SCTP is still opening:
+                            // that creates a race where the harness waits forever for a
+                            // P2P send that the process has already skipped.
+                            let crash_after_queue = std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()==Ok("1");
+                            if crash_after_queue && !native_webrtc.as_ref().is_some_and(|channel| channel.is_open()) {
+                                continue;
+                            }
                             let metadata=json!({
                                 "conversation_id":conversation,
                                 "event_id":format!("evt_{}",random_url(20)),
@@ -430,7 +439,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                                     let probe_id=probe["event_id"].clone();
                                     async_runtime.block_on(channel.send_sucp_record(&probe))?;
                                     emit(json!({"type":"p2p_probe_sent","event_id":probe_id}));
-                                } else { emit(json!({"type":"p2p_probe_skipped","reason":"datachannel_not_open"})); }
+                                } else {
+                                    return Err("crash-recovery fault injection requires an open P2P DataChannel".into());
+                                }
                                 sent_record=true;
                                 continue;
                             }
