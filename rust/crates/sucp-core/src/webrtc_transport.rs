@@ -115,6 +115,24 @@ impl WebRtcDataChannel {
 
     pub async fn next_event(&mut self) -> Option<WebRtcEvent> { self.events.recv().await }
 
+    /// Serialize and send one encrypted SUCP session record.
+    ///
+    /// The transport deliberately accepts only the encrypted session envelope shape;
+    /// application plaintext must be encrypted by LinkSession before reaching WebRTC.
+    pub async fn send_sucp_record(&self, record: &serde_json::Value) -> Result<(), webrtc::Error> {
+        let valid = record["protocol"].as_str() == Some("sucp-session")
+            && record["event_id"].as_str().is_some_and(|v| !v.is_empty())
+            && record["nonce"].as_str().is_some_and(|v| !v.is_empty())
+            && record["ciphertext"].as_str().is_some_and(|v| !v.is_empty())
+            && record["session_id"].as_str().is_some_and(|v| !v.is_empty());
+        if !valid {
+            return Err(webrtc::Error::new("invalid encrypted SUCP session record".to_string()));
+        }
+        let encoded = serde_json::to_vec(record)
+            .map_err(|e| webrtc::Error::new(format!("SUCP record serialization failed: {e}")))?;
+        self.send(&encoded).await
+    }
+
     /// Only authenticated SUCP ciphertext records should be sent here.
     pub async fn send(&self, ciphertext: &[u8]) -> Result<(), webrtc::Error> {
         let guard = self.channel.lock().await;
