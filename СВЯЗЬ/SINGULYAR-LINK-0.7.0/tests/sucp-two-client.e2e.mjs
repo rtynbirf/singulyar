@@ -105,8 +105,16 @@ try {
       throw error;
     }
   };
-  await waitForChannel(alice, "Alice has an open WebRTC DataChannel");
-  await waitForChannel(bob, "Bob has an open WebRTC DataChannel");
+  const requireP2P = process.env.SUCP_REQUIRE_P2P !== "0";
+  if (requireP2P) {
+    await waitForChannel(alice, "Alice has an open WebRTC DataChannel");
+    await waitForChannel(bob, "Bob has an open WebRTC DataChannel");
+  } else {
+    await waitFor(alice, () => window.__singulyarSUCP.rtc.size === 1,
+      "WebKit creates the WebRTC peer state; Relay remains available when ICE is unavailable");
+    check(await alice.evaluate(() => window.__singulyarSUCP.transport === "relay"),
+      "WebKit uses authenticated Relay when no DataChannel can be established");
+  }
 
   // Use the production send form; the envelope is routed through LINK SUCP relay.
   const payload = "SUCP-E2E-" + crypto.randomUUID();
@@ -120,12 +128,18 @@ try {
   console.log("PASS: receiver recorded the identical event_id");
 
   // Fault injection: close the real DataChannel, then send through the same production path.
-  await alice.evaluate(() => {
+  const hadOpenChannel = await alice.evaluate(() => {
     const state = [...window.__singulyarSUCP.rtc.values()].find(s => s.channel?.readyState === "open");
-    if (!state) throw new Error("no open DataChannel to fault");
+    if (!state) return false;
     state.channel.close();
+    return true;
   });
-  await waitFor(alice, () => window.__singulyarSUCP.transport === "relay", "P2P failure switches sender to Relay");
+  if (hadOpenChannel) {
+    await waitFor(alice, () => window.__singulyarSUCP.transport === "relay", "P2P failure switches sender to Relay");
+  } else {
+    check(await alice.evaluate(() => window.__singulyarSUCP.transport === "relay"),
+      "Relay remains the active transport when browser ICE cannot establish P2P");
+  }
   const fallbackPayload = "SUCP-RELAY-FALLBACK-" + crypto.randomUUID();
   await alice.fill("#sucpText", fallbackPayload);
   await alice.locator("#sucpForm button[type=submit]").click();
