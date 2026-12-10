@@ -38,6 +38,23 @@ fn main(){
   }else{decision(n,e,&policy)};
   cases.insert(format!("invalid/{n}"),r);
  }
+ for c in v["synthetic_cases"].as_array().unwrap(){
+  let n=c["name"].as_str().unwrap();let key=format!("synthetic/{n}");
+  if c["synthetic"]=="oversize_ciphertext"{
+   let mut e=v["valid"][0]["envelope"].clone();e["ciphertext"]=Value::String("A".repeat(10*1024*1024+1));
+   cases.insert(key,decision(n,&e,&policy));
+  }else{
+   let base=sucp_core::wire::canonical(&v["valid"][0]["envelope"]).unwrap();
+   let raw=match c["synthetic"].as_str().unwrap(){
+    "raw_truncated"=>base[..(base.len()*7/10)].to_string(),
+    "raw_deep_nesting"=>format!("{}1{}","{\"a\":".repeat(10000),"}".repeat(10000)),
+    "raw_invalid_escape"=>r#"{"protocol":"\\x41","version":1}"#.to_string(),
+    _=>String::new()};
+   let r=sucp_core::wire::validate_raw(&raw);let ok=r.is_ok();let why=r.err().unwrap_or("OK");
+   cases.insert(key,json!({"decision":if ok{"accept"}else{"reject"},"validate_reason":why,
+    "accept_decision":if ok{"accept"}else{"reject"},"accept_reason":why,"canonical_hex":null}));
+  }
+ }
  let mut canonical=serde_json::Map::new();
  for c in v["canonical"].as_array().unwrap(){
   let n=c["name"].as_str().unwrap();let got=sucp_core::wire::canonical(&c["input"]).unwrap();
