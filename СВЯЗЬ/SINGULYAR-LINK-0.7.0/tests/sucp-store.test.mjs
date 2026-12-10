@@ -95,6 +95,42 @@ test("SUCP mailbox expires retained events on restart and frees quota", t => {
   assert.equal(persisted.conversations[0][1].length, 1);
 });
 
+test("SUCP mailbox snapshot is AES-256-GCM encrypted and authenticated", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-encrypted-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
+  const key = Buffer.alloc(32, 7).toString("base64");
+  const first = createSUCPStore({ filePath, encryptionKey: key });
+  assert.equal(first.publish(envelope).ok, true);
+
+  const raw = fs.readFileSync(filePath, "utf8");
+  assert.equal(JSON.parse(raw).version, 2);
+  assert.match(raw, /aes-256-gcm/);
+  assert.equal(raw.includes(envelope.ciphertext), false);
+
+  const restarted = createSUCPStore({ filePath, encryptionKey: key });
+  assert.equal(restarted.sync(envelope.conversation_id)[0].envelope.event_id, envelope.event_id);
+  assert.throws(
+    () => createSUCPStore({ filePath, encryptionKey: Buffer.alloc(32, 8).toString("base64") }),
+    /authenticate\/decrypt/
+  );
+  assert.throws(() => createSUCPStore({ filePath }), /SUCP_STORE_KEY is required/);
+});
+
+test("SUCP mailbox migrates a legacy plaintext snapshot when an encryption key is configured", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-migrate-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
+  const first = createSUCPStore({ filePath });
+  assert.equal(first.publish(envelope).ok, true);
+
+  const key = Buffer.alloc(32, 9).toString("base64");
+  createSUCPStore({ filePath, encryptionKey: key });
+  const migrated = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  assert.equal(migrated.version, 2);
+  assert.equal(JSON.stringify(migrated).includes(envelope.ciphertext), false);
+});
+
 test("SUCP session envelope is accepted by the relay mailbox", () => {
   const store = createSUCPStore();
   const sessionEnvelope = {
