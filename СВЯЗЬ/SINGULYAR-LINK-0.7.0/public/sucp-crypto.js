@@ -171,7 +171,7 @@ function sessionTranscript(offer, answer) {
   return canonical({ protocol: "SUCP-SESSION-1", offer, answer });
 }
 async function signBytes(identity, bytes) {
-  const key = await crypto.subtle.importKey("jwk", identity.signingPrivateKey, { name: "Ed25519" }, false, ["sign"]);
+  const key = await nonExtractablePrivateKey(identity.signingPrivateKey, { name: "Ed25519" }, ["sign"]);
   return b64(await crypto.subtle.sign("Ed25519", key, bytes));
 }
 async function verifyBytes(publicJwk, bytes, signature) {
