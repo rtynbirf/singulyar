@@ -13,8 +13,8 @@ Weighted readiness is the sum of each pillar's verified completion fraction mult
 | Pillar | Weight | Baseline evidence | Open acceptance gates |
 |---|---:|---|---|
 | 1. Protocol and Rust/JS core | 14% | Rust SUCP Core workflow passes; JS/Rust compatibility vectors are in CI; authenticated handshake and encrypted records described in PR #175 | Freeze wire profile/versioning; fuzz parser/state machine; compatibility matrix across released clients; protocol spec and downgrade/unknown-field behavior reviewed |
-| 2. Cryptography and security | 18% | Ed25519 identity signatures, P-256 ECDH, HKDF-SHA-256, AES-256-GCM; key rotation primitive exists | Independent cryptographic audit; threat model; forward secrecy for deployed profile; authenticated epoch/group-key distribution and durable epoch recovery; identity pinning/change UX; dependency/SBOM, fuzzing, abuse/rate-limit controls |
-| 3. P2P, signaling and TURN | 12% | Chromium and Firefox two-client P2P; TURN-only relay path and real DataChannel tested; six crash-boundary jobs passed | Wire native WebRTC substrate into long-running native peer; native↔browser P2P E2E; ICE restart, NAT/network handover, TURN credential rotation/expiry and allocation failure tests; WebKit P2P path if in supported scope |
+| 2. Cryptography and security | 18% | Ed25519 identity signatures, P-256 ECDH, HKDF-SHA-256, AES-256-GCM; epoch derivation primitive exists; fingerprint comparison is implemented | Browser `LocalVault` stores identity private JWKs in IndexedDB without application-layer at-rest encryption; product security metadata explicitly reports `forwardSecrecy:false`; independent crypto audit; threat model; deployable FS/ratchet profile; authenticated epoch/group-key distribution and durable epoch recovery; dependency/SBOM, fuzzing and abuse/rate-limit controls |
+| 3. P2P, signaling and TURN | 12% | Browser Chromium/Firefox P2P; `sucp-link-peer` owns a native `WebRtcDataChannel`, exchanges SDP/ICE over authenticated LINK signaling, and sends SUCP ciphertext; Rust↔JS TURN-only E2E and six crash-boundary jobs passed | Prove native↔browser direct-ICE as well as TURN on the exact candidate; ICE restart, NAT/network handover, TURN credential rotation/expiry, allocation failure and reconnect fault tests; WebKit P2P if in supported scope |
 | 4. Real-time media and calling | 15% | Browser 1:1 audio/video and screen-share implementation/tests exist in the branch; basic browser P2P media evidence in Chromium/Firefox | Supported browser/device 1:1 matrix; device switching and recovery; SFU for group scale; simulcast/SVC and congestion control; media E2EE/SFrame design, group membership/rekey/replay tests; constrained-network quality targets |
 | 5. Durability, delivery and recovery | 12% | SQLite WAL with synchronous=FULL; transactional inbox/replay ledger; logical outbox; stable event_id + fresh-session re-encryption; process-kill recovery and six TURN-only crash boundaries | Prove backup/restore and corruption recovery; retention/compaction policy; multi-process contention and disk-full behavior; downstream sink idempotency contract; do not claim end-to-end exactly-once without sink cooperation |
 | 6. Browser, device and accessibility compatibility | 8% | Chromium and Firefox pass tested two-client flows; WebKit Relay fallback passes | WebKit P2P is not proven by current fallback job; Safari/iOS/Android and real camera/mic hardware matrix; permission denial, device loss, background/resume, localization and accessibility |
@@ -32,12 +32,15 @@ Candidate SHA: `dded7b513a504a91a56aeecacb616bcedac04640`
 - Chromium and Firefox jobs exercise bidirectional P2P media/DataChannel flows. The WebKit job exercises authenticated Relay fallback when ICE/DataChannel cannot be established; it is not evidence of WebKit P2P.
 - Crash tests cover pre-send, post-send/pre-receive, and post-receive/pre-ACK boundaries on Chromium and Firefox. Logs report durable state recovery, stable logical event identity, fresh-session ciphertext/nonce, and deduplication.
 - The six crash tests do not establish exactly-once effects in arbitrary external systems. The application sink must enforce `event_id` idempotency or share a transaction.
-- PR description explicitly identifies open gates: native WebRTC integration into `sucp-link-peer`, native↔browser P2P, authenticated group epoch control and recovery, forward secrecy for the current JS epoch-0 profile, packaged native/WASM clients, independent crypto audit, SFU/group scaling, media E2EE/SFrame, device selection, reconnect/resume and broad browser/device coverage.
+- The PR description contains a stale remaining-work paragraph saying native WebRTC wiring/native↔browser P2P are open. The audited source at this SHA contradicts that paragraph: `sucp-link-peer.rs` constructs `WebRtcDataChannel`, exchanges SDP and trickled ICE through LINK, sends encrypted SUCP records over DataChannel, and handles durable inbox/ACK. The TURN-only Rust↔JS E2E workflow builds this binary. Treat the source + exact run logs as current evidence; correct the stale PR description before release.
+- `sucp-client.js` `LocalVault` stores the browser identity object in IndexedDB; `sucp-crypto.js` `createIdentity()` exports both ECDH and Ed25519 private keys as JWKs. There is no application-layer encryption around `vault.put("identity:local", this.identity)`. This is a concrete at-rest key-protection blocker.
+- `sucp-crypto.js` exports `securityStatus` with `forwardSecrecy: false`; its legacy `deriveAesKey()` path derives a long-lived key from static identity ECDH. The newer `SUCP-SESSION-1` handshake uses ephemeral P-256 keys, but the product-level security status remains explicitly non-production and no reviewed ratchet/recovery profile is established.
+- Other open gates evidenced by source/PR scope: authenticated group epoch-control distribution and durable recovery, independent cryptographic audit, SFU/group scaling, media E2EE/SFrame, real-device matrix, reconnect/resume, packaged native/WASM release artifacts, operational hardening.
 
 ## Dependency graph and release blockers
 
 1. **Protocol + cryptographic design** precede client interoperability and media E2EE. Freeze reviewed protocol/key lifecycle before claiming production security.
-2. **Native WebRTC integration** depends on the existing signaling/session APIs; native↔browser E2E must pass before treating the native P2P path as shipped.
+2. **Native WebRTC path** is already wired in `sucp-link-peer` and is exercised by the Rust↔JS TURN-only E2E. Remaining transport proof is direct-ICE native↔browser plus lifecycle faults (ICE restart, handover, TURN credential expiry/rotation) on a pinned candidate SHA.
 3. **TURN/ICE lifecycle** underpins cross-network P2P and reconnect; test credential rotation, expiry and ICE restart before device-matrix sign-off.
 4. **Media E2EE and group epoch control** depend on identity/session/key distribution. SFU transport does not itself provide media confidentiality.
 5. **Durable delivery** can provide crash-safe logical replay, but external side effects require sink idempotency. Exactly-once is an end-to-end contract, not a SQLite-only property.
@@ -55,13 +58,15 @@ Candidate SHA: `dded7b513a504a91a56aeecacb616bcedac04640`
 ### Security
 - [ ] Threat model and trust boundaries reviewed.
 - [ ] Independent cryptographic review completed; findings triaged and critical/high findings closed.
-- [ ] Forward secrecy and key rotation/recovery are implemented and tested for actual deployed profiles.
+- [ ] Production profile provides reviewed forward secrecy and key rotation/recovery; legacy static-ECDH profile is either removed or explicitly prohibited for sensitive use.
 - [ ] Group epoch changes are authenticated, persisted and crash-recoverable.
-- [ ] Identity pinning, identity-change warnings, key storage, rotation and revocation are tested.
+- [ ] Browser identity private keys are stored as non-extractable CryptoKeys or encrypted at rest with a separately protected key; plaintext private JWK persistence is removed.
+- [ ] Identity pinning, identity-change warnings, key rotation and revocation are tested.
 - [ ] SBOM, dependency scanning, fuzzing and abuse/rate-limit controls meet release policy.
 
 ### Transport and media
-- [ ] Native Rust peer ↔ browser peer P2P succeeds over direct ICE and TURN relay.
+- [x] Native Rust peer ↔ browser peer P2P over TURN relay is evidenced by the Rust↔JS mixed-runtime E2E and crash-boundary runs at the baseline SHA.
+- [ ] Native Rust peer ↔ browser peer P2P over direct ICE is separately evidenced on the same candidate SHA.
 - [ ] Chromium, Firefox, WebKit and supported mobile targets pass the declared feature matrix; unsupported combinations are explicit.
 - [ ] ICE restart, network handover, reconnect/resume and TURN credential rotation/expiry pass fault tests.
 - [ ] 1:1 audio/video, screen share, camera/mic switching and device loss/recovery pass on real hardware.
@@ -93,4 +98,4 @@ Do not publish a single production-readiness percentage until each pillar has cr
 - unresolved blockers and accepted risks;
 - reviewer and timestamp.
 
-A hard blocker (unreviewed cryptography, no real native↔browser path where required, missing media E2EE where product promises it, or absent operational recovery) prevents a production-ready verdict regardless of arithmetic score.
+A hard blocker (plaintext browser identity-key persistence, unreviewed cryptography, absent forward secrecy/ratchet for the promised profile, missing media E2EE where promised, or absent operational recovery) prevents a production-ready verdict regardless of arithmetic score.
