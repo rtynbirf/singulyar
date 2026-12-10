@@ -147,8 +147,16 @@ impl WebRtcDataChannel {
         let channel = self.peer.create_data_channel("sucp", None).await?;
         Self::bind_channel(channel.clone(), self.event_tx.clone());
         *self.channel.lock().await = Some(channel);
+        // Register the completion waiter before set_local_description: native
+        // peers must not signal an SDP offer that is still missing its gathered
+        // relay candidates. Trickle callbacks remain enabled and are still sent
+        // over LINK, but the initial offer is independently connectable.
+        let mut gathering_complete = self.peer.gathering_complete_promise().await;
         let offer = self.peer.create_offer(None).await?;
         self.peer.set_local_description(offer).await?;
+        tokio::time::timeout(std::time::Duration::from_secs(15), gathering_complete.recv())
+            .await
+            .map_err(|_| webrtc::Error::new("ICE gathering timed out before offer could be signaled".to_string()))?;
         self.peer.local_description().await.ok_or_else(|| webrtc::Error::new("local offer unavailable".to_string()))
     }
 
