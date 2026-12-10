@@ -57,3 +57,36 @@ pub fn canonical(v:&Value)->Result<String,&'static str>{
  }
 }
 pub fn validate_raw(raw:&str)->Result<Value,&'static str>{let v:Value=serde_json::from_str(raw).map_err(|_|"REJECT_MALFORMED_JSON")?;validate(&v)?;Ok(v)}
+
+
+#[cfg(test)]
+mod tests {
+ use super::*;
+ fn vectors()->Value{serde_json::from_str(include_str!("../../../../СВЯЗЬ/SUCP-0.1/test-vectors.json")).unwrap()}
+ #[test] fn shared_envelope_vectors_match_python_js_contract(){
+  let v=vectors(); let suites=v["profile"]["policy_suites"].as_array().unwrap().iter().map(|x|x.as_str().unwrap()).collect::<Vec<_>>();
+  for c in v["valid"].as_array().unwrap(){let name=c["name"].as_str().unwrap();let e=&c["envelope"];
+   assert_eq!(validate(e),Ok(()),"valid/{name}");
+   assert_eq!(accept(e,&suites),Ok(()),"accept/{name}");
+  }
+  for c in v["invalid"].as_array().unwrap(){let name=c["name"].as_str().unwrap();let e=&c["envelope"];let expected=c["reason"].as_str().unwrap();
+   let got=validate(e).unwrap_err();assert_eq!(got,expected,"invalid/{name}");
+   if c["layer"]!="accept"{assert_eq!(accept(e,&suites).unwrap_err(),expected,"accept/{name}");}
+   else{assert_eq!(validate(e),Ok(()),"shape/{name}");assert_eq!(accept(e,&suites).unwrap_err(),expected,"policy/{name}");}
+  }
+ }
+ #[test] fn shared_canonical_vectors_match(){
+  let v=vectors();for c in v["canonical"].as_array().unwrap(){let name=c["name"].as_str().unwrap();let got=canonical(&c["input"]).unwrap();
+   if let Some(expected)=c.get("expected").and_then(Value::as_str){assert_eq!(got,expected,"{name}");}
+   if let Some(prefix)=c.get("expected_starts").and_then(Value::as_str){assert!(got.starts_with(prefix),"{name}");}
+   if let Some(parts)=c.get("expected_contains").and_then(Value::as_array){for p in parts{assert!(got.contains(p.as_str().unwrap()),"{name}");}}
+  }
+ }
+ #[test] fn raw_json_and_numeric_boundaries_fail_closed(){
+  for raw in ["{",r#"{"a":"\x41"}"#,&format!("{}1{}","{\"a\":".repeat(10000),"}".repeat(10000))]{
+   assert_eq!(validate_raw(raw).unwrap_err(),"REJECT_MALFORMED_JSON");
+  }
+  assert_eq!(canonical(&serde_json::json!(1.5)).unwrap_err(),"REJECT_TYPE");
+  assert_eq!(canonical(&serde_json::json!(true)).unwrap(),"true");
+ }
+}
