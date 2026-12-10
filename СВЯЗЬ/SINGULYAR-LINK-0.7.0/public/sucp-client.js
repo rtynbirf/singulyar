@@ -117,7 +117,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -136,8 +136,8 @@ class SUCPClient {
     this.connect();
   }
   status(s){const el=$("sucpStatus");if(el)el.textContent=s;}
-  async loadRtcConfig(){try{const r=await fetch("/config",{cache:"no-store"});if(r.ok){const cfg=await r.json();if(Array.isArray(cfg.iceServers)&&cfg.iceServers.length)this.iceServers=cfg.iceServers;}}catch{}}
-  rtcConfig(){return {iceServers:this.iceServers};}
+  async loadRtcConfig(){try{const r=await fetch("/config",{cache:"no-store"});if(r.ok){const cfg=await r.json();if(Array.isArray(cfg.iceServers)&&cfg.iceServers.length)this.iceServers=cfg.iceServers;if(cfg.iceTransportPolicy==="relay"||cfg.iceTransportPolicy==="all")this.iceTransportPolicy=cfg.iceTransportPolicy;}}catch{}}
+  rtcConfig(){return {iceServers:this.iceServers,iceTransportPolicy:this.iceTransportPolicy};}
   connect(){
     const url=(location.protocol==="https:"?"wss:":"ws:")+"//"+location.host+"/ws";
     const ws=new WebSocket(url);this.ws=ws;
