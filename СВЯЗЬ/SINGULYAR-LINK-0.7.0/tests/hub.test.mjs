@@ -78,7 +78,6 @@ test("комната: вход, участники, чат, история, пр
   assert.equal((await a.until(m => m.type === "peer-left")).name, "Бабушка");
   for (const x of [a, c]) x.ws.close();
   await app.close();
-  assert.equal(fs.existsSync(`${storePath}.lock`), false);
 });
 
 test("защита: плохой код, лимиты, XSS-имя, кривой JSON, заголовки", async () => {
@@ -136,6 +135,7 @@ test("production requires persistent encrypted SUCP mailbox and TLS-only WebSock
   assert.match(csp, /connect-src 'self' wss:/);
   assert.doesNotMatch(csp, /connect-src 'self' ws:/);
   await app.close();
+  assert.equal(fs.existsSync(`${storePath}.lock`), false);
 });
 
 test("TURN из переменных окружения попадает в /config", async () => {
