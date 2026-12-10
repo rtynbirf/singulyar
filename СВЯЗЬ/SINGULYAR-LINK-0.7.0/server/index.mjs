@@ -27,7 +27,13 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const HISTORY = 60;
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
-  const sucp = createSUCPStore({ maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500), filePath: sucpStorePath });
+  const sucp = createSUCPStore({
+    maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500),
+    maxConversations: Number(env.SUCP_MAX_CONVERSATIONS || 10_000),
+    maxTotalEvents: Number(env.SUCP_MAX_TOTAL_EVENTS || 10_000),
+    maxTotalCiphertextBytes: Number(env.SUCP_MAX_CIPHERTEXT_BYTES || 536_870_912),
+    filePath: sucpStorePath
+  });
   const sucpRooms = new Map(); // conversation_id -> joined LINK room (routing scope only)
 
   const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
