@@ -398,6 +398,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 emit(json!({"type":"logical_queued","event_id":event_id,
                                     "ciphertext":record["ciphertext"],"nonce":record["nonce"],"session_id":record["session_id"]}));
                                 if let Some(channel)=native_webrtc.as_ref().filter(|channel| channel.is_open()) {
+                                    // Fault-injection path: send the actual durable logical event
+                                    // over P2P, then keep the process alive while the E2E harness
+                                    // withholds its ACK. The harness SIGKILLs this process only
+                                    // after the browser has committed the event to IndexedDB.
+                                    async_runtime.block_on(channel.send_sucp_record(&record))?;
+                                    emit(json!({"type":"logical_p2p_sent","event_id":event_id}));
                                     let probe_meta=json!({
                                         "conversation_id":conversation,"event_id":format!("evt_{}",random_url(20)),
                                         "sender_account":account,"sender_device":device,

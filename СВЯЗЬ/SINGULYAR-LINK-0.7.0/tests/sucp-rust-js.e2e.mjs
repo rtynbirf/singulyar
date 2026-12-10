@@ -81,6 +81,23 @@ try{
     client.__e2eReceived=[];
     client.__e2eSent=[];
     client.__e2eHandshakeLog=[];
+    client.__e2eHoldP2PAcks=true;
+    client.__e2eHeldAcks=[];
+    const attach=client.attachDataChannel.bind(client);
+    client.attachDataChannel=(state,dc)=>{
+      attach(state,dc);
+      const send=dc.send.bind(dc);
+      dc.send=(data)=>{
+        try{
+          const packet=JSON.parse(data);
+          if(packet?.kind==="ack" && client.__e2eHoldP2PAcks){
+            client.__e2eHeldAcks.push(packet);
+            return;
+          }
+        }catch{}
+        return send(data);
+      };
+    };
     const transmit=client.transmitEnvelope.bind(client);
     client.transmitEnvelope=(envelope,peer)=>{client.__e2eSent.push(envelope.event_id);return transmit(envelope,peer);};
     const receive=client.receive.bind(client);
@@ -116,31 +133,31 @@ try{
   const queued=await waitRust("logical_queued");
   check(!!queued.event_id&&!!queued.ciphertext&&!!queued.session_id,
     "first Rust process durably queued logical event before network send");
+  const p2pSent=await waitRust("logical_p2p_sent");
+  check(p2pSent.event_id===queued.event_id,"Rust sent the durable logical event over P2P before the crash");
+  await js.waitForFunction(id=>window.__singulyarSUCP.vault.get("inbox:"+id).then(Boolean),queued.event_id,{timeout:20000});
+  check(true,"browser committed the P2P logical event to persistent inbox while its ACK was withheld");
   const p2pProbe=await waitRust("p2p_probe_sent");
   await js.waitForFunction(id=>window.__singulyarSUCP.__e2eReceived.includes(id),p2pProbe.event_id,{timeout:20000});
-  check(true,"Rust -> browser encrypted SUCP record arrived over DataChannel and was persisted once");
+  check(true,"Rust -> browser encrypted SUCP probe also arrived over DataChannel");
   await js.evaluate(()=>window.__singulyarSUCP.sendText("Browser P2P reply").then(()=>true));
   const inboundP2p=await waitRust("received_p2p");
   check(inboundP2p.event_id!==queued.event_id,"browser -> Rust encrypted SUCP record reached the durable inbox over DataChannel");
   const browserInbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("inbox:"+id),p2pProbe.event_id);
   check(!!browserInbox,"browser committed P2P envelope to persistent inbox before sending ACK");
-  await new Promise((resolve,reject)=>{
-    const deadline=Date.now()+10000;
-    const poll=()=>{const ack=rustEvents.find(x=>x.type==="outbox_acknowledged_p2p"&&x.event_id===p2pProbe.event_id);
-      if(ack)return resolve(ack);
-      if(Date.now()>deadline)return reject(new Error("Timed out waiting for P2P ACK of "+p2pProbe.event_id));
-      setTimeout(poll,25);
-    };poll();
-  });
+  const heldAcks=await js.evaluate(()=>window.__singulyarSUCP.__e2eHeldAcks.map(packet=>packet.event_id));
+  check(heldAcks.includes(queued.event_id),"browser deliberately withheld ACK after durable inbox commit");
   const browserOutbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("outbox:"+id),inboundP2p.event_id);
   check(!browserOutbox,"browser persisted its outgoing envelope and retired it only after Rust's durable-inbox ACK");
   rust.kill("SIGKILL");
   const killed=await new Promise(resolve=>rust.once("exit",(code,signal)=>resolve({code,signal})));
-  check(killed.signal==="SIGKILL","first Rust process was forcibly terminated with SIGKILL");
+  check(killed.signal==="SIGKILL","first Rust process was forcibly terminated with SIGKILL before its P2P ACK");
   rustEvents.length=0;
+  await js.evaluate(()=>{window.__singulyarSUCP.__e2eHoldP2PAcks=false;});
 
   // New OS process, same SQLite file, identity seed and local journal key.
-  // The handshake is fresh; the pending logical event must be re-encrypted.
+  // The handshake is fresh; the pending logical event must be re-encrypted
+  // and Relay replay must be deduplicated against the already committed P2P inbox.
   rust=startRust({...stableEnv,SUCP_REPLAY_ONLY:"1",SUCP_TEST_DUPLICATE_REPLAY:"1"},local);
   const restartedIdentity=await waitRust("identity");
   check(restartedIdentity.fingerprint===identity.fingerprint,
