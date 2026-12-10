@@ -109,6 +109,10 @@ impl DurableLinkSession {
         Ok(self.store.pending_outbox()?)
     }
 
+    pub fn start_link_message(&mut self, to: &str) -> Result<Value, DurableError> {
+        Ok(self.session.start_link_message(to)?)
+    }
+
     pub fn receive_link_message(&mut self, to: &str, payload: &Value) -> Result<Option<Value>, DurableError> {
         Ok(self.session.receive_link_message(to, payload)?)
     }
