@@ -103,7 +103,7 @@ Restore validates the backup with the supplied key before atomically replacing t
 
 Configure TURN through `TURN_URL`, `TURN_USER`, and `TURN_PASS`. Keep credentials in the deployment secret manager; do not bake them into the image. Native client secrets such as identity seed and journal key are separate from server configuration.
 
-The production dependency lock now pins `ws@8.23.2`, which is outside the affected range for CVE-2026-140009; CI runs `npm audit --omit=dev --audit-level=high` before building the production image. Keep the audit gate enabled on every dependency update.
+The production dependency lock now pins `ws@8.23.2`, which is outside the affected range for CVE-2026-140009; CI runs `npm audit --omit=dev --audit-level=high` before building the production image. Keep the audit gate enabled on every dependency update. CI also generates and uploads a CycloneDX SBOM containing production dependencies as the `sucp-production-sbom` workflow artifact (30-day CI retention); archive the artifact with the corresponding release candidate.
 
 ## Known limitations
 

@@ -142,6 +142,24 @@ jobs:
       - name: Reject high-severity production dependency advisories
         working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
         run: npm audit --omit=dev --audit-level=high
+      - name: Generate and validate CycloneDX production dependency SBOM
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+        run: |
+          npm sbom --omit=dev --sbom-format=cyclonedx > "$RUNNER_TEMP/sucp-production-sbom.cdx.json"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const sbom = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/sucp-production-sbom.cdx.json", "utf8"));
+            const ws = (sbom.components || []).find(component => component.name === "ws");
+            if (!ws || ws.version !== "8.23.2") throw new Error("CycloneDX SBOM does not contain ws@8.23.2");
+            console.log("CycloneDX production SBOM validated: " + (sbom.components || []).length + " components; ws@8.23.2 present");
+          '
+      - name: Upload CycloneDX production dependency SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sucp-production-sbom
+          path: ${{ runner.temp }}/sucp-production-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Build SUCP-enabled production image
         run: docker build -f Dockerfile.sucp -t singulyar-sucp:ci .
       - name: Verify production image refuses memory-only relay storage
