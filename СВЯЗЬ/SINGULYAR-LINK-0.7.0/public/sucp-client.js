@@ -538,7 +538,7 @@ class SUCPClient {
         state={pc,channel:null,peer,remoteReady:false,iceQueue:this.iceQueues.get(peer.device)||[]};
         this.iceQueues.delete(peer.device);this.rtc.set(peer.device,state);
         pc.ondatachannel=e=>this.attachDataChannel(state,e.channel);
-        this.attachLocalMedia(state);this.bindRemoteMedia(state);
+        this.bindRemoteMedia(state);
         pc.onicecandidate=e=>{if(e.candidate)this.send({type:"signal",to:from,payload:{sucpRtc:{kind:"ice",candidate:e.candidate}}});};
         pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected"){this.transport="p2p";this.status("SUCP · прямой P2P канал активен");}else if(["failed","closed"].includes(pc.connectionState)){state.channel=null;this.transport="relay";this.status("P2P недоступен · Relay активен");}};
       }

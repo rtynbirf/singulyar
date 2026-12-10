@@ -178,6 +178,13 @@ try {
       try{
         await waitFor(page,()=>["audio","video"].every(kind=>window.__sucpRemoteKinds.includes(kind)),
           (index?"Bob":"Alice")+" receives remote audio and video tracks",20000);
+        const negotiated=await page.evaluate(device=>{
+          const state=window.__singulyarSUCP.rtc.get(device);
+          return state.pc.getTransceivers().filter(t=>t.sender.track?.kind==="video")
+            .map(t=>({direction:t.direction,currentDirection:t.currentDirection}));
+        },devices[index]);
+        check(negotiated.some(t=>t.direction==="sendrecv"&&t.currentDirection==="sendrecv"),
+          (index?"Bob":"Alice")+" negotiated video sendrecv in both SDP directions");
       }catch(error){
         const diagnostics=await page.evaluate(device=>{
           const client=window.__singulyarSUCP,state=client.rtc.get(device);
