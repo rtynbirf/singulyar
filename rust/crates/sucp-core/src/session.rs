@@ -362,6 +362,10 @@ impl Session {
     }
     pub fn active(&self) -> bool { self.state == State::Active }
     pub fn session_id(&self) -> Option<&str> { self.session_id.as_deref() }
+    /// Wire direction used by this peer for newly encrypted records.
+    pub fn tx_direction(&self) -> crate::store::Direction {
+        if self.role == Role::Initiator { crate::store::Direction::AToB } else { crate::store::Direction::BToA }
+    }
     pub fn transcript_bytes(&self) -> &[u8] { &self.transcript }
     pub fn transcript_hash(&self) -> Option<&str> { self.transcript_hash.as_deref() }
     pub fn traffic_keys(&self) -> Result<(&[u8; 32], &[u8; 32]), SessionError> {
