@@ -514,7 +514,15 @@ class SUCPClient {
       try{
         if(packet.kind==="envelope"){
           const accepted=await this.receive(packet.envelope,0);
-          if(accepted && dc.readyState==="open"){
+          // The ACK boundary is the durable inbox record, not cursor/UI work
+          // after commit. Verify the committed envelope identity before ACK.
+          const committed=accepted ? null : await this.vault.get("inbox:"+packet.envelope.event_id);
+          const durable=accepted || (
+            committed?.envelope?.event_id===packet.envelope.event_id &&
+            committed?.envelope?.session_id===packet.envelope.session_id &&
+            committed?.envelope?.sender_device===packet.envelope.sender_device
+          );
+          if(durable && dc.readyState==="open"){
             this.sendP2PAck(dc,packet.envelope);
           }
         }else if(packet.kind==="ack"){
