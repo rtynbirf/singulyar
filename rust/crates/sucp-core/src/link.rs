@@ -271,6 +271,12 @@ mod tests {
         let old_record=first.queue_for_send(metadata.clone(),b"survive fresh handshake").unwrap();
         assert_eq!(old_record["session_id"],old_session);
         drop(first);
+        let disk=DeliveryStore::open(&path).unwrap();
+        let stored=disk.pending_logical().unwrap();
+        assert_eq!(stored.len(),1);
+        assert_ne!(stored[0].3.as_slice(),b"survive fresh handshake",
+            "logical message bodies must be AEAD-protected at rest");
+        drop(disk);
 
         let (a2,mut b2)=pair();
         let new_session=a2.session_id().unwrap().to_owned();

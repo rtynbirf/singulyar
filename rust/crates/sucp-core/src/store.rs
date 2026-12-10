@@ -327,7 +327,7 @@ fn validate_identifier(value: &str) -> Result<(), StoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{process::Command, time::{SystemTime, UNIX_EPOCH}};
+    use std::{io::{BufRead, BufReader, Write}, process::{Command, Stdio}, time::{SystemTime, UNIX_EPOCH}};
 
     fn db_path(label: &str) -> std::path::PathBuf {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
@@ -348,17 +348,30 @@ mod tests {
         let payload = r#"{"protocol":"sucp-session","sequence":0,"ciphertext":"AA=="}"#;
         assert!(store.enqueue_outbox("evt_restart_1","session_restart_test",0,Direction::AToB,0,payload).unwrap());
         assert!(store.accept_inbox("evt_received_1","session_restart_test",0,Direction::BToA,0,payload).unwrap());
-        std::process::exit(0);
+        println!("READY");
+        let _=std::io::stdout().flush();
+        loop { std::thread::sleep(Duration::from_secs(60)); }
     }
 
     #[test]
-    fn committed_state_survives_independent_process_exit_and_reopen() {
+    fn committed_state_survives_sigkill_and_reopen() {
         let path = db_path("restart");
-        let child = Command::new(std::env::current_exe().unwrap())
+        let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact","store::tests::crash_writer_child","--nocapture"])
             .env("SUCP_CRASH_WRITER_DB",&path)
-            .status().unwrap();
-        assert!(child.success());
+            .stdout(Stdio::piped())
+            .spawn().unwrap();
+        let mut output=BufReader::new(child.stdout.take().unwrap());
+        let mut ready=false;
+        loop {
+            let mut line=String::new();
+            if output.read_line(&mut line).unwrap()==0 { break; }
+            if line.trim()=="READY" { ready=true; break; }
+        }
+        assert!(ready,"child must commit and signal readiness before forced termination");
+        child.kill().unwrap();
+        let killed=child.wait().unwrap();
+        assert!(!killed.success(),"child must be terminated before graceful exit");
         let mut recovered = DeliveryStore::open(&path).unwrap();
         assert_eq!(recovered.pending_outbox().unwrap().len(),1);
         assert!(recovered.inbox_contains("evt_received_1").unwrap());
