@@ -6,6 +6,7 @@
 use crate::link::LinkSession;
 use crate::session::SessionError;
 use crate::store::{DeliveryStore, Direction, StoreError};
+use crate::{ProtocolError, TransportKind};
 use sha2::{Digest, Sha256};
 use serde_json::Value;
 
@@ -30,20 +31,29 @@ impl From<StoreError> for DurableError {
 pub struct DurableLinkSession {
     session: LinkSession,
     store: DeliveryStore,
+    registered: bool,
 }
 
 impl DurableLinkSession {
     /// Bind an active, freshly negotiated session to its local journal.
     /// The journal stores only a fingerprint of both directional traffic keys.
     pub fn new(session: LinkSession, mut store: DeliveryStore) -> Result<Self, DurableError> {
-        let session_id = session.session_id().ok_or(DurableError::InvalidRecord)?;
-        let (tx_key, rx_key) = session.traffic_keys()?;
+        // Handshakes are still in progress when the runtime creates this adapter.
+        // Register only after the session becomes active and keys are available.
+        Ok(Self { session, store, registered: false })
+    }
+
+    fn ensure_registered(&mut self) -> Result<(), DurableError> {
+        if self.registered { return Ok(()); }
+        let session_id = self.session.session_id().ok_or(DurableError::InvalidRecord)?;
+        let (tx_key, rx_key) = self.session.traffic_keys()?;
         let mut hasher = Sha256::new();
         hasher.update(tx_key);
         hasher.update(rx_key);
         let key_binding: [u8; 32] = hasher.finalize().into();
-        store.register_session(session_id, 0, &key_binding)?;
-        Ok(Self { session, store })
+        self.store.register_session(session_id, 0, &key_binding)?;
+        self.registered = true;
+        Ok(())
     }
 
     /// Reserve sequence durably, encrypt with that sequence, and persist the
@@ -51,6 +61,7 @@ impl DurableLinkSession {
     pub fn encrypt_for_send(
         &mut self, metadata: Value, plaintext: &[u8],
     ) -> Result<Value, DurableError> {
+        self.ensure_registered()?;
         let session_id = self.session.session_id().ok_or(DurableError::InvalidRecord)?.to_owned();
         let direction = self.session.tx_direction();
         let sequence = self.store.reserve_sequence(&session_id, 0, direction)?;
@@ -69,6 +80,7 @@ impl DurableLinkSession {
     /// identity before exposing plaintext to application code. None means the
     /// event was already committed and must not be applied a second time.
     pub fn decrypt_once(&mut self, record: &Value) -> Result<Option<Vec<u8>>, DurableError> {
+        self.ensure_registered()?;
         let plaintext = self.session.decrypt_record(record)?;
         let session_id = record["session_id"].as_str().ok_or(DurableError::InvalidRecord)?;
         let event_id = record["event_id"].as_str().ok_or(DurableError::InvalidRecord)?;
@@ -95,6 +107,18 @@ impl DurableLinkSession {
     /// Pending ciphertexts are returned in insertion order for reconnect replay.
     pub fn pending_outbox(&self) -> Result<Vec<(String, String)>, DurableError> {
         Ok(self.store.pending_outbox()?)
+    }
+
+    pub fn receive_link_message(&mut self, to: &str, payload: &Value) -> Result<Option<Value>, DurableError> {
+        Ok(self.session.receive_link_message(to, payload)?)
+    }
+
+    pub fn transport_lost(&mut self) -> Result<(), DurableError> {
+        self.session.transport_lost().map_err(|_| DurableError::InvalidRecord)
+    }
+
+    pub fn reconnect(&mut self, transport: TransportKind) -> Result<(), DurableError> {
+        self.session.reconnect(transport).map_err(|_| DurableError::InvalidRecord)
     }
 
     pub fn active(&self) -> bool { self.session.active() }

@@ -9,6 +9,8 @@ use std::error::Error;
 use std::io::{self, Write};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sucp_core::link::LinkSession;
+use sucp_core::durable::DurableLinkSession;
+use sucp_core::store::DeliveryStore;
 use sucp_core::session::{create_identity_key_package, TrustedIdentity};
 use sucp_core::TransportKind;
 use tungstenite::{connect, Message};
@@ -59,7 +61,7 @@ fn publish_key_package(
 fn handle_envelope(
     envelope: &Value, own_device: &str, expected_peer_device: &str, expected_fingerprint: &str,
     seed: &[u8;32], conversation: &str, own_link_id: &str, own_device_id: &str,
-    peer_link_id: &mut Option<String>, link: &mut Option<LinkSession>, seen: &mut HashSet<String>,
+    peer_link_id: &mut Option<String>, link: &mut Option<DurableLinkSession>, seen: &mut HashSet<String>,
     socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
     sent_record: &mut bool, sync_requested: &mut bool
 ) -> Result<(), Box<dyn Error>> {
@@ -79,21 +81,20 @@ fn handle_envelope(
             let hello=session.start_link_message(&route)?;
             send(socket,hello)?;
             emit(json!({"type":"hello_sent","to":route}));
-            *link=Some(session);
+            *link=Some(DurableLinkSession::new(session,DeliveryStore::open(&db_path)?)?);
         } else {
-            *link=Some(LinkSession::responder(*seed,trusted));
+            *link=Some(DurableLinkSession::new(LinkSession::responder(*seed,trusted),DeliveryStore::open(&db_path)?)?);
         }
         seen.insert(event_id);
         emit(json!({"type":"peer_pinned","device":peer,"fingerprint":expected_fingerprint}));
         return Ok(());
     }
     if envelope["event_type"] != "message" || envelope["protocol"] != "sucp-session" { return Ok(()); }
-    if !seen.insert(event_id.clone()) {
+    let session=link.as_mut().ok_or("encrypted record arrived before session")?;
+    let Some(plaintext)=session.decrypt_once(envelope)? else {
         emit(json!({"type":"duplicate_suppressed","event_id":event_id}));
         return Ok(());
-    }
-    let session=link.as_mut().ok_or("encrypted record arrived before session")?;
-    let plaintext=session.decrypt_record(envelope)?;
+    };
     let text=String::from_utf8(plaintext)?;
     emit(json!({"type":"received","event_id":event_id,"text":text}));
     if !*sync_requested {
@@ -117,7 +118,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;
     let mut own_link_id=String::new();
     let mut own_fingerprint=String::new();
-    let mut link: Option<LinkSession>=None;
+    let db_path=std::env::var_os("SUCP_DELIVERY_DB").map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join(format!("sucp-link-peer-{device}.sqlite")));
+    let mut link: Option<DurableLinkSession>=None;
     let mut peer_link_id: Option<String>=None;
     let mut seen=HashSet::new();
     let mut sent_record=false;
@@ -194,7 +197,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 "event_type":"message","content_type":"text/plain; charset=utf-8",
                                 "created_at":now_ms()
                             });
-                            let record=session.encrypt_record(metadata,b"Rust client over real LINK")?;
+                            let record=session.encrypt_for_send(metadata,b"Rust client over real LINK")?;
                             let event_id=record["event_id"].clone();
                             send(&mut socket,json!({"type":"sucp:publish","envelope":record}))?;
                             // Re-publish identical ciphertext/event_id. LINK must ACK as duplicate
