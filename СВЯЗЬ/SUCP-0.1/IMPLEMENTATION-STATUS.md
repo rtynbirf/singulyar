@@ -2,15 +2,15 @@
 
 > **Current authoritative status — 2026-12-10.** Sections below this notice are historical development notes and may describe earlier states; do not use their old “not implemented” statements as current status.
 
-- PR #175 is Draft and unmerged. Latest PR head is `58b3b1afed9f4a1e60740596691f4802197cc75f`.
-- Last fully green candidate: `58b3b1afed9f4a1e60740596691f4802197cc75f`; [SUCP run #207](https://github.com/rtynbirf/singulyar/actions/runs/48573049177) passed 10/10 on the first attempt, and [Rust Core run #181](https://github.com/rtynbirf/singulyar/actions/runs/48573049335) passed 39 tests plus JS compatibility vectors on the same SHA.
-- Global mailbox quotas, rollback-safe eviction, 30-day default TTL pruning, AES-256-GCM snapshot encryption, production `SUCP_STORE_KEY` guard and verified encrypted local backup/restore passed on this candidate. WebKit identity initialization now has a 30-second budget and failure diagnostics; it passed on the first attempt on the latest SHA.
+- PR #175 is Draft and unmerged. Latest PR head is `a06f762455dbf2cd86194008c429aabe4d9bb897`.
+- Last fully green candidate: `a06f762455dbf2cd86194008c429aabe4d9bb897`; [SUCP run #213](https://github.com/rtynbirf/singulyar/actions/runs/48576739425) passed 10/10 including the Docker SIGTERM lock-release smoke test, and [Rust Core run #187](https://github.com/rtynbirf/singulyar/actions/runs/48576739669) passed 39 tests plus JS compatibility vectors on the same SHA.
+- Global mailbox quotas, rollback-safe eviction, 30-day default TTL pruning, AES-256-GCM snapshot encryption, production `SUCP_STORE_KEY` guard, verified encrypted local backup/restore, exclusive single-writer lock and SIGTERM lock release passed on this candidate. WebKit identity initialization has a 30-second budget and failure diagnostics.
 - Native Rust↔browser TURN-only P2P is proven; native↔browser direct ICE, ICE restart/handover, TURN credential rotation/expiry and live WSS certificate-validation matrix remain open.
 - Chromium and Firefox have bidirectional browser P2P/DataChannel and synthetic audio/video evidence. WebKit only has authenticated Relay fallback evidence, not P2P.
 - Browser identity private JWK migration to non-extractable WebCrypto CryptoKeys passed browser E2E; this is API-level non-exportability, not raw IndexedDB/profile encryption and not XSS protection.
 - Native Rust WSS support compiles with rustls/WebPKI; a live WSS handshake and negative certificate tests are not yet proven.
 - The legacy LINK chat/history and bridges are not made E2EE by SUCP. SUCP is a separate experimental encrypted session/envelope path. Product metadata still declares `forwardSecrecy: false`; no independent crypto audit, production ratchet/MLS group lifecycle, media E2EE/SFrame or SFU is accepted.
-- Production score on the last fully green candidate is **30.0/100**, using the weighted criterion sheet in [SUCP production acceptance](../../docs/SUCP_PRODUCTION_ACCEPTANCE.md). Do not award points to later unverified changes.
+- Production score on the last fully green candidate is **30.5/100**, using the weighted criterion sheet in [SUCP production acceptance](../../docs/SUCP_PRODUCTION_ACCEPTANCE.md). Do not award points to later unverified changes.
 
 
 Updated: 2026-12-09
