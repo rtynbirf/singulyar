@@ -179,8 +179,8 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 
 ## Evidence-weighted production score (last fully green candidate)
 
-**Scored SHA:** `2dcf61cf7bc53b535049e37959d50e6ac1f4778f`  
-**Evidence:** [SUCP integration run #205](https://github.com/rtynbirf/singulyar/actions/runs/48571645130), 10/10 jobs green after a single WebKit-job retry; [Rust Core run #179](https://github.com/rtynbirf/singulyar/actions/runs/48571645364), 39 Rust tests plus JS compatibility vectors passed on the same SHA.  
+**Scored SHA:** `58b3b1afed9f4a1e60740596691f4802197cc75f`  
+**Evidence:** [SUCP integration run #207](https://github.com/rtynbirf/singulyar/actions/runs/48573049177), 10/10 jobs green on the first attempt; [Rust Core run #181](https://github.com/rtynbirf/singulyar/actions/runs/48573049335), 39 Rust tests plus JS compatibility vectors passed on the same SHA.  
 **Score:** **30.0 / 100 = 30.0% production readiness**. This is a conservative acceptance score, not a feature-count estimate.
 
 | Pillar | Weight | Awarded | Evidence basis / why points remain open |
@@ -201,5 +201,5 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 - A green test receives credit only for the path it actually exercises. WebKit Relay fallback does not earn WebKit P2P points.
 - Implemented code without passing exact-candidate tests does not receive acceptance points.
 - A draft threat model is not an independent audit; non-extractable CryptoKeys are not proof of profile-at-rest encryption or XSS resistance.
-- The scored candidate includes the room-binding rollback fix, aligned Rust Core/SUCP workflow triggers and verified encrypted local backup/restore. Both required core workflows passed on the same SHA after rerunning only the initially failing WebKit job. Repository PWA-shell workflow `ПАЛАТА-ПРОВЕРОК-0.1` is separate from the SUCP live-transport gate and is not included in this score.
+- The scored candidate includes the room-binding rollback fix, aligned Rust Core/SUCP workflow triggers, verified encrypted local backup/restore and the WebKit startup-timeout diagnostic. Both required core workflows passed on the same SHA on the first attempt. Repository PWA-shell workflow `ПАЛАТА-ПРОВЕРОК-0.1` is separate from the SUCP live-transport gate and is not included in this score.
 - The prototype's messaging and TURN crash-recovery paths are substantially more mature than the production score suggests; the low score reflects missing production security, media, scale and operations evidence, not a claim that the prototype does not work.
