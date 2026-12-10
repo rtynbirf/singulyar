@@ -12,7 +12,7 @@ Weighted readiness is the sum of each pillar's verified completion fraction mult
 
 | Pillar | Weight | Baseline evidence | Open acceptance gates |
 |---|---:|---|---|
-| 1. Protocol and Rust/JS core | 14% | Exact-head Rust SUCP Core run #196 passed 39/39 tests and JS/Rust compatibility vectors; SUCP integration run #225 passed 10/10 on the same SHA. | Freeze wire profile/versioning; fuzz parser/state machine; released-client compatibility matrix; protocol spec and downgrade/unknown-field behavior review. |
+| 1. Protocol and Rust/JS core | 14% | Exact-head Rust SUCP Core run #196 passed 39/39 tests and JS/Rust compatibility vectors; SUCP integration run #228 passed 10/10 on the same SHA. | Freeze wire profile/versioning; fuzz parser/state machine; released-client compatibility matrix; protocol spec and downgrade/unknown-field behavior review. |
 | 2. Cryptography and security | 18% | Ed25519 identity signatures, P-256 ECDH, HKDF-SHA-256 and AES-256-GCM; legacy private JWK migration to non-extractable CryptoKey handles is implemented and tested; CSP/HSTS and rate limits exist; production dependency audit now returns zero high/known vulnerabilities. | Non-extractable handles do not stop active same-origin XSS; independent crypto audit, deployable forward-secrecy/ratchet profile, authenticated group epoch lifecycle and durable recovery remain open. |
 | 3. P2P, signaling and TURN | 12% | Chromium/Firefox P2P; native Rust LINK DataChannel and authenticated TURN-only relay paths pass; six crash-boundary jobs pass on exact candidate; Rust WSS client compiles with rustls/WebPKI roots. | Live authenticated WSS handshake and invalid-certificate rejection; native↔browser direct-ICE; ICE restart, NAT/network handover, TURN credential rotation/expiry, allocation failure and reconnect faults; WebKit P2P if in scope. |
 | 4. Real-time media and calling | 15% | Synthetic browser 1:1 audio/video, bidirectional `sendrecv`, adaptive bitrate and Relay fallback/recovery pass in Chromium/Firefox. | Real-device certification; device switching/recovery; SFU/group scale; simulcast/SVC; media E2EE/SFrame; constrained-network quality targets. |
@@ -78,18 +78,17 @@ Each criterion below is scored `0`, `0.5` or `1.0` of its point value. A half sc
 
 ## Latest candidate evidence (2026-12-10)
 
-Candidate PR head: `22d1c81965ae3bd2660902bf80a4fa454745c98a`
+Candidate PR head: `bd095f0e95b2b5b9b4f300835d6d3e51331eb3f5`
 
-- [SUCP two-client integration run #225](https://github.com/rtynbirf/singulyar/actions/runs/48593465919): **10/10 jobs passed** on this exact SHA, including Chromium, Firefox, WebKit Relay fallback, all six Rust↔browser TURN-only crash boundaries, production Docker image, systemd unit verification and mailbox-lock release.
-- [Rust SUCP Core run #196](https://github.com/rtynbirf/singulyar/actions/runs/48593466035): **39 Rust tests passed** plus JavaScript/Rust compatibility vectors on the same SHA.
-- Chromium, Firefox and WebKit each passed **72/72 Node tests**. WebKit's E2E proves authenticated Relay fallback only, not P2P.
-- All six TURN-only crash jobs cover pre-send, post-send/pre-receive and post-receive/pre-ACK in Chromium and Firefox. These tests prove tested inbox/outbox replay behavior, not exactly-once side effects in arbitrary external sinks.
-- Production Relay persistence requires a durable store path and encryption key; global quotas, TTL pruning, rollback-safe persistence, AES-256-GCM snapshots, encrypted backup/restore, timestamped backup rotation, offline mailbox snapshot rekey and an exclusive single-writer lock are implemented. The Docker smoke test verifies graceful SIGTERM releases the lock. After SIGKILL, stale-lock recovery remains a documented manual operator action.
-- Hourly systemd backup service/timer is present; `systemd-analyze verify` passes. It has not been installed/monitored in a live environment; offsite replication and independent restore drills remain open.
-- `ws@8.23.2` replaces vulnerable `ws@8.22.2` (CVE-2026-140009). The production audit gate `npm audit --omit=dev --audit-level=high` reports **0 vulnerabilities**.
-- A validated **12-component CycloneDX production SBOM** containing `ws@8.23.2` is uploaded as [artifact #16427428514](https://github.com/rtynbirf/singulyar/actions/runs/48593465919/artifacts/16427428514) (30-day CI retention; archive with the release candidate).
-- Browser identity private-key migration from legacy JWKs to non-extractable CryptoKey handles is implemented and tested. This does not protect against active same-origin XSS and is not an independent crypto audit.
-- Current score: **31.5/100**. Remaining blockers include independent cryptographic audit, forward secrecy/ratchet and group-key lifecycle, live WSS certificate handshake tests, media E2EE/SFU, real-device/load testing, KMS, monitored offsite backups, disk-full/corruption and distributed-lock behavior, signed provenance and release/rollback approval.
+- [SUCP two-client integration run #228](https://github.com/rtynbirf/singulyar/actions/runs/48597649278): **10/10 jobs passed** on this exact SHA, including Chromium, Firefox, WebKit Relay fallback, all six Rust↔browser TURN-only crash boundaries and production container/systemd checks.
+- [Rust SUCP Core run #199](https://github.com/rtynbirf/singulyar/actions/runs/48597649402): **39 Rust tests plus 4 native LINK URL guard tests passed** on the same SHA, along with JavaScript/Rust compatibility vectors.
+- Chromium, Firefox and WebKit each passed the two-client suite; Chromium and Firefox prove P2P media/DataChannel, WebKit proves authenticated Relay fallback only.
+- All six TURN-only crash jobs cover pre-send, post-send/pre-receive and post-receive/pre-ACK in Chromium and Firefox. Logs confirm actual relay↔relay candidate pairs, encrypted DataChannel records, SIGKILL, restart, fresh ciphertext/nonces/session and exactly-once inbox application.
+- Production container checks passed: durable path/key enforcement, systemd backup unit/timer static verification and SIGTERM writer-lock release.
+- `npm audit --omit=dev --audit-level=high` reports **0 vulnerabilities**. A validated **12-component CycloneDX SBOM** containing `ws@8.23.2` was uploaded as [artifact #16429424163](https://github.com/rtynbirf/singulyar/actions/runs/48597649278/artifacts/16429424163).
+- The Rust Core workflow trigger now includes `deploy/systemd/**` under `pull_request.paths`; this prevents systemd-only changes bypassing the core gate.
+- The TURN container still emits a non-fatal coturn diagnostic `ERROR: CONFIG: Unknown argument:` despite successful relay allocations. Clean up the harness warning separately; do not treat it as a product transport failure.
+- Current score remains **31.5/100**. The workflow path-filter correction improves CI coverage but does not itself earn production-readiness points. Independent crypto audit, WSS certificate handshake/negative tests, forward secrecy/ratchet and group-key lifecycle, media E2EE/SFU, real-device/load testing, KMS, monitored offsite backups, disk-full/corruption and distributed-lock behavior, signed provenance and release/rollback approval remain open.
 
 ## Verified baseline evidence at audit start
 
@@ -182,8 +181,8 @@ A hard blocker (plaintext browser identity-key persistence, unreviewed cryptogra
 
 ## Evidence-weighted production score (last fully green candidate)
 
-**Scored SHA:** `22d1c81965ae3bd2660902bf80a4fa454745c98a`  
-**Evidence:** [SUCP integration run #225](https://github.com/rtynbirf/singulyar/actions/runs/48593465919), 10/10 jobs green; [Rust Core run #196](https://github.com/rtynbirf/singulyar/actions/runs/48593466035), 39 Rust tests plus JS compatibility vectors passed on the same SHA. Chromium, Firefox and WebKit each passed 72/72 Node tests; WebKit E2E is Relay fallback only. [Production CycloneDX SBOM artifact](https://github.com/rtynbirf/singulyar/actions/runs/48593465919/artifacts/16427428514) contains 12 components including `ws@8.23.2`; `npm audit --omit=dev --audit-level=high` reports zero vulnerabilities.  
+**Scored SHA:** `bd095f0e95b2b5b9b4f300835d6d3e51331eb3f5`  
+**Evidence:** [SUCP integration run #225](https://github.com/rtynbirf/singulyar/actions/runs/48593465919), 10/10 jobs green; [Rust Core run #199](https://github.com/rtynbirf/singulyar/actions/runs/48593466035), 39 Rust tests plus JS compatibility vectors passed on the same SHA. Chromium, Firefox and WebKit each passed 72/72 Node tests; WebKit E2E is Relay fallback only. [Production CycloneDX SBOM artifact](https://github.com/rtynbirf/singulyar/actions/runs/48593465919/artifacts/16427428514) contains 12 components including `ws@8.23.2`; `npm audit --omit=dev --audit-level=high` reports zero vulnerabilities.  
 **Score:** **31.5 / 100 = 31.5% production readiness**. The score increased by one point because the SBOM plus vulnerability/dependency-scan criterion is now fully evidenced on the same immutable candidate. No points are added for operational backup installation/monitoring, offsite replication or recovery drills, and the snapshot rekey is not a managed KMS/protocol-key lifecycle. This is a conservative acceptance score, not a feature-count estimate.
 
 | Pillar | Weight | Awarded | Evidence basis / why points remain open |
