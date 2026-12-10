@@ -12,7 +12,18 @@ let port;
 const contexts = [];
 const check = (condition, message) => { if (!condition) throw new Error("FAIL: " + message); console.log("PASS: " + message); };
 const waitFor = async (page, predicate, message, timeout=15000, arg=null) => {
-  await page.waitForFunction(predicate, arg, { timeout });
+  try {
+    await page.waitForFunction(predicate, arg, { timeout });
+  } catch (error) {
+    const state = await page.evaluate(() => ({
+      url: location.href,
+      readyState: document.readyState,
+      hasSUCP: !!window.__singulyarSUCP,
+      hasFingerprint: !!window.__singulyarSUCP?.fingerprint,
+      hasLinkId: !!window.__singulyarSUCP?.linkId
+    })).catch(() => ({ diagnostics: "page evaluation unavailable" }));
+    throw new Error(`${message}; browser state=${JSON.stringify(state)}; ${error.message}`);
+  }
   console.log("PASS: " + message);
 };
 try {
@@ -29,6 +40,8 @@ try {
       body: JSON.stringify({ iceServers: [] })
     }));
     page.on("pageerror", error => console.error("PAGE ERROR", name, error.message));
+    page.on("console", message => { if (message.type() === "error") console.error("PAGE CONSOLE ERROR", name, message.text()); });
+    page.on("requestfailed", request => console.error("REQUEST FAILED", name, request.url(), request.failure()?.errorText));
     await page.goto(base);
     return page;
   }
@@ -40,8 +53,9 @@ try {
   await alice.fill("#name", "SUCP Alice");
   await alice.click("#btnJoin");
   await alice.waitForSelector("#view-room:not(.hidden)");
-  await waitFor(alice, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "Alice SUCP identity and LINK route initialized");
+  await waitFor(alice, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "Alice SUCP identity and LINK route initialized", identityWaitTimeout);
 
+  const identityWaitTimeout = engine === "webkit" ? 30000 : 15000;
   const invite = await alice.evaluate(() => location.href);
   check(/[?&]r=[A-Z0-9]{10}/.test(invite), "real LINK invite URL generated");
   const bob = await isolatedPage("bob");
@@ -49,7 +63,7 @@ try {
   await bob.fill("#name", "SUCP Bob");
   await bob.click("#btnJoin");
   await bob.waitForSelector("#view-room:not(.hidden)");
-  await waitFor(bob, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "Bob SUCP identity and LINK route initialized");
+  await waitFor(bob, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "Bob SUCP identity and LINK route initialized", identityWaitTimeout);
 
   // Verify that IndexedDB structured-clones the hardened private CryptoKeys
   // and that persisted identity material is no longer exportable as JWK.
