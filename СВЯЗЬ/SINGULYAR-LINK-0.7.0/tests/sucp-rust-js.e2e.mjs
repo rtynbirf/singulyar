@@ -198,9 +198,25 @@ try{
   check(p2pSent.event_id===queued.event_id,"Rust sent the durable logical event over P2P before the crash");
   await js.waitForFunction(id=>window.__singulyarSUCP.vault.get("inbox:"+id).then(Boolean),queued.event_id,{timeout:20000});
   check(true,"browser committed the P2P logical event to persistent inbox while its ACK was withheld");
+  await js.evaluate(()=>{
+    const client=window.__singulyarSUCP;
+    const originalSend=client.send.bind(client);
+    client.__e2eDropNextRelayPublish=true;
+    client.send=packet=>{
+      if(client.__e2eDropNextRelayPublish && packet?.type==="sucp:publish" &&
+        packet.envelope?.event_type==="message" && packet.envelope?.sender_device===client.device){
+        client.__e2eDropNextRelayPublish=false;
+        client.__e2eDroppedRelayEventId=packet.envelope.event_id;
+        return;
+      }
+      return originalSend(packet);
+    };
+  });
   await js.evaluate(()=>window.__singulyarSUCP.sendText("Browser P2P reply").then(()=>true));
   const inboundP2p=await waitRust("received_p2p");
-  check(inboundP2p.event_id!==queued.event_id,"browser -> Rust encrypted SUCP record reached the durable inbox over DataChannel");
+  const droppedRelay=await js.evaluate(()=>window.__singulyarSUCP.__e2eDroppedRelayEventId);
+  check(inboundP2p.event_id===droppedRelay&&inboundP2p.event_id!==queued.event_id,
+    "browser -> Rust encrypted SUCP record arrived over DataChannel while its Relay publish was deliberately withheld");
   const browserInbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("inbox:"+id),queued.event_id);
   check(!!browserInbox,"browser committed P2P envelope to persistent inbox before sending ACK");
   const heldAcks=await js.evaluate(()=>window.__singulyarSUCP.__e2eHeldAcks.map(packet=>packet.event_id));
