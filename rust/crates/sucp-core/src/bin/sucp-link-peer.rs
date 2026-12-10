@@ -199,7 +199,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut reconnect_sync_count=0usize;
     // A short socket timeout lets the single owner of DurableLinkSession service
     // both LINK and WebRTC events without sharing SQLite across callback threads.
-    socket.get_mut().get_mut().set_read_timeout(Some(Duration::from_millis(40)))?;
+    match socket.get_mut() {
+        tungstenite::stream::MaybeTlsStream::Plain(stream) => {
+            stream.set_read_timeout(Some(Duration::from_millis(40)))?;
+        }
+    }
     loop {
         if let Some(channel)=native_webrtc.as_mut() {
             loop {
