@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex};
 use webrtc::{
     api::APIBuilder,
-    data_channel::{data_channel_message::DataChannelMessage, RTCDataChannel},
+    data_channel::{data_channel_message::DataChannelMessage, data_channel_state::RTCDataChannelState, RTCDataChannel},
     ice_transport::ice_candidate::RTCIceCandidateInit,
     peer_connection::{
         configuration::RTCConfiguration,
@@ -83,7 +83,7 @@ impl WebRtcDataChannel {
         *self.channel.lock().await = Some(channel);
         let offer = self.peer.create_offer(None).await?;
         self.peer.set_local_description(offer).await?;
-        self.peer.local_description().await.ok_or_else(|| webrtc::Error::new("local offer unavailable"))
+        self.peer.local_description().await.ok_or_else(|| webrtc::Error::new("local offer unavailable".to_string()))
     }
 
     pub async fn accept_offer(
@@ -92,7 +92,7 @@ impl WebRtcDataChannel {
         self.peer.set_remote_description(offer).await?;
         let answer = self.peer.create_answer(None).await?;
         self.peer.set_local_description(answer).await?;
-        self.peer.local_description().await.ok_or_else(|| webrtc::Error::new("local answer unavailable"))
+        self.peer.local_description().await.ok_or_else(|| webrtc::Error::new("local answer unavailable".to_string()))
     }
 
     pub async fn accept_answer(&self, answer: RTCSessionDescription) -> Result<(), webrtc::Error> {
@@ -108,9 +108,9 @@ impl WebRtcDataChannel {
     /// Only authenticated SUCP ciphertext records should be sent here.
     pub async fn send(&self, ciphertext: &[u8]) -> Result<(), webrtc::Error> {
         let guard = self.channel.lock().await;
-        let channel = guard.as_ref().ok_or_else(|| webrtc::Error::new("DataChannel is not attached"))?;
-        if channel.ready_state() != webrtc::data_channel::RTCDataChannelState::Open {
-            return Err(webrtc::Error::new("DataChannel is not open"));
+        let channel = guard.as_ref().ok_or_else(|| webrtc::Error::new("DataChannel is not attached".to_string()))?;
+        if channel.ready_state() != RTCDataChannelState::Open {
+            return Err(webrtc::Error::new("DataChannel is not open".to_string()));
         }
         channel.send(&bytes::Bytes::copy_from_slice(ciphertext)).await?;
         Ok(())
