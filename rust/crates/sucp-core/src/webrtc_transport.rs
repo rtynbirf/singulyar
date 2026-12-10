@@ -6,7 +6,11 @@ use tokio::sync::{mpsc, Mutex};
 use webrtc::{
     api::APIBuilder,
     data_channel::{data_channel_message::DataChannelMessage, data_channel_state::RTCDataChannelState, RTCDataChannel},
-    ice_transport::{ice_candidate::RTCIceCandidateInit, ice_server::RTCIceServer},
+    ice_transport::{
+        ice_candidate::RTCIceCandidateInit,
+        ice_credential_type::RTCIceCredentialType,
+        ice_server::RTCIceServer,
+    },
     peer_connection::{
         configuration::RTCConfiguration, peer_connection_state::RTCPeerConnectionState,
         policy::ice_transport_policy::RTCIceTransportPolicy,
@@ -46,12 +50,19 @@ impl WebRtcDataChannel {
             .unwrap_or_else(|| vec!["stun:stun.l.google.com:19302".to_owned()]);
         let username = std::env::var("SUCP_TURN_USERNAME").unwrap_or_default();
         let credential = std::env::var("SUCP_TURN_CREDENTIAL").unwrap_or_default();
-        vec![RTCIceServer {
-            urls,
-            username,
-            credential,
-            ..Default::default()
-        }]
+
+        // Keep STUN and TURN entries separate and make TURN's password
+        // credential type explicit instead of relying on the crate default.
+        urls.into_iter().map(|url| {
+            let is_turn = url.starts_with("turn:") || url.starts_with("turns:");
+            RTCIceServer {
+                urls: vec![url],
+                username: if is_turn { username.clone() } else { String::new() },
+                credential: if is_turn { credential.clone() } else { String::new() },
+                credential_type: if is_turn { RTCIceCredentialType::Password } else { RTCIceCredentialType::Unspecified },
+                ..Default::default()
+            }
+        }).collect()
     }
 
     pub async fn new() -> Result<Self, webrtc::Error> {
