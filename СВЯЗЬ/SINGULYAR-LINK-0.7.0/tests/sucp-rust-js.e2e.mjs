@@ -177,7 +177,11 @@ try{
   await waitRust("duplicate_accepted");
   const ack=rustEvents.find(x=>x.type==="outbox_acknowledged"&&x.event_id===queued.event_id);
   check(!!ack&&ack.newly_acked===true,"receiver ACK durably acknowledged logical outbox entry");
-  await waitRust("restart_recovery_complete");
+  const recovered=await waitRust("restart_recovery_complete");
+  check(recovered.journal?.pending_logical===0&&recovered.journal?.pending_ciphertexts===0,
+    "Rust SQLite journal has no unacknowledged logical messages or ciphertext attempts after restart");
+  check(recovered.journal?.inbox_count>=1,
+    "Rust SQLite inbox retained the browser-to-Rust P2P message across restart");
   const stored=app.sucp.sync(local.conversationId,0,100);
   const messages=stored.filter(x=>x.envelope?.event_type==="message");
   check(messages.length===1&&messages[0].envelope.event_id===queued.event_id,

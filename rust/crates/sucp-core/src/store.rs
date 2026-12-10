@@ -417,6 +417,16 @@ impl DeliveryStore {
             params![event_id], |row| row.get(0),
         )?)
     }
+
+    pub fn inbox_count(&self) -> Result<usize, StoreError> {
+        Ok(self.connection.query_row("SELECT COUNT(*) FROM inbox", [], |row| row.get(0))?)
+    }
+
+    pub fn pending_logical_count(&self) -> Result<usize, StoreError> {
+        Ok(self.connection.query_row(
+            "SELECT COUNT(*) FROM logical_outbox WHERE acknowledged=0", [], |row| row.get(0),
+        )?)
+    }
 }
 
 fn validate_identifier(value: &str) -> Result<(), StoreError> {

@@ -227,6 +227,14 @@ impl DurableLinkSession {
         Ok(self.store.pending_outbox()?)
     }
 
+    pub fn pending_logical_count(&self) -> Result<usize, DurableError> {
+        Ok(self.store.pending_logical_count()?)
+    }
+
+    pub fn inbox_count(&self) -> Result<usize, DurableError> {
+        Ok(self.store.inbox_count()?)
+    }
+
     pub fn start_link_message(&mut self, to: &str) -> Result<Value, DurableError> {
         Ok(self.session.start_link_message(to)?)
     }

@@ -440,12 +440,18 @@ fn main() -> Result<(), Box<dyn Error>> {
                     if let Some(session)=link.as_mut() {
                         let newly_acked=session.acknowledge(event_id)?;
                         emit(json!({"type":"outbox_acknowledged","event_id":event_id,"newly_acked":newly_acked}));
+                        emit(json!({"type":"journal_audit","pending_logical":session.pending_logical_count()?,
+                            "pending_ciphertexts":session.pending_outbox()?.len(),"inbox_count":session.inbox_count()?}));
                     }
                 }
                 if value["duplicate"]==true {
                     emit(json!({"type":"duplicate_accepted","event_id":value["event_id"]}));
-                    if replay_only && value["event_id"].as_str().is_some_and(|id| replayed_event_ids.contains(id)) {
-                        emit(json!({"type":"restart_recovery_complete","event_id":value["event_id"]}));
+                    if replay_only && value["event_id"].as_str().is_some_and(|id| replayed_event_ids.contains(id))
+                        && link.as_ref().is_some_and(|session| session.pending_logical_count().ok()==Some(0)) {
+                        let session=link.as_ref().ok_or("recovered session missing")?;
+                        emit(json!({"type":"restart_recovery_complete","event_id":value["event_id"],
+                            "journal":{"pending_logical":session.pending_logical_count()?,
+                                "pending_ciphertexts":session.pending_outbox()?.len(),"inbox_count":session.inbox_count()?}}));
                         return Ok(());
                     }
                 }
