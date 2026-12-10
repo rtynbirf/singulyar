@@ -460,6 +460,9 @@ mod tests {
         let payload = r#"{"protocol":"sucp-session","sequence":0,"ciphertext":"AA=="}"#;
         assert!(store.enqueue_outbox("evt_restart_1","session_restart_test",0,Direction::AToB,0,payload).unwrap());
         assert!(store.accept_inbox("evt_received_1","session_restart_test",0,Direction::BToA,0,payload).unwrap());
+        // Simulate a logical message durably queued before any network send.
+        let metadata = r#"{"event_id":"evt_logical_crash_1","event_type":"message"}"#;
+        assert!(store.enqueue_logical("evt_logical_crash_1",metadata,&[4u8;12],b"protected logical payload").unwrap());
         println!("READY");
         let _=std::io::stdout().flush();
         loop { std::thread::sleep(Duration::from_secs(60)); }
@@ -487,6 +490,10 @@ mod tests {
         let mut recovered = DeliveryStore::open(&path).unwrap();
         assert_eq!(recovered.pending_outbox().unwrap().len(),1);
         assert!(recovered.inbox_contains("evt_received_1").unwrap());
+        let logical = recovered.pending_logical().unwrap();
+        assert_eq!(logical.len(),1);
+        assert_eq!(logical[0].0,"evt_logical_crash_1");
+        assert_eq!(logical[0].3.as_slice(),b"protected logical payload");
         assert_eq!(recovered.reserve_sequence("session_restart_test",0,Direction::AToB).unwrap(),1);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
