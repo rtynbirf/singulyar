@@ -203,6 +203,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         tungstenite::stream::MaybeTlsStream::Plain(stream) => {
             stream.set_read_timeout(Some(Duration::from_millis(40)))?;
         }
+        // TLS variants are feature-gated by tungstenite; plain ws:// is the
+        // native integration transport in this crate's current build.
+        _ => {}
     }
     loop {
         if let Some(channel)=native_webrtc.as_mut() {
