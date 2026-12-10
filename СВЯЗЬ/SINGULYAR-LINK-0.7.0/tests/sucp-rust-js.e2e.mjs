@@ -127,6 +127,13 @@ try{
     client.__e2eHeldAcks=[];
     client.__e2eAckCalls=[];
     client.__e2eReceiveResults=[];
+    client.__e2eApplied=[];
+    const acceptInbox=client.vault.acceptInbox.bind(client.vault);
+    client.vault.acceptInbox=async(envelope,message)=>{
+      const result=await acceptInbox(envelope,message);
+      if(result==="accepted")client.__e2eApplied.push(envelope.event_id);
+      return result;
+    };
     client.__e2eOriginalSendP2PAck=client.sendP2PAck.bind(client);
     client.sendP2PAck=(dc,envelope)=>{
       client.__e2eAckCalls.push({event_id:envelope.event_id,session_id:envelope.session_id,readyState:dc.readyState});
@@ -315,8 +322,9 @@ try{
   check(replay.session_id!==queued.session_id,"restart completed a fresh cryptographic session before replay");
   const rustText="Rust client over real LINK";
   await js.waitForFunction(value=>document.querySelector("#sucpMessages")?.textContent.includes(value),rustText,{timeout:20000});
-  const received=await js.evaluate(()=>window.__singulyarSUCP.__e2eReceived.slice());
-  check(received.filter(id=>id===queued.event_id).length===1,"JavaScript applied replayed logical event exactly once");
+  const applied=await js.evaluate(()=>window.__singulyarSUCP.__e2eApplied.slice());
+  check(applied.filter(id=>id===queued.event_id).length===1,
+    "JavaScript committed and applied the logical event exactly once across P2P/Relay duplicate delivery");
   await waitRust("duplicate_accepted");
   const ack=rustEvents.find(x=>x.type==="outbox_acknowledged"&&x.event_id===queued.event_id);
   check(!!ack&&ack.newly_acked===true,"receiver ACK durably acknowledged logical outbox entry");
