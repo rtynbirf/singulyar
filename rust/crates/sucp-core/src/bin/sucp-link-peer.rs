@@ -371,7 +371,20 @@ fn main() -> Result<(), Box<dyn Error>> {
                             if std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()==Ok("1") {
                                 emit(json!({"type":"logical_queued","event_id":event_id,
                                     "ciphertext":record["ciphertext"],"nonce":record["nonce"],"session_id":record["session_id"]}));
-                                loop { std::thread::sleep(Duration::from_secs(60)); }
+                                if let Some(channel)=native_webrtc.as_ref().filter(|channel| channel.is_open()) {
+                                    let probe_meta=json!({
+                                        "conversation_id":conversation,"event_id":format!("evt_{}",random_url(20)),
+                                        "sender_account":account,"sender_device":device,
+                                        "scope":{"kind":"group","group_id":conversation,"epoch":0},
+                                        "event_type":"message","content_type":"text/plain; charset=utf-8","created_at":now_ms()
+                                    });
+                                    let probe=session.queue_for_send(probe_meta,b"Rust P2P probe")?;
+                                    let probe_id=probe["event_id"].clone();
+                                    async_runtime.block_on(channel.send_sucp_record(&probe))?;
+                                    emit(json!({"type":"p2p_probe_sent","event_id":probe_id}));
+                                } else { emit(json!({"type":"p2p_probe_skipped","reason":"datachannel_not_open"})); }
+                                sent_record=true;
+                                continue;
                             }
                             // Multipath send: when the incoming browser DataChannel is open,
                             // send the exact encrypted record over P2P and retain Relay delivery

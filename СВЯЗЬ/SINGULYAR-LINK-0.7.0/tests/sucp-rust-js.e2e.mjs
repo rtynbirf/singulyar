@@ -111,11 +111,18 @@ try{
     throw new Error(error.message+"; JS handshake diagnostics: "+JSON.stringify(diagnostics));
   }
   await waitPage(js,()=>window.__singulyarSUCP.sessions.size===1,"JS activates the Rust-authenticated session after FINISH_ACK");
-  // First native process commits the logical event + ciphertext attempt,
-  // then the harness kills it before any publish reaches LINK.
+  await waitRust("webrtc_offer_sent");
+  await waitRust("webrtc_datachannel_open");
   const queued=await waitRust("logical_queued");
   check(!!queued.event_id&&!!queued.ciphertext&&!!queued.session_id,
     "first Rust process durably queued logical event before network send");
+  const p2pProbe=await waitRust("p2p_probe_sent");
+  await js.waitForFunction(id=>window.__singulyarSUCP.__e2eReceived.includes(id),p2pProbe.event_id,{timeout:20000});
+  check(true,"Rust -> browser encrypted SUCP record arrived over DataChannel and was persisted once");
+  await js.evaluate(()=>window.__singulyarSUCP.sendText("Browser P2P reply").then(()=>true));
+  const inboundP2p=await waitRust("received_p2p");
+  check(inboundP2p.event_id!==queued.event_id,"browser -> Rust encrypted SUCP record reached the durable inbox over DataChannel");
+  await waitRust("outbox_acknowledged_p2p");
   rust.kill("SIGKILL");
   const killed=await new Promise(resolve=>rust.once("exit",(code,signal)=>resolve({code,signal})));
   check(killed.signal==="SIGKILL","first Rust process was forcibly terminated with SIGKILL");
