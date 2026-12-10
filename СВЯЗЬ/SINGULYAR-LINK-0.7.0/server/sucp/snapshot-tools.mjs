@@ -49,7 +49,8 @@ function atomicCopyEncryptedSnapshot(sourcePath, destinationPath, encryptionKey,
  * The key is never copied into the backup.
  */
 export function backupSUCPMailbox({ sourcePath, backupPath, encryptionKey }) {
-  verifyEncryptedSnapshot(sourcePath, encryptionKey);
+  // Copy the live atomic snapshot first; verification/pruning happens only on
+  // the temporary copy so a backup never writes through the running server.
   return atomicCopyEncryptedSnapshot(sourcePath, backupPath, encryptionKey);
 }
 
@@ -58,7 +59,10 @@ export function backupSUCPMailbox({ sourcePath, backupPath, encryptionKey }) {
  * process can write to the target while it is being replaced.
  */
 export function restoreSUCPMailbox({ backupPath, targetPath, encryptionKey }) {
-  verifyEncryptedSnapshot(backupPath, encryptionKey);
+  if (targetPath && fs.existsSync(`${targetPath}.lock`)) {
+    throw new Error("target SUCP mailbox is locked; stop the LINK service before restore");
+  }
+  // The temporary target is authenticated before the atomic replacement.
   return atomicCopyEncryptedSnapshot(backupPath, targetPath, encryptionKey, { overwrite: true });
 }
 

@@ -19,6 +19,58 @@ const MIME = {
   ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"
 };
 
+function acquireSUCPMailboxLock(storePath) {
+  const directory = path.dirname(storePath);
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const lockPath = `${storePath}.lock`;
+  const token = crypto.randomUUID();
+  let fd;
+  try {
+    fd = fs.openSync(lockPath, "wx", 0o600);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    let owner = "owner metadata unavailable";
+    try {
+      const metadata = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+      owner = `pid=${metadata.pid || "?"}, host=${metadata.hostname || "?"}, since=${metadata.startedAt || "?"}`;
+    } catch {}
+    throw new Error(`SUCP mailbox already has a writer lock (${owner}). Stop the other process; after a crash verify it is gone before removing ${lockPath}`);
+  }
+  try {
+    fs.writeFileSync(fd, JSON.stringify({
+      pid: process.pid,
+      hostname: process.env.HOSTNAME || "unknown",
+      startedAt: new Date().toISOString(),
+      token
+    }));
+    fs.fsyncSync(fd);
+    const dirFd = fs.openSync(directory, "r");
+    try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
+  } catch (error) {
+    try { fs.closeSync(fd); } catch {}
+    try { fs.unlinkSync(lockPath); } catch {}
+    throw error;
+  }
+
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    try {
+      const metadata = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+      if (metadata.token === token) {
+        fs.unlinkSync(lockPath);
+        const dirFd = fs.openSync(directory, "r");
+        try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
+      }
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    } finally {
+      try { fs.closeSync(fd); } catch {}
+    }
+  };
+}
+
 export function createApp({ publicDir = path.join(HERE, "../public"), env = process.env, bridgesConfig, sucpStorePath = env.SUCP_STORE_PATH || null } = {}) {
   const MAX_ROOM = Number(env.MAX_ROOM_SIZE || 12);
   if (env.NODE_ENV === "production" && !sucpStorePath) {
@@ -27,18 +79,27 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   if (env.NODE_ENV === "production" && !env.SUCP_STORE_KEY) {
     throw new Error("SUCP_STORE_KEY is required in production; refusing an unencrypted SUCP mailbox snapshot");
   }
+  const releaseSUCPMailboxLock = env.NODE_ENV === "production"
+    ? acquireSUCPMailboxLock(sucpStorePath)
+    : () => {};
   const HISTORY = 60;
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
-  const sucp = createSUCPStore({
-    maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500),
-    maxConversations: Number(env.SUCP_MAX_CONVERSATIONS || 10_000),
-    maxTotalEvents: Number(env.SUCP_MAX_TOTAL_EVENTS || 10_000),
-    maxTotalCiphertextBytes: Number(env.SUCP_MAX_CIPHERTEXT_BYTES || 536_870_912),
-    retentionMs: Number(env.SUCP_RETENTION_MS || 2_592_000_000),
-    encryptionKey: env.SUCP_STORE_KEY || null,
-    filePath: sucpStorePath
-  });
+  let sucp;
+  try {
+    sucp = createSUCPStore({
+      maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500),
+      maxConversations: Number(env.SUCP_MAX_CONVERSATIONS || 10_000),
+      maxTotalEvents: Number(env.SUCP_MAX_TOTAL_EVENTS || 10_000),
+      maxTotalCiphertextBytes: Number(env.SUCP_MAX_CIPHERTEXT_BYTES || 536_870_912),
+      retentionMs: Number(env.SUCP_RETENTION_MS || 2_592_000_000),
+      encryptionKey: env.SUCP_STORE_KEY || null,
+      filePath: sucpStorePath
+    });
+  } catch (error) {
+    releaseSUCPMailboxLock();
+    throw error;
+  }
   const sucpRooms = new Map(); // conversation_id -> joined LINK room (routing scope only)
 
   const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
@@ -279,7 +340,11 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       timers.forEach(clearInterval);
       for (const b of bridges) b.stop?.();
       for (const ws of wss.clients) ws.terminate();
-      await new Promise(r => server.close(r));
+      try {
+        await new Promise(r => server.close(r));
+      } finally {
+        releaseSUCPMailboxLock();
+      }
     }
   };
 }

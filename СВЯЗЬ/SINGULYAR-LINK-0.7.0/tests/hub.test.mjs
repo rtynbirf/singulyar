@@ -78,6 +78,7 @@ test("комната: вход, участники, чат, история, пр
   assert.equal((await a.until(m => m.type === "peer-left")).name, "Бабушка");
   for (const x of [a, c]) x.ws.close();
   await app.close();
+  assert.equal(fs.existsSync(`${storePath}.lock`), false);
 });
 
 test("защита: плохой код, лимиты, XSS-имя, кривой JSON, заголовки", async () => {
@@ -119,14 +120,15 @@ test("production requires persistent encrypted SUCP mailbox and TLS-only WebSock
   );
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-production-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const app = createApp({
-    bridgesConfig: [],
-    env: {
-      NODE_ENV: "production",
-      SUCP_STORE_PATH: path.join(dir, "mailbox.json"),
-      SUCP_STORE_KEY: Buffer.alloc(32, 5).toString("base64")
-    }
-  });
+  const storePath = path.join(dir, "mailbox.json");
+  const env = {
+    NODE_ENV: "production",
+    SUCP_STORE_PATH: storePath,
+    SUCP_STORE_KEY: Buffer.alloc(32, 5).toString("base64")
+  };
+  const app = createApp({ bridgesConfig: [], env });
+  assert.equal(fs.existsSync(`${storePath}.lock`), true);
+  assert.throws(() => createApp({ bridgesConfig: [], env }), /already has a writer lock/);
   const port = await app.listen(0, "127.0.0.1");
   const res = await fetch(`http://127.0.0.1:${port}/`);
   assert.equal(res.headers.get("strict-transport-security"), "max-age=31536000");

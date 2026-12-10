@@ -188,6 +188,32 @@ test("SUCP mailbox migrates a legacy plaintext snapshot when an encryption key i
   assert.equal(JSON.stringify(migrated).includes(envelope.ciphertext), false);
 });
 
+test("encrypted SUCP restore refuses to replace a mailbox held by a live writer", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-restore-lock-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const key = Buffer.alloc(32, 13).toString("base64");
+  const sourcePath = path.join(dir, "source.json");
+  const backupPath = path.join(dir, "backup.json.enc");
+  const targetPath = path.join(dir, "target.json");
+  assert.equal(createSUCPStore({ filePath: sourcePath, encryptionKey: key }).publish(envelope).ok, true);
+  backupSUCPMailbox({ sourcePath, backupPath, encryptionKey: key });
+  const target = createSUCPStore({ filePath: targetPath, encryptionKey: key });
+  const targetEnvelope = {
+    ...envelope,
+    conversation_id: "conversation_restore_003",
+    event_id: "event_restore_000000000003",
+    ciphertext: "KEEP_EXISTING_TARGET"
+  };
+  assert.equal(target.publish(targetEnvelope).ok, true);
+  const before = fs.readFileSync(targetPath, "utf8");
+  fs.writeFileSync(`${targetPath}.lock`, JSON.stringify({ pid: 123 }));
+  assert.throws(
+    () => restoreSUCPMailbox({ backupPath, targetPath, encryptionKey: key }),
+    /target SUCP mailbox is locked/
+  );
+  assert.equal(fs.readFileSync(targetPath, "utf8"), before);
+});
+
 test("encrypted SUCP mailbox backup and restore are verified and atomic", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-backup-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
