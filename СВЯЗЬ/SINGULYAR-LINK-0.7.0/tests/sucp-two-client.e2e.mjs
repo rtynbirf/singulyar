@@ -146,28 +146,30 @@ try {
       page.evaluate(()=>[...window.__singulyarSUCP.peers.values()].find(peer=>peer.verified)?.device)
     ));
     const pages=[alice,bob];
-    // Acquire both local streams and install their senders before producing
-    // one deterministic SDP offer. This prevents a renegotiation-request from
-    // racing ahead of the second participant's video transceiver.
+    // Acquire both streams first, but only the deterministic offerer installs
+    // senders before creating SDP. The answerer must attach tracks after applying
+    // the incoming offer so addTrack() reuses its recvonly video m-line.
     await Promise.all(pages.map((page,index)=>page.evaluate(async device=>{
       const client=window.__singulyarSUCP;
       const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:true});
       client.mediaStreams.set(device,stream);
-      const state=client.rtc.get(device);
-      if(!state)throw new Error("P2P state missing before media negotiation");
-      client.attachLocalMedia(state);
-      return state.pc.getTransceivers().map(t=>({kind:t.sender.track?.kind,direction:t.direction}));
+      if(!client.rtc.get(device))throw new Error("P2P state missing before media negotiation");
     },devices[index])));
     const localDevices=await Promise.all(pages.map(page=>page.evaluate(()=>window.__singulyarSUCP.device)));
     const initiatorIndex=localDevices[0].localeCompare(localDevices[1])<0?0:1;
-    const mediaSenders=await Promise.all(pages.map((page,index)=>page.evaluate(device=>{
-      const state=window.__singulyarSUCP.rtc.get(device);
+    const responderIndex=1-initiatorIndex;
+    const initiatorSenders=await pages[initiatorIndex].evaluate(device=>{
+      const client=window.__singulyarSUCP,state=client.rtc.get(device);
+      client.attachLocalMedia(state);
       return state.pc.getTransceivers().map(t=>({kind:t.sender.track?.kind,direction:t.direction}));
-    },devices[index])));
-    for(const [index,senders] of mediaSenders.entries()){
-      check(senders.some(item=>item.kind==="video"&&item.direction==="sendrecv"),
-        (index?"Bob":"Alice")+" has a bidirectional local video sender before SDP offer");
-    }
+    },devices[initiatorIndex]);
+    check(initiatorSenders.some(item=>item.kind==="video"&&item.direction==="sendrecv"),
+      (initiatorIndex?"Bob":"Alice")+" has a bidirectional local video sender before SDP offer");
+    const responderPreOffer=await pages[responderIndex].evaluate(device=>{
+      const state=window.__singulyarSUCP.rtc.get(device);
+      return state.pc.getSenders().some(sender=>sender.track?.kind==="video");
+    },devices[responderIndex]);
+    check(!responderPreOffer,"answerer defers local video attachment until remote SDP creates the video m-line");
     await pages[initiatorIndex].evaluate(async device=>{
       const client=window.__singulyarSUCP,state=client.rtc.get(device);
       state.mediaNegotiationPending=true;
