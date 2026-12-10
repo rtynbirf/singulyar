@@ -11,7 +11,7 @@
     "blob_sha": "e3b00e77d32716c88161031052a07900a184270c",
     "commit_sha": "cd3da1da39ce965bb41fd470c2e4ef89ed50394d"
   },
-  "limitations": "Инвентаризация только по ссылкам/карточкам главной страницы. Не является проверкой содержимого, offline-режима, тестов или жизненной системы.",
+  "limitations": "52 локальные цели комнат открыты и просмотрены на уровне title/структуры; одна из 53 карточек ведёт на внешний URL. Системная принадлежность предварительная и требует утверждения владельца. Source inspection не является runtime/offline/test acceptance.",
   "duplicate_numbers": [
     [
       "·02",
@@ -29,7 +29,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·02",
@@ -41,7 +42,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·02",
@@ -53,7 +55,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·15",
@@ -61,11 +64,12 @@
       "href": "СИНГУЛЯР_15_ОРКЕСТРАТОР.html",
       "description": "Дверь ·15 ОРКЕСТРАТОР: реестр 62×13, хор, темп/тональность — дирижёр дома. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Нервная система",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·16",
@@ -73,11 +77,12 @@
       "href": "СИНГУЛЯР_16_СУФЛЁР.html",
       "description": "Дверь ·16 СУФЛЁР: оценка вокала UltraStar-стиля, колбаски, счёт. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Действие и Голос",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·17",
@@ -85,11 +90,12 @@
       "href": "СИНГУЛЯР_17_ЗАЛ.html",
       "description": "Дверь ·17 ЗАЛ: P2P двойной экран без сервера + air-gapped QR. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Действие и Голос",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·18",
@@ -97,11 +103,12 @@
       "href": "СИНГУЛЯР_18_СОБЫТИЕ.html",
       "description": "Дверь ·18 СОБЫТИЕ: зал совместного пения по коду/QR, синхростарт, память. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Действие и Голос",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·19",
@@ -109,11 +116,12 @@
       "href": "СИНГУЛЯР_19_ЧЕЛОВЕК.html",
       "description": "Дверь ·19 ЧЕЛОВЕК: Human-First: событие одно — каналы разные, личность на устройстве. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Иммунная система",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·20",
@@ -121,11 +129,12 @@
       "href": "СИНГУЛЯР_20_ФОНЕТИКА.html",
       "description": "Дверь ·20 ФОНЕТИКА: романизация любой письменности, слог-чипы, TTS медленно. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Питание и Рост",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·21",
@@ -133,11 +142,12 @@
       "href": "СИНГУЛЯР_21_ОБЩЕНИЕ.html",
       "description": "Дверь ·21 ОБЩЕНИЕ: смысл один — представления разные: текст/Брайль/речь/вибро. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Кровообращение",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·22",
@@ -145,11 +155,12 @@
       "href": "СИНГУЛЯР_22_СВЯЗЬ.html",
       "description": "Дверь ·22 СВЯЗЬ: девять каналов связи, fallback вниз, мост ·21⇄·22. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Кровообращение",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·23",
@@ -157,11 +168,12 @@
       "href": "СИНГУЛЯР_23_КРУГ.html",
       "description": "Дверь ·23 КРУГ: живой круг людей: румы, чаты, звонки P2P. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Кровообращение",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·24",
@@ -169,11 +181,12 @@
       "href": "СИНГУЛЯР_24_ПОЧТА.html",
       "description": "Дверь ·24 ПОЧТА: ящики имя@singulyar, письма P2P, подпись ECDSA. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Кровообращение",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·25",
@@ -181,11 +194,12 @@
       "href": "СИНГУЛЯР_25_КОШЕЛЁК.html",
       "description": "Дверь ·25 КОШЕЛЁК: тихие переводы, append-only журнал, бумажки-токены. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Иммунная система",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·26",
@@ -193,11 +207,12 @@
       "href": "СИНГУЛЯР_26_ЛИНИЯ.html",
       "description": "Дверь ·26 ЛИНИЯ: свои номера 00–15, SMS P2P без операторов, свои OTP. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Кровообращение",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·27",
@@ -205,11 +220,12 @@
       "href": "СИНГУЛЯР_27_ФУНДАМЕНТ.html",
       "description": "Дверь ·27 ФУНДАМЕНТ: визуальный канон v3.0 «Ambient OS» — 27 ЛВЛ, основание дома. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Граница",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·28",
@@ -217,11 +233,12 @@
       "href": "СИНГУЛЯР_28_УЗЕЛ.html",
       "description": "Дверь ·28 УЗЕЛ: СУВЕРЕННЫЙ УЗЕЛ: Ŝ = 1_H + λ(I⊗I†) — философия автономии вживую. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Нервная система",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·29",
@@ -229,11 +246,12 @@
       "href": "СИНГУЛЯР_29_СВОБОДА.html",
       "description": "Дверь ·29 СВОБОДА: свобода выбора: намерение → композиция примитивов, человек решает; студия LADOM_SINGULAR (ДОКУМЕНТЫ/ТРЕКИ/LADOM_SINGULAR/ladom-layout-studio-p0.html) собирает из текстового намерения черновик регионов офлайн-правилами, без сети (P1.1). Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Нервная система",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·30",
@@ -241,11 +259,12 @@
       "href": "СИНГУЛЯР_30_ТКАНЬ.html",
       "description": "Дверь ·30 ТКАНЬ: P2P-ткань: объект → представление → провод → память; MEANING ≠ TRANSPORT, человек решает. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Кровообращение",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·31",
@@ -253,11 +272,12 @@
       "href": "СИНГУЛЯР_31_ЛАДОМ.html",
       "description": "Дверь ·31 ЛАДОМ: пульт вечера: каждый параметр видим, обратим и живёт; simple/full — режим представления, не урезание. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Действие и Голос",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·32",
@@ -265,11 +285,12 @@
       "href": "СИНГУЛЯР_32_СЦЕНА.html",
       "description": "Дверь ·32 СЦЕНА: караоке фонда дома: 62 минусовки + тексты вшиты, слово-вайп по весам, ТЭП-очки, мост слова ·16/·20. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Действие и Голос",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·33",
@@ -281,7 +302,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·34",
@@ -293,7 +315,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·35",
@@ -305,7 +328,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·36",
@@ -313,11 +337,12 @@
       "href": "СИНГУЛЯР_36_СЛОВАРЬ.html",
       "description": "Дверь ·36 СЛОВАРЬ: словарь дома: термины СИНГУЛЯРА с живым поиском от двух букв. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Питание и Рост",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·37",
@@ -329,7 +354,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·38",
@@ -337,11 +363,12 @@
       "href": "СИНГУЛЯР_38_ПУЛЬС.html",
       "description": "Дверь ·38 ПУЛЬС: пульс дома: кардио 62 удара, здоровье воркера, тело кэшей, реестр версий. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Память",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·40",
@@ -349,11 +376,12 @@
       "href": "harmonia-prototype.html",
       "description": "Дверь ·40 ГАРМОНИЯ: прототип адаптивного события (трек HARMONIA): один сценарий — разный свет, звук, вибро и текст под профиль доступности; формат .harm — партитура намерений; журнал доступа честен. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Действие и Голос",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·41",
@@ -361,11 +389,12 @@
       "href": "hir-prototype.html",
       "description": "Дверь ·41 НАМЕРЕНИЕ: прототип рантайма намерений (трек HIR): намерение → событие → представление → честный статус транспорта; исходный текст не затирается, «сохранено локально» ≠ «доставлено». Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Нервная система",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·42",
@@ -373,11 +402,12 @@
       "href": "СИНГУЛЯР_39_КОЛОНКА.html",
       "description": "Дверь ·42 КОЛОНКА: трек УМНАЯ КОЛОНКА (OMNISPEAKER-1): автономная амбиентная колонка дома — живой DAG-оркестратор, Policy Gate (PIN для critical), настоящий hash-chain аудит SHA-256, аппаратная приватность (микрик микрофона + механическая шторка камеры), VLAN-матрица, IaC-конфиги, карта 13 недель; абсолютный offline-first — в облако не ходит. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Иммунная система",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·43",
@@ -385,11 +415,12 @@
       "href": "ШТАБ_РЕВИЗИИ_31.html",
       "description": "Дверь ·43 ШТАБ РЕВИЗИИ: штаб ревизий: карта тактов, уроки, хвосты — память инженерных ходов. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Память",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·44",
@@ -401,7 +432,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·45",
@@ -409,11 +441,12 @@
       "href": "ДОКУМЕНТАЦИЯ.html",
       "description": "Дверь ·45 ДОКУМЕНТАЦИЯ: инварианты с тестами, открытый код, данные и 197 языков. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Память",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·46",
@@ -421,11 +454,12 @@
       "href": "ИНСТРУКЦИЯ_УСТАНОВКИ.html",
       "description": "Дверь ·46 УСТАНОВКА: как поставить дом СИНГУЛЯР себе. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Граница",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·47",
@@ -433,11 +467,12 @@
       "href": "ИНСТРУКЦИЯ_ДОМА.html",
       "description": "Дверь ·47 ИНСТРУКЦИЯ ДОМА: как жить в доме: комнаты, нити, привычки — по-человечески. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Граница",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·48",
@@ -445,11 +480,12 @@
       "href": "ПРОТОКОЛ_ВЫВОДА_НА_ЭКРАН.html",
       "description": "Дверь ·48 ПРОТОКОЛ ЭКРАНА: протокол вывода дома на экран: честный старт и живые проверки. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Граница",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·49",
@@ -461,7 +497,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·51",
@@ -469,11 +506,12 @@
       "href": "БИБЛИОТЕКИ/adapter-os/prototype/index.html",
       "description": "Дверь ·51 ADAPTER-OS: мост-прототип adapter-os: дом как приложение поверх чужой ОС. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Граница",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·52",
@@ -481,11 +519,12 @@
       "href": "КОЛОНКА/prototype/index.html",
       "description": "Дверь ·52 ПРОТОТИП КОЛОНКИ: прототип умной колонки OMNISPEAKER-1: автономный разум в комнате. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Иммунная система",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·53",
@@ -493,11 +532,12 @@
       "href": "СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html",
       "description": "Дверь ·53 СВЯЗЬ ЧЕЛОВЕКА: единый вход в адаптивный коммуникатор; устройство проверяет доступные каналы, прямой P2P и честный статус доставки. Открыть связь.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Кровообращение",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·54",
@@ -505,11 +545,12 @@
       "href": "СИНГУЛЯР_54_ПИР.html",
       "description": "Дверь ·54 ПИР: живая связь без посредников: видео, звук, текст и экран напрямую между устройствами (WebRTC P2P); релеи — только рукопожатие; глухой режим — коды без сети. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Кровообращение",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·55",
@@ -517,11 +558,12 @@
       "href": "СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html",
       "description": "Дверь ·55 ЕДИНОЕ ОКНО: единое окно коммуникации: карта средств и маршрутизатор намерений поверх дверей ·18–·26; смысл один — представления разные; внешние каналы честно помечены; доставку не заменяет. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Кровообращение",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·56",
@@ -533,7 +575,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Ссылка ведёт за пределы репозитория; внешнее содержимое не включено в аудит локальных комнат."
+      "notes": "Ссылка ведёт за пределы репозитория; внешнее содержимое не включено в аудит локальных комнат.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·39",
@@ -545,7 +588,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·50",
@@ -553,11 +597,12 @@
       "href": "ИНСТРУМЕНТЫ/растеризатор.html",
       "description": "Дверь ·50 РАСТЕРИЗАТОР: инструмент: растеризация векторов дома в PNG на устройстве. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Питание и Рост",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·57",
@@ -565,11 +610,12 @@
       "href": "КВАРТИРНИК/КВАРТИРНИК.html",
       "description": "Дверь ·57 КВАРТИРНИК: вечер «Просто люби» RUVSON: караоке, 53 облика, 16 языков строк, суфлёр, ШИЛКА. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Действие и Голос",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·58",
@@ -581,7 +627,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·59",
@@ -593,7 +640,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·60",
@@ -605,7 +653,8 @@
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "OWNER_DECISION_REQUIRED"
     },
     {
       "number": "·61",
@@ -613,11 +662,12 @@
       "href": "ladom-prototype/index.html",
       "description": "Дверь ·61 ЛАДОМ v0.1: первый прототип вечера «Просто люби» — предок ·31 ЛАДОМ. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Действие и Голос",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·62",
@@ -625,11 +675,12 @@
       "href": "ladom-v2/index.html",
       "description": "Дверь ·62 ЛАДОМ v0.2: прототип вечера v0.2.0 «Просто люби» — предок ·31 ЛАДОМ. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Действие и Голос",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·63",
@@ -637,11 +688,12 @@
       "href": "БИБЛИОТЕКИ/рантайм-намерений/prototype/index.html",
       "description": "Дверь ·63 ПРОГОН ЯДРА: рантайм намерений: воспроизведение реальных прогонов ядра. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Нервная система",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     },
     {
       "number": "·64",
@@ -649,11 +701,12 @@
       "href": "GALEREYA_MUZ.html",
       "description": "Дверь ·64 ГАЛЕРЕЯ МУЗ: все 64 картины кузни ПОЛИМАТ — живые комнаты и свод архива. Открыть комнату.",
       "inventory_status": "SOURCE_OPENED",
-      "system": null,
+      "system": "Питание и Рост",
       "invariants": null,
       "offline_verified": false,
       "tests_verified": false,
-      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка."
+      "notes": "Локальный href фактически открыт из main; просмотрены title и структура страницы. Это source inspection, не runtime-приёмка.",
+      "system_assignment_status": "PROVISIONAL_MATRIX_CLASSIFICATION"
     }
   ],
   "audit_status": {
