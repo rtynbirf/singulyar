@@ -24,7 +24,10 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
 
-  const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
+  // К28 (2026-12-10): urls — всегда массив (канон RTCIceServer, w3.org/webrtc): у STUN была строка,
+  // и любой потребитель /config, ожидающий .some/.length по всем записям (tests/lab.test.mjs:89),
+  // падал «x.urls.some is not a function» ещё до входа в TURN-ветку. Один факт — одна форма.
+  const iceServers = [{ urls: [env.STUN_URL || "stun:stun.l.google.com:19302"] }];
   if (env.TURN_URL) {
     if (env.TURN_SECRET) {
       // Coturn REST API: временные учётные данные, секрет никогда не уходит в браузер.

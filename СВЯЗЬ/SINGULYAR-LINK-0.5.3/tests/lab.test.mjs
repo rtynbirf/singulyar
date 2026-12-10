@@ -94,7 +94,8 @@ test("LAB: TURN uses short-lived Coturn REST credentials, never the shared secre
   const config = await (await fetch(`http://127.0.0.1:${port}/config`)).json();
   const turn = config.iceServers.find(x => x.urls.some(u => u.startsWith("turn:")));
   assert.ok(turn, "TURN server is advertised");
-  assert.match(turn.username, /^\\d+:singulyar$/);
+  // К28: регэксп-литерал был перебэкслэшнут (/^\\d+$/ — литеральный \d); цифрам хватает одного \d.
+  assert.match(turn.username, /^\d+:singulyar$/);
   assert.ok(Number(turn.username.split(":")[0]) > Math.floor(Date.now()/1000));
   assert.equal(turn.credential, crypto.createHmac("sha1", secret).update(turn.username).digest("base64"));
   assert.equal(JSON.stringify(config).includes(secret), false, "shared secret is never returned to browsers");
