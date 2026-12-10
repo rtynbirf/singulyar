@@ -51,6 +51,24 @@ try {
   await bob.waitForSelector("#view-room:not(.hidden)");
   await waitFor(bob, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "Bob SUCP identity and LINK route initialized");
 
+  // Verify that IndexedDB structured-clones the hardened private CryptoKeys
+  // and that persisted identity material is no longer exportable as JWK.
+  for (const [page, label] of [[alice, "Alice"], [bob, "Bob"]]) {
+    const keyState = await page.evaluate(async () => {
+      const identity = await window.__singulyarSUCP.vault.get("identity:local");
+      return {
+        ecdhExtractable: identity?.privateKey?.extractable,
+        signingExtractable: identity?.signingPrivateKey?.extractable,
+        ecdhType: identity?.privateKey?.type,
+        signingType: identity?.signingPrivateKey?.type
+      };
+    });
+    check(keyState.ecdhType === "private" && keyState.ecdhExtractable === false,
+      label + " ECDH identity private key is persisted as non-extractable CryptoKey");
+    check(keyState.signingType === "private" && keyState.signingExtractable === false,
+      label + " Ed25519 identity private key is persisted as non-extractable CryptoKey");
+  }
+
   // Each context has its own browser storage, device identity and IndexedDB.
   const identities = await Promise.all([alice,bob].map(p => p.evaluate(() => ({
     account: window.__singulyarSUCP.account,
