@@ -155,12 +155,19 @@ try {
       client.mediaStreams.set(device,stream);
       return stream.getTracks().map(track=>track.kind);
     },devices[index])));
-    // startMedia reuses the already acquired synthetic stream; the lower-ID
-    // peer owns offer creation while the other peer requests renegotiation.
-    await Promise.all(pages.map((page,index)=>page.evaluate(
+    // Stage the responder first so its local senders/transceivers exist
+    // before the deterministic offerer creates the media SDP. This avoids
+    // simultaneous renegotiation glare and verifies true sendrecv directions.
+    const initiatorIndex=devices[0].localeCompare(devices[1])<0?0:1;
+    const responderIndex=1-initiatorIndex;
+    await pages[responderIndex].evaluate(
       device=>window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),
-      devices[index]
-    )));
+      devices[responderIndex]
+    );
+    await pages[initiatorIndex].evaluate(
+      device=>window.__singulyarSUCP.startMedia(device,{audio:true,video:true}).then(()=>true),
+      devices[initiatorIndex]
+    );
     for(const [index,page] of pages.entries()){
       try{
         await waitFor(page,()=>["audio","video"].every(kind=>window.__sucpRemoteKinds.includes(kind)),

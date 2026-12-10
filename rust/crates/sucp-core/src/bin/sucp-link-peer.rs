@@ -99,15 +99,21 @@ fn handle_envelope(
         let route=payload["linkId"].as_str().ok_or("peer LINK id missing")?.to_owned();
         *peer_link_id=Some(route.clone());
         let context=json!({"conversationId":conversation,"initiatorDevice":own_device_id,"responderDevice":peer});
-        // The current browser SUCP runtime deterministically starts the
-        // handshake when a verified peer is pinned. Native LINK therefore
-        // acts as responder here; starting a second offer concurrently causes
-        // glare and leaves the Rust Session in OfferSent when the browser's
-        // HELLO arrives. Native↔native role arbitration remains covered by
-        // the transport-neutral LinkSession tests.
-        let _ = context;
+        // Match the browser's deterministic device-id arbitration exactly:
+        // the lexicographically smaller device sends HELLO. This is essential
+        // for restarted peers too; a fixed responder role deadlocks whenever
+        // the native device sorts before the browser device.
+        let session=if own_device_id < peer.as_str() {
+            let mut session=LinkSession::initiator(*seed,trusted,context);
+            let hello=session.start_link_message(&route)?;
+            send(socket,hello)?;
+            emit(json!({"type":"hello_sent","to":route}));
+            session
+        } else {
+            LinkSession::responder(*seed,trusted)
+        };
         *link=Some(DurableLinkSession::new_with_journal_key(
-            LinkSession::responder(*seed,trusted),
+            session,
             DeliveryStore::open(db_path)?,
             *journal_key
         )?);
