@@ -47,9 +47,10 @@ export function createSUCPStore({
   maxConversations = 10_000,
   maxTotalEvents = 10_000,
   maxTotalCiphertextBytes = 512 * 1024 * 1024,
+  retentionMs = 30 * 24 * 60 * 60 * 1000,
   filePath = null
 } = {}) {
-  for (const [name, value] of Object.entries({ maxPerConversation, maxConversations, maxTotalEvents, maxTotalCiphertextBytes })) {
+  for (const [name, value] of Object.entries({ maxPerConversation, maxConversations, maxTotalEvents, maxTotalCiphertextBytes, retentionMs })) {
     if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(`${name} must be a positive safe integer`);
   }
   const conversations = new Map();
@@ -115,6 +116,56 @@ export function createSUCPStore({
     }
   }
 
+  function pruneExpired(now = Date.now()) {
+    const expired = [];
+    for (const [conversationId, list] of conversations) {
+      for (const item of list) {
+        if (Number.isSafeInteger(item.accepted_at) && now - item.accepted_at >= retentionMs) {
+          expired.push({ conversationId, item });
+        }
+      }
+    }
+    if (!expired.length) return true;
+
+    const previous = {
+      conversations: new Map([...conversations].map(([id, list]) => [id, [...list]])),
+      ids: new Map(ids),
+      knownConversations: new Set(knownConversations),
+      totalEvents,
+      totalCiphertextBytes
+    };
+    for (const { conversationId, item } of expired) {
+      const list = conversations.get(conversationId) || [];
+      const index = list.findIndex(x => x.envelope.event_id === item.envelope.event_id);
+      if (index < 0) continue;
+      list.splice(index, 1);
+      ids.delete(item.envelope.event_id);
+      totalEvents -= 1;
+      totalCiphertextBytes -= itemBytes(item);
+      if (!list.length) {
+        conversations.delete(conversationId);
+        if (!bindings.has(conversationId)) knownConversations.delete(conversationId);
+      }
+    }
+    try {
+      persist();
+      return true;
+    } catch (error) {
+      conversations.clear();
+      for (const [id, list] of previous.conversations) conversations.set(id, list);
+      ids.clear();
+      for (const [id, value] of previous.ids) ids.set(id, value);
+      knownConversations.clear();
+      for (const id of previous.knownConversations) knownConversations.add(id);
+      totalEvents = previous.totalEvents;
+      totalCiphertextBytes = previous.totalCiphertextBytes;
+      persistError = error.message;
+      return false;
+    }
+  }
+
+  pruneExpired();
+
   function bindRoom(conversationId, roomId) {
     if (!ID.test(conversationId || "") || !/^[A-Z0-9_-]{6,32}$/.test(roomId || "")) return false;
     const prior = bindings.get(conversationId);
@@ -137,6 +188,7 @@ export function createSUCPStore({
   function getRoom(conversationId) { return bindings.get(conversationId) || null; }
 
   function publish(envelope) {
+    if (!pruneExpired()) return { ok: false, error: "durable mailbox retention write failed" };
     const error = validateEnvelope(envelope);
     if (error) return { ok: false, error };
     const prior = ids.get(envelope.event_id);
@@ -185,6 +237,7 @@ export function createSUCPStore({
   }
 
   function sync(conversationId, after = 0, limit = 100) {
+    if (!pruneExpired()) return [];
     if (!ID.test(conversationId || "")) return [];
     const safeAfter = Number.isSafeInteger(after) && after >= 0 ? after : 0;
     const safeLimit = Number.isSafeInteger(limit) ? Math.min(100, Math.max(1, limit)) : 100;
