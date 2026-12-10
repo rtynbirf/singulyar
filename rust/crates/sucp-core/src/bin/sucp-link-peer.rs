@@ -83,7 +83,7 @@ fn handle_envelope(
             emit(json!({"type":"hello_sent","to":route}));
             *link=Some(DurableLinkSession::new(session,DeliveryStore::open(db_path)?)?);
         } else {
-            *link=Some(DurableLinkSession::new(LinkSession::responder(*seed,trusted),DeliveryStore::open(&db_path)?)?);
+            *link=Some(DurableLinkSession::new(LinkSession::responder(*seed,trusted),DeliveryStore::open(db_path)?)?);
         }
         seen.insert(event_id);
         emit(json!({"type":"peer_pinned","device":peer,"fingerprint":expected_fingerprint}));
@@ -155,7 +155,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     for item in events {
                         if let Some(envelope)=item.get("envelope") {
                             handle_envelope(envelope,device,peer_device,peer_fingerprint,&seed,conversation,&own_link_id,device,
-                                &mut peer_link_id,&mut link,&mut seen,&mut socket,&mut sent_record,&mut sync_requested)?;
+                                &db_path,&mut peer_link_id,&mut link,&mut seen,&mut socket,&mut sent_record,&mut sync_requested)?;
                         }
                     }
                 }
