@@ -196,7 +196,7 @@
     if($('sngPeerApply'))$('sngPeerApply').addEventListener('click',peerApply);
     if(peerVerified)peerVerified.addEventListener('change',peerRefreshSend);
     if($('sngPeerClose'))$('sngPeerClose').addEventListener('click',function(){
-      if(peerPC)peerPC.close();peerPC=null;peerChannel=null;peerVerified.checked=false;peerRefreshSend();peerFingerprints.textContent='Соединение завершено.';peerSay('Не подключено.');
+      if(peerPC)peerPC.close();peerPC=null;peerChannel=null;peerVerified.checked=false;peerRefreshSend();if(peerFingerprint)peerFingerprint.textContent='Соединение завершено.';peerSay('Не подключено.');
     });
     if($('sngPeerCopy'))$('sngPeerCopy').addEventListener('click',function(){
       if(!peerSdp.value){peerSay('Нет SDP для копирования.');return;}
