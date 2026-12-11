@@ -10,6 +10,12 @@ name: связь-e2e — приглашение собирает людей (д�
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [rumu]
+    paths:
+      - 'СИНГУЛЯР_22_СВЯЗЬ.html'
+      - 'ИНСТРУМЕНТЫ/test_приглашение_22.mjs'
+      - '.github/workflows/связь-e2e.yml'
   push:
     branches: [rumu]
     paths:

@@ -182,3 +182,27 @@ test('e2e ·22: приглашение ?зал=ТЕСТ1 собирает дву
     стенд.сервер.close();
   }
 });
+
+test('e2e ·22: WebCrypto отсутствует — сигналинг закрывается без открытого fallback', { timeout: 90000 }, async (t) => {
+  const pw = await import('playwright').catch(() => null);
+  if (!pw || !pw.chromium) { t.skip('Playwright/Chromium отсутствует'); return; }
+  const стенд = await поднятьСтенд(() => {});
+  const браузер = await pw.chromium.launch({ headless: true });
+  try {
+    const страница = await браузер.newPage();
+    await страница.addInitScript(патчСтраницы('ws://127.0.0.1:' + стенд.порт) + `
+      Object.defineProperty(window.crypto, 'subtle', { configurable: true, value: undefined });
+    `);
+    await страница.goto('http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html?зал=SAFE1', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await страница.locator('#btnOpen').click();
+    await страница.waitForFunction(() => {
+      const e = document.getElementById('stRelay');
+      return e && e.textContent.includes('WebCrypto недоступен');
+    }, { timeout: 30000 });
+    assert.equal(await страница.evaluate(() => (window.__wsЛог || []).length), 0, 'без WebCrypto браузер не открывает WebSocket к релею');
+    assert.equal(стенд.релей.событий(), 0, 'в релей не ушло ни одного события');
+  } finally {
+    await браузер.close().catch(() => {});
+    стенд.сервер.close();
+  }
+});
