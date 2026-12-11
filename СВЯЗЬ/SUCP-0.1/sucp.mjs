@@ -202,7 +202,7 @@ function exceedsJsonDepth(raw) {
     const ch = raw[i];
     if (inString) {
       if (escaped) escaped = false;
-      else if (ch === "\\\\") escaped = true;
+      else if (ch === "\\") escaped = true;
       else if (ch === '"') inString = false;
       continue;
     }

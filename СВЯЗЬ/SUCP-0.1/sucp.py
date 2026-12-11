@@ -229,7 +229,7 @@ def _exceeds_json_depth(raw: str) -> bool:
         if in_string:
             if escaped:
                 escaped = False
-            elif ch == "\\\\":
+            elif ch == "\\":
                 escaped = True
             elif ch == '"':
                 in_string = False
