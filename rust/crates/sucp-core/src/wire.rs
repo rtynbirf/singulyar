@@ -68,7 +68,26 @@ pub fn canonical(v:&Value)->Result<String,&'static str>{
  Value::Object(m)=>{let mut ks=m.keys().collect::<Vec<_>>();ks.sort_by(|a,b|a.encode_utf16().cmp(b.encode_utf16()));let mut out=Vec::new();for k in ks{out.push(format!("{}:{}",serde_json::to_string(k).map_err(|_|"REJECT_MALFORMED_JSON")?,canonical(&m[k])?));}Ok(format!("{{{}}}",out.join(",")))}
  }
 }
-pub fn validate_raw(raw:&str)->Result<Value,&'static str>{let v:Value=serde_json::from_str(raw).map_err(|_|"REJECT_MALFORMED_JSON")?;validate(&v)?;Ok(v)}
+const MAX_JSON_DEPTH:usize=64;
+fn exceeds_json_depth(raw:&str)->bool{
+ let mut depth=0usize;let mut in_string=false;let mut escaped=false;
+ for b in raw.bytes(){
+  if in_string{
+   if escaped{escaped=false}
+   else if b==b'\\'{escaped=true}
+   else if b==b'"'{in_string=false}
+   continue
+  }
+  if b==b'"'{in_string=true}
+  else if b==b'{'||b==b'['{depth+=1;if depth>MAX_JSON_DEPTH{return true}}
+  else if b==b'}'||b==b']'{depth=depth.saturating_sub(1)}
+ }
+ false
+}
+pub fn validate_raw(raw:&str)->Result<Value,&'static str>{
+ if exceeds_json_depth(raw){return reason("REJECT_MALFORMED_JSON")}
+ let v:Value=serde_json::from_str(raw).map_err(|_|"REJECT_MALFORMED_JSON")?;validate(&v)?;Ok(v)
+}
 
 
 #[cfg(test)]
