@@ -247,7 +247,7 @@ function ok_doc() {
   ок('приветствие едет на оба провода (список звонимых меж устройств)', /проводПослать\(п\)/.test(html));
   ок('SDP/ICE звона — через двойной провод', /проводПослать\(\{ v: S22\.PROTO, t: Date\.now\(\), тип: 'звонок-sdp'/.test(html) && /тип: 'звонок-ice', зал: код, звонкаId: ЗВ\.звонкаId/.test(html));
   ок('открытый текст не запечатанный — только локальный чан (v1.25)', /else if \(чан\) \{ try \{ чан\.postMessage\(м\); \} catch/.test(html));
-  ок('STUN у RTCPeerConnection звонка (медиа между устройствами)', /new RTCPeerConnection\(\{ iceServers: \[\{ urls: \['stun:/.test(html));
+  ок('RTCPeerConnection звонка использует общий ICE runtime config', /new RTCPeerConnection\(rtcConfig22\(\)\)/.test(html));
   ок('статус межустройства в UI (stRelay; без эмодзи — чистый Socio-регистр)', /id="stRelay"/.test(html) && /межустройство/.test(html));
   ок('ретранслятор звонка поднимается вместе с залом (своё пространство)', /транс = транспортРетранслятор22\(код, 'singular-svyaz-call-v1'\);/.test(html));
   ок('провод закрывается вместе с залом', /if \(транс\) \{ транс\.leave\(\); транс = null; \}/.test(html));
