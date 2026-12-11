@@ -185,6 +185,15 @@ function поднятьСтенд() {
 function патчСтраницы(факУрл, turnCfg) {
   return `
     window.__wsЛог = [];
+    window.__rtcOfferOptions = [];
+    window.__rtcPeers = [];
+    const NativeRTCPeerConnection = window.RTCPeerConnection;
+    const nativeCreateOffer = NativeRTCPeerConnection.prototype.createOffer;
+    NativeRTCPeerConnection.prototype.createOffer = function (options) {
+      if (!window.__rtcPeers.includes(this)) window.__rtcPeers.push(this);
+      window.__rtcOfferOptions.push(options || {});
+      return nativeCreateOffer.apply(this, arguments);
+    };
     window.SG_TURN_CONFIG = ${JSON.stringify(turnCfg || null)};
     const МИР = {};
     window.BroadcastChannel = class {
@@ -279,6 +288,30 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
     }, { timeout: 90000 }).catch(async () => {
       const т = await окна[i].locator('#stDiag').textContent().catch(() => '(нет)');
       throw new Error('окно ' + i + ': диагностика не показана; stDiag=«' + т + '»');
+    })));
+
+    /* ICE restart: искусственно поднимаем событие failed на обоих peer после
+       успешного initial call. Это проверяет реальный offer/answer restart через
+       signaling relay и новый ICE gathering, не изображая физический обрыв сети. */
+    await Promise.all(окна.map((стр, i) => стр.evaluate(() => {
+      const pc = window.__rtcPeers[0];
+      if (!pc || typeof pc.oniceconnectionstatechange !== 'function') throw new Error('окно: RTCPeerConnection не перехвачен');
+      Object.defineProperty(pc, 'iceConnectionState', { configurable: true, get: () => 'failed' });
+      try { pc.oniceconnectionstatechange(); } finally { delete pc.iceConnectionState; }
+      return true;
+    })));
+    await Promise.all(окна.map((стр, i) => стр.waitForFunction(() =>
+      window.__rtcOfferOptions.some((опции) => опции.iceRestart === true), { timeout: 30000 }
+    ).catch(async () => {
+      const опции = await стр.evaluate(() => window.__rtcOfferOptions);
+      throw new Error('окно ' + i + ': ICE restart offer не создан; createOffer=' + JSON.stringify(опции));
+    })));
+    await Promise.all(окна.map((стр, i) => стр.waitForFunction(() => {
+      const pc = window.__rtcPeers[0];
+      return pc && (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed');
+    }, { timeout: 60000 }).catch(async () => {
+      const состояние = await стр.evaluate(() => window.__rtcPeers[0]?.iceConnectionState || 'нет peer');
+      throw new Error('окно ' + i + ': ICE не восстановился после restart; state=' + состояние);
     })));
 
     /* срез честный: строка содержит слова измерений, а не заглушки */
