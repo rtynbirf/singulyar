@@ -273,8 +273,10 @@ try {
   console.log("PASS: Bob decrypts Alice's SUCP message");
   const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
   await bob.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), firstEventId, { timeout: 10000 });
-  check(firstEventId, "sender recorded a stable event_id");
-  console.log("PASS: receiver recorded the identical event_id");
+  await alice.waitForFunction(id => window.__singulyarSUCP.vault.get("receipt:"+id).then(Boolean), firstEventId, {timeout:10000});
+  const senderOutboxAfterReceipt=await alice.evaluate(id=>window.__singulyarSUCP.vault.get("outbox:"+id),firstEventId);
+  check(firstEventId && !senderOutboxAfterReceipt, "sender clears its durable local outbox only after encrypted recipient receipt");
+  console.log("PASS: receiver recorded the identical event_id and sender verified delivery receipt");
 
   // Fault injection: close the real DataChannel, then send through the same production path.
   const hadOpenChannel = await alice.evaluate(() => {
