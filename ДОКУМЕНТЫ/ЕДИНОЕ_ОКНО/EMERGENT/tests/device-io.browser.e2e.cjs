@@ -36,6 +36,7 @@ const server=http.createServer((req,res)=>{
   console.log('PASS actual ·55 page boots; semantic output is live and physical Braille capability is reported honestly');
   assert.equal(typeof capabilities.speechOut,'boolean');
   assert.equal(typeof capabilities.speechIn,'boolean');
+  await page.locator('#sngCompose').fill('Проверка голосового вывода');
   await page.locator('#sngSpeak').click();
   if(!capabilities.speechOut)assert.match(await page.locator('#sngDeviceStatus').innerText(),/не поддерживается|скринридер/i);
   else assert.match(await page.locator('#sngDeviceStatus').innerText(),/озвучивание|голос/i);
