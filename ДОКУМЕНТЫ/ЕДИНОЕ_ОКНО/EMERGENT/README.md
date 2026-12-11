@@ -41,3 +41,11 @@ Singulyar — не новый универсальный чат, который 
 The engine is planning-only until `execute()` is explicitly called. Execution rechecks the unchanged intent/recipient and delegates to the adapter only when the existing `canDeliver()` consent gate passes. It reports `sent-to-provider` separately from `delivered`; delivery requires an explicit provider receipt. The built-in adapter catalogue remains unchanged; Matrix and ActivityPub remain disconnected.
 
 Run `node tests/intent-engine.test.js` or `./verify.sh`. This engine is not yet wired into the live hub UI, and it does not claim that the prototype's five accessibility representations are physically available without runtime capability confirmation.
+
+## Подключение к существующей двери ·55
+
+`СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html` теперь получает аддитивный bridge `js/sng-intent-engine-v1.js` и загружает `core.js`, `adapters.js` и `intent-engine.js` из этого пакета. Bridge подписывается на существующие кнопки `[data-intent]`, читает уже отфильтрованные карточки `#grid .tile` и их существующие локальные ссылки, затем передаёт кандидатов в SNG-INTENT-ENGINE/1. Текущий фильтр, карточки, ссылки, поиск и их обработчики не заменяются.
+
+Адаптеры bridge-типа `door-navigation` создаются только для найденных на странице same-origin ссылок. Они подтверждают исключительно переход к существующей двери с текстовым контекстом; они не являются транспортом и не имеют `send()`. Bridge не вызывает `execute()`, не отправляет сообщения, не хранит текст запроса, не пишет телеметрию и не объявляет доступность устройств. Проверка Брайля/AAC/речи/вибро и фактического канала остаётся внутри целевой двери.
+
+`tests/hub-intent-engine.test.js` проверяет привязку к существующей кнопке, фильтрацию внешних ссылок и отсутствие доставки. `verify.sh` включает этот тест.
