@@ -8,6 +8,7 @@ pub mod store;
 pub mod durable;
 pub mod epoch;
 pub mod webrtc_transport;
+pub mod wire;
 
 use std::collections::{HashSet, VecDeque};
 use std::fmt;
@@ -170,13 +171,33 @@ impl Default for SessionLifecycle { fn default() -> Self { Self::new() } }
 
 /// Canonical JSON subset used by the current JS SUCP adapter. This deliberately
 /// mirrors its sorted-key/compact JSON profile for the shared integer/string/bool
-/// fixtures. Full RFC 8785 number edge cases remain a separate conformance task.
+/// fixtures. Keys are sorted by UTF-16 code units (JCS); integral numbers print
+/// as plain digits exactly like ECMAScript `String(n)` (2.0 -> "2", -0 -> "0");
+/// numbers that cannot round-trip through an ECMAScript Number (|v| >= 2^53,
+/// non-integral doubles) are rejected fail-closed instead of silently producing
+/// bytes JS would print differently.
 pub fn canonical_json(value: &serde_json::Value) -> Result<String, ProtocolError> {
     use serde_json::Value;
+    const SAFE: i128 = 9007199254740992; // 2^53
     match value {
         Value::Null => Ok("null".into()),
         Value::Bool(v) => Ok(if *v { "true" } else { "false" }.into()),
-        Value::Number(v) => Ok(v.to_string()),
+        Value::Number(v) => {
+            let digits = if let Some(i) = v.as_i64() {
+                if (i as i128).abs() >= SAFE { return Err(ProtocolError::InvalidWireData); }
+                Some(i.to_string())
+            } else if let Some(u) = v.as_u64() {
+                if (u as i128) >= SAFE { return Err(ProtocolError::InvalidWireData); }
+                Some(u.to_string())
+            } else {
+                v.as_f64().and_then(|f| {
+                    if f.is_finite() && f.fract() == 0.0 && f.abs() < SAFE as f64 {
+                        Some((f as i128).to_string())
+                    } else { None }
+                })
+            };
+            digits.ok_or(ProtocolError::InvalidWireData)
+        }
         Value::String(v) => serde_json::to_string(v).map_err(|_| ProtocolError::InvalidWireData),
         Value::Array(items) => {
             let encoded = items.iter().map(canonical_json).collect::<Result<Vec<_>, _>>()?;
@@ -195,25 +216,21 @@ pub fn canonical_json(value: &serde_json::Value) -> Result<String, ProtocolError
     }
 }
 
-/// Parse and validate the framing of a current SUCP v1 encrypted envelope.
-/// This checks wire shape only; it does NOT verify Ed25519 signatures or decrypt
-/// ciphertext. Those cryptographic checks must be implemented before activation.
+/// Parse and validate the framing of a SUCP v1 logical envelope against the
+/// published 0.1 schema (WP01, issue #185): same decisions, rejection reasons
+/// and canonical bytes as `СВЯЗЬ/SUCP-0.1/sucp.mjs` (Gate 1 golden verdict).
+/// This checks wire shape only; it does NOT verify Ed25519 signatures or
+/// decrypt ciphertext. Those cryptographic checks must be implemented before
+/// activation.
 pub fn validate_sucp_v1_envelope(raw: &str) -> Result<serde_json::Value, ProtocolError> {
-    let value: serde_json::Value = serde_json::from_str(raw).map_err(|_| ProtocolError::InvalidWireData)?;
-    let obj = value.as_object().ok_or(ProtocolError::InvalidWireData)?;
-    let required = ["protocol", "version", "conversation_id", "event_id", "sender_account",
-        "sender_device", "scope", "event_type", "content_type", "crypto", "ciphertext"];
-    if required.iter().any(|key| !obj.contains_key(*key)) { return Err(ProtocolError::InvalidWireData); }
-    if obj["protocol"] != "sucp" || obj["version"] != 1 { return Err(ProtocolError::UnsupportedWireVersion); }
-    if !obj["event_id"].is_string() || !obj["conversation_id"].is_string()
-        || !obj["sender_account"].is_string() || !obj["sender_device"].is_string()
-        || !obj["event_type"].is_string() || !obj["content_type"].is_string()
-        || !obj["ciphertext"].as_str().is_some_and(|s| !s.is_empty())
-    { return Err(ProtocolError::InvalidWireData); }
-    let crypto = obj["crypto"].as_object().ok_or(ProtocolError::InvalidWireData)?;
-    if crypto.get("suite").and_then(|v| v.as_str()).is_none()
-        || crypto.get("nonce").and_then(|v| v.as_str()).is_none()
-    { return Err(ProtocolError::InvalidWireData); }
+    let value: serde_json::Value = serde_json::from_str(raw)
+        .map_err(|_| ProtocolError::InvalidWireData)?;
+    wire::validate_envelope(&value).map_err(|reason| match reason {
+        wire::reason::FAIL_CLOSED_PROTOCOL | wire::reason::FAIL_CLOSED_VERSION => {
+            ProtocolError::UnsupportedWireVersion
+        }
+        _ => ProtocolError::InvalidWireData,
+    })?;
     Ok(value)
 }
 
@@ -236,10 +253,18 @@ mod tests {
 
     #[test]
     fn parses_and_checks_current_sucp_v1_event_framing() {
-        let raw = r#"{"protocol":"sucp","version":1,"conversation_id":"conv_demo","event_id":"evt_demo_001","sender_account":"acct_a","sender_device":"dev_a","scope":{"kind":"group","group_id":"conv_demo","epoch":0},"event_type":"message","content_type":"text/plain","crypto":{"suite":"ECDH-P256+HKDF-SHA256+AES-256-GCM/experimental","nonce":"AAAAAAAAAAAAAAAA"},"ciphertext":"AA=="}"#;
+        // Схема-валидный конверт 0.1 (WP01): длины ID по схеме (event_id >= 22).
+        let raw = r#"{"protocol":"sucp","version":1,"conversation_id":"conv_demo_000000000001","event_id":"evt_demo_0000000000000001","sender_account":"acct_demo_000001","sender_device":"dev_demo_0001","scope":{"kind":"group","group_id":"conv_demo_000000000001","epoch":0},"event_type":"message","content_type":"text/plain","crypto":{"suite":"ECDH-P256+HKDF-SHA256+AES-256-GCM/experimental","nonce":"AAAAAAAAAAAAAAAA"},"ciphertext":"AA=="}"#;
         assert!(validate_sucp_v1_envelope(raw).is_ok());
         let bad = raw.replace("\"version\":1", "\"version\":2");
         assert_eq!(validate_sucp_v1_envelope(&bad), Err(ProtocolError::UnsupportedWireVersion));
+        // WP01: неизвестные поля и короткие ID больше не проходят.
+        let extra = raw.replace("\"ciphertext\":\"AA==\"", "\"ciphertext\":\"AA==\",\"plaintext\":\"leak\"");
+        assert_eq!(validate_sucp_v1_envelope(&extra), Err(ProtocolError::InvalidWireData));
+        let short_id = raw.replace("evt_demo_0000000000000001", "evt_demo_short");
+        assert_eq!(validate_sucp_v1_envelope(&short_id), Err(ProtocolError::InvalidWireData));
+        let malformed = raw[..raw.len() / 2].to_string();
+        assert_eq!(validate_sucp_v1_envelope(&malformed), Err(ProtocolError::InvalidWireData));
     }
 
     #[test]

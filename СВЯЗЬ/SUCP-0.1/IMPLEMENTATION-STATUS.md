@@ -85,3 +85,23 @@ The PR head `47882b31a03f534be053f490713f2e7e09b16b01` adds:
 - [ ] No critical/high blockers; release owner signs acceptance.
 
 **Status:** verified experimental P2P + TURN-capable prototype with crash-safe tested messaging paths. Not production-ready. PR #175 remains Draft and unmerged.
+
+## WP01 — Rust wire conformance added (2026-12-11)
+
+Branch `work/wp01-protocol-interoperability` (base `e840bd335432`, issue #185):
+
+- `rust/crates/sucp-core/src/wire.rs` — schema-faithful SUCP 0.1 envelope validation mirroring
+  `sucp.mjs` decisions, rejection reasons and check order; JCS-subset canonical JSON
+  (UTF-16 key order, ECMAScript integer formatting, fail-closed beyond 2^53);
+  `validate_raw_json` never panics (REJECT_MALFORMED_JSON); id generators, ack ordering
+  and content-bound dedup registry.
+- Before: the Rust framing check accepted 21 of 31 schema-invalid vectors (21/44 Gate-1
+  decisions diverged from JS). After: 45/45 cases, 300-case committed fuzz corpus and
+  canonical bytes are byte-identical across Python, JS and Rust
+  (`run-conformance.py --rust-bin ...` → `GATE 1: PASS (TRI)`).
+- `sucp-conformance` runner binary emits the same verdict shape as the JS runner; the
+  orchestrator compares all three implementations. Golden JS verdict and fuzz corpus are
+  committed (`gate1-js-verdict.json`,
+  `test-fuzz-corpus.json`); cargo tests fail on any byte mismatch.
+- `sucp.py` ack_stage error mapping aligned with ECMAScript semantics (non-string, non-null
+  → REJECT_TYPE), locked by the new `ack_stage_wrong_type` vector.

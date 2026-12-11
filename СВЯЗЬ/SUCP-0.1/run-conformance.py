@@ -1,16 +1,19 @@
-"""SUCP 0.1 Gate 1 — conformance runner (Python-сторона) + оркестратор сравнения двух реализаций.
+"""SUCP 0.1 Gate 1 — conformance runner (Python-сторона) + оркестратор сравнения реализаций.
 
 Запуск:
   python3 run-conformance.py                  # полный прогон: python-верdict + node-вердикт + сравнение + interop
   python3 run-conformance.py --self           # только python-сторона
+  python3 run-conformance.py --write-corpus   # пересобрать/записать детерминированный fuzz-корпус в репо
+  python3 run-conformance.py --rust-bin <sucp-conformance>   # трёхсторонний гейт: Python + JS + Rust (WP01, issue #185)
 
 Доказательства Gate 1:
-  1. Две независимые реализации (sucp.py, sucp.mjs) дают идентичные решения и reason на всех векторах.
-  2. Канонические байты (JCS-подмножество) идентичны в обеих реализациях.
-  3. Fuzz: одинаковый детерминированный корпус — все malformed отклонены, ни одного краша.
-  4. Инвариант транспорта: смена канала не меняет байты envelope.
-  5. Interop: живые конверты, сгенерированные одной реализацией, принимает и канонизирует другая.
-  6. Транспортный гейт LINK 0.7.0 (store.mjs) согласен с wire-контрактом на общей поверхности.
+  1. Независимые реализации (sucp.py, sucp.mjs и, с WP01, sucp-core/Rust) дают идентичные
+     решения, причины отклонения и канонические байты на общем корпусе.
+  2. Fuzz: один детерминированный закоммиченный корпус (test-fuzz-corpus.json) —
+     все malformed отклонены, ни одного краша, решения байт-в-байт совпадают.
+  3. Инвариант транспорта: смена канала не меняет байты envelope.
+  4. Interop: живые конверты, сгенерированные любой реализацией, принимает другая.
+  5. Транспортный гейт LINK 0.7.0 (store.mjs) согласен с wire-контрактом на общей поверхности.
 """
 import json
 import os
@@ -165,7 +168,10 @@ def build_fuzz_corpus(path):
                     src[k] = v[: max(0, len(v) - rnd.randint(1, 5))] or ""
         elif mode == "oversize":
             k = rnd.choice(["conversation_id", "event_id", "content_type", "crypto"])
-            n = rnd.choice([129, 257, 2049, 11 * 1024 * 1024])
+            # Границу 10 МиБ закрывает синтетический кейс oversize_ciphertext (10 МиБ+1).
+            # В корпусе мутаций oversize ограничен 2049: тот же путь LIMIT-отказа,
+            # но корпус остаётся коммитабельным (артефакт Pages имеет бюджет 1 ГБ).
+            n = rnd.choice([129, 257, 2049])
             src[k if k != "crypto" else "suite"] = "A" * (n if k != "crypto" else 129)
             if k == "crypto":
                 src["crypto"] = {"suite": "A" * 129, "nonce": "AAAAAAAAAAAAAAAA"}
@@ -211,13 +217,62 @@ def run_python_fuzz(corpus):
             "accepted": decisions.count("accept"), "crashed": crashed, "decisions": decisions}
 
 
+def compare_verdicts(verdict_a, verdict_b, label_a, label_b):
+    """Сравнение двух вердиктов: решения, причины, канонические байты, fuzz-решения."""
+    diffs = []
+    keys = set(verdict_a["cases"]) | set(verdict_b["cases"])
+    for k in sorted(keys):
+        p = verdict_a["cases"].get(k)
+        j = verdict_b["cases"].get(k)
+        if p is None or j is None:
+            diffs.append({"case": k, "problem": "missing side", label_a: p, label_b: j})
+            continue
+        raw_case = k.startswith("synthetic/raw_")
+        if p["decision"] != j["decision"]:
+            diffs.append({"case": k, label_a: (p["decision"], p["validate_reason"]), label_b: (j["decision"], j["validate_reason"])})
+        elif not raw_case and p["validate_reason"] != j["validate_reason"]:
+            diffs.append({"case": k, label_a: p["validate_reason"], label_b: j["validate_reason"]})
+        if p["accept_decision"] != j["accept_decision"]:
+            diffs.append({"case": k, "layer": "accept", label_a: (p["accept_decision"], p["accept_reason"]), label_b: (j["accept_decision"], j["accept_reason"])})
+        elif not raw_case and p["accept_decision"] == "reject" and p["accept_reason"] != j["accept_reason"]:
+            diffs.append({"case": k, "layer": "accept-reason", label_a: p["accept_reason"], label_b: j["accept_reason"]})
+        if p["canonical_hex"] is not None and p["canonical_hex"] != j["canonical_hex"]:
+            diffs.append({"case": k, "problem": "canonical bytes differ"})
+
+    for k in set(verdict_a["canonical"]) | set(verdict_b["canonical"]):
+        p = verdict_a["canonical"].get(k, {})
+        j = verdict_b["canonical"].get(k, {})
+        if p.get("got") != j.get("got"):
+            diffs.append({"case": "canonical/" + k, "problem": "canonical string differs"})
+
+    fz_a, fz_b = verdict_a.get("fuzz"), verdict_b.get("fuzz")
+    if fz_a and fz_b:
+        if fz_a["decisions"] != fz_b["decisions"]:
+            for i, (x, y) in enumerate(zip(fz_a["decisions"], fz_b["decisions"])):
+                if x != y:
+                    diffs.append({"case": f"fuzz[{i}]", label_a: x, label_b: y})
+        if fz_a["crashed"] or fz_b["crashed"]:
+            diffs.append({"case": "fuzz", "problem": "crash", label_a: fz_a["crashed"], label_b: fz_b["crashed"]})
+    return diffs
+
+
 def main():
     tmp = Path(tempfile.mkdtemp(prefix="sucp-gate1-"))
+    write_corpus = "--write-corpus" in sys.argv
+    rust_bin = sys.argv[sys.argv.index("--rust-bin") + 1] if "--rust-bin" in sys.argv else None
     cases = run_python_cases()
     canonical = run_python_canonical()
     transport = run_python_transport()
     ack, dd = run_python_ack_dedup()
-    corpus = build_fuzz_corpus(tmp / "fuzz-corpus.json")
+    # Fuzz-корпус детерминирован: живёт в репо (test-fuzz-corpus.json), все реализации
+    # гоняют один и тот же закоммиченный корпус — решения сверяются байт-в-байт.
+    persisted_corpus = HERE / "test-fuzz-corpus.json"
+    if write_corpus or not persisted_corpus.exists():
+        corpus = build_fuzz_corpus(persisted_corpus)
+        print(f"Fuzz-корпус записан: {persisted_corpus.name} ({len(corpus)} мутаций)")
+    else:
+        corpus = json.loads(persisted_corpus.read_text(encoding="utf-8"))
+        print(f"Fuzz-корпус: закоммиченный {persisted_corpus.name} ({len(corpus)} мутаций)")
     fuzz_py = run_python_fuzz(corpus)
 
     # interop: python генерирует живые конверты
@@ -242,13 +297,26 @@ def main():
     # запуск JS-реализации
     node_out = tmp / "verdict-js.json"
     cmd = ["node", str(HERE / "run-conformance.mjs"), "--vectors", str(HERE / "test-vectors.json"),
-           "--fuzz", str(tmp / "fuzz-corpus.json"), "--store-compat", "--out", str(node_out)]
+           "--fuzz", str(persisted_corpus), "--store-compat", "--out", str(node_out)]
     js = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
     print(js.stdout.strip())
     if js.returncode != 0:
         print("JS runner FAILED:", js.stderr.strip()[-1500:])
         sys.exit(1)
     verdict_js = json.loads(node_out.read_text(encoding="utf-8"))
+
+    # Rust-реализация (WP01): тот же корпус, та же форма вердикта.
+    verdict_rust = None
+    if rust_bin:
+        rust_out = tmp / "verdict-rust.json"
+        rust_cmd = [rust_bin, "--vectors", str(HERE / "test-vectors.json"),
+                    "--fuzz", str(persisted_corpus), "--out", str(rust_out)]
+        rs = subprocess.run(rust_cmd, capture_output=True, text=True, timeout=180)
+        print(rs.stdout.strip())
+        if rs.returncode != 0:
+            print("RUST runner FAILED:", rs.stderr.strip()[-1500:])
+            sys.exit(1)
+        verdict_rust = json.loads(rust_out.read_text(encoding="utf-8"))
 
     # interop: node-конверты принимает python
     interop_ok = True
@@ -259,45 +327,21 @@ def main():
         theirs = verdict_js["cases"]  # node канонизирует в cases canonical_hex только для векторов
         interop_report.append({"from": "js", "event_id": e["event_id"], "accepted_by_py": ok, "reason": reason})
         interop_ok = interop_ok and ok
+    if verdict_rust:
+        for e in verdict_rust["generated"]:
+            ok, reason = accept_envelope(e, POLICY)
+            interop_report.append({"from": "rust", "event_id": e["event_id"], "accepted_by_py": ok, "reason": reason})
+            interop_ok = interop_ok and ok
     for e in generated_py:
         ok, reason = accept_envelope(e, POLICY)
         interop_report.append({"from": "py", "event_id": e["event_id"], "accepted_by_py": ok, "reason": reason})
         interop_ok = interop_ok and ok
 
-    # сравнение вердиктов двух реализаций
-    diffs = []
-    keys = set(verdict_py["cases"]) | set(verdict_js["cases"])
-    for k in sorted(keys):
-        p = verdict_py["cases"].get(k)
-        j = verdict_js["cases"].get(k)
-        if p is None or j is None:
-            diffs.append({"case": k, "problem": "missing side", "py": p, "js": j})
-            continue
-        raw_case = k.startswith("synthetic/raw_")
-        if p["decision"] != j["decision"]:
-            diffs.append({"case": k, "py": (p["decision"], p["validate_reason"]), "js": (j["decision"], j["validate_reason"])})
-        elif not raw_case and p["validate_reason"] != j["validate_reason"]:
-            diffs.append({"case": k, "py": p["validate_reason"], "js": j["validate_reason"]})
-        if p["accept_decision"] != j["accept_decision"]:
-            diffs.append({"case": k, "layer": "accept", "py": (p["accept_decision"], p["accept_reason"]), "js": (j["accept_decision"], j["accept_reason"])})
-        elif not raw_case and p["accept_decision"] == "reject" and p["accept_reason"] != j["accept_reason"]:
-            diffs.append({"case": k, "layer": "accept-reason", "py": p["accept_reason"], "js": j["accept_reason"]})
-        if p["canonical_hex"] is not None and p["canonical_hex"] != j["canonical_hex"]:
-            diffs.append({"case": k, "problem": "canonical bytes differ"})
-
-    for k in set(verdict_py["canonical"]) | set(verdict_js["canonical"]):
-        p = verdict_py["canonical"].get(k, {})
-        j = verdict_js["canonical"].get(k, {})
-        if p.get("got") != j.get("got"):
-            diffs.append({"case": "canonical/" + k, "problem": "canonical string differs"})
-
-    fz_p, fz_j = verdict_py["fuzz"], verdict_js["fuzz"]
-    if fz_p["decisions"] != fz_j["decisions"]:
-        for i, (a, b) in enumerate(zip(fz_p["decisions"], fz_j["decisions"])):
-            if a != b:
-                diffs.append({"case": f"fuzz[{i}]", "py": a, "js": b})
-    if fz_p["crashed"] or fz_j["crashed"]:
-        diffs.append({"case": "fuzz", "problem": "crash", "py": fz_p["crashed"], "js": fz_j["crashed"]})
+    # сравнение вердиктов реализаций (решения, причины, канонические байты, fuzz)
+    diffs = compare_verdicts(verdict_py, verdict_js, "py", "js")
+    if verdict_rust:
+        diffs += compare_verdicts(verdict_py, verdict_rust, "py", "rust")
+        diffs += compare_verdicts(verdict_js, verdict_rust, "js", "rust")
 
     # self-checks python: ожидания векторов
     self_fail = []
@@ -316,14 +360,20 @@ def main():
         self_fail.append("ack/dedup/generators")
 
     store = verdict_js.get("store_compat")
+    fz_p = verdict_py["fuzz"]
 
     print("=" * 60)
-    print(f"Python cases: {len(cases)} | JS cases: {len(verdict_js['cases'])}")
-    print(f"Fuzz: total={fz_p['total']} python rejected={fz_p['rejected']} crashed={fz_p['crashed']} | JS identical decisions: {fz_p['decisions'] == fz_j['decisions']}")
+    print(f"Python cases: {len(cases)} | JS cases: {len(verdict_js['cases'])}"
+          + (f" | Rust cases: {len(verdict_rust['cases'])}" if verdict_rust else ""))
+    print(f"Fuzz: total={fz_p['total']} python rejected={fz_p['rejected']} crashed={fz_p['crashed']}"
+          + (" | все реализации дали идентичные решения"
+             if all(v.get("fuzz") and fz_p["decisions"] == v["fuzz"]["decisions"]
+                    for v in [verdict_js] + ([verdict_rust] if verdict_rust else []))
+             else ""))
     print(f"Canonical: python==js strings: {all(verdict_py['canonical'][k].get('got') == verdict_js['canonical'][k].get('got') for k in verdict_py['canonical'])}")
     print(f"Transport invariance: {all(t['pass'] for t in transport.values())}")
     print(f"Ack monotonic: {ack['pass']} | dedup: {dd['dedupPass']} | generators: {dd['genPass']}")
-    print(f"Interop (py<->js живые конверты): {interop_ok}")
+    print(f"Interop (живые конверты между реализациями): {interop_ok}")
     print(f"Store.mjs compat (общая поверхность): checked={store['checked'] if store else 'n/a'}, pass={store['pass'] if store else 'n/a'}")
     if self_fail:
         print("PYTHON SELF-FAIL:"); [print("  -", f) for f in self_fail]
@@ -332,7 +382,11 @@ def main():
     if self_fail or diffs or not interop_ok:
         print("GATE 1: FAIL")
         sys.exit(1)
-    print("GATE 1: PASS — две независимые реализации согласованы байт в байт, fuzz fail-closed без крашей")
+    if verdict_rust:
+        print("GATE 1: PASS (TRI) — Python, JS и Rust согласованы байт в байт на общем корпусе,"
+              " fuzz fail-closed без крашей, канонические байты идентичны")
+    else:
+        print("GATE 1: PASS — две независимые реализации согласованы байт в байт, fuzz fail-closed без крашей")
 
 
 if __name__ == "__main__":

@@ -45,3 +45,51 @@ python3 run-conformance.py        # оркестратор: python + node + ср
 ## Следующий рубеж
 
 Gate 2 — identity: account/device ключи, подписанный device manifest, QR/SAS-верификация, отзыв устройства; тесты wrong signer / revoked device / key substitution / stale manifest / replay.
+
+## WP01 · Третья реализация (Rust sucp-core) — конформанс байт в байт (2026-12-11)
+
+Задача [WP01, issue #185](https://github.com/rtynbirf/singulyar/issues/185): JS и Rust дают идентичные
+байты на общем корпусе, негативные случаи отвергаются одинаково, fuzz-корпус сохранён, тесты зелёные.
+
+**Было (base `e840bd335432`):** Rust-валидатор `validate_sucp_v1_envelope` проверял только набор
+обязательных ключей и версию — из 31 негативного вектора он ПРИНИМАЛ 21 (unknown top-level fields,
+короткие/плохие ID, неизвестный event_type, пустой content_type, отрицательный created_at,
+дробный expires_at, неизвестный ack_stage, негативный client_sequence и др.), то есть 21/44
+решений расходились с эталонным sucp.mjs.
+
+**Стало:** модуль `rust/crates/sucp-core/src/wire.rs` — точное зеркало sucp.mjs:
+- строгая валидация по envelope.schema.json (additionalProperties:false, границы в UTF-16
+  кодовых единицах, oneOf-варианты scope, перечисления event_type/ack_stage, fail-closed
+  protocol/version/suite) с той же лексикой причин (REJECT_*), в том же порядке проверок;
+- каноническая сериализация: ключи по UTF-16 кодовым единицам, целые как в ECMAScript
+  (`String(n)`: 2.0 → "2", −0 → "0"), дробные и |v| ≥ 2^53 — вне профиля (fail-closed);
+- `validate_raw_json`: любая ошибка разбора — честный `REJECT_MALFORMED_JSON`, без паники;
+- генераторы (event_id 128 бит / conversation_id 256 бит, base64url), ack-монотонность,
+  дедупликация event_id с привязкой содержимого.
+
+**Замки байтов (падают при несовпадении):**
+- `СВЯЗЬ/SUCP-0.1/test-vectors.json`: каждому valid-кейсу добавлен `expected_canonical` —
+  эталонная каноническая строка из sucp.mjs; добавлен негативный кейс `ack_stage_wrong_type`
+  (число в delivery.ack_stage — REJECT_TYPE по ECMAScript-семантике; sucp.py выровнен с sucp.mjs
+  по этой ветке error mapping — до правки Python давал REJECT_VALUE);
+- `СВЯЗЬ/SUCP-0.1/gate1-js-verdict.json` — закоммиченный эталонный вердикт JS (45 случаев +
+  fuzz-решения): cargo-тесты сверяют решения, причины и канонические байты Rust с ним байт-в-байт;
+- `СВЯЗЬ/SUCP-0.1/test-fuzz-corpus.json` — закоммиченный детерминированный fuzz-корпус
+  (300 мутаций, seed 0xC0FFEE; oversize в корпусе ограничен 2049 — границу 10 МиБ закрывает
+  синтетический кейс oversize_ciphertext; бюджет нужен и артефакту Pages ~1 ГБ).
+
+**Трёхсторонний гейт (доказательство, не заявление):**
+```bash
+cd rust && cargo build --release --bin sucp-conformance
+cd ../СВЯЗЬ/SUCP-0.1
+python3 run-conformance.py --rust-bin ../../rust/target/release/sucp-conformance
+# GATE 1: PASS (TRI) — Python, JS и Rust согласованы байт в байт на общем корпусе,
+# fuzz fail-closed без крашей, канонические байты идентичны
+```
+Числа прогона: 45 конформанс-случаев × 3 реализации (решения, причины, канонические байты
+совпадают), fuzz 300 мутаций — 271/300 отклонено всеми тремя идентично, 0 крашей,
+interop живых конвертов через все три реализации, store.mjs compat 32/32.
+
+**Честная граница:** wire-конформанс не добавляет криптографии и не меняет профиль
+SUCP-SESSION-1; «совместимые реализации» в Gate 1 теперь sucp.py, sucp.mjs и sucp-core (Rust) —
+живые устройства/платформы остаются за Gate 5.

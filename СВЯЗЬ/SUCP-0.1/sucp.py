@@ -202,8 +202,13 @@ def validate_envelope(e: Any) -> Tuple[bool, str]:
                 return _bad("REJECT_VALUE")
         if "ack_stage" in delivery:
             st = delivery["ack_stage"]
-            if st is not None and st not in ACK_STAGES:
-                return _bad("REJECT_VALUE")
+            # ECMAScript-семантика sucp.mjs: null — пропуск; неизвестная строка —
+            # REJECT_VALUE; не-строка и не-null — REJECT_TYPE (WP01, issue #185).
+            if isinstance(st, str):
+                if st not in ACK_STAGES:
+                    return _bad("REJECT_VALUE")
+            elif st is not None:
+                return _bad("REJECT_TYPE")
 
     return _ok()
 

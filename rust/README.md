@@ -6,6 +6,12 @@ the existing JavaScript `SUCP-SESSION-1` profile.
 ## Implemented
 
 - Ed25519 signatures and verification; P-256 ECDH, HKDF-SHA-256 and AES-256-GCM.
+- SUCP 0.1 wire conformance (`wire.rs`): schema-faithful envelope validation with the
+  exact decisions/reasons of `СВЯЗЬ/SUCP-0.1/sucp.mjs`, JCS-subset canonical JSON
+  (UTF-16 key order, ECMAScript integer formatting), panic-free raw-JSON decoding,
+  id generators, ack ordering and content-bound deduplication. Byte-locked against
+  the committed JS golden verdict and shared fuzz corpus; three-way conformance gate
+  (Python + JS + Rust) via `СВЯЗЬ/SUCP-0.1/run-conformance.py --rust-bin`.
 - Verification of signed `SUCP-IDENTITY-1` packages against an independently
   supplied, complete JS-compatible SHA-256 identity fingerprint.
 - `SUCP-SESSION-1` offer/answer/finish/finish-ack handshake with matching

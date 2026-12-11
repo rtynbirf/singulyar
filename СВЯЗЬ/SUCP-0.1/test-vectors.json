@@ -31,7 +31,8 @@
           "nonce": "AAAAAAAAAAAAAAAA"
         },
         "ciphertext": "aGVsbG8="
-      }
+      },
+      "expected_canonical": "{\"ciphertext\":\"aGVsbG8=\",\"content_type\":\"text/plain\",\"conversation_id\":\"conv0000000000000001\",\"crypto\":{\"nonce\":\"AAAAAAAAAAAAAAAA\",\"suite\":\"sucp-test-suite/1\"},\"event_id\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"event_type\":\"message\",\"protocol\":\"sucp\",\"scope\":{\"kind\":\"device\",\"recipient_device\":\"dev00000002\"},\"sender_account\":\"acct0000000000000001\",\"sender_device\":\"dev00000001\",\"version\":1}"
     },
     {
       "name": "device_scope_full_optional",
@@ -62,7 +63,8 @@
           "client_sequence": 42,
           "ack_stage": "queued"
         }
-      }
+      },
+      "expected_canonical": "{\"ciphertext\":\"aGVsbG8=\",\"content_type\":\"text/plain\",\"conversation_id\":\"conv0000000000000001\",\"created_at\":1765300000,\"crypto\":{\"nonce\":\"AAAAAAAAAAAAAAAA\",\"session_ref\":\"sess00000001\",\"signature\":\"c2ln\",\"suite\":\"sucp-test-suite/1\"},\"delivery\":{\"ack_stage\":\"queued\",\"client_sequence\":42},\"event_id\":\"AAAAAAAAAAAAAAAAAAAAAB\",\"event_type\":\"message\",\"expires_at\":1765386400,\"protocol\":\"sucp\",\"scope\":{\"kind\":\"device\",\"recipient_device\":\"dev00000002\"},\"sender_account\":\"acct0000000000000001\",\"sender_device\":\"dev00000001\",\"version\":1}"
     },
     {
       "name": "account_scope",
@@ -85,7 +87,8 @@
           "nonce": "AAAAAAAAAAAAAAAA"
         },
         "ciphertext": "YWNr"
-      }
+      },
+      "expected_canonical": "{\"ciphertext\":\"YWNr\",\"content_type\":\"application/sucp-receipt\",\"conversation_id\":\"conv0000000000000002\",\"crypto\":{\"nonce\":\"AAAAAAAAAAAAAAAA\",\"suite\":\"sucp-test-suite/1\"},\"event_id\":\"AAAAAAAAAAAAAAAAAAAAAC\",\"event_type\":\"receipt\",\"protocol\":\"sucp\",\"scope\":{\"kind\":\"account\",\"recipient_account\":\"acct0000000000000002\"},\"sender_account\":\"acct0000000000000001\",\"sender_device\":\"dev00000001\",\"version\":1}"
     },
     {
       "name": "group_scope_epoch",
@@ -109,7 +112,8 @@
           "nonce": "AAAAAAAAAAAAAAAA"
         },
         "ciphertext": "a2V5"
-      }
+      },
+      "expected_canonical": "{\"ciphertext\":\"a2V5\",\"content_type\":\"application/sucp-keypackage\",\"conversation_id\":\"conv0000000000000003\",\"crypto\":{\"nonce\":\"AAAAAAAAAAAAAAAA\",\"suite\":\"sucp-test-suite/1\"},\"event_id\":\"AAAAAAAAAAAAAAAAAAAAAD\",\"event_type\":\"key-package\",\"protocol\":\"sucp\",\"scope\":{\"epoch\":7,\"group_id\":\"grp000000000000001\",\"kind\":\"group\"},\"sender_account\":\"acct0000000000000001\",\"sender_device\":\"dev00000001\",\"version\":1}"
     },
     {
       "name": "event_type_device_manifest",
@@ -132,7 +136,8 @@
           "nonce": "AAAAAAAAAAAAAAAA"
         },
         "ciphertext": "bWFuaWZlc3Q="
-      }
+      },
+      "expected_canonical": "{\"ciphertext\":\"bWFuaWZlc3Q=\",\"content_type\":\"application/sucp-manifest\",\"conversation_id\":\"conv0000000000000004\",\"crypto\":{\"nonce\":\"AAAAAAAAAAAAAAAA\",\"suite\":\"sucp-test-suite/1\"},\"event_id\":\"AAAAAAAAAAAAAAAAAAAAAE\",\"event_type\":\"device-manifest\",\"protocol\":\"sucp\",\"scope\":{\"kind\":\"account\",\"recipient_account\":\"acct0000000000000002\"},\"sender_account\":\"acct0000000000000001\",\"sender_device\":\"dev00000001\",\"version\":1}"
     },
     {
       "name": "event_type_call_control",
@@ -155,7 +160,8 @@
           "nonce": "AAAAAAAAAAAAAAAA"
         },
         "ciphertext": "Y2FsbA=="
-      }
+      },
+      "expected_canonical": "{\"ciphertext\":\"Y2FsbA==\",\"content_type\":\"application/sucp-call\",\"conversation_id\":\"conv0000000000000005\",\"crypto\":{\"nonce\":\"AAAAAAAAAAAAAAAA\",\"suite\":\"sucp-test-suite/1\"},\"event_id\":\"AAAAAAAAAAAAAAAAAAAAAF\",\"event_type\":\"call-control\",\"protocol\":\"sucp\",\"scope\":{\"kind\":\"device\",\"recipient_device\":\"dev00000002\"},\"sender_account\":\"acct0000000000000001\",\"sender_device\":\"dev00000001\",\"version\":1}"
     },
     {
       "name": "event_type_system",
@@ -178,7 +184,8 @@
           "nonce": "AAAAAAAAAAAAAAAA"
         },
         "ciphertext": "c3lz"
-      }
+      },
+      "expected_canonical": "{\"ciphertext\":\"c3lz\",\"content_type\":\"application/sucp-system\",\"conversation_id\":\"conv0000000000000006\",\"crypto\":{\"nonce\":\"AAAAAAAAAAAAAAAA\",\"suite\":\"sucp-test-suite/1\"},\"event_id\":\"AAAAAAAAAAAAAAAAAAAAAG\",\"event_type\":\"system\",\"protocol\":\"sucp\",\"scope\":{\"kind\":\"device\",\"recipient_device\":\"dev00000002\"},\"sender_account\":\"acct0000000000000001\",\"sender_device\":\"dev00000001\",\"version\":1}"
     },
     {
       "name": "event_type_attachment",
@@ -201,7 +208,8 @@
           "nonce": "AAAAAAAAAAAAAAAA"
         },
         "ciphertext": "cG5n"
-      }
+      },
+      "expected_canonical": "{\"ciphertext\":\"cG5n\",\"content_type\":\"image/png\",\"conversation_id\":\"conv0000000000000007\",\"crypto\":{\"nonce\":\"AAAAAAAAAAAAAAAA\",\"suite\":\"sucp-test-suite/1\"},\"event_id\":\"AAAAAAAAAAAAAAAAAAAAAH\",\"event_type\":\"attachment\",\"protocol\":\"sucp\",\"scope\":{\"kind\":\"device\",\"recipient_device\":\"dev00000002\"},\"sender_account\":\"acct0000000000000001\",\"sender_device\":\"dev00000001\",\"version\":1}"
     },
     {
       "name": "id_boundary_min_lengths",
@@ -224,7 +232,8 @@
           "nonce": "AAAAAAAA"
         },
         "ciphertext": "eA=="
-      }
+      },
+      "expected_canonical": "{\"ciphertext\":\"eA==\",\"content_type\":\"text/plain\",\"conversation_id\":\"conv0000000000000ab\",\"crypto\":{\"nonce\":\"AAAAAAAA\",\"suite\":\"sucp-test-suite/1\"},\"event_id\":\"-22-char-event-id-AAAAA\",\"event_type\":\"message\",\"protocol\":\"sucp\",\"scope\":{\"kind\":\"device\",\"recipient_device\":\"dev00000001\"},\"sender_account\":\"acct0000000000000ab\",\"sender_device\":\"dev00000001\",\"version\":1}"
     }
   ],
   "invalid": [
@@ -922,6 +931,33 @@
         "ciphertext": "aGVsbG8=",
         "delivery": {
           "client_sequence": -1
+        }
+      }
+    },
+    {
+      "name": "ack_stage_wrong_type",
+      "store_compat": false,
+      "reason": "REJECT_TYPE",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8=",
+        "delivery": {
+          "ack_stage": 123
         }
       }
     }
