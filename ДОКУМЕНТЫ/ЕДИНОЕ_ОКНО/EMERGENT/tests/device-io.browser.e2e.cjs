@@ -26,7 +26,7 @@ const server=http.createServer((req,res)=>{
   const url='http://127.0.0.1:'+server.address().port+'/СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html';
   await page.goto(url,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>!!window.SingulyarDeviceIO,{timeout:15000});
-  assert.equal(await page.locator('#sng-a11y').count(),1);
+  assert.equal(await page.locator('#общение-доступно').count(),1);
   assert.equal(await page.locator('#sngCompose').count(),1);
   console.log('PASS actual ·55 page boots and loads device bridge');
   await page.locator('[data-aac]').first().click();
