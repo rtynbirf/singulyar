@@ -1781,6 +1781,7 @@ const S22 = (function () {
     if (String(м.звонкаId || '') !== ЗВ.звонкаId) return;   /* транспорт чужого звонка не наш */
     const идОт = String((м.от && м.от.id) || '');
     if (идОт === МОЙ.ид) return;
+    if (!ЗВ.пир || идОт !== String(ЗВ.пир.id || '')) return;   /* только активный peer вправе менять SDP/ICE */
     if (тип === 'звонок-sdp') {
       const дск = м.sdp && typeof м.sdp === 'object' ? м.sdp : null;
       if (!дск) return;
