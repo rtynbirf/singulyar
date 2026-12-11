@@ -18,7 +18,44 @@
       physicalBrailleDriver:false,
       peerTransport:typeof root.RTCPeerConnection==='function'
     };
-    root.SingulyarDeviceIO=Object.freeze({version:'1.0.0',capabilities:Object.freeze(caps)});
+    root.SingulyarDeviceIO=Object.freeze({version:'1.1.0',capabilities:Object.freeze(caps)});
+    var brailleModulePromise=null, brailleReport=null, brailleHardware=null;
+    function loadBrailleModule(){if(!brailleModulePromise)brailleModulePromise=import('../БИБЛИОТЕКИ/adapter-os/adapters/braille.mjs');return brailleModulePromise;}
+    $('sngBraillePrepare').addEventListener('click',async function(){
+      var text=String(compose.value||'');if(!text){$('sngBrailleStatus').textContent='Введите текст перед преобразованием.';return;}
+      try{var mod=await loadBrailleModule();var result=mod.брайль({текст:text});
+        if(result.отказ){$('sngBrailleStatus').textContent='Преобразование отклонено: '+result.отказ;return;}
+        brailleReport=result;$('sngBrailleCells').textContent=result.ячейки;
+        $('sngBrailleStatus').textContent='output.braille: '+result.ячейки+' ячеек, таблица '+result.таблица+'. Это Unicode-представление, не подтверждение аппаратного вывода.';
+      }catch(e){$('sngBrailleStatus').textContent='Адаптер Брайля недоступен: '+e.message;}
+    });
+    $('sngBrailleConnect').addEventListener('click',async function(){
+      var profile=root.SNG_BRAILLE_DEVICE_PROFILE;
+      if(!profile){$('sngBrailleStatus').textContent='Нет проверенного профиля производителя (VID/PID и кодировщик отчётов). Подключение не имитируется. Нужна модель дисплея и её протокол.';return;}
+      try{var mod=await import('../БИБЛИОТЕКИ/adapter-os/adapters/braille-webhid.mjs');
+        brailleHardware=mod.createBrailleWebHidAdapter({profile:profile,onStatus:function(s){$('sngBrailleStatus').textContent=s.state+': '+s.detail;}});
+        var found=await brailleHardware.discover();if(!found.ok){$('sngBrailleStatus').textContent=found.reason;return;}
+        var connected=await brailleHardware.requestFromUserGesture();$('sngBrailleStatus').textContent=connected.ok?'Подключено: '+connected.device.productName:connected.reason;
+        $('sngBrailleSend').disabled=!connected.ok;
+      }catch(e){$('sngBrailleStatus').textContent='WebHID недоступен: '+e.message;}
+    });
+    $('sngBrailleSend').addEventListener('click',async function(){
+      if(!brailleHardware||!brailleReport){$('sngBrailleStatus').textContent='Сначала преобразуйте текст и подключите дисплей.';return;}
+      var result=await brailleHardware.sendText(brailleReport.ячейки);
+      $('sngBrailleStatus').textContent=result.ok?'HID-отчёт передан ('+result.bytes+' байт). Физическое обновление ячеек отдельно не подтверждено.':result.reason;
+    });
+    var peerIceServers=[{urls:'stun:stun.l.google.com:19302'}], peerTurnReady=false;
+    $('sngLoadTurnConfig').addEventListener('click',async function(){
+      var base=String($('sngLinkConfigUrl').value||'').trim().replace(/\/$/,'');
+      if(!/^https:\/\//i.test(base)){$('sngTurnStatus').textContent='Укажите HTTPS-адрес действующего LINK.';return;}
+      try{var response=await fetch(base+'/config',{cache:'no-store',credentials:'omit'});if(!response.ok)throw new Error('HTTP '+response.status);
+        var config=await response.json();var servers=Array.isArray(config.iceServers)?config.iceServers:[];
+        var turn=servers.filter(function(s){var urls=Array.isArray(s.urls)?s.urls:[s.urls];return urls.some(function(u){return typeof u==='string'&&/^turns?:/i.test(u);})&&typeof s.username==='string'&&typeof s.credential==='string';});
+        if(!turn.length)throw new Error('LINK не вернул TURN credentials. Проверьте TURN_URL и TURN_SECRET на сервере.');
+        peerIceServers=servers;peerTurnReady=true;
+        $('sngTurnStatus').textContent='LINK выдал временные TURN credentials. Серверный TURN настроен; реальное relay ещё проверяется по ICE stats.';
+      }catch(e){peerTurnReady=false;peerIceServers=[{urls:'stun:stun.l.google.com:19302'}];$('sngTurnStatus').textContent='TURN недоступен: '+e.message+'. Остаётся STUN; relay-only соединение не будет создано.';}
+    });
     function announce(message){if(status)status.textContent=message;}
     function getCore(){return root.SingulyarCore;}
     function routePlan(modality,text){
@@ -278,9 +315,14 @@
       channel.onclose=function(){peerSay('Прямой канал закрыт.');peerRefreshSend();};
       channel.onerror=function(){peerSay('Ошибка прямого канала.');peerRefreshSend();};
       channel.onmessage=function(event){
-        try{var packet=JSON.parse(event.data);if(packet&&packet.type==='sng-text'&&typeof packet.text==='string'){
-          output.textContent=packet.text;announce('Получено сообщение по прямому WebRTC-каналу.');output.focus();
-        }}catch(e){peerSay('Получен неизвестный формат сообщения; он не показан.');}
+        try{var packet=JSON.parse(event.data);
+          if(packet&&packet.type==='sng-text'&&typeof packet.text==='string'){
+            output.textContent=packet.text;announce('Получено сообщение по прямому WebRTC-каналу.');output.focus();
+            channel.send(JSON.stringify({type:'sng-ack',messageId:packet.messageId,receivedAt:new Date().toISOString()}));
+          }else if(packet&&packet.type==='sng-ack'&&typeof packet.messageId==='string'){
+            peerSay('Получено подтверждение приёма сообщения '+packet.messageId+'.');
+          }
+        }catch(e){peerSay('Получен неизвестный формат сообщения; он не показан.');}
       };
       peerRefreshSend();
     }
@@ -288,20 +330,9 @@
       if(typeof root.RTCPeerConnection!=='function')throw new Error('WebRTC не поддерживается этим браузером.');
       if(peerPC)peerPC.close();
       peerVerified.checked=false;if(peerExpected)peerExpected.value='';peerRefreshSend();
-      var iceServers=[{urls:'stun:stun.l.google.com:19302'}];
-      /* TURN credentials are deployment-injected; never commit relay secrets into this public client. */
-      var turnConfig=root.SNG_TURN_CONFIG;
-      if(turnConfig&&Array.isArray(turnConfig.iceServers)){
-        turnConfig.iceServers.forEach(function(server){
-          if(!server||!server.urls)return;
-          var urls=Array.isArray(server.urls)?server.urls:[server.urls];
-          var safeUrls=urls.filter(function(url){return typeof url==='string'&&/^turns?:/i.test(url);});
-          if(!safeUrls.length)return;
-          if(typeof server.username!=='string'||typeof server.credential!=='string')return;
-          iceServers.push({urls:safeUrls,username:server.username,credential:server.credential});
-        });
-      }
-      peerPC=new root.RTCPeerConnection({iceServers:iceServers});
+      var relayOnly=$('sngRelayOnly').checked;
+      if(relayOnly&&!peerTurnReady)throw new Error('TURN credentials не загружены. Нельзя обещать relay-only без конфигурации LINK.');
+      peerPC=new root.RTCPeerConnection({iceServers:peerIceServers,iceTransportPolicy:relayOnly?'relay':'all'});
       peerPC.onconnectionstatechange=function(){
         var state=peerPC.connectionState;
         if(state==='connected'){peerRestartAttempts=0;if(peerRestartTimer){clearTimeout(peerRestartTimer);peerRestartTimer=null;}peerSay('WebRTC: соединение восстановлено. Сверьте отпечаток перед отправкой.');}
@@ -379,7 +410,9 @@
       var text=String(compose.value||'').trim();
       if(!text){peerSay('Введите сообщение перед отправкой.');return;}
       if(!peerVerified.checked||!peerChannel||peerChannel.readyState!=='open'||normalizeFingerprint(peerExpected&&peerExpected.value)!==normalizeFingerprint(remoteFingerprint())){peerSay('Передача заблокирована: нет открытого канала или введённый отпечаток собеседника не совпадает с DTLS-отпечатком.');peerRefreshSend();return;}
-      try{peerChannel.send(JSON.stringify({type:'sng-text',text:text,sentAt:new Date().toISOString()}));peerSay('Сообщение передано в открытый прямой канал. Это не подтверждение прочтения.');}
+      try{var messageId=(root.crypto&&root.crypto.randomUUID)?root.crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2);
+        peerChannel.send(JSON.stringify({type:'sng-text',messageId:messageId,text:text,sentAt:new Date().toISOString()}));
+        peerSay('Сообщение '+messageId+' отправлено. Ожидается подтверждение приёма от устройства получателя.');}
       catch(e){peerSay('Ошибка передачи: '+e.message);}
     });
     if(!caps.peerTransport&&$('sngPeerPanel'))$('sngPeerPanel').setAttribute('aria-description','WebRTC не поддерживается этим браузером.');
