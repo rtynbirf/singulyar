@@ -122,6 +122,25 @@ const а2 = S22.адаптация19('{"haptic": false, "largeTargets": false, "
 ок('решения человека в ·19 уважаются', а2.вибрация === false && а2.крупныеЦели === false && а2.уведомления === true && а2.движениеМеньше === true);
 ок('невалидный JSON → умолчания', S22.адаптация19('не-json').крупныеЦели === true);
 
+/* ── ICE/TURN runtime config ── */
+раздел('ICE/TURN runtime config');
+{
+  const базовый = S22.rtcConfig(null, 1000);
+  ок('без TURN — только публичный STUN и обычная ICE-политика', базовый.iceServers.length === 1 && базовый.iceTransportPolicy === 'all');
+  const cfg = S22.rtcConfig({ expiresAt: 2000, iceTransportPolicy: 'relay', iceServers: [{ urls: ['turn:turn.example:3478?transport=udp', 'https://evil.example'], username: 'ephemeral', credential: 'short-lived' }] }, 1000);
+  ок('валидный временный TURN включён и relay-only соблюдается', cfg.iceServers.length === 1 && cfg.iceServers[0].urls.length === 1 && cfg.iceTransportPolicy === 'relay');
+  const expired = S22.rtcConfig({ expiresAt: 999, iceTransportPolicy: 'relay', iceServers: [{ urls: 'turn:turn.example:3478', username: 'u', credential: 'c' }] }, 1000);
+  ок('истёкшие TURN credentials не используются', expired.iceServers.length === 0 && expired.iceTransportPolicy === 'relay');
+  const bad = S22.rtcConfig({ expiresAt: 2000, iceServers: [{ urls: 'stun:evil.example', username: 'u', credential: 'c' }] }, 1000);
+  ок('не-TURN URL не принимается как TURN', bad.iceServers.length === 1);
+  const long = S22.rtcConfig({ expiresAt: 99999999, iceTransportPolicy: 'relay', iceServers: [{ urls: 'turn:turn.example:3478', username: 'u', credential: 'c' }] }, 1000);
+  ок('долгоживущие TURN credentials отклоняются (TTL максимум 15 минут)', long.iceServers.length === 0);
+  const embedded = S22.rtcConfig({ expiresAt: 2000, iceTransportPolicy: 'relay', iceServers: [{ urls: 'turn:user@turn.example:3478', username: 'u', credential: 'c' }] }, 1000);
+  ок('учётные данные не допускаются внутри TURN URL', embedded.iceServers.length === 0);
+  ок('signal transport uses shared ICE config; media call accepts dedicated override', (html.match(/rtcConfig: rtcConfig22\(\)/g) || []).length === 1 && /new RTCPeerConnection\(rtcConfig22\(globalThis\.SG_CALL_TURN_CONFIG \|\| globalThis\.SG_TURN_CONFIG\)\)/.test(html));
+  ок('конфигурация TURN не вшита в HTML', !/turns?:[^'" ]+[^\n]*username\s*:\s*['"]/.test(html));
+}
+
 /* ── контракт ── */
 раздел('контракт');
 const правила = Object.values(S22.КОНТРАКТ);
@@ -232,7 +251,7 @@ function ok_doc() {
   ок('приветствие едет на оба провода (список звонимых меж устройств)', /проводПослать\(п\)/.test(html));
   ок('SDP/ICE звона — через двойной провод', /проводПослать\(\{ v: S22\.PROTO, t: Date\.now\(\), тип: 'звонок-sdp'/.test(html) && /тип: 'звонок-ice', зал: код, звонкаId: ЗВ\.звонкаId/.test(html));
   ок('открытый текст не запечатанный — только локальный чан (v1.25)', /else if \(чан\) \{ try \{ чан\.postMessage\(м\); \} catch/.test(html));
-  ок('STUN у RTCPeerConnection звонка (медиа между устройствами)', /new RTCPeerConnection\(\{ iceServers: \[\{ urls: \['stun:/.test(html));
+  ок('RTCPeerConnection звонка использует runtime ICE config (с выделенным media override)', /new RTCPeerConnection\(rtcConfig22\(globalThis\.SG_CALL_TURN_CONFIG \|\| globalThis\.SG_TURN_CONFIG\)\)/.test(html));
   ок('статус межустройства в UI (stRelay; без эмодзи — чистый Socio-регистр)', /id="stRelay"/.test(html) && /межустройство/.test(html));
   ок('ретранслятор звонка поднимается вместе с залом (своё пространство)', /транс = транспортРетранслятор22\(код, 'singular-svyaz-call-v1'\);/.test(html));
   ок('провод закрывается вместе с залом', /if \(транс\) \{ транс\.leave\(\); транс = null; \}/.test(html));
@@ -277,8 +296,9 @@ function ok_doc() {
   ок('«стереть прошлое» запоминает стёртые эпохи ИМЕНЕМ (не выводятся снова)', /стёртые\.add\(эр\)/.test(html));
   ок('старый статус «уходит открыто» заменён честным (открытый текст локален)', /сообщение останется локальным: открытый текст по релеям не ездит/.test(html) && !/уходит открыто/.test(html));
   ок('статус «готов» честен: «машины подняты…пиры приходят с задержкой»', /машины подняты \(релеи отвечают подпиской, пиры приходят с задержкой\)/.test(html) && !/релеи держу/.test(html));
-  ок('мотто приватности в UI ·22', /Что сказано в зале — остаётся в зале/.test(html) && /Европа видит шум/.test(html));
-  ок('kid-оракул: UI называет растяжку 600k и её смысл', /не выдаёт фразу словарной атаке/.test(html) && /600 000 итераций/.test(html));
+  ок('мотто приватности: релейные метаданные названы, открытый текст локален', /Что сказано в зале — остаётся у участников/.test(html) && /Релей всё равно видит IP подключения, время, размеры событий/.test(html) && /открытый текст остаётся в локальных окнах/.test(html));
+  ок('PBKDF2 не выдаётся за защиту от offline-перебора', /замедляет offline-перебор фразы, но не отменяет его/.test(html) && /Короткий код зала — адрес встречи, не сильный секрет/.test(html));
+  ок('сигналинг fail-closed без WebCrypto', /if \(!СУБ\) return Promise\.reject/.test(html) && !/if \(!СУБ\) return Promise\.resolve\('s'/.test(html));
   ок('ASR-честность: аудио уходит в облако Google — граница названа', /аудио для распознавания уходит в облако Google/.test(html));
   ок('тихие ошибки озвучены: сообщиОбОшибке (reportError)', /function сообщиОбОшибке\(е\)/.test(html) && /typeof reportError === 'function'/.test(html));
 }

@@ -24,6 +24,8 @@ import { readFileSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { spawn } from 'node:child_process';
+import { networkInterfaces } from 'node:os';
 import { привинтитьФейкРелей } from './фейк-релей-nip01.mjs';
 
 const КОРЕНЬ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -138,6 +140,23 @@ test('·22: обвязка — старт при разговоре (обе то
   assert.match(HTML, /S22\.разборICE\(отчёт\)/, 'тик разбирает отчёт ядром S22, не своей копией');
 });
 
+test('·22: ICE restart — один инициатор, grace для disconnected, быстрый failed, rollback и ограниченные повторы', () => {
+  assert.match(HTML, /перезапускICE: \{ таймер: 0, таймерОтвета: 0, задержка: null, выполняется: false, попытки: 0 \}/, 'состояние ICE restart изолировано на звонок');
+  assert.match(HTML, /String\(МОЙ\.ид\) > String\(ЗВ\.пир\.id\)/, 'только один peer инициирует offer — glare предотвращён');
+  assert.match(HTML, /restartRequest: true/, 'неинициирующий peer просит выбранного владельца перестроить ICE');
+  assert.match(HTML, /if \(м\.restartRequest\) \{ звонокICEПерезапускПлан\(0\); return; \}/, 'запрос на restart доходит до инициатора по ICE signaling');
+  assert.match(HTML, /if \(!ЗВ\.пир \|\| идОт !== String\(ЗВ\.пир\.id \|\| ''\)\) return;/, 'SDP/ICE принимает только от участника активного звонка');
+  assert.match(HTML, /с\.задержка !== null && с\.задержка <= задержка/, 'failed ускоряет отложенный disconnected restart');
+  assert.match(HTML, /звонокICEПерезапускПлан\(ст === 'failed' \? 0 : 4000\)/, 'failed немедленный, disconnected получает grace 4 с');
+  assert.match(HTML, /createOffer\(\{ iceRestart: true \}\)/, 'создаётся именно ICE restart offer');
+  assert.match(HTML, /function звонокICEСообщи\(текст\)[\s\S]{0,300}текущий \|\| 'СВЯЗЬ:'/, 'статус ICE restart дополняет живые метрики, не затирает их');
+  assert.match(HTML, /тип: 'звонок-sdp'.{0,180}вид: 'offer'/s, 'restart SDP идёт штатным signaling транспортом');
+  assert.match(HTML, /pc\.setLocalDescription\(\{ type: 'rollback' \}\)/, 'зависший offer откатывается до повторной попытки');
+  assert.match(HTML, /с\.попытки >= 2/, 'число попыток ограничено');
+  assert.match(HTML, /с\.таймерОтвета = setTimeout[\s\S]{0,1500}15000/, 'ответ ожидается ограниченное время');
+  assert.match(HTML, /звонокICEПерезапускСброс\(true\)/, 'успешный ICE путь сбрасывает backoff и блокировку');
+});
+
 /* ═══ e2e: живой звонок двух окон через локальный фейк-релей ════════ */
 
 const МИМЕ = {
@@ -168,9 +187,46 @@ function поднятьСтенд() {
   });
 }
 
-function патчСтраницы(факУрл) {
+function патчСтраницы(факУрл, turnCfg) {
   return `
     window.__wsЛог = [];
+    window.__rtcOfferOptions = [];
+    window.__rtcCallPeers = [];
+    const rtcPrototype = window.RTCPeerConnection.prototype;
+    const nativeCreateOffer = rtcPrototype.createOffer;
+    const nativeCreateAnswer = rtcPrototype.createAnswer;
+    const nativeSetRemoteDescription = rtcPrototype.setRemoteDescription;
+    window.__rtcRemoteTypes = [];
+    const isS22CallPeer = (pc) => typeof pc.oniceconnectionstatechange === 'function' &&
+      String(pc.oniceconnectionstatechange).includes('звонокICEПерезапускПлан');
+    const rememberS22CallPeer = (pc) => {
+      if (isS22CallPeer(pc) && !window.__rtcCallPeers.includes(pc)) window.__rtcCallPeers.push(pc);
+    };
+    Object.defineProperty(rtcPrototype, 'createOffer', {
+      configurable: true, writable: true,
+      value: function (options) {
+        rememberS22CallPeer(this);
+        if (isS22CallPeer(this)) window.__rtcOfferOptions.push(options || {});
+        return nativeCreateOffer.apply(this, arguments);
+      }
+    });
+    Object.defineProperty(rtcPrototype, 'createAnswer', {
+      configurable: true, writable: true,
+      value: function () {
+        rememberS22CallPeer(this);
+        return nativeCreateAnswer.apply(this, arguments);
+      }
+    });
+    Object.defineProperty(rtcPrototype, 'setRemoteDescription', {
+      configurable: true, writable: true,
+      value: function (description) {
+        rememberS22CallPeer(this);
+        if (isS22CallPeer(this)) window.__rtcRemoteTypes.push(description && description.type);
+        return nativeSetRemoteDescription.apply(this, arguments);
+      }
+    });
+    window.SG_TURN_CONFIG = ${JSON.stringify(turnCfg ? { ...turnCfg, iceTransportPolicy: 'all' } : null)};
+    window.SG_CALL_TURN_CONFIG = ${JSON.stringify(turnCfg || null)};
     const МИР = {};
     window.BroadcastChannel = class {
       constructor(имя) {
@@ -199,7 +255,7 @@ function патчСтраницы(факУрл) {
 
 test('e2e ICE-диагностика: звонок двух окон → разговор → #stDiag показывает живой срез getStats у обоих', { timeout: 240000 }, async (t) => {
   const pw = await import('playwright').catch(() => null);
-  if (!pw || !pw.chromium) { t.skip('playwright не установлен в среде — его ставит воркфлоу «связь-e2e»'); return; }
+  assert.ok(pw && pw.chromium, 'Playwright обязателен для CI ICE e2e');
 
   const стенд = await поднятьСтенд();
   const ссылка = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html?зал=ТЕСТ1';
@@ -214,7 +270,7 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
       break;
     } catch (е) { последняя = е; }
   }
-  if (!браузер) { t.skip('нет ни chromium, ни предустановленного chrome/msedge: ' + String(последняя).slice(0, 140)); return; }
+  assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для ICE e2e: ' + String(последняя).slice(0, 140));
   const журналы = [];
   try {
     const окна = [];
@@ -257,20 +313,28 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
       return с && /ЗВОНОК: разговор/.test(с.textContent);
     }, { timeout: 60000 })));
 
-    /* диагностика живая у обоих: getStats сошёлся, человек видит срез */
+    /* Диагностика обязана быть видимой у обоих. На CI без доступного
+       STUN-маршрута допустимо честное «ещё не сошёлся»; запрещено
+       выдумывать задержку или путь до появления nominated-пары. */
     await Promise.all(окна.map((стр, i) => стр.waitForFunction(() => {
       const д = document.getElementById('stDiag');
-      return д && !д.hidden && /СВЯЗЬ:/.test(д.textContent) && /путь:/.test(д.textContent);
+      return д && !д.hidden && /СВЯЗЬ:/.test(д.textContent) &&
+        (/путь:/.test(д.textContent) || /ICE ещё не сошёлся/.test(д.textContent));
     }, { timeout: 90000 }).catch(async () => {
       const т = await окна[i].locator('#stDiag').textContent().catch(() => '(нет)');
       throw new Error('окно ' + i + ': диагностика не показана; stDiag=«' + т + '»');
     })));
 
-    /* срез честный: строка содержит слова измерений, а не заглушки */
+    /* Если ICE сошёлся — проверяем полный срез. Иначе проверяем
+       явное состояние ожидания без ложных метрик. */
     for (let i = 0; i < 2; i++) {
       const т = await окна[i].locator('#stDiag').textContent();
-      assert.match(т, /задержка:/, 'окно ' + i + ': задержка названа');
-      assert.match(т, /путь:/, 'окно ' + i + ': путь назван');
+      if (/путь:/.test(т)) {
+        assert.match(т, /задержка:/, 'окно ' + i + ': задержка названа');
+      } else {
+        assert.match(т, /ICE ещё не сошёлся/, 'окно ' + i + ': ожидание названо честно');
+        assert.doesNotMatch(т, /задержка:\\s*\\d+|путь:/, 'окно ' + i + ': неподтверждённые метрики не выдуманы');
+      }
     }
     /* завершение скрывает строку: конец разговора — конец диагностики */
     await окна[0].evaluate(() => { document.querySelectorAll('details').forEach((д) => { д.open = true; }); });
@@ -285,5 +349,200 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
   } finally {
     await браузер.close().catch(() => {});
     стенд.сервер.close();
+  }
+});
+
+test('e2e TURN relay-only: два независимых Chromium peer соединяются через coturn и выбирают relay candidates', { timeout: 240000 }, async (t) => {
+  if (process.env.S22_REQUIRE_TURN !== '1') { t.skip('TURN integration запускается только в CI с S22_REQUIRE_TURN=1'); return; }
+  const pw = await import('playwright').catch(() => null);
+  assert.ok(pw && pw.chromium, 'Playwright Chromium обязателен для TURN integration');
+  const turnHost = Object.values(networkInterfaces()).flat().filter(x => x && x.family === 'IPv4' && !x.internal).map(x => x.address)[0] || '127.0.0.1';
+  const turn = spawn('turnserver', ['-n', '--userdb=/tmp/s22-turn-ci.db', '--listening-ip=0.0.0.0', '--relay-ip=' + turnHost, '--listening-port=3478', '--min-port=49160', '--max-port=49200', '--lt-cred-mech', '--realm=singulyar.test', '--user=ci:ci-secret', '--fingerprint', '--verbose', '--no-cli', '--no-tls', '--no-dtls', '--log-file=stdout'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let turnLog = '';
+  turn.stdout.on('data', b => { turnLog += String(b).slice(-2000); });
+  turn.stderr.on('data', b => { turnLog += String(b).slice(-2000); });
+  let браузер = null, стенд = null;
+  try {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    assert.equal(turn.exitCode, null, 'coturn должен стартовать: ' + turnLog.slice(-1000));
+    console.log('  coturn host=' + turnHost + ' log=' + turnLog.slice(-1200));
+    стенд = await поднятьСтенд();
+    for (const канал of [null, 'chrome', 'msedge']) {
+      try { браузер = await pw.chromium.launch({ headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'], ...(канал ? { channel: канал } : {}) }); break; } catch (е) {}
+    }
+    assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для TURN e2e');
+    const runtimeCfg = { expiresAt: Date.now() + 5 * 60 * 1000, iceTransportPolicy: 'relay', iceServers: [{ urls: ['turn:' + turnHost + ':3478?transport=udp', 'turn:' + turnHost + ':3478?transport=tcp'], username: 'ci', credential: 'ci-secret' }] };
+    const cfg = ядроS22().rtcConfig(runtimeCfg, Date.now());
+    const ссылка = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html';
+    const окна = [];
+    for (let i = 0; i < 2; i++) {
+      const контекст = await браузер.newContext();
+      const стр = await контекст.newPage();
+      стр.on('pageerror', е => console.log('  TURN pageerror окно' + i + ': ' + String(е)));
+      await стр.goto(ссылка, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      окна.push(стр);
+    }
+    const offer = await окна[0].evaluate(async cfg => {
+      const pc = window.__turnPc = new RTCPeerConnection(cfg);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      window.__turnStream = stream;
+      pc.addTrack(stream.getAudioTracks()[0], stream);
+      const dc = window.__turnDc = pc.createDataChannel('turn-probe');
+      await pc.setLocalDescription(await pc.createOffer());
+      if (pc.iceGatheringState !== 'complete') await new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error('ICE gathering timeout: ' + pc.iceGatheringState)), 30000); const check = () => { if (pc.iceGatheringState === 'complete') { clearTimeout(timer); pc.removeEventListener('icegatheringstatechange', check); resolve(); } }; pc.addEventListener('icegatheringstatechange', check); check(); });
+      return { type: pc.localDescription.type, sdp: pc.localDescription.sdp };
+    }, cfg);
+    const answer = await окна[1].evaluate(async ({ cfg, offer }) => {
+      const pc = window.__turnPc = new RTCPeerConnection(cfg);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      window.__turnStream = stream;
+      pc.addTrack(stream.getAudioTracks()[0], stream);
+      pc.ondatachannel = e => { window.__turnDc = e.channel; };
+      await pc.setRemoteDescription(offer);
+      await pc.setLocalDescription(await pc.createAnswer());
+      if (pc.iceGatheringState !== 'complete') await new Promise(resolve => pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') resolve(); }));
+      return { type: pc.localDescription.type, sdp: pc.localDescription.sdp };
+    }, { cfg, offer });
+    await окна[0].evaluate(async answer => { await window.__turnPc.setRemoteDescription(answer); }, answer);
+    await Promise.all(окна.map((стр, i) => стр.waitForFunction(() => window.__turnPc && window.__turnPc.connectionState === 'connected', null, { timeout: 90000 }).catch(async () => {
+      const state = await стр.evaluate(() => ({ connection: window.__turnPc?.connectionState, ice: window.__turnPc?.iceConnectionState, gathering: window.__turnPc?.iceGatheringState }));
+      throw new Error('TURN peer ' + i + ' не соединился: ' + JSON.stringify(state) + '; coturn=' + turnLog.slice(-800));
+    })));
+    const stats = await Promise.all(окна.map(стр => стр.evaluate(async () => {
+      const report = await window.__turnPc.getStats();
+      let pair = null;
+      for (const row of report.values()) if (row.type === 'transport' && row.selectedCandidatePairId) pair = report.get(row.selectedCandidatePairId);
+      if (!pair) pair = [...report.values()].find(row => row.type === 'candidate-pair' && row.state === 'succeeded' && (row.nominated || row.selected));
+      const local = pair && report.get(pair.localCandidateId);
+      const remote = pair && report.get(pair.remoteCandidateId);
+      return { state: window.__turnPc.connectionState, ice: window.__turnPc.iceConnectionState, local: local && local.candidateType, remote: remote && remote.candidateType, pairState: pair && pair.state };
+    })));
+    for (let i = 0; i < stats.length; i++) assert.equal(stats[i].local, 'relay', 'peer ' + i + ' обязан выбрать local relay candidate: ' + JSON.stringify(stats[i]) + '; coturn=' + turnLog.slice(-1200));
+    for (let i = 0; i < stats.length; i++) assert.equal(stats[i].state, 'connected', 'peer ' + i + ' должен иметь connected transport');
+    /* Закрываем сырой TURN probe до запуска приложения: иначе четыре
+       одновременных fake-media peer конкурируют за ресурсы Chromium. */
+    await Promise.all(окна.map(стр => стр.context().close()));
+    /* Теперь проверяем именно приложение ·22 поверх TURN, а не только голый RTCPeerConnection.
+       Два окна проходят штатный звонок, затем один peer теряет ICE и инициируется restart. */
+    const окнаПриложения = [];
+    const ссылкаПриложения = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html?зал=TURN1';
+    for (let i = 0; i < 2; i++) {
+      const контекст = await браузер.newContext();
+      const стр = await контекст.newPage();
+      стр.on('pageerror', е => console.log('  TURN app pageerror окно' + i + ': ' + String(е)));
+      await стр.addInitScript(патчСтраницы('ws://127.0.0.1:' + стенд.порт, runtimeCfg));
+      await стр.goto(ссылкаПриложения, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      окнаПриложения.push(стр);
+    }
+    /* ?зал= только подставляет код. Вход в зал — отдельное явное действие
+       приложения; нажимаем штатную кнопку в обоих независимых окнах. */
+    await Promise.all(окнаПриложения.map(async (стр, i) => {
+      await стр.waitForFunction(() => {
+        const поле = document.getElementById('inCode');
+        const кнопка = document.getElementById('btnOpen');
+        return поле && поле.value === 'TURN1' && кнопка && !кнопка.disabled;
+      }, { timeout: 30000 }).catch(async () => {
+        const состояние = await стр.evaluate(() => ({
+          code: document.getElementById('inCode')?.value,
+          button: document.getElementById('btnOpen')?.outerHTML,
+          relay: document.getElementById('stRelay')?.textContent
+        }));
+        throw new Error('TURN app окно ' + i + ': код приглашения не подготовлен: ' + JSON.stringify(состояние));
+      });
+      await стр.locator('#btnOpen').click();
+    }));
+    await Promise.all(окнаПриложения.map((стр, i) => стр.waitForFunction(() => {
+      const сетка = document.getElementById('callList');
+      return сетка && сетка.querySelectorAll('button').length >= 2;
+    }, { timeout: 120000 }).catch(async () => {
+      const состояние = await стр.evaluate(() => ({
+        title: document.title,
+        room: document.getElementById('roomName')?.textContent,
+        call: document.getElementById('stCall')?.textContent,
+        buttons: document.getElementById('callList')?.querySelectorAll('button').length ?? -1,
+        body: document.body.innerText.slice(0, 900)
+      }));
+      throw new Error('TURN app окно ' + i + ': peers не появились в зале: ' + JSON.stringify(состояние));
+    })));
+    await Promise.all(окнаПриложения.map(стр => стр.evaluate(() =>
+      document.querySelectorAll('details').forEach(д => { д.open = true; })
+    )));
+    await окнаПриложения[0].locator('#callList button', { hasText: 'звук · ' }).first().click({ timeout: 30000 });
+    await окнаПриложения[1].waitForFunction(() => /ВХОДЯЩИЙ ЗВОНОК/.test(document.getElementById('stCall')?.textContent || ''), { timeout: 45000 });
+    await окнаПриложения[1].locator('#btnAccept').click({ timeout: 30000 });
+    await Promise.all(окнаПриложения.map(стр => стр.waitForFunction(() =>
+      /ЗВОНОК: разговор/.test(document.getElementById('stCall')?.textContent || ''), { timeout: 60000 }
+    )));
+    await Promise.all(окнаПриложения.map((стр, i) => стр.waitForFunction(() => {
+      const d = document.getElementById('stDiag');
+      return d && !d.hidden && /задержка:/.test(d.textContent) && /путь:/.test(d.textContent);
+    }, { timeout: 90000 }).catch(async () => {
+      const state = await стр.evaluate(async () => {
+        const pc = window.__rtcCallPeers[0];
+        const cfg = pc?.getConfiguration?.();
+        const report = pc ? await pc.getStats().catch(() => null) : null;
+        const candidates = report ? [...report.values()].filter(x => x.type === 'local-candidate' || x.type === 'remote-candidate').map(x => ({type:x.candidateType,protocol:x.protocol,address:x.address,port:x.port})) : [];
+        return {
+          diag: document.getElementById('stDiag')?.textContent,
+          call: document.getElementById('stCall')?.textContent,
+          relay: document.getElementById('stRelay')?.textContent,
+          ice: pc?.iceConnectionState, connection: pc?.connectionState, gathering: pc?.iceGatheringState,
+          policy: cfg?.iceTransportPolicy, servers: cfg?.iceServers?.map(x => ({urls:x.urls,username:!!x.username,credential:!!x.credential})),
+          localSdpCandidates: (pc?.localDescription?.sdp?.match(/a=candidate:/g)||[]).length,
+          remoteSdpCandidates: (pc?.remoteDescription?.sdp?.match(/a=candidate:/g)||[]).length,
+          candidates
+        };
+      });
+      throw new Error('TURN app окно ' + i + ': ICE не сошёлся до restart: ' + JSON.stringify(state));
+    })));
+
+    await Promise.all(окнаПриложения.map(стр => стр.evaluate(() => {
+      const pc = window.__rtcCallPeers[0];
+      if (!pc || typeof pc.oniceconnectionstatechange !== 'function') throw new Error('TURN app: RTCPeerConnection звонка не перехвачен');
+      Object.defineProperty(pc, 'iceConnectionState', { configurable: true, get: () => 'failed' });
+      try { pc.oniceconnectionstatechange(); } finally { delete pc.iceConnectionState; }
+    })));
+    await Promise.race(окнаПриложения.map(стр => стр.waitForFunction(() =>
+      window.__rtcOfferOptions.some(опции => опции.iceRestart === true), { timeout: 30000 }
+    )));
+    const offersRestart = await Promise.all(окнаПриложения.map(стр => стр.evaluate(() =>
+      window.__rtcOfferOptions.filter(опции => опции.iceRestart === true).length
+    )));
+    assert.equal(offersRestart.reduce((n, x) => n + x, 0), 1, 'TURN app: ровно один restart offer — glare отсутствует');
+    await Promise.all(окнаПриложения.map((стр, i) => стр.waitForFunction(() => {
+      const pc = window.__rtcCallPeers[0];
+      return pc && pc.signalingState === 'stable' && window.__rtcRemoteTypes.length >= 2;
+    }, { timeout: 30000 }).catch(async () => {
+      const state = await стр.evaluate(() => ({ signalingState: window.__rtcCallPeers[0]?.signalingState, remoteTypes: window.__rtcRemoteTypes }));
+      throw new Error('TURN app окно ' + i + ': restart offer/answer не завершился — ' + JSON.stringify(state));
+    })));
+    const remoteTypesApp = await Promise.all(окнаПриложения.map(стр => стр.evaluate(() => window.__rtcRemoteTypes)));
+    assert.equal(remoteTypesApp.reduce((n, xs) => n + xs.filter(t => t === 'offer').length, 0), 2, 'TURN app: оба peer получили initial и restart offer');
+    assert.equal(remoteTypesApp.reduce((n, xs) => n + xs.filter(t => t === 'answer').length, 0), 2, 'TURN app: оба peer завершили initial и restart answer');
+    await Promise.all(окнаПриложения.map((стр, i) => стр.waitForFunction(() => {
+      const pc = window.__rtcCallPeers[0];
+      return pc && (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed');
+    }, { timeout: 60000 }).catch(async () => {
+      const state = await стр.evaluate(() => ({ connection: window.__rtcCallPeers[0]?.connectionState, ice: window.__rtcCallPeers[0]?.iceConnectionState }));
+      throw new Error('TURN app окно ' + i + ': ICE не восстановился после restart — ' + JSON.stringify(state));
+    })));
+    const appStats = await Promise.all(окнаПриложения.map(стр => стр.evaluate(async () => {
+      const pc = window.__rtcCallPeers[0], report = await pc.getStats();
+      let pair = null;
+      for (const row of report.values()) if (row.type === 'transport' && row.selectedCandidatePairId) pair = report.get(row.selectedCandidatePairId);
+      if (!pair) pair = [...report.values()].find(row => row.type === 'candidate-pair' && row.state === 'succeeded' && (row.nominated || row.selected));
+      const local = pair && report.get(pair.localCandidateId);
+      return { connection: pc.connectionState, ice: pc.iceConnectionState, local: local && local.candidateType };
+    })));
+    for (let i = 0; i < appStats.length; i++) {
+      assert.equal(appStats[i].local, 'relay', 'TURN app peer ' + i + ' должен остаться на relay после restart: ' + JSON.stringify(appStats[i]));
+      assert.equal(appStats[i].connection, 'connected', 'TURN app peer ' + i + ' должен восстановить connected');
+    }
+    await окнаПриложения[0].evaluate(() => document.querySelectorAll('details').forEach(д => { д.open = true; }));
+    await окнаПриложения[0].locator('#btnEnd').click({ timeout: 30000 });
+  } finally {
+    if (браузер) await браузер.close().catch(() => {});
+    if (стенд) стенд.сервер.close();
+    turn.kill('SIGTERM');
   }
 });

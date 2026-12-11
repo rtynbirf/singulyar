@@ -149,7 +149,7 @@ footer{padding-bottom:30px}
     <summary>о приватности связи — подробнее</summary>
 
   <p class="hint">Смысл один — каналов много. Цель связи: донести мысль. Канал — средство, не условие участия. Что выбрать — решает человек; автоматика только предлагает и объясняет.</p>
-  <p class="hint"><b>Что сказано в зале — остаётся в зале:</b> по проводу едет только шифровка, ключ живёт в памяти вкладки, история — только на устройствах. Европа видит шум. С v1.25.1 даже отпечаток ключа (kid) не выдаёт фразу словарной атаке — он спрятан внутри той же растяжки PBKDF2 (600 000 итераций), а сигналинг звонка шифруется паролем зала.</p>
+  <p class="hint"><b>Что сказано в зале — остаётся у участников:</b> текст межустройственно передаётся после AES-GCM-запечатывания; открытый текст остаётся в локальных окнах. Релей всё равно видит IP подключения, время, размеры событий и сам факт связи. PBKDF2-600 000 замедляет offline-перебор фразы, но не отменяет его: слабая фраза остаётся слабой. Короткий код зала — адрес встречи, не сильный секрет для защиты сигналинга. Если WebCrypto недоступен, межустройственный сигналинг отключается, а не переходит на слабый пароль.</p>
     </details>
   <div class="s22-hero-foot"><p class="state" id="statCaps">возможности устройства: определяются…</p><a href="#scZal" class="s22-primary-link">Начать связь <span aria-hidden="true">↓</span></a></div>
 </header>
@@ -162,7 +162,7 @@ footer{padding-bottom:30px}
     <button id="btnOpen" class="primary">открыть канал</button>
     <button id="btnClose" disabled>закрыть</button>
   </div>
-  <p class="state" id="stКрипта" aria-live="polite">КРИПТА: выкл — тексты ходят и лежат открыто.</p>
+  <p class="state" id="stКрипта" aria-live="polite">КРИПТА: выкл — открытый текст остаётся в локальных окнах; между устройствами текст не отправляется.</p>
   <div class="row" style="margin-top:8px">
     <input id="inEpo" type="password" class="grow" maxlength="200" aria-label="Фраза новой эпохи (необязательно)" placeholder="фраза новой эпохи — пусто = та же фраза">
     <button id="btnEpo" disabled>новая эпоха</button>
@@ -696,6 +696,30 @@ const S22 = (function () {
     return { действовать: false, причина: 'дорога жива', живые: живые };
   }
 
+  /* ICE config ·22: STUN доступен по умолчанию; TURN credentials только
+     краткоживущие, внедряются runtime в window.SG_TURN_CONFIG.
+     Не хранить TURN secret в HTML, URL, localStorage или репозитории. */
+  function rtcConfig(ввод, сейчас) {
+    const cfg = ввод && typeof ввод === 'object' ? ввод : {};
+    const время = Number.isFinite(сейчас) ? сейчас : Date.now();
+    const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+    const срок = Number(cfg.expiresAt);
+    if (Array.isArray(cfg.iceServers) && Number.isFinite(срок) && срок > время && срок <= время + 15 * 60 * 1000) {
+      for (const сервер of cfg.iceServers.slice(0, 4)) {
+        if (!сервер || typeof сервер !== 'object') continue;
+        const urls = (Array.isArray(сервер.urls) ? сервер.urls : [сервер.urls])
+          .filter(u => typeof u === 'string' && /^(turn|turns):/i.test(u) && !/^turns?:[^/?#]*@/i.test(u) && !/[?&](username|credential)=/i.test(u)).slice(0, 4);
+        if (!urls.length || typeof сервер.username !== 'string' || !сервер.username ||
+            typeof сервер.credential !== 'string' || !сервер.credential) continue;
+        iceServers.push({ urls, username: сервер.username, credential: сервер.credential,
+          credentialType: 'password' });
+      }
+    }
+    const iceTransportPolicy = cfg.iceTransportPolicy === 'relay' ? 'relay' : 'all';
+    const servers = iceTransportPolicy === 'relay' ? iceServers.filter(s => (Array.isArray(s.urls) ? s.urls : [s.urls]).some(u => /^(turn|turns):/i.test(u))) : iceServers;
+    return { iceServers: servers, iceTransportPolicy: iceTransportPolicy };
+  }
+
   /* Контракт — слова, которые не расходятся с кодом. */
   const КОНТРАКТ = {
     зал: 'зал ≠ аккаунт',
@@ -710,7 +734,7 @@ const S22 = (function () {
     CHANNELS: CHANNELS, FALLBACK: FALLBACK, КОНТРАКТ: КОНТРАКТ,
     ЗВОНКИ: ЗВОНКИ, звонокНовый: звонокНовый, звонокСлед: звонокСлед, звонокЗанят: звонокЗанят,
     дедупПровод: дедупПровод, текстНаРеле: текстНаРеле,
-    разборICE: разборICE,
+    разборICE: разборICE, rtcConfig: rtcConfig,
     переходПровода: переходПровода,
     возможности: возможности, доступен: доступен, причина: причина,
     маршрут: маршрут, выборЧеловека: выборЧеловека,
@@ -968,21 +992,24 @@ const S22 = (function () {
      v1.25.1 (ревью): сигналинг шифруется ПАРОЛЕМ зала (SDP/ICE не читает
      оператор релея), onJoinError честно называет отказ входа, зал, закрытый
      во время загрузки транспорта, не оставляет комнату-сироту. */
+  function rtcConfig22(ввод) {
+    try { return S22.rtcConfig(ввод || globalThis.SG_TURN_CONFIG, Date.now()); }
+    catch (е) { return S22.rtcConfig(null, Date.now()); }
+  }
+
   function транспортРетранслятор22(кодЗала, пространство) {
     let комната = null, самId = null, почта = null, упала = '', закрываемся = false;
     const пиры = new Map();
     let cbДанные = null, cbПиры = null, cbВход = null, cbОшибка = null;
     const ПРОСТР = String(пространство || 'singular-svyaz-call-v1');
-    /* Сигналинг-пароль (v1.25.1): PBKDF2-SHA256(код зала) 600 000 итераций,
-       соль комнатная (пространство+комната) — оператор релея без кода зала
-       не читает SDP/ICE и не коррелирует залы; цена перебора кода = полная
-       растяжка на каждую догадку и отдельная таблица на каждый зал.
-       Фраза НЕ участвует: Европа без фразы должна входить в signaling.
-       Ключом сигналинга заведует сам trystero (выводит из appId+roomId+password). */
+    /* Сигналинг-пароль: PBKDF2 замедляет offline-перебор кода, но короткий
+       код зала не является сильным секретом. Релей видит IP, время и размеры
+       событий; payload защищён производным ключом, но не метаданные.
+       Без WebCrypto сигналинг fail-closed — никакого открытого fallback. */
     function парольСигналинга() {
       const СУБ = globalThis.crypto && globalThis.crypto.subtle;
       const кодВерх = String(кодЗала).toUpperCase();
-      if (!СУБ) return Promise.resolve('s' + ПРОСТР + ':' + кодВерх);   /* без WebCrypto — код вместо пустоты, честно слабее */
+      if (!СУБ) return Promise.reject(new Error('WebCrypto недоступен: межустройственный сигналинг отключён'));
       const к = new TextEncoder();
       return СУБ.digest('SHA-256', к.encode('singular-svyaz-signaling-v1:' + ПРОСТР + ':' + кодВерх))
         .then(function (соль) {
@@ -995,7 +1022,7 @@ const S22 = (function () {
           for (let i = 0; i < б.length; i++) с += ('0' + б[i].toString(16)).slice(-2);
           return с;
         })
-        .catch(function (е) { сообщиОбОшибке(е); return 's' + ПРОСТР + ':' + кодВерх; });
+        .catch(function (е) { сообщиОбОшибке(е); throw е; });
     }
     return {
       пиры: пиры,
@@ -1034,9 +1061,9 @@ const S22 = (function () {
                 return итог;
               } catch (е) { return ['wss://nostr.oxtr.dev', 'wss://nos.lol', 'wss://relay.damus.io', 'wss://nostr.sathoarder.com', 'wss://nostr.islandarea.net']; }
             })(), redundancy: 2 },
-              /* публичный STUN: адрес через NAT для прямого медиа; секретов нет;
-                 TURN (симметричный NAT) — надстройка ·18, честная граница */
-              rtcConfig: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }
+              /* STUN — базовый путь. TURN подключается краткоживущей runtime-конфигурацией
+                 SG_TURN_CONFIG; секреты не вшиваются в статическую страницу. */
+              rtcConfig: rtcConfig22()
             }, ПРОСТР + ':' + String(кодЗала).toUpperCase(), {
               /* v1.25.1: отказ входа — неверный пароль/код/сеть — больше не молчит */
               onJoinError: function (о) {
@@ -1111,7 +1138,7 @@ const S22 = (function () {
        ключа не роняет зал: связь честно открывается без крипты. */
     (function () {
       const фраза = String(($('inPass') && $('inPass').value) || '');
-      if (!фраза) { КРИПТА22.ключ = null; КРИПТА22.kid = ''; КРИПТА22.вкл = false; КРИПТА22.эпоха = 1; КРИПТА22.фраза = ''; КРИПТА22.карта = new Map(); криптаСтатус('КРИПТА: выкл — тексты ходят и лежат открыто.'); эпохаСтатус(); return; }
+      if (!фраза) { КРИПТА22.ключ = null; КРИПТА22.kid = ''; КРИПТА22.вкл = false; КРИПТА22.эпоха = 1; КРИПТА22.фраза = ''; КРИПТА22.карта = new Map(); криптаСтатус('КРИПТА: выкл — открытый текст остаётся в локальных окнах; между устройствами текст не отправляется.'); эпохаСтатус(); return; }
       if (!КРИСТ.крипта || !КРИПТА22.доступно) { КРИПТА22.вкл = false; криптаСтатус('КРИПТА: недоступна (' + (КРИПТА22.причина || 'слой не загрузился') + ') — зал работает без неё.'); return; }
       КРИСТ.крипта.ключЭпохи(фраза, код, 1).then(function (к) {
         КРИПТА22.ключ = к.ключ; КРИПТА22.kid = к.kid; КРИПТА22.вкл = true; КРИПТА22.эпоха = 1; КРИПТА22.фраза = фраза;
@@ -1233,7 +1260,7 @@ const S22 = (function () {
     /* КРИПТА: ключ уходит вместе с залом — из памяти вкладки, не из файла.
        Карта эпох тоже: после закрыть зала ротация начинается с чистого листа. */
     КРИПТА22.ключ = null; КРИПТА22.kid = ''; КРИПТА22.вкл = false; КРИПТА22.эпоха = 1; КРИПТА22.фраза = ''; КРИПТА22.карта = new Map();
-    криптаСтатус('КРИПТА: выкл — тексты ходят и лежат открыто.');
+    криптаСтатус('КРИПТА: выкл — открытый текст остаётся в локальных окнах; между устройствами текст не отправляется.');
     эпохаСтатус();
     $('btnClose').disabled = true;
     if (!тихо) { $('stZal').textContent = 'Канал закрыт. Журнал остался на устройстве.'; событие('Канал закрыт', false); }
@@ -1433,7 +1460,7 @@ const S22 = (function () {
      SDP/ICE ходят по проводу типами «звонок-sdp»/«звонок-ice» и в журнал
      не пишутся: СМЫСЛ ≠ ТРАНСПОРТ. Голос/видео — WebRTC P2P (DTLS браузера),
      между окнами этого браузера; межустройство — следующий такт ·18. */
-  const ЗВ = { статус: 'свободен', звонкаId: '', канал: 'audio', пир: null, таймер: 0, pc: null, поток: null, offer: null, вердикт: '', удалёноУстановлено: false, лед: [], диаг: { sdpПришло: 0, iceПришло: 0, answerПопыток: 0, answerОк: 0, answerОшибка: '', offerПопыток: 0, offerОк: 0, offerОшибка: '' } };
+  const ЗВ = { статус: 'свободен', звонкаId: '', канал: 'audio', пир: null, таймер: 0, pc: null, поток: null, offer: null, вердикт: '', удалёноУстановлено: false, лед: [], перезапускICE: { таймер: 0, таймерОтвета: 0, задержка: null, выполняется: false, попытки: 0 }, диаг: { sdpПришло: 0, iceПришло: 0, answerПопыток: 0, answerОк: 0, answerОшибка: '', offerПопыток: 0, offerОк: 0, offerОшибка: '' } };
   const МОЙ = { ид: 'loc-' + Math.random().toString(36).slice(2, 10) };
   const УЧАСТ = new Map();   /* id → {имя, верифицирован, jwk, at} — из приветствий */
   function звонокМостПубликуй(действие, от, причина, подп, звонкаIdX, каналX) {
@@ -1499,8 +1526,86 @@ const S22 = (function () {
     (ЗВ.лед || []).forEach(function (к) { try { ЗВ.pc.addIceCandidate(new RTCIceCandidate(к)).catch(function () {}); } catch (e) {} });
     ЗВ.лед = [];
   }
+  function звонокICEСообщи(текст) {
+    const узел = $('stDiag');
+    const текущий = узел && узел.textContent ? узел.textContent.trim() : '';
+    диагностикуПокажи((текущий || 'СВЯЗЬ:') + ' · ' + текст);
+  }
+  function звонокICEПерезапускСброс(сброситьПопытки) {
+    const с = ЗВ.перезапускICE;
+    if (!с) return;
+    if (с.таймер) { clearTimeout(с.таймер); с.таймер = 0; }
+    if (с.таймерОтвета) { clearTimeout(с.таймерОтвета); с.таймерОтвета = 0; }
+    с.задержка = null;
+    с.выполняется = false;
+    if (сброситьПопытки) с.попытки = 0;
+  }
+  function звонокICEПерезапускПлан(задержка) {
+    const с = ЗВ.перезапускICE;
+    if (!с || ЗВ.статус !== 'разговор') return;
+    /* failed ускоряет уже запланированный disconnected grace; обратное не замедляет. */
+    if (с.таймер) {
+      if (с.задержка !== null && с.задержка <= задержка) return;
+      clearTimeout(с.таймер);
+      с.таймер = 0;
+    }
+    с.задержка = задержка;
+    с.таймер = setTimeout(function () {
+      с.таймер = 0;
+      с.задержка = null;
+      звонокICEПерезапусти('ICE ' + (ЗВ.pc ? ЗВ.pc.iceConnectionState : 'unknown'));
+    }, задержка);
+  }
+  async function звонокICEПерезапусти(причина) {
+    const pc = ЗВ.pc, с = ЗВ.перезапускICE;
+    if (!pc || !с || ЗВ.статус !== 'разговор' || !ЗВ.пир || с.выполняется) return;
+    /* Оба конца видят одну пару id; только меньший инициирует offer — glare невозможен.
+       Второй peer передаёт запрос инициатору: сработает и если локально failed заметил только он. */
+    if (String(МОЙ.ид) > String(ЗВ.пир.id)) {
+      проводПослать({ v: S22.PROTO, t: Date.now(), тип: 'звонок-ice', зал: код, звонкаId: ЗВ.звонкаId, от: { id: МОЙ.ид, имя: имя }, кандидат: null, restartRequest: true });
+      return;
+    }
+    if (pc.signalingState !== 'stable') { звонокICEПерезапускПлан(1200); return; }
+    if (с.попытки >= 2) {
+      звонокICEСообщи('ICE restart не восстановил дорогу после двух попыток; требуется новый звонок.');
+      return;
+    }
+    с.выполняется = true;
+    с.попытки += 1;
+    try {
+      const оф = await pc.createOffer({ iceRestart: true });
+      if (ЗВ.pc !== pc || ЗВ.статус !== 'разговор' || pc.signalingState !== 'stable') {
+        с.выполняется = false;
+        return;
+      }
+      ЗВ.удалёноУстановлено = false;
+      ЗВ.лед = [];
+      await pc.setLocalDescription(оф);
+      проводПослать({ v: S22.PROTO, t: Date.now(), тип: 'звонок-sdp', зал: код, звонкаId: ЗВ.звонкаId, вид: 'offer', от: { id: МОЙ.ид, имя: имя }, sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } });
+      звонокICEСообщи('выполняется ICE restart (' + с.попытки + '/2)…');
+      с.таймерОтвета = setTimeout(function () {
+        с.таймерОтвета = 0;
+        if (!с.выполняется || ЗВ.pc !== pc) return;
+        /* Без ответа нельзя оставить signalingState=have-local-offer навсегда:
+           откатываем незавершённый restart offer перед ограниченной повторной попыткой. */
+        pc.setLocalDescription({ type: 'rollback' }).then(function () {
+          с.выполняется = false;
+          звонокICEСообщи('ответ на ICE restart не пришёл; offer откачен.');
+          if (с.попытки < 2) звонокICEПерезапускПлан(1500);
+          else звонокICEСообщи('ICE restart исчерпал две попытки; требуется новый звонок.');
+        }).catch(function (е) {
+          с.выполняется = false;
+          звонокICEСообщи('rollback ICE restart не удался — ' + ((е && е.message) || е));
+        });
+      }, 15000);
+    } catch (е) {
+      с.выполняется = false;
+      звонокICEСообщи('ICE restart не запустился — ' + ((е && е.message) || е));
+      if (с.попытки < 2) звонокICEПерезапускПлан(1500);
+    }
+  }
   function звонокЧисти(итог, причина) {
-    звонокТаймаутСними(); звонокРТСЗакрой();
+    звонокТаймаутСними(); звонокICEПерезапускСброс(false); звонокРТСЗакрой();
     диагностикуСтоп();
     ЗВ.статус = 'свободен'; ЗВ.звонкаId = ''; ЗВ.пир = null; ЗВ.вердикт = '';
     звонокСтатус(итог ? ('ЗВОНОК: ' + итог + (причина ? ' (' + причина + ')' : '') + '.') : '');
@@ -1508,11 +1613,10 @@ const S22 = (function () {
   async function звонокСтартМедиа() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('микрофон/камера недоступны в этом браузере');
     ЗВ.поток = await navigator.mediaDevices.getUserMedia({ audio: true, video: ЗВ.канал === 'video' });
-    /* Публичный STUN (v1.24): адрес через NAT — медиа звонка пробивает дорогу
-       между устройствами. Секретов в STUN нет; TURN (симметричный NAT) —
-       надстройка ·18, честная граница. Окна одного браузера соединяются
-       host-кандидатами, как и раньше. */
-    ЗВ.pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] });
+    /* STUN — базовый путь. Краткоживущие TURN credentials приходят только
+       через runtime SG_TURN_CONFIG; окна одного браузера могут соединиться
+       host-кандидатами. Отсутствие TURN не маскируется как relay-доступность. */
+    ЗВ.pc = new RTCPeerConnection(rtcConfig22(globalThis.SG_CALL_TURN_CONFIG || globalThis.SG_TURN_CONFIG));
     ЗВ.поток.getTracks().forEach(function (т) { try { ЗВ.pc.addTrack(т, ЗВ.поток); } catch (e) {} });
     ЗВ.pc.onicecandidate = function (е) {
       проводПослать({ v: S22.PROTO, t: Date.now(), тип: 'звонок-ice', зал: код, звонкаId: ЗВ.звонкаId, от: { id: МОЙ.ид, имя: имя }, кандидат: е.candidate ? е.candidate.toJSON() : null });
@@ -1521,12 +1625,19 @@ const S22 = (function () {
       const в = $('vidRem');
       if (в && е.streams && е.streams[0]) { try { в.srcObject = е.streams[0]; в.classList.add('live'); } catch (e) {} }
     };
-    /* состояние ICE-дороги — видно человеку немедленно (не молчаливая смерть):
-       disconnected/failed — диагностика тикает сразу, не ждёт 3 с */
+    /* ICE recovery: один детерминированный peer начинает restart offer, чтобы не было glare.
+       disconnected получает grace period; failed запускает перестройку сразу. */
     ЗВ.pc.oniceconnectionstatechange = function () {
       if (!ЗВ.pc) return;
       const ст = ЗВ.pc.iceConnectionState;
-      if (ст === 'disconnected' || ст === 'failed') диагностикуТик();
+      if (ст === 'connected' || ст === 'completed') {
+        звонокICEПерезапускСброс(true);
+        диагностикуТик();
+      } else if (ст === 'disconnected' || ст === 'failed') {
+        ЗВ.удалёноУстановлено = false;
+        звонокICEПерезапускПлан(ст === 'failed' ? 0 : 4000);
+        диагностикуТик();
+      }
     };
   }
   async function звонокПозвонить(идУчаст, канал) {
@@ -1675,6 +1786,7 @@ const S22 = (function () {
     if (String(м.звонкаId || '') !== ЗВ.звонкаId) return;   /* транспорт чужого звонка не наш */
     const идОт = String((м.от && м.от.id) || '');
     if (идОт === МОЙ.ид) return;
+    if (!ЗВ.пир || идОт !== String(ЗВ.пир.id || '')) return;   /* только активный peer вправе менять SDP/ICE */
     if (тип === 'звонок-sdp') {
       const дск = м.sdp && typeof м.sdp === 'object' ? м.sdp : null;
       if (!дск) return;
@@ -1684,10 +1796,11 @@ const S22 = (function () {
       } else if (м.вид === 'answer' && (ЗВ.статус === 'звоню' || ЗВ.статус === 'разговор')) {
         /* accept едет по проводу раньше answer: к приходу ответа статус уже «разговор» */
         if (!ЗВ.pc) return;
-        try { ЗВ.pc.setRemoteDescription(дск).then(function () { ЗВ.удалёноУстановлено = true; звонокЛёдПролей(); }).catch(function (е2) { кристаллСтатус('звонок: ответ не применился — ' + ((е2 && е2.message) || е2)); }); } catch (е) {}
+        try { ЗВ.pc.setRemoteDescription(дск).then(function () { ЗВ.удалёноУстановлено = true; звонокЛёдПролей(); звонокICEПерезапускСброс(true); }).catch(function (е2) { кристаллСтатус('звонок: ответ не применился — ' + ((е2 && е2.message) || е2)); }); } catch (е) {}
       }
-    } else if (тип === 'звонок-ice' && м.кандидат) {
-      звонокЛёдДобавь(м.кандидат);
+    } else if (тип === 'звонок-ice') {
+      if (м.restartRequest) { звонокICEПерезапускПлан(0); return; }
+      if (м.кандидат) звонокЛёдДобавь(м.кандидат);
     }
   }
   /* ICE-ДИАГНОСТИКА (issue #68 п.2): живой срез разговора — раз в 3 с
@@ -2515,7 +2628,7 @@ try {
 </script>
 <script defer src="./singulyar-modules.js"></script>
 <script defer src="./singulyar-ux-engine-v9.js"></script>
-<details class="sng-подкапот" data-нет-подсказки><summary>под капот · тех-гарантии и сборка</summary><div class="тело"><b>СВЯЗЬ ·22 v1.26</b> · ядро S22 1.5.0 · слой над ·18 СОБЫТИЕ, ·19 ЧЕЛОВЕК и ·21 ОБЩЕНИЕ<br>шифрование: AES-GCM-256, ключ живёт в памяти вкладки · растяжка ключа PBKDF2-SHA-256, 600 000 итераций · отпечаток ключа (kid) спрятан внутри растяжки — не выдаёт фразу словарной атаке · сигналинг звонка шифруется паролем зала · сигналинг чата — публичные Nostr-релеи (виден только шум) · голос/видео — напрямую между устройствами (P2P) · файлы между устройствами — p2p-рой (webtorrent-маршрут, дисциплина F-005: off по умолчанию, запечатанные блобы, нейтральное имя в торенте, локальный журнал) · история — только на устройствах · <b>ядро не зависит от сети</b> · верификация: ECDSA-подпись приветствия · канон дома v1.35.0 «СТАНДАРТ»</div></details><script>
+<details class="sng-подкапот" data-нет-подсказки><summary>под капот · тех-гарантии и сборка</summary><div class="тело"><b>СВЯЗЬ ·22 v1.26</b> · ядро S22 1.5.0 · слой над ·18 СОБЫТИЕ, ·19 ЧЕЛОВЕК и ·21 ОБЩЕНИЕ<br>шифрование текста: AES-GCM-256, ключ фразы живёт в памяти вкладки · PBKDF2-SHA-256, 600 000 итераций замедляет offline-перебор, но не отменяет его · короткий код зала не является сильным секретом сигналинга · публичные Nostr-релеи видят IP подключения, время и размеры событий; payload сигналинга защищён паролем, производным от кода, без гарантии против offline-перебора · без WebCrypto межустройственный сигналинг fail-closed · голос/видео: WebRTC DTLS-SRTP, без отдельного прикладного ratchet и доказанной привязки media-ключа к ECDSA-личности · файлы: opt-in WebTorrent v1.26, трекеры видят infohash/IP, содержимое передаётся запечатанным блобом · история и открытый журнал остаются на устройстве · <b>ядро локального зала не зависит от сети</b> · верификация приветствия: ECDSA · канон дома v1.35.0 «СТАНДАРТ»</div></details><script>
 /* дом ставится в офлайн целиком — с любой двери */
 try{if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw15.js').catch(function(){});}catch(e){}
 </script>

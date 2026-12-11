@@ -103,7 +103,7 @@ function патчСтраницы(факУрл) {
 
 test('e2e ·22: приглашение ?зал=ТЕСТ1 собирает двух людей по релею (без сети и локального канала)', { timeout: 180000 }, async (t) => {
   const pw = await import('playwright').catch(() => null);
-  if (!pw || !pw.chromium) { t.skip('playwright не установлен в среде — его ставит воркфлоу «связь-e2e»'); return; }
+  assert.ok(pw && pw.chromium, 'Playwright должен быть установлен PR conformance workflow');
 
   const стенд = await поднятьСтенд((с) => console.log('  ' + с));
   const релейПорт = стенд.порт; /* релей — upgrade того же порта ('self') */
@@ -118,7 +118,7 @@ test('e2e ·22: приглашение ?зал=ТЕСТ1 собирает дву
     try { браузер = await pw.chromium.launch({ headless: true, ...(канал ? { channel: канал } : {}) }); break; }
     catch (е) { последняя = е; }
   }
-  if (!браузер) { t.skip('нет ни chromium, ни предустановленного chrome/msedge: ' + String(последняя).slice(0, 140)); return; }
+  assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для настоящего двухклиентского прогона: ' + String(последняя).slice(0, 140));
   const журналы = [];
   try {
     const окна = [];
@@ -177,6 +177,35 @@ test('e2e ·22: приглашение ?зал=ТЕСТ1 собирает дву
   } catch (е) {
     if (журналы.length) console.log('  консоли окон (ошибки):\n  ' + журналы.slice(0, 12).join('\n  '));
     throw е;
+  } finally {
+    await браузер.close().catch(() => {});
+    стенд.сервер.close();
+  }
+});
+
+test('e2e ·22: WebCrypto отсутствует — сигналинг закрывается без открытого fallback', { timeout: 90000 }, async (t) => {
+  const pw = await import('playwright').catch(() => null);
+  assert.ok(pw && pw.chromium, 'Playwright должен быть установлен PR conformance workflow');
+  const стенд = await поднятьСтенд(() => {});
+  let браузер = null, последняя = null;
+  for (const канал of [null, 'chrome', 'msedge']) {
+    try { браузер = await pw.chromium.launch({ headless: true, ...(канал ? { channel: канал } : {}) }); break; }
+    catch (е) { последняя = е; }
+  }
+  assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для проверки fail-closed: ' + String(последняя).slice(0, 140));
+  try {
+    const страница = await браузер.newPage();
+    await страница.addInitScript(патчСтраницы('ws://127.0.0.1:' + стенд.порт) + `
+      Object.defineProperty(window.crypto, 'subtle', { configurable: true, value: undefined });
+    `);
+    await страница.goto('http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html?зал=SAFE1', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await страница.locator('#btnOpen').click();
+    await страница.waitForFunction(() => {
+      const e = document.getElementById('stRelay');
+      return e && e.textContent.includes('WebCrypto недоступен');
+    }, { timeout: 30000 });
+    assert.equal(await страница.evaluate(() => (window.__wsЛог || []).length), 0, 'без WebCrypto браузер не открывает WebSocket к релею');
+    assert.equal(стенд.релей.событий(), 0, 'в релей не ушло ни одного события');
   } finally {
     await браузер.close().catch(() => {});
     стенд.сервер.close();

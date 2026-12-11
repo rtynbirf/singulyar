@@ -18,7 +18,7 @@ permissions:
 jobs:
   test-and-validate:
     name: Run Conformance Suite and Validate Bundle
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout PR code
@@ -52,6 +52,36 @@ jobs:
 
       - name: Run contour E2EE regression tests (ECDH/HKDF/SAS/AES-GCM)
         run: node --test ИНСТРУМЕНТЫ/test_contour_e2ee.mjs
+
+      - name: Set up Node.js for ·22 conformance
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install Playwright browser for ·22 two-client test
+        run: |
+          npm i --no-save playwright@1.57.0
+          npx playwright install chromium || echo "Playwright Chromium unavailable; browser test reports explicit skip"
+
+      - name: Run ·22 shipped-core channel and fallback invariants
+        run: node ИНСТРУМЕНТЫ/test_s22_logic.js
+
+      - name: Run ·22 two-client signaling and WebCrypto fail-closed tests
+        run: node --test ИНСТРУМЕНТЫ/test_приглашение_22.mjs
+
+      - name: Install coturn for ·22 relay-only media test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y coturn
+          sudo systemctl stop coturn || true
+
+      - name: Run ·22 ICE diagnostics and real TURN relay-only two-client test
+        env:
+          S22_REQUIRE_TURN: '1'
+        run: node --test ИНСТРУМЕНТЫ/test_ice_диагностика.mjs
+
+      - name: Run ·22 signaling relay failover and reload recovery
+        run: node --test ИНСТРУМЕНТЫ/test_reconnect_22.mjs
 
       - name: Run Emergent Intent Runtime and Agent Message Bridge tests
         run: |

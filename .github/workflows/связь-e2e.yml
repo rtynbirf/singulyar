@@ -10,8 +10,18 @@ name: связь-e2e — приглашение собирает людей (д�
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [rumu]
+    paths:
+      - 'СИНГУЛЯР_22_СВЯЗЬ.html'
+      - 'ИНСТРУМЕНТЫ/test_приглашение_22.mjs'
+      - 'ИНСТРУМЕНТЫ/test_s22_logic.js'
+      - 'ИНСТРУМЕНТЫ/test_ice_диагностика.mjs'
+      - 'ИНСТРУМЕНТЫ/test_reconnect_22.mjs'
+      - 'ДОКУМЕНТЫ/АРХИТЕКТУРА_22_СВЯЗЬ.md'
+      - '.github/workflows/связь-e2e.yml'
+  push:
+    branches: [rumu, work/s22-claims-alignment]
     paths:
       - 'СИНГУЛЯР_22_СВЯЗЬ.html'
       - 'СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html'
@@ -57,9 +67,15 @@ jobs:
           npx playwright install chromium || echo "браузер playwright недоступен — страж возьмёт предустановленный Chrome (channel:chrome)"
       - name: Страж криптографического контура ·53 (ECDH/HKDF/SAS/AES-GCM)
         run: node --test ИНСТРУМЕНТЫ/test_contour_e2ee.mjs
+      - name: Страж ядра каналов и fallback ·22
+        run: node ИНСТРУМЕНТЫ/test_s22_logic.js
       - name: Страж «приглашение собирает людей»
         run: node --test ИНСТРУМЕНТЫ/test_приглашение_22.mjs
-      - name: Страж ICE-диагностики (юнит + e2e звонка)
+      - name: Установить coturn для настоящего TURN relay-only испытания
+        run: sudo apt-get update && sudo apt-get install -y coturn
+      - name: Страж ICE-диагностики (юнит + двухpeer ICE restart + TURN relay-only)
+        env:
+          S22_REQUIRE_TURN: '1'
         run: node --test ИНСТРУМЕНТЫ/test_ice_диагностика.mjs
       - name: Страж reconnect/resume зала (юнит + e2e переезда)
         run: node --test ИНСТРУМЕНТЫ/test_reconnect_22.mjs
