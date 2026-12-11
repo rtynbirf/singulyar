@@ -24,6 +24,7 @@ import { readFileSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { spawn } from 'node:child_process';
 import { привинтитьФейкРелей } from './фейк-релей-nip01.mjs';
 
 const КОРЕНЬ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -168,9 +169,10 @@ function поднятьСтенд() {
   });
 }
 
-function патчСтраницы(факУрл) {
+function патчСтраницы(факУрл, turnCfg) {
   return `
     window.__wsЛог = [];
+    window.SG_TURN_CONFIG = ${JSON.stringify(turnCfg || null)};
     const МИР = {};
     window.BroadcastChannel = class {
       constructor(имя) {
@@ -285,5 +287,48 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
   } finally {
     await браузер.close().catch(() => {});
     стенд.сервер.close();
+  }
+});
+
+test('e2e TURN relay-only: два клиента звонят через локальный coturn, оба видят relay candidate', { timeout: 240000 }, async (t) => {
+  if (process.env.S22_REQUIRE_TURN !== '1') { t.skip('TURN integration запускается только в CI с S22_REQUIRE_TURN=1'); return; }
+  const pw = await import('playwright').catch(() => null);
+  assert.ok(pw && pw.chromium, 'Playwright Chromium обязателен для TURN integration');
+  const turn = spawn('turnserver', ['-n', '--listening-ip=127.0.0.1', '--relay-ip=127.0.0.1', '--listening-port=3478', '--min-port=49160', '--max-port=49200', '--lt-cred-mech', '--realm=singulyar.test', '--user=ci:ci-secret', '--no-cli', '--no-tls', '--no-dtls', '--log-file=stdout'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let turnLog = '';
+  turn.stdout.on('data', b => { turnLog += String(b).slice(-2000); });
+  turn.stderr.on('data', b => { turnLog += String(b).slice(-2000); });
+  let браузер = null, стенд = null;
+  try {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    assert.equal(turn.exitCode, null, 'coturn должен стартовать: ' + turnLog.slice(-1000));
+    стенд = await поднятьСтенд();
+    for (const канал of [null, 'chrome', 'msedge']) {
+      try { браузер = await pw.chromium.launch({ headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'], ...(канал ? { channel: канал } : {}) }); break; } catch (е) {}
+    }
+    assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для TURN e2e');
+    const cfg = { expiresAt: Date.now() + 5 * 60 * 1000, iceTransportPolicy: 'relay', iceServers: [{ urls: ['turn:127.0.0.1:3478?transport=udp'], username: 'ci', credential: 'ci-secret' }] };
+    const ссылка = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html?зал=ТЕСТ1';
+    const окна = [];
+    for (let i = 0; i < 2; i++) {
+      const контекст = await браузер.newContext();
+      const стр = await контекст.newPage();
+      стр.on('pageerror', е => console.log('  TURN pageerror окно' + i + ': ' + String(е)));
+      await стр.addInitScript(патчСтраницы('ws://127.0.0.1:' + стенд.порт, cfg));
+      await стр.goto(ссылка, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      окна.push(стр);
+    }
+    await Promise.all(окна.map(стр => стр.waitForFunction(() => { const с = document.getElementById('callList'); return !!с && с.querySelectorAll('button').length >= 2; }, { timeout: 90000 })));
+    for (const стр of окна) await стр.evaluate(() => document.querySelectorAll('details').forEach(д => { д.open = true; }));
+    await окна[0].locator('#callList button', { hasText: 'звук · ' }).first().click({ timeout: 30000 });
+    await окна[1].waitForFunction(() => /ВХОДЯЩИЙ ЗВОНОК/.test(document.getElementById('stCall')?.textContent || ''), { timeout: 45000 });
+    await окна[1].locator('#btnAccept').click({ timeout: 30000 });
+    await Promise.all(окна.map(стр => стр.waitForFunction(() => /ЗВОНОК: разговор/.test(document.getElementById('stCall')?.textContent || ''), { timeout: 60000 })));
+    await Promise.all(окна.map((стр, i) => стр.waitForFunction(() => { const d = document.getElementById('stDiag'); return d && !d.hidden && /путь: релей \\(TURN\\)/.test(d.textContent); }, { timeout: 90000 }).catch(async () => { throw new Error('окно ' + i + ' не подтвердило relay candidate: ' + await стр.locator('#stDiag').textContent().catch(() => '?')); })));
+    for (const стр of окна) assert.match(await стр.locator('#stDiag').textContent(), /путь: релей \\(TURN\\)/);
+  } finally {
+    if (браузер) await браузер.close().catch(() => {});
+    if (стенд) стенд.сервер.close();
+    turn.kill('SIGTERM');
   }
 });
