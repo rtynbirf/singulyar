@@ -225,7 +225,8 @@ function патчСтраницы(факУрл, turnCfg) {
         return nativeSetRemoteDescription.apply(this, arguments);
       }
     });
-    window.SG_TURN_CONFIG = ${JSON.stringify(turnCfg || null)};
+    window.SG_TURN_CONFIG = ${JSON.stringify(turnCfg ? { ...turnCfg, iceTransportPolicy: 'all' } : null)};
+    window.SG_CALL_TURN_CONFIG = ${JSON.stringify(turnCfg || null)};
     const МИР = {};
     window.BroadcastChannel = class {
       constructor(имя) {
