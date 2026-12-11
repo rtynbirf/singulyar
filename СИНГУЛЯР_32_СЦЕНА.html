@@ -841,7 +841,7 @@ $('btnMute').addEventListener('click', function () {
 
 /* ── режимы ───────────────────────────────────────────────────────── */
 (function () {
-  var плитки = document.querySelectorAll('[data-mode]');
+  var плитки = document.querySelectorAll('button[data-mode]');
   for (var i = 0; i < плитки.length; i++) {
     плитки[i].addEventListener('click', function () {
       for (var j = 0; j < плитки.length; j++) {
