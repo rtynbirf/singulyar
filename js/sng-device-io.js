@@ -25,7 +25,7 @@
       var text=String(compose.value||'');if(!text){$('sngBrailleStatus').textContent='Введите текст перед преобразованием.';return;}
       try{var mod=await loadBrailleModule();
         if(!mod.списокТаблиц().some(function(t){return t.id==='rus-g1';})){
-          if(!mod.registerBrailleTable({id:'rus-g1',таблица:mod.ТАБЛИЦА_RUS_G1}))throw new Error('Не удалось зарегистрировать русскую таблицу Брайля.');
+          if(!mod.registerBrailleTable({id:'rus-g1',таблица:mod.ТАБЛИЦА_RUS_G1,знакЗаглавной:[4,5]}))throw new Error('Не удалось зарегистрировать русскую таблицу Брайля.');
         }
         var result=mod.брайль({текст:text},'rus-g1');
         if(result.отказ){$('sngBrailleStatus').textContent='Преобразование отклонено: '+result.отказ;return;}
