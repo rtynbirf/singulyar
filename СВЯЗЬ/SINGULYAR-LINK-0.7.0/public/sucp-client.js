@@ -166,7 +166,7 @@ class SUCPClient {
   }
   send(o){if(this.ws?.readyState!==WebSocket.OPEN)throw new Error("Нет соединения с релеем");this.ws.send(JSON.stringify(o));}
   async onMessage(m){
-    if(m.type==="joined"){this.linkId=m.id;this.status("SUCP подключён · синхронизация");this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});await this.publishKey();return;}
+    if(m.type==="joined"){this.linkId=m.id;this.status("SUCP подключён · синхронизация");this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});await this.publishKey();await this.replayOutbox();return;}
     if(m.type==="sucp:event"){await this.receive(m.envelope,m.cursor);return;}
     if(m.type==="signal" && (m.payload?.sucpHandshake || m.payload?.sucpRtc)){
       const peer=[...this.peers.values()].find(p=>p.linkId===m.from);
@@ -609,6 +609,19 @@ class SUCPClient {
       await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;
       for(const candidate of state.iceQueue.splice(0)){try{await state.pc.addIceCandidate(candidate);}catch(error){this.status("ICE candidate rejected: "+error.message);}}
     }
+  }
+  async replayOutbox(){
+    // Outbox records are encrypted envelopes committed to IndexedDB before first send.
+    // On every LINK reconnect, replay them to the durable mailbox; event_id makes this idempotent.
+    const queued=await this.vault.getAll("outbox:");
+    if(!queued.length)return;
+    let replayed=0;
+    for(const item of queued){
+      if(!item?.envelope?.event_id)continue;
+      try{this.send({type:"sucp:publish",envelope:item.envelope});replayed++;}
+      catch(error){this.status("Офлайн-очередь сохранена ("+queued.length+"); повтор при следующем подключении: "+error.message);return;}
+    }
+    this.status("LINK восстановлен · "+replayed+" сохранённых сообщений повторно переданы в долговременный почтовый ящик; ждём подтверждений получателей");
   }
   transmitEnvelope(envelope,peer){const state=this.rtc.get(peer.device);let p2p=false;if(state?.channel?.readyState==="open"){try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));p2p=true;}catch{state.channel=null;}}
     // Always enqueue the same event at Relay: it is the offline mailbox and the deduplication authority.
