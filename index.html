@@ -899,6 +899,13 @@ if(location.hash==='#sg65doors'){ setTimeout(sg65раскрыть, 700); window.
     <span class="уд-имя">Спокойное движение<small>кристалл собран без спектакля</small></span>
     <button type="button" class="уд-вкл" id="удТихо" aria-pressed="false">выкл</button>
   </div>
+  <div class="уд-ряд">
+    <span class="уд-имя">Голосовое чтение<small>Выделите фрагмент или прочитайте страницу по запросу</small></span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button type="button" class="уд-вкл" id="удГолосЧитать" aria-label="Прочитать выделенный текст или страницу">Читать</button>
+      <button type="button" class="уд-вкл" id="удГолосСтоп" aria-label="Остановить голосовое чтение">Стоп</button>
+    </div>
+  </div>
   <p class="уд-статус" id="удСтатус" aria-live="polite"></p>
   <div class="уд-хвост">
     <button type="button" id="удСброс" class="уд-вкл" title="Забыть мой выбор на этом устройстве">Забыть</button>
@@ -1079,6 +1086,41 @@ if(location.hash==='#sg65doors'){ setTimeout(sg65раскрыть, 700); window.
     if(был) setTimeout(function(){ location.reload() }, 600);
   });
   document.addEventListener('keydown', function(e){ if((e.key==='Escape'||e.key==='Esc')&&!п.hidden) закрыть(); });
+  /* Голосовой вывод — системная возможность браузера, только по явному нажатию.
+     Сначала читается выделение; без выделения — основной текст страницы с ограничением длины.
+     Нет автоматического микрофона, сетевой отправки или фонового воспроизведения. */
+  var читать=document.getElementById('удГолосЧитать');
+  var стоп=document.getElementById('удГолосСтоп');
+  function голосСтатус(t){ if(статус) статус.textContent=t; }
+  if(читать) читать.addEventListener('click',function(){
+    var synth=window.speechSynthesis;
+    if(!synth || typeof window.SpeechSynthesisUtterance!=='function'){
+      голосСтатус('Голосовой вывод не поддерживается этим браузером. Используйте системное чтение с экрана.');
+      return;
+    }
+    var selected='';
+    try{ selected=String(window.getSelection?window.getSelection():'').trim(); }catch(e){}
+    var source=selected || (document.querySelector('main')||document.body).innerText || '';
+    source=source.replace(/\\s+/g,' ').trim();
+    if(!source){ голосСтатус('Нет текста для чтения.'); return; }
+    var clipped=source.length>3500;
+    if(clipped) source=source.slice(0,3500);
+    synth.cancel();
+    var utterance=new window.SpeechSynthesisUtterance(source);
+    utterance.lang='ru-RU';
+    utterance.rate=0.95;
+    utterance.onstart=function(){голосСтатус('Идёт чтение голосом устройства.'+(clipped?' Прочитана начальная часть текста.':''));};
+    utterance.onend=function(){голосСтатус('Чтение завершено.');};
+    utterance.onerror=function(){голосСтатус('Браузер не смог воспроизвести речь. Проверьте голосовые службы устройства.');};
+    synth.speak(utterance);
+  });
+  if(стоп) стоп.addEventListener('click',function(){
+    if(window.speechSynthesis) window.speechSynthesis.cancel();
+    голосСтатус('Голосовое чтение остановлено.');
+  });
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden && window.speechSynthesis) window.speechSynthesis.cancel();
+  });
   /* фокус-ловушка диалога (ARIA APG): Tab не убегает за панель */
   document.addEventListener('keydown', function(e){
     if(e.key!=='Tab'||п.hidden) return;
