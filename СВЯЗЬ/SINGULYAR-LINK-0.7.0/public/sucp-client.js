@@ -232,8 +232,23 @@ class SUCPClient {
       }catch{}
       return false;
     }
-    if(envelope.event_type!=="message")return false;
     const peer=this.peers.get(envelope.sender_device);
+    if(envelope.event_type==="receipt"){
+      if(!peer || !peer.verified)return false;
+      try{
+        const session=this.sessions.get(peer.device);
+        if(!session || session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для квитанции");
+        const receipt=JSON.parse(await decryptSessionRecord(session,envelope));
+        if(receipt?.kind!=="sucp-delivered-v1" || typeof receipt.event_id!=="string")throw new Error("Некорректная квитанция доставки");
+        const queued=await this.vault.get("outbox:"+receipt.event_id);
+        if(queued?.envelope?.sender_device!==this.device)throw new Error("Квитанция не относится к исходящему сообщению этого устройства");
+        await this.vault.put("receipt:"+receipt.event_id,{event_id:receipt.event_id,from:peer.device,receivedAt:Date.now()});
+        await this.vault.delete("outbox:"+receipt.event_id);
+        this.status("Получатель подтвердил сохранение сообщения · исходящая локальная очередь очищена");
+        return true;
+      }catch(error){this.status("Квитанция отклонена: "+error.message);return false;}
+    }
+    if(envelope.event_type!=="message")return false;
     if(!peer || !peer.verified){this.status("Получено сообщение от неизвестного или непроверенного ключа — отклонено");return false;}
     try{
       if(await this.vault.get("inbox:"+envelope.event_id)||await this.vault.get("message:"+envelope.event_id))return true;
@@ -260,10 +275,23 @@ class SUCPClient {
         try{this.renderMessage(peer.name,text,false);}
         catch(error){this.status("Inbox durable; message render deferred: "+error.message);}
       }
+      if(accepted==="accepted"||accepted==="duplicate"){
+        // A receipt is a separate encrypted session event and is emitted only
+        // after the receiver has durably committed inbox + replay marker.
+        try{await this.sendDeliveryReceipt(peer,envelope.event_id);}
+        catch(error){this.status("Сообщение сохранено; квитанция будет повторена при синхронизации: "+error.message);}
+      }
       return accepted==="accepted"||accepted==="duplicate";
     }catch(error){this.status("Не удалось расшифровать или сохранить: "+error.message);return false;}
   }
 
+  async sendDeliveryReceipt(peer,eventId){
+    const session=this.sessions.get(peer.device);
+    if(!session)throw new Error("Защищённая сессия недоступна");
+    const meta={...this.baseMeta("receipt"),content_type:"application/json",created_at:Date.now()};
+    const receipt=await encryptSessionRecord(session,meta,JSON.stringify({kind:"sucp-delivered-v1",event_id:eventId,accepted_at:Date.now()}));
+    this.transmitEnvelope(receipt,peer);
+  }
   async drainDeferredSignals(peer){
     if(!peer?.verified || !peer.linkId)return;
     const queued=this.deferredSignals.get(peer.linkId)||[];
