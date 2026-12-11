@@ -70,9 +70,11 @@ function createIntentEngine(options={}){
  async function execute(plan,input={}){
   if(!plan||plan.version!=='SNG-INTENT-ENGINE/1'||plan.status!=='ready')return {status:'blocked',reason:'plan-not-executable'};
   const intent=input.intent||plan.intent;
-  if(intent.eventId!==plan.intentId||intent.recipient!==plan.recipient)return {status:'blocked',reason:'intent-or-recipient-changed'};
+  if(intent.eventId!==plan.intentId||intent.recipient!==plan.recipient||JSON.stringify(intent)!==JSON.stringify(plan.intent))return {status:'blocked',reason:'intent-or-recipient-changed'};
   const adapter=input.adapter||getAdapter(plan.adapterId);
-  if(!adapter||!core.canDeliver(intent,adapter))return {status:'blocked',reason:'consent-or-adapter-preflight-failed'};
+  if(!adapter||adapter.id!==plan.adapterId)return {status:'blocked',reason:'planned-adapter-mismatch'};
+  if(!Array.isArray(adapter.supportedIntents)||!adapter.supportedIntents.includes(intent.intent)||!Array.isArray(adapter.supportedFrom)||!adapter.supportedFrom.includes(intent.content.fromModality)||!Array.isArray(adapter.supportedTo)||!adapter.supportedTo.includes(plan.representation.modality))return {status:'blocked',reason:'adapter-capability-changed'};
+  if(!core.canDeliver(intent,adapter))return {status:'blocked',reason:'consent-or-adapter-preflight-failed'};
   const result=await adapter.send({intent:copy(intent),representation:copy(plan.representation),choice:copy(plan.choice)});
   if(result&&result.status==='delivered'&&result.receipt)return {status:'delivered',receipt:result.receipt,providerResult:result};
   if(result&&['accepted','queued','sent-to-provider'].includes(result.status))return {status:'sent-to-provider',providerResult:result};
