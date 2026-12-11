@@ -1618,71 +1618,63 @@ try{if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw15.js'
 @media (max-width:480px){#sg65nav .sg65a{padding:9px 10px}}
 @media print{#sg65nav{display:none}}
 
-/* С32 · СОРАЗМЕРНОСТЬ: слова и сцена — главный фокус, фонд — рядом */
-:root{--s32-gap:clamp(10px,1.1vw,18px);--s32-radius:clamp(18px,1.7vw,28px)}
+/* С32 · финальная геометрия: пульт слева, слова в центре, фонд справа */
+:root{--s32-gap:clamp(10px,1vw,16px)}
 main.wrap{
- width:min(calc(100% - clamp(20px,3vw,56px)),1580px);
- max-width:1580px;
- grid-template-columns:minmax(0,2.15fr) minmax(290px,.92fr);
- grid-template-areas:"scene fund" "transport fund" "dock dock" "words words";
- gap:var(--s32-gap);
- align-items:stretch
+ width:min(calc(100% - clamp(20px,3vw,48px)),1580px);max-width:1580px;
+ grid-template-columns:minmax(205px,.78fr) minmax(0,2.25fr) minmax(270px,1fr);
+ grid-template-areas:"transport scene fund" "transport scene fund" "dock dock dock" "words words words";
+ gap:var(--s32-gap);align-items:stretch
 }
-#панСцена{
- grid-area:scene;min-width:0;min-height:clamp(500px,62vh,720px);
- padding:clamp(18px,2vw,30px);border-radius:var(--s32-radius);
- display:flex;flex-direction:column
-}
+#панТранспорт{grid-area:transport;align-self:stretch;min-width:0;margin:0;padding:clamp(12px,1.2vw,20px);display:flex;flex-direction:column;gap:12px}
+#панТранспорт .panel-title{font-size:clamp(16px,1.25vw,20px);margin:0 0 4px}
+#панТранспорт .control-stack{display:grid;grid-template-columns:1fr;gap:8px}
+#панТранспорт .control-btn{width:100%;min-width:0;min-height:clamp(48px,5.5vh,58px);padding:8px 12px;gap:10px;font-size:clamp(17px,1.5vw,22px)}
+#панТранспорт .control-btn span{font-size:clamp(12px,.95vw,15px)}
+#панТранспорт .volume-block{margin-top:auto;padding-top:12px}
+#панТранспорт .volume-controls{flex-wrap:wrap}
+#панТранспорт .volume-controls input{width:100%;flex-basis:100%}
+#панСцена{grid-area:scene;min-width:0;min-height:clamp(510px,68vh,760px);margin:0;padding:clamp(18px,2vw,30px);display:flex;flex-direction:column}
 #панСцена .scene-seek{width:100%;min-width:0}
 #панСцена .сцена-шапка{gap:8px 14px}
-#панСцена .слова{
- flex:1;width:100%;min-height:clamp(260px,36vh,410px);
- padding:clamp(28px,4vh,52px) clamp(8px,2vw,28px);
- display:flex;flex-direction:column;justify-content:center;align-items:center;
- gap:clamp(8px,1.4vh,16px)
-}
-#панСцена .строка{max-width:100%;overflow-wrap:anywhere}
-#панСцена .строка.прошлая,#панСцена .строка.следующая{font-size:clamp(16px,1.45vw,22px)}
-#панСцена .строка.текущая{font-size:clamp(32px,3.35vw,56px);line-height:1.2}
-#панСцена .тэп-полоса{width:100%;flex-wrap:wrap;justify-content:center;gap:8px 16px}
-#панТранспорт{grid-area:transport;min-width:0}
-#панТранспорт .лицо-пульт{grid-template-columns:repeat(3,minmax(0,1fr))}
-#панФонд{grid-area:fund;min-width:0;max-height:clamp(500px,calc(62vh + 90px),820px)}
-#панФонд .фонд-список{max-height:calc(clamp(500px,62vh,720px) - 145px)}
-#сценаНижнийБлок{grid-area:dock;min-width:0;gap:var(--s32-gap)}
-#сценаНижнийБлок .scene-dock{min-width:0}
-#сценаНижнийБлок .dock-actions{gap:8px}
-#сценаНижнийБлок button{min-width:0}
-#пультСлова{grid-area:words}
-.вкладки{gap:clamp(5px,.7vw,10px)}
-.вкладка{min-width:clamp(82px,8.5vw,130px)}
+#панСцена .слова{flex:1;width:100%;min-height:clamp(260px,38vh,430px);padding:clamp(26px,4vh,48px) clamp(6px,1.5vw,20px);display:grid;align-content:center;justify-items:center;gap:clamp(8px,1.3vh,16px)}
+#панСцена .строка{width:100%;max-width:100%;overflow-wrap:anywhere;text-align:center}
+#панСцена .строка.прошлая,#панСцена .строка.следующая{font-size:clamp(15px,1.25vw,21px)}
+#панСцена .строка.текущая{font-size:clamp(28px,2.7vw,48px);line-height:1.2}
+#панСцена .stage-actions{display:flex;justify-content:center;align-items:center;gap:clamp(12px,2vw,24px);padding:8px 0}
+#панСцена .тэп-полоса{width:100%;flex-wrap:wrap;justify-content:center;gap:8px 14px}
+#панФонд{grid-area:fund;min-width:0;max-height:none;margin:0;align-self:stretch;padding:clamp(12px,1.2vw,20px)}
+#панФонд .фонд-список{max-height:clamp(400px,65vh,700px);overflow:auto}
+#сценаНижнийБлок{grid-area:dock;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s32-gap)}
+#сценаНижнийБлок .scene-dock{min-width:0;padding:clamp(12px,1.4vw,20px)}
+#сценаНижнийБлок .dock-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#сценаНижнийБлок button{min-width:0;min-height:52px}
+#пультСлова{grid-area:words;min-width:0}
+.вкладки{gap:clamp(4px,.6vw,9px)}
+.вкладка{min-width:clamp(78px,7vw,120px)}
 @media(max-width:1050px){
- main.wrap{width:calc(100% - 28px);grid-template-columns:minmax(0,1.55fr) minmax(260px,.9fr);grid-template-areas:"scene scene" "transport fund" "dock dock" "words words";gap:12px}
- #панСцена{min-height:clamp(480px,58vh,650px)}
- #панФонд{max-height:560px}
- #панФонд .фонд-список{max-height:380px}
- #панТранспорт .лицо-пульт{grid-template-columns:repeat(3,minmax(0,1fr))}
+ main.wrap{grid-template-columns:minmax(0,1fr) minmax(260px,.85fr);grid-template-areas:"scene scene" "transport fund" "dock dock" "words words";gap:12px}
+ #панСцена{min-height:clamp(470px,60vh,650px)}
+ #панТранспорт{display:flex}
+ #панТранспорт .control-stack{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #панФонд .фонд-список{max-height:390px}
 }
 @media(max-width:680px){
  main.wrap{width:calc(100% - 20px);grid-template-columns:minmax(0,1fr);grid-template-areas:"scene" "transport" "fund" "dock" "words";gap:10px}
- #панСцена{min-height:clamp(440px,66svh,610px);padding:clamp(13px,3.5vw,20px)}
- #панСцена .слова{min-height:clamp(230px,34svh,320px);padding:24px 4px}
- #панСцена .строка.текущая{font-size:clamp(28px,7vw,42px)}
- #панТранспорт{grid-template-columns:1fr;grid-template-areas:"buttons" "seek" "volume" "advanced";padding:12px}
- #панТранспорт .лицо-пульт{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #панСцена{min-height:clamp(440px,65svh,600px);padding:14px}
+ #панСцена .слова{min-height:clamp(230px,34svh,320px);padding:22px 4px}
+ #панСцена .строка.текущая{font-size:clamp(27px,7vw,40px)}
+ #панТранспорт{padding:12px}
+ #панТранспорт .control-stack{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #панТранспорт .control-btn{justify-content:center;padding:8px 6px}
  #панФонд{max-height:none}
  #панФонд .фонд-список{max-height:min(42svh,360px)}
  #сценаНижнийБлок{grid-template-columns:1fr;gap:10px}
- #сценаНижнийБлок .scene-dock{padding:12px}
- #сценаНижнийБлок .dock-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- #сценаНижнийБлок button{width:100%;min-height:58px}
- .вкладки{width:calc(100% - 20px);gap:4px}
- .вкладка{min-width:0;flex:1;padding:9px 3px;font-size:clamp(9px,2.6vw,12px)}
+ #сценаНижнийБлок .dock-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .вкладки{width:calc(100% - 20px);top:16px;gap:3px}
+ .вкладка{min-width:0;flex:1;padding:8px 3px;font-size:clamp(9px,2.5vw,12px)}
 }
-@media(max-width:380px){
- #панСцена .строка.текущая{font-size:26px}
- #панТранспорт .лицо-пульт{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
+@media(max-width:380px){#панСцена .строка.текущая{font-size:25px}}
 
 
 </style>
