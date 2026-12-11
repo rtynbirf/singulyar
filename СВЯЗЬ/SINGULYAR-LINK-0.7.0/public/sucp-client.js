@@ -618,7 +618,7 @@ class SUCPClient {
     let replayed=0;
     for(const item of queued){
       if(!item?.envelope?.event_id)continue;
-      try{this.send({type:"sucp:publish",envelope:item.envelope});replayed++;}
+      try{this.send({type:"sucp:publish",envelope:item.envelope});replayed++;await wait(550);}
       catch(error){this.status("Офлайн-очередь сохранена ("+queued.length+"); повтор при следующем подключении: "+error.message);return;}
     }
     this.status("LINK восстановлен · "+replayed+" сохранённых сообщений повторно переданы в долговременный почтовый ящик; ждём подтверждений получателей");
