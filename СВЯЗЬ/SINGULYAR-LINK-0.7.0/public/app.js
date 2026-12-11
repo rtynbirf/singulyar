@@ -506,6 +506,51 @@ async function toggleScreenShare() {
 }
 $("btnScreen").onclick = toggleScreenShare;
 
+// Диагностика основана на фактической статистике RTCPeerConnection,
+// а не на предположениях по наличию камеры/микрофона.
+async function inspectMediaQuality() {
+  const out = [];
+  if (!S.pcs.size) {
+    $("mediaDiagnostics").textContent = "Нет активных P2P-соединений. Подключись к собеседнику и повтори проверку.";
+    return;
+  }
+  for (const [id, peer] of S.pcs) {
+    const pc = peer.pc;
+    if (pc.connectionState === "closed") continue;
+    try {
+      const stats = await pc.getStats();
+      const byId = new Map();
+      stats.forEach(r => byId.set(r.id, r));
+      let pair = null;
+      stats.forEach(r => {
+        if (r.type === "transport" && r.selectedCandidatePairId) pair = byId.get(r.selectedCandidatePairId) || pair;
+        if (r.type === "candidate-pair" && r.state === "succeeded" && (r.selected || r.nominated)) pair = r;
+      });
+      const lines = [`Собеседник ${S.peers.get(id)?.name || id}: ${pc.connectionState} / ICE ${pc.iceConnectionState}`];
+      if (pair) {
+        const local = byId.get(pair.localCandidateId), remote = byId.get(pair.remoteCandidateId);
+        lines.push(`Маршрут: ${local?.candidateType || "?"} → ${remote?.candidateType || "?"}${pair.currentRoundTripTime != null ? `; RTT ${Math.round(pair.currentRoundTripTime * 1000)} мс` : ""}`);
+        if (pair.availableOutgoingBitrate != null) lines.push(`Доступная исходящая полоса: ${(pair.availableOutgoingBitrate / 1000).toFixed(0)} кбит/с`);
+      } else lines.push("ICE candidate pair пока не выбран");
+      stats.forEach(r => {
+        if (r.type === "inbound-rtp" && !r.isRemote) {
+          const kind = r.kind || r.mediaType || "media";
+          const lost = Number(r.packetsLost || 0), received = Number(r.packetsReceived || 0);
+          const loss = received + lost ? (100 * lost / (received + lost)).toFixed(1) : "—";
+          lines.push(`Входящий ${kind}: ${kind === "video" ? (r.framesPerSecond != null ? r.framesPerSecond + " кадр/с" : "кадры") : "аудио"}; потери ${loss}%`);
+        }
+        if (r.type === "outbound-rtp" && !r.isRemote) {
+          const kind = r.kind || r.mediaType || "media";
+          lines.push(`Исходящий ${kind}: ${Math.round((r.bytesSent || 0) / 1024)} КиБ отправлено`);
+        }
+      });
+      out.push(lines.join("\n"));
+    } catch (error) { out.push(`Собеседник ${id}: статистика недоступна (${error.message})`); }
+  }
+  $("mediaDiagnostics").textContent = out.length ? out.join("\n\n") : "Нет открытых медиасоединений.";
+}
+$("btnMediaCheck").onclick = inspectMediaQuality;
+
 /* ---------- речь → текст (субтитры и мост в мессенджеры) ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function startCaptions() {
