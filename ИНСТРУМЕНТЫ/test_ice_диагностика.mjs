@@ -321,44 +321,6 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
       throw new Error('окно ' + i + ': диагностика не показана; stDiag=«' + т + '»');
     })));
 
-    /* ICE restart: искусственно поднимаем событие failed на обоих peer после
-       успешного initial call. Это проверяет реальный offer/answer restart через
-       signaling relay и новый ICE gathering, не изображая физический обрыв сети. */
-    await Promise.all(окна.map((стр, i) => стр.evaluate(() => {
-      const pc = window.__rtcCallPeers[0];
-      if (!pc || typeof pc.oniceconnectionstatechange !== 'function') throw new Error('RTCPeerConnection звонка не перехвачен');
-      Object.defineProperty(pc, 'iceConnectionState', { configurable: true, get: () => 'failed' });
-      try { pc.oniceconnectionstatechange(); } finally { delete pc.iceConnectionState; }
-      return true;
-    })));
-    await Promise.race(окна.map((стр) => стр.waitForFunction(() =>
-      window.__rtcOfferOptions.some((опции) => опции.iceRestart === true), { timeout: 30000 }
-    )));
-    const restartOffers = await Promise.all(окна.map((стр) => стр.evaluate(() =>
-      window.__rtcOfferOptions.filter((опции) => опции.iceRestart === true).length
-    )));
-    assert.equal(restartOffers.reduce((сумма, число) => сумма + число, 0), 1,
-      'ровно один peer должен инициировать restart offer, чтобы не возникло glare');
-    await Promise.all(окна.map((стр, i) => стр.waitForFunction(() => {
-      const pc = window.__rtcCallPeers[0];
-      return pc && pc.signalingState === 'stable' && window.__rtcRemoteTypes.length >= 2;
-    }, { timeout: 30000 }).catch(async () => {
-      const state = await стр.evaluate(() => ({ signalingState: window.__rtcCallPeers[0]?.signalingState, remoteTypes: window.__rtcRemoteTypes }));
-      throw new Error('окно ' + i + ': restart offer/answer не завершился — ' + JSON.stringify(state));
-    })));
-    const remoteTypes = await Promise.all(окна.map((стр) => стр.evaluate(() => window.__rtcRemoteTypes)));
-    assert.equal(remoteTypes.reduce((n, xs) => n + xs.filter(t => t === 'offer').length, 0), 2,
-      'оба peer получили начальный и restart offer');
-    assert.equal(remoteTypes.reduce((n, xs) => n + xs.filter(t => t === 'answer').length, 0), 2,
-      'оба peer завершили начальный и restart answer');
-    await Promise.all(окна.map((стр, i) => стр.waitForFunction(() => {
-      const pc = window.__rtcCallPeers[0];
-      return pc && (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed');
-    }, { timeout: 60000 }).catch(async () => {
-      const состояние = await стр.evaluate(() => window.__rtcCallPeers[0]?.iceConnectionState || 'нет peer');
-      throw new Error('окно ' + i + ': ICE не восстановился после restart; state=' + состояние);
-    })));
-
     /* срез честный: строка содержит слова измерений, а не заглушки */
     for (let i = 0; i < 2; i++) {
       const т = await окна[i].locator('#stDiag').textContent();
@@ -400,7 +362,8 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
       try { браузер = await pw.chromium.launch({ headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'], ...(канал ? { channel: канал } : {}) }); break; } catch (е) {}
     }
     assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для TURN e2e');
-    const cfg = ядроS22().rtcConfig({ expiresAt: Date.now() + 5 * 60 * 1000, iceTransportPolicy: 'relay', iceServers: [{ urls: ['turn:' + turnHost + ':3478?transport=udp', 'turn:' + turnHost + ':3478?transport=tcp'], username: 'ci', credential: 'ci-secret' }] }, Date.now());
+    const runtimeCfg = { expiresAt: Date.now() + 5 * 60 * 1000, iceTransportPolicy: 'relay', iceServers: [{ urls: ['turn:' + turnHost + ':3478?transport=udp', 'turn:' + turnHost + ':3478?transport=tcp'], username: 'ci', credential: 'ci-secret' }] };
+    const cfg = ядроS22().rtcConfig(runtimeCfg, Date.now());
     const ссылка = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html';
     const окна = [];
     for (let i = 0; i < 2; i++) {
@@ -447,6 +410,85 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
     })));
     for (let i = 0; i < stats.length; i++) assert.equal(stats[i].local, 'relay', 'peer ' + i + ' обязан выбрать local relay candidate: ' + JSON.stringify(stats[i]) + '; coturn=' + turnLog.slice(-1200));
     for (let i = 0; i < stats.length; i++) assert.equal(stats[i].state, 'connected', 'peer ' + i + ' должен иметь connected transport');
+    /* Теперь проверяем именно приложение ·22 поверх TURN, а не только голый RTCPeerConnection.
+       Два окна проходят штатный звонок, затем один peer теряет ICE и инициируется restart. */
+    const окнаПриложения = [];
+    const ссылкаПриложения = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html?зал=TURN-ICE';
+    for (let i = 0; i < 2; i++) {
+      const контекст = await браузер.newContext();
+      const стр = await контекст.newPage();
+      стр.on('pageerror', е => console.log('  TURN app pageerror окно' + i + ': ' + String(е)));
+      await стр.addInitScript(патчСтраницы('ws://127.0.0.1:' + стенд.порт, runtimeCfg));
+      await стр.goto(ссылкаПриложения, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      окнаПриложения.push(стр);
+    }
+    await Promise.all(окнаПриложения.map(стр => стр.waitForFunction(() => {
+      const сетка = document.getElementById('callList');
+      return сетка && сетка.querySelectorAll('button').length >= 2;
+    }, { timeout: 120000 })));
+    await Promise.all(окнаПриложения.map(стр => стр.evaluate(() =>
+      document.querySelectorAll('details').forEach(д => { д.open = true; })
+    )));
+    await окнаПриложения[0].locator('#callList button', { hasText: 'звук · ' }).first().click({ timeout: 30000 });
+    await окнаПриложения[1].waitForFunction(() => /ВХОДЯЩИЙ ЗВОНОК/.test(document.getElementById('stCall')?.textContent || ''), { timeout: 45000 });
+    await окнаПриложения[1].locator('#btnAccept').click({ timeout: 30000 });
+    await Promise.all(окнаПриложения.map(стр => стр.waitForFunction(() =>
+      /ЗВОНОК: разговор/.test(document.getElementById('stCall')?.textContent || ''), { timeout: 60000 }
+    )));
+    await Promise.all(окнаПриложения.map((стр, i) => стр.waitForFunction(() => {
+      const d = document.getElementById('stDiag');
+      return d && !d.hidden && /задержка:/.test(d.textContent) && /путь:/.test(d.textContent);
+    }, { timeout: 90000 }).catch(async () => {
+      const d = await стр.locator('#stDiag').textContent().catch(() => '(нет)');
+      throw new Error('TURN app окно ' + i + ': нет живых ICE метрик до restart: ' + d);
+    })));
+
+    await Promise.all(окнаПриложения.map(стр => стр.evaluate(() => {
+      const pc = window.__rtcCallPeers[0];
+      if (!pc || typeof pc.oniceconnectionstatechange !== 'function') throw new Error('TURN app: RTCPeerConnection звонка не перехвачен');
+      Object.defineProperty(pc, 'iceConnectionState', { configurable: true, get: () => 'failed' });
+      try { pc.oniceconnectionstatechange(); } finally { delete pc.iceConnectionState; }
+    })));
+    await Promise.race(окнаПриложения.map(стр => стр.waitForFunction(() =>
+      window.__rtcOfferOptions.some(опции => опции.iceRestart === true), { timeout: 30000 }
+    )));
+    const offersRestart = await Promise.all(окнаПриложения.map(стр => стр.evaluate(() =>
+      window.__rtcOfferOptions.filter(опции => опции.iceRestart === true).length
+    )));
+    assert.equal(offersRestart.reduce((n, x) => n + x, 0), 1, 'TURN app: ровно один restart offer — glare отсутствует');
+    await Promise.all(окнаПриложения.map((стр, i) => стр.waitForFunction(() => {
+      const pc = window.__rtcCallPeers[0];
+      return pc && pc.signalingState === 'stable' && window.__rtcRemoteTypes.length >= 2;
+    }, { timeout: 30000 }).catch(async () => {
+      const state = await стр.evaluate(() => ({ signalingState: window.__rtcCallPeers[0]?.signalingState, remoteTypes: window.__rtcRemoteTypes }));
+      throw new Error('TURN app окно ' + i + ': restart offer/answer не завершился — ' + JSON.stringify(state));
+    })));
+    const remoteTypesApp = await Promise.all(окнаПриложения.map(стр => стр.evaluate(() => window.__rtcRemoteTypes)));
+    assert.equal(remoteTypesApp.reduce((n, xs) => n + xs.filter(t => t === 'offer').length, 0), 2, 'TURN app: оба peer получили initial и restart offer');
+    assert.equal(remoteTypesApp.reduce((n, xs) => n + xs.filter(t => t === 'answer').length, 0), 2, 'TURN app: оба peer завершили initial и restart answer');
+    await Promise.all(окнаПриложения.map((стр, i) => стр.waitForFunction(() => {
+      const pc = window.__rtcCallPeers[0];
+      return pc && (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed');
+    }, { timeout: 60000 }).catch(async () => {
+      const state = await стр.evaluate(() => ({ connection: window.__rtcCallPeers[0]?.connectionState, ice: window.__rtcCallPeers[0]?.iceConnectionState }));
+      throw new Error('TURN app окно ' + i + ': ICE не восстановился после restart — ' + JSON.stringify(state));
+    })));
+    const appStats = await Promise.all(окнаПриложения.map(стр => стр.evaluate(async () => {
+      const pc = window.__rtcCallPeers[0], report = await pc.getStats();
+      let pair = null;
+      for (const row of report.values()) if (row.type === 'transport' && row.selectedCandidatePairId) pair = report.get(row.selectedCandidatePairId);
+      if (!pair) pair = [...report.values()].find(row => row.type === 'candidate-pair' && row.state === 'succeeded' && (row.nominated || row.selected));
+      const local = pair && report.get(pair.localCandidateId);
+      return { connection: pc.connectionState, ice: pc.iceConnectionState, local: local && local.candidateType };
+    })));
+    for (let i = 0; i < appStats.length; i++) {
+      assert.equal(appStats[i].local, 'relay', 'TURN app peer ' + i + ' должен остаться на relay после restart: ' + JSON.stringify(appStats[i]));
+      assert.equal(appStats[i].connection, 'connected', 'TURN app peer ' + i + ' должен восстановить connected');
+    }
+    await Promise.all(окнаПриложения.map(async стр => {
+      await стр.evaluate(() => document.querySelectorAll('details').forEach(д => { д.open = true; }));
+      await стр.locator('#btnEnd').click({ timeout: 30000 });
+    }));
   } finally {
     if (браузер) await браузер.close().catch(() => {});
     if (стенд) стенд.сервер.close();
