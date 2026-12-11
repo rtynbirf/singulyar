@@ -108,6 +108,30 @@
     $('sngSpeak').addEventListener('click',speak);
     $('sngStop').addEventListener('click',stopSpeech);
     $('sngHaptic').addEventListener('click',vibrate);
+    var aacStorageKey='singulyar.aac.phrases.v1';
+    var aacList=$('sngAacPhrases'), aacCategory=$('sngAacCategory'), aacNewText=$('sngAacNewText'), aacAdd=$('sngAacAdd');
+    function readCustomAac(){
+      try{var value=JSON.parse(root.localStorage.getItem(aacStorageKey)||'[]');return Array.isArray(value)?value.filter(function(x){return x&&typeof x.text==='string'&&typeof x.category==='string';}).slice(0,100):[];}catch(e){return [];}
+    }
+    function renderCustomAac(){
+      if(!aacList)return;
+      aacList.textContent='';
+      var category=aacCategory?aacCategory.value:'all';
+      readCustomAac().filter(function(x){return category==='all'||x.category===category;}).forEach(function(item,index){
+        var button=document.createElement('button');button.type='button';button.textContent=item.text;button.setAttribute('data-custom-aac','');button.addEventListener('click',function(){compose.value=item.text;present();announce('Ваша фраза добавлена. Проверьте текст перед использованием.');compose.focus();});aacList.appendChild(button);
+      });
+      if(!aacList.children.length){var empty=document.createElement('p');empty.className='device-note';empty.textContent='В этой категории пока нет личных фраз.';aacList.appendChild(empty);}
+    }
+    if(aacCategory)aacCategory.addEventListener('change',renderCustomAac);
+    if(aacAdd)aacAdd.addEventListener('click',function(){
+      var text=String(aacNewText&&aacNewText.value||'').trim();
+      if(!text){announce('Введите фразу перед сохранением.');if(aacNewText)aacNewText.focus();return;}
+      var items=readCustomAac();if(items.length>=100){announce('Достигнут предел: 100 личных фраз.');return;}
+      items.push({text:text,category:aacCategory&&aacCategory.value!=='all'?aacCategory.value:'daily'});
+      try{root.localStorage.setItem(aacStorageKey,JSON.stringify(items));aacNewText.value='';renderCustomAac();announce('Личная фраза сохранена только на этом устройстве.');}
+      catch(e){announce('Не удалось сохранить фразу локально. Проверьте настройки хранилища браузера.');}
+    });
+    renderCustomAac();
     panel.querySelectorAll('[data-aac]').forEach(function(button){
       button.addEventListener('click',function(){
         compose.value=button.getAttribute('data-aac')||'';
@@ -204,7 +228,8 @@
     if($('sngPeerOffer'))$('sngPeerOffer').addEventListener('click',peerOffer);
     if($('sngPeerAnswer'))$('sngPeerAnswer').addEventListener('click',peerAnswer);
     if($('sngPeerApply'))$('sngPeerApply').addEventListener('click',peerApply);
-    if(peerVerified)peerVerified.addEventListener('change',peerRefreshSend);\n    if(peerExpected)peerExpected.addEventListener('input',peerRefreshSend);
+    if(peerVerified)peerVerified.addEventListener('change',peerRefreshSend);
+    if(peerExpected)peerExpected.addEventListener('input',peerRefreshSend);
     if($('sngPeerClose'))$('sngPeerClose').addEventListener('click',function(){
       if(peerPC)peerPC.close();peerPC=null;peerChannel=null;peerVerified.checked=false;if(peerExpected)peerExpected.value='';peerRefreshSend();if(peerFingerprint)peerFingerprint.textContent='Соединение завершено.';peerSay('Не подключено.');
     });
