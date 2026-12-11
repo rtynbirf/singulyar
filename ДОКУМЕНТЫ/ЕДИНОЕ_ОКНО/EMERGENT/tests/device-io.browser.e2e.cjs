@@ -39,7 +39,17 @@ const server=http.createServer((req,res)=>{
   await page.keyboard.press('Enter');
   assert.ok((await page.locator('#sngCompose').inputValue()).length>0);
   assert.ok((await page.locator('#sngAccessibleOutput').innerText()).length>0);
-  console.log('PASS AAC phrase is keyboard-operable and presented locally');
+  await page.locator('#sngAacCategory').selectOption('needs');
+  await page.locator('#sngAacNewText').fill('Мне нужна вода.');
+  await page.locator('#sngAacAdd').click();
+  assert.equal(await page.locator('#sngAacPhrases button').count(),1);
+  await page.locator('#sngAacPhrases button').click();
+  assert.equal(await page.locator('#sngCompose').inputValue(),'Мне нужна вода.');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>!!window.SingulyarDeviceIO);
+  await page.locator('#sngAacCategory').selectOption('needs');
+  assert.equal(await page.locator('#sngAacPhrases button').count(),1,'personal AAC phrase persists locally');
+  console.log('PASS AAC keyboard use, category filtering, personal phrase save and local persistence');
   await page.locator('[data-output="braille"]').click();
   await page.locator('#sngCompose').fill('Проверка Брайль-совместимого текста');
   await page.locator('#sngShowMessage').click();
