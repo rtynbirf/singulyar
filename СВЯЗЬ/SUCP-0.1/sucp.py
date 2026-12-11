@@ -42,7 +42,7 @@ def _int_or_none(v: Any) -> Optional[int]:
     if isinstance(v, bool):
         return None
     if isinstance(v, int):
-        return v
+        return v if abs(v) < 2 ** 53 else None
     if isinstance(v, float) and v.is_integer() and abs(v) < 2 ** 53:
         return int(v)
     return None
@@ -260,7 +260,10 @@ def canonical_json(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int) and not isinstance(value, bool):
-        return str(value)
+        n = _int_or_none(value)
+        if n is None:
+            raise ValueError("non-safe integers are outside the JS-compatible profile 0.1")
+        return str(n)
     if isinstance(value, float):
         n = _int_or_none(value)
         if n is None:

@@ -10,7 +10,12 @@ fn string(v:&Value,min:usize,max:usize,pattern:bool)->Result<(), &'static str>{
  Ok(())
 }
 fn integer(v:&Value)->Result<i128,&'static str>{
- if let Some(n)=v.as_i64(){Ok(n as i128)}else if let Some(n)=v.as_u64(){Ok(n as i128)}else{reason("REJECT_TYPE")}
+ let n=if let Some(n)=v.as_i64(){n as i128}
+ else if let Some(n)=v.as_u64(){n as i128}
+ else if let Some(n)=v.as_f64(){
+  if n.is_finite()&&n.fract()==0.0&&n.abs()<9_007_199_254_740_992.0{n as i128}else{return reason("REJECT_TYPE")}
+ }else{return reason("REJECT_TYPE")};
+ if n<=-(1i128<<53)||n>=(1i128<<53){reason("REJECT_TYPE")}else{Ok(n)}
 }
 fn keys(m:&Map<String,Value>,allowed:&[&str])->Result<(), &'static str>{
  if m.keys().any(|k|!allowed.contains(&k.as_str())){reason("REJECT_UNKNOWN_FIELD")}else{Ok(())}
@@ -50,7 +55,14 @@ pub fn accept(v:&Value,policy:&[&str])->Result<(), &'static str>{validate(v)?;le
 pub fn canonical(v:&Value)->Result<String,&'static str>{
  match v{
  Value::Null=>Ok("null".into()),Value::Bool(b)=>Ok(b.to_string()),
- Value::Number(n)=>{if let Some(i)=n.as_i64(){Ok(i.to_string())}else if let Some(u)=n.as_u64(){Ok(u.to_string())}else{reason("REJECT_TYPE")}},
+ Value::Number(n)=>{
+  let i=if let Some(i)=n.as_i64(){i as i128}
+  else if let Some(u)=n.as_u64(){u as i128}
+  else if let Some(f)=n.as_f64(){
+   if f.is_finite()&&f.fract()==0.0&&f.abs()<9_007_199_254_740_992.0{f as i128}else{return reason("REJECT_TYPE")}
+  }else{return reason("REJECT_TYPE")};
+  if i<=-(1i128<<53)||i>=(1i128<<53){reason("REJECT_TYPE")}else{Ok(i.to_string())}
+ },
  Value::String(s)=>serde_json::to_string(s).map_err(|_|"REJECT_MALFORMED_JSON"),
  Value::Array(a)=>Ok(format!("[{}]",a.iter().map(canonical).collect::<Result<Vec<_>,_>>()?.join(","))),
  Value::Object(m)=>{let mut ks=m.keys().collect::<Vec<_>>();ks.sort_by(|a,b|a.encode_utf16().cmp(b.encode_utf16()));let mut out=Vec::new();for k in ks{out.push(format!("{}:{}",serde_json::to_string(k).map_err(|_|"REJECT_MALFORMED_JSON")?,canonical(&m[k])?));}Ok(format!("{{{}}}",out.join(",")))}
