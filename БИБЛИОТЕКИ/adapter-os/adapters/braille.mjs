@@ -120,7 +120,7 @@ export const ТАБЛИЦА_RUS_G1 = Object.freeze({
 // структурно; весов нет — пин не нужен.
 // ---------------------------------------------------------------------------
 const ledger = new Map();
-ledger.set('latin-g1', { имя: 'braille/latin-g1', таблица: ТАБЛИЦА_LATIN_G1, встроенная: true });
+ledger.set('latin-g1', { имя: 'braille/latin-g1', таблица: ТАБЛИЦА_LATIN_G1, знакЗаглавной: ЗНАК_ЗАГЛАВНОЙ, встроенная: true });
 
 // ВАЛИДАЦИЯ ТАБЛИЦЫ. Строгая, структурная: каждый ключ — ровно один символ,
 // каждая точка — целое 1..8 без дубликатов; пробел и перевод строки таблицей
@@ -162,15 +162,16 @@ export function валидироватьТаблицу(таблица) {
 // ledger; дубликат id — false.
 export function registerBrailleTable(описание) {
   if (!описание || typeof описание !== 'object' || Array.isArray(описание)) return false;
-  const { id, таблица } = описание;
+  const { id, таблица, знакЗаглавной = ЗНАК_ЗАГЛАВНОЙ } = описание;
   if (!id || typeof id !== 'string' || !ПАТТЕРН_ID.test(id)) return false;
   if (ledger.has(id)) return false; // дубликат id — честный false
   const проверка = валидироватьТаблицу(таблица);
   if (!проверка.ok) return false;
+  if (!Array.isArray(знакЗаглавной) || знакЗаглавной.length === 0 || знакЗаглавной.some((p) => !Number.isInteger(p) || p < 1 || p > 8) || new Set(знакЗаглавной).size !== знакЗаглавной.length) return false;
   // Копия: вход владельца не шарится (мутация после регистрации не меняет дом).
   const копия = {};
   for (const ключ of Object.keys(таблица)) копия[ключ] = [...таблица[ключ]];
-  ledger.set(id, { имя: `braille/${id}`, таблица: копия, встроенная: false });
+  ledger.set(id, { имя: `braille/${id}`, таблица: копия, знакЗаглавной: [...знакЗаглавной], встроенная: false });
   return true;
 }
 
@@ -280,7 +281,7 @@ export function брайль(задание, idТаблицы) {
     }
     const нижний = символ.toLowerCase();
     if (нижний !== символ && Object.prototype.hasOwnProperty.call(запись.таблица, нижний)) {
-      итог.push(ячейка(ЗНАК_ЗАГЛАВНОЙ));
+      итог.push(ячейка(запись.знакЗаглавной || ЗНАК_ЗАГЛАВНОЙ));
       знаков_заглавных += 1;
       итог.push(ячейка(запись.таблица[нижний]));
       continue;
