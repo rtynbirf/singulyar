@@ -200,7 +200,12 @@ class SUCPClient {
   }
   async receive(envelope,cursor){
     if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return false;
-    if(this.seenEvents.has(envelope.event_id)||await this.vault.get("inbox:"+envelope.event_id)||await this.vault.get("message:"+envelope.event_id))return true;
+    if(this.seenEvents.has(envelope.event_id))return true;
+    if(envelope.event_type==="message" && (await this.vault.get("inbox:"+envelope.event_id)||await this.vault.get("message:"+envelope.event_id))){
+      const priorPeer=this.peers.get(envelope.sender_device);
+      if(priorPeer?.verified)try{await this.sendDeliveryReceipt(priorPeer,envelope.event_id);}catch{}
+      return true;
+    }
     if(envelope.event_type==="key-package"){
       try{
         const pkg=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
