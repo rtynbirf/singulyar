@@ -266,7 +266,10 @@ html.уд-тихо{scroll-behavior:auto}
       <a href="СИНГУЛЯР_22_СВЯЗЬ.html">Связь</a>
     </div>
     <a class="home-access" href="#двериНаверх">Все направления <span aria-hidden="true">↓</span></a>
+    <button type="button" id="sngInstallButton" class="home-access" hidden>Установить СИНГУЛЯР</button>
+    <a class="home-access" href="./ИНСТРУКЦИЯ_УСТАНОВКИ.html">Как установить</a>
   </nav>
+  <p id="sngInstallStatus" role="status" aria-live="polite" class="тихо-подсказка" hidden></p>
   <!-- Такт v1.53.0 «ДОМ ПОЛОН» (вопрос владельца: «ТАМ СКОЛЬКО ПО ФАКТУ ДВЕРЕЙ? ГДЕ
        КВАРТИРНИК? ГДЕ ДРУГИЕ ДВЕРИ?»): 7 живых страниц вошли дверями ·57–·63 — КВАРТИРНИК,
        ЛАКОРНИЯ, МЕТА-МЕГА, КАРТА КАНАЛОВ, ЛАДОМ v0.1, ЛАДОМ v0.2, ПРОГОН ЯДРА; дом —
@@ -508,6 +511,56 @@ html.уд-тихо{scroll-behavior:auto}
   })();
   </script>
 <script>
+/* УСТАНОВКА СИНГУЛЯРА: используем нативный install prompt, если браузер его предоставляет.
+   На iOS и неподдерживаемых браузерах оставляем прямую инструкцию — без ложного обещания. */
+(function(){
+  var btn=document.getElementById('sngInstallButton');
+  var status=document.getElementById('sngInstallStatus');
+  if(!btn||!status) return;
+  var promptEvent=null;
+  var standalone=false;
+  try{
+    standalone=window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true;
+  }catch(e){}
+  if(standalone){
+    status.hidden=false;
+    status.textContent='СИНГУЛЯР уже установлен на этом устройстве.';
+    return;
+  }
+  window.addEventListener('beforeinstallprompt',function(e){
+    e.preventDefault();
+    promptEvent=e;
+    btn.hidden=false;
+    status.hidden=false;
+    status.textContent='Можно установить СИНГУЛЯР как приложение на это устройство.';
+  });
+  btn.addEventListener('click',async function(){
+    if(!promptEvent){
+      status.hidden=false;
+      status.textContent='Откройте меню браузера и выберите «Установить приложение» или «Добавить на экран Домой». Подробная инструкция — по ссылке «Как установить».';
+      return;
+    }
+    btn.disabled=true;
+    try{
+      promptEvent.prompt();
+      var choice=await promptEvent.userChoice;
+      status.textContent=choice&&choice.outcome==='accepted'
+        ?'Запрос установки принят браузером. Завершите установку в системном окне.'
+        :'Установка пока не выполнена. Вы можете повторить её позже.';
+    }catch(err){
+      status.textContent='Браузер не завершил установку. Используйте инструкцию установки.';
+    }finally{
+      promptEvent=null;
+      btn.disabled=false;
+      btn.hidden=true;
+    }
+  });
+  window.addEventListener('appinstalled',function(){
+    status.hidden=false;
+    status.textContent='СИНГУЛЯР установлен. Теперь его можно запускать с главного экрана устройства.';
+    btn.hidden=true;
+  });
+})();
 /* PWA: регистрация только при хостинге; на file:// офлайн и так полный */
 try{
   var h = location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
