@@ -109,6 +109,37 @@
     $('sngStop').addEventListener('click',stopSpeech);
     $('sngHaptic').addEventListener('click',vibrate);
     var aacStorageKey='singulyar.aac.phrases.v1';
+    var aacSequence=[], aacSelectedPhrase='';
+    var aacSequenceView=$('sngAacSequence');
+    function renderAacSequence(){
+      if(!aacSequenceView)return;
+      aacSequenceView.textContent='';
+      aacSequence.forEach(function(value,index){
+        var item=document.createElement('li');item.textContent=(index+1)+'. '+value;
+        item.setAttribute('aria-current',index===aacSequence.length-1?'true':'false');
+        aacSequenceView.appendChild(item);
+      });
+    }
+    function moveAacSequence(delta){
+      var index=aacSequence.length-1,target=index+delta;
+      if(index<0||target<0||target>=aacSequence.length)return;
+      var item=aacSequence.splice(index,1)[0];aacSequence.splice(target,0,item);renderAacSequence();
+    }
+    function addAacSequencePhrase(value){
+      value=String(value||'').trim();
+      if(!value||aacSequence.length>=12)return;
+      aacSelectedPhrase=value;aacSequence.push(value);renderAacSequence();
+    }
+    $('sngAacSequenceAdd').addEventListener('click',function(){addAacSequencePhrase(aacSelectedPhrase||compose.value);});
+    $('sngAacSequenceUp').addEventListener('click',function(){moveAacSequence(-1);});
+    $('sngAacSequenceDown').addEventListener('click',function(){moveAacSequence(1);});
+    $('sngAacSequenceRemove').addEventListener('click',function(){if(aacSequence.length){aacSequence.pop();renderAacSequence();}});
+    $('sngAacSequenceClear').addEventListener('click',function(){aacSequence=[];renderAacSequence();});
+    $('sngAacSequenceUse').addEventListener('click',function(){
+      if(!aacSequence.length){announce('Сначала добавьте фразы в последовательность.');return;}
+      compose.value=aacSequence.join(' ');present();announce('Последовательность подготовлена. Проверьте сообщение перед отправкой.');compose.focus();
+    });
+
     var aacList=$('sngAacPhrases'), aacCategory=$('sngAacCategory'), aacNewText=$('sngAacNewText'), aacAdd=$('sngAacAdd');
     function readCustomAac(){
       try{var value=JSON.parse(root.localStorage.getItem(aacStorageKey)||'[]');return Array.isArray(value)?value.filter(function(x){return x&&typeof x.text==='string'&&typeof x.category==='string';}).slice(0,100):[];}catch(e){return [];}
@@ -118,7 +149,7 @@
       aacList.textContent='';
       var category=aacCategory?aacCategory.value:'all';
       readCustomAac().filter(function(x){return category==='all'||x.category===category;}).forEach(function(item,index){
-        var button=document.createElement('button');button.type='button';button.textContent=item.text;button.setAttribute('data-custom-aac','');button.addEventListener('click',function(){compose.value=item.text;present();announce('Ваша фраза добавлена. Проверьте текст перед использованием.');compose.focus();});aacList.appendChild(button);
+        var button=document.createElement('button');button.type='button';button.textContent=item.text;button.setAttribute('data-custom-aac','');button.addEventListener('click',function(){aacSelectedPhrase=item.text;compose.value=item.text;present();announce('Ваша фраза выбрана. Можно добавить её в последовательность.');compose.focus();});aacList.appendChild(button);
       });
       if(!aacList.children.length){var empty=document.createElement('p');empty.className='device-note';empty.textContent='В этой категории пока нет личных фраз.';aacList.appendChild(empty);}
     }
@@ -134,7 +165,8 @@
     renderCustomAac();
     panel.querySelectorAll('[data-aac]').forEach(function(button){
       button.addEventListener('click',function(){
-        compose.value=button.getAttribute('data-aac')||'';
+        aacSelectedPhrase=button.getAttribute('data-aac')||'';
+        compose.value=aacSelectedPhrase;
         present();
         announce('Фраза добавлена в сообщение. При необходимости отредактируйте её и выберите способ представления.');
         compose.focus();
