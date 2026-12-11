@@ -424,7 +424,7 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
     /* Теперь проверяем именно приложение ·22 поверх TURN, а не только голый RTCPeerConnection.
        Два окна проходят штатный звонок, затем один peer теряет ICE и инициируется restart. */
     const окнаПриложения = [];
-    const ссылкаПриложения = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html?зал=TURNICE';
+    const ссылкаПриложения = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html?зал=TURN1';
     for (let i = 0; i < 2; i++) {
       const контекст = await браузер.newContext();
       const стр = await контекст.newPage();
@@ -439,7 +439,7 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
       await стр.waitForFunction(() => {
         const поле = document.getElementById('inCode');
         const кнопка = document.getElementById('btnOpen');
-        return поле && поле.value === 'TURNICE' && кнопка && !кнопка.disabled;
+        return поле && поле.value === 'TURN1' && кнопка && !кнопка.disabled;
       }, { timeout: 30000 }).catch(async () => {
         const состояние = await стр.evaluate(() => ({
           code: document.getElementById('inCode')?.value,
