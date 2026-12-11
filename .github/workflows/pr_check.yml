@@ -53,6 +53,22 @@ jobs:
       - name: Run contour E2EE regression tests (ECDH/HKDF/SAS/AES-GCM)
         run: node --test ИНСТРУМЕНТЫ/test_contour_e2ee.mjs
 
+      - name: Set up Node.js for ·22 conformance
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install Playwright browser for ·22 two-client test
+        run: |
+          npm i --no-save playwright@1.57.0
+          npx playwright install chromium || echo "Playwright Chromium unavailable; browser test reports explicit skip"
+
+      - name: Run ·22 shipped-core channel and fallback invariants
+        run: node ИНСТРУМЕНТЫ/test_s22_logic.js
+
+      - name: Run ·22 two-client signaling and WebCrypto fail-closed tests
+        run: node --test ИНСТРУМЕНТЫ/test_приглашение_22.mjs
+
       - name: Run Emergent Intent Runtime and Agent Message Bridge tests
         run: |
           cd "БИБЛИОТЕКИ/рантайм-намерений"
