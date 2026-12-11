@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Curated, versioned source register for human-centred design, accessibility and inclusive communication in SINGULYAR.",
+  "reviewedOn": "2026-12-11",
+  "sources": [
+    {
+      "id": "wcag-22",
+      "title": "Web Content Accessibility Guidelines (WCAG) 2.2",
+      "publisher": "W3C",
+      "url": "https://www.w3.org/TR/WCAG22/",
+      "kind": "normative-standard",
+      "use": ["perceivable", "operable", "understandable", "robust", "web-and-mobile-accessibility"],
+      "implementationRule": "Use WCAG 2.2 Level AA as the web-interface conformance target; verify each applicable success criterion rather than claiming conformance from an automated scan."
+    },
+    {
+      "id": "etsi-en-301-549-v4-1-1",
+      "title": "EN 301 549 V4.1.1 (2026-09): Accessibility requirements for ICT products and services",
+      "publisher": "ETSI",
+      "url": "https://www.etsi.org/deliver/etsi_en/301500_301599/301549/04.01.01_60/en_301549v040101p.pdf",
+      "kind": "european-technical-standard",
+      "use": ["web", "software", "documents", "assistive-technology-interoperability", "functional-performance"],
+      "implementationRule": "Use the current technical edition as a product-design reference; check the currently harmonised edition and applicable law separately before making legal-conformity claims."
+    },
+    {
+      "id": "iso-9241-210",
+      "title": "ISO 9241-210:2019 — Human-centred design for interactive systems",
+      "publisher": "ISO",
+      "url": "https://www.iso.org/standard/77520.html",
+      "kind": "human-centred-design-standard",
+      "use": ["context-of-use", "user-involvement", "iteration", "usability-evaluation"],
+      "implementationRule": "Base product decisions on explicit context of use, user involvement, iterative design and evaluation; do not treat a design review as a substitute for user testing."
+    },
+    {
+      "id": "wai-aria-apg",
+      "title": "ARIA Authoring Practices Guide",
+      "publisher": "W3C WAI",
+      "url": "https://www.w3.org/WAI/ARIA/apg/",
+      "kind": "implementation-guidance",
+      "use": ["keyboard-interaction", "roles-states-properties", "accessible-components", "screen-readers"],
+      "implementationRule": "Prefer native HTML semantics; when custom widgets are necessary, follow a documented APG pattern including keyboard behavior, names, roles and states."
+    },
+    {
+      "id": "wai-cognitive",
+      "title": "Cognitive Accessibility at W3C",
+      "publisher": "W3C WAI",
+      "url": "https://www.w3.org/WAI/cognitive/",
+      "kind": "supplemental-guidance",
+      "use": ["plain-language", "predictability", "orientation", "memory-support", "error-recovery"],
+      "implementationRule": "Use consistent patterns, short critical paths, clear labels, visible next steps, and error prevention/recovery. Treat supplemental guidance as additional practice, not a WCAG conformance claim."
+    },
+    {
+      "id": "wai-content-usable",
+      "title": "Making Content Usable for People with Cognitive and Learning Disabilities",
+      "publisher": "W3C WAI COGA Task Force",
+      "url": "https://www.w3.org/TR/coga-usable/",
+      "kind": "working-group-note",
+      "use": ["content-design", "user-stories", "cognitive-accessibility", "co-design"],
+      "implementationRule": "Use the note to shape content and research scenarios; it is informative guidance, not a normative standard."
+    },
+    {
+      "id": "wai-accessibility-principles",
+      "title": "Accessibility Principles",
+      "publisher": "W3C WAI",
+      "url": "https://www.w3.org/WAI/fundamentals/accessibility-principles/",
+      "kind": "foundational-guidance",
+      "use": ["alternative-presentations", "multimedia", "keyboard", "time-limits", "input-modalities", "readability"],
+      "implementationRule": "Keep meaning and structure independent of presentation so content can be enlarged, read aloud, captioned, translated or otherwise adapted."
+    }
+  ]
+}
