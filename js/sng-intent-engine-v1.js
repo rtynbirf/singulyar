@@ -26,13 +26,6 @@
     'оплатить': 'value',
     'подтвердить': 'message'
   };
-  var intentLabels = {
-    message: 'сообщить',
-    talk: 'спросить / договориться',
-    share: 'показать',
-    gather: 'позвать',
-    value: 'передать ценность'
-  };
   var categoryClasses = {
     direct: ['in-person'],
     digital: ['messaging', 'email', 'telephony', 'video-call', 'media-file'],
