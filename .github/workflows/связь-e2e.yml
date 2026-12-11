@@ -73,7 +73,7 @@ jobs:
         run: node --test ИНСТРУМЕНТЫ/test_приглашение_22.mjs
       - name: Установить coturn для настоящего TURN relay-only испытания
         run: sudo apt-get update && sudo apt-get install -y coturn
-      - name: Страж ICE-диагностики (юнит + e2e звонка + TURN relay-only)
+      - name: Страж ICE-диагностики (юнит + двухpeer ICE restart + TURN relay-only)
         env:
           S22_REQUIRE_TURN: '1'
         run: node --test ИНСТРУМЕНТЫ/test_ice_диагностика.mjs
