@@ -109,6 +109,7 @@
     $('sngStop').addEventListener('click',stopSpeech);
     $('sngHaptic').addEventListener('click',vibrate);
     var aacStorageKey='singulyar.aac.phrases.v1', aacProfilesKey='singulyar.aac.profiles.v1', aacActiveProfile='default';
+    try{var rememberedProfile=root.localStorage.getItem('singulyar.aac.active-profile.v1');if(rememberedProfile&&/^[a-z0-9_-]{1,40}$/i.test(rememberedProfile))aacActiveProfile=rememberedProfile;}catch(e){}
     var aacProfileSelect=$('sngAacProfile');
     function readProfiles(){try{var p=JSON.parse(root.localStorage.getItem(aacProfilesKey)||'["default"]');return Array.isArray(p)?p.filter(function(x){return typeof x==='string'&&/^[a-z0-9_-]{1,40}$/i.test(x);}).slice(0,20):['default'];}catch(e){return ['default'];}}
     function profileStorageKey(){return aacActiveProfile==='default'?aacStorageKey:aacStorageKey+'.'+aacActiveProfile;}
@@ -118,16 +119,16 @@
       profiles.forEach(function(name){var option=document.createElement('option');option.value=name;option.textContent=name==='default'?'Основной':name;aacProfileSelect.appendChild(option);});
       aacProfileSelect.value=aacActiveProfile;
     }
-    if(aacProfileSelect)aacProfileSelect.addEventListener('change',function(){aacActiveProfile=aacProfileSelect.value;renderCustomAac();loadAacSequence();});
+    if(aacProfileSelect)aacProfileSelect.addEventListener('change',function(){aacActiveProfile=aacProfileSelect.value;try{root.localStorage.setItem('singulyar.aac.active-profile.v1',aacActiveProfile);}catch(e){}renderCustomAac();loadAacSequence();});
     $('sngAacProfileCreate').addEventListener('click',function(){
       var label=String($('sngAacProfileName').value||'').trim();
       var id=label.toLowerCase().replace(/[^a-z0-9а-яё_-]+/gi,'-').replace(/^-|-$/g,'').slice(0,40);
       if(!id){announce('Введите название профиля.');return;}
       var profiles=readProfiles();if(profiles.indexOf(id)!==-1){announce('Профиль с таким названием уже существует.');return;}
       if(profiles.length>=20){announce('Достигнут предел: 20 профилей.');return;}
-      profiles.push(id);root.localStorage.setItem(aacProfilesKey,JSON.stringify(profiles));aacActiveProfile=id;renderProfiles();$('sngAacProfileName').value='';renderCustomAac();announce('Создан отдельный локальный профиль AAC.');
+      profiles.push(id);root.localStorage.setItem(aacProfilesKey,JSON.stringify(profiles));aacActiveProfile=id;root.localStorage.setItem('singulyar.aac.active-profile.v1',aacActiveProfile);renderProfiles();$('sngAacProfileName').value='';renderCustomAac();announce('Создан отдельный локальный профиль AAC.');
     });
-    if(aacProfileSelect)renderProfiles();
+    if(aacProfileSelect){if(readProfiles().indexOf(aacActiveProfile)<0)aacActiveProfile='default';renderProfiles();}
 
     var aacSequence=[], aacSelectedPhrase='', aacSequenceSelected=-1;
     var aacSequenceView=$('sngAacSequence');
