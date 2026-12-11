@@ -91,8 +91,22 @@ header{padding:12px 2px 10px}.eyebrow{font-size:10px;letter-spacing:.16em;color:
   <p class="device-note" id="sngDeviceStatus" role="status" aria-live="polite">Проверяем возможности браузера…</p>
   <div class="device-note"><strong>Брайль:</strong> физические дисплеи обычно работают через системный скринридер (VoiceOver, TalkBack с поддерживаемым дисплеем, NVDA или JAWS). СИНГУЛЯР не имитирует подключение неизвестного устройства и не заявляет неподтверждённый WebHID-драйвер.</div>
   <div class="device-note"><strong>Голосовой ввод:</strong> браузер запросит доступ к микрофону. Некоторые браузеры передают распознаваемое аудио своей облачной службе; используйте этот режим только если это приемлемо для вас.</div>
+  <div class="device-peer" id="sngPeerPanel">
+    <strong>Прямая связь двух устройств · WebRTC</strong>
+    <p>Пилот прямого соединения без учётной записи и сервера сообщений. На двух устройствах обменяйтесь SDP-текстом через отдельный канал. Перед отправкой обязательно сравните SHA-256 отпечатки голосом или другим независимым способом. Канал шифруется DTLS браузера, но SINGULYAR пока не удостоверяет личность автоматически. TURN и гарантированный обход NAT не предусмотрены.</p>
+    <div class="device-actions"><button type="button" id="sngPeerOffer">Создать предложение</button><button type="button" id="sngPeerAnswer">Принять предложение</button><button type="button" id="sngPeerApply">Применить ответ</button></div>
+    <label class="device-label" for="sngPeerSdp">SDP для обмена (скопируйте на другое устройство / вставьте полученный текст)</label>
+    <textarea id="sngPeerSdp" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <div class="device-actions"><button type="button" id="sngPeerCopy">Скопировать SDP</button><button type="button" id="sngPeerClose">Завершить соединение</button></div>
+    <p id="sngPeerFingerprint" class="device-note" aria-live="polite">Отпечаток появится после обмена SDP.</p>
+    <label class="device-label"><input type="checkbox" id="sngPeerVerified"> Я лично сравнил отпечаток собеседника с отпечатком на его устройстве по независимому каналу.</label>
+    <label class="device-label" for="sngPeerStatus">Состояние соединения</label>
+    <p id="sngPeerStatus" class="device-note" role="status" aria-live="polite">Не подключено. Для прямого соединения оба браузера должны поддерживать WebRTC.</p>
+    <div class="device-actions"><button type="button" id="sngPeerSend" disabled>Отправить сообщение собеседнику</button></div>
+    <p class="device-note">Передача начинается только после открытия DataChannel и вашей отметки о проверке отпечатка. Сообщения не сохраняются здесь. Для разных сетей соединение может не установиться без TURN; при неудаче используйте другой канал.</p>
+  </div>
   <div class="device-peer">
-    <strong>Связь с другим устройством</strong>
+    <strong>Другие способы связи</strong>
     <p>Для связи между устройствами откройте существующий модуль СВЯЗЬ ·22. Его сетевые возможности и состояние соединения проверяются отдельно; локальная панель выше не выдаёт себя за отправку сообщения.</p>
     <a class="route" href="./СИНГУЛЯР_22_СВЯЗЬ.html">Открыть СВЯЗЬ ·22 →</a>
     <a class="route secondary" href="./СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html">СВЯЗЬ ЧЕЛОВЕКА ·53 →</a>
