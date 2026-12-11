@@ -23,8 +23,14 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - name: Verify intent engine and ·55 bridge
+      - name: Install Chromium browser test runner
+        run: |
+          npm install --prefix /tmp/sng-device-e2e playwright@1.57.0
+          /tmp/sng-device-e2e/node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify intent engine and ·55 bridge in Chromium
         working-directory: ДОКУМЕНТЫ/ЕДИНОЕ_ОКНО/EMERGENT
         env:
-          CHROMIUM_BIN: /not-installed-in-this-job
-        run: sh ./verify.sh
+          PLAYWRIGHT_PATH: /tmp/sng-device-e2e/node_modules/playwright
+        run: |
+          CHROMIUM_BIN="$(node -e "console.log(require(process.env.PLAYWRIGHT_PATH).chromium.executablePath())")" sh ./verify.sh
+          node tests/device-io.browser.e2e.cjs
