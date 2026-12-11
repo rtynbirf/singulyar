@@ -141,8 +141,11 @@ test('·22: обвязка — старт при разговоре (обе то
 });
 
 test('·22: ICE restart — один инициатор, grace для disconnected, быстрый failed, rollback и ограниченные повторы', () => {
-  assert.match(HTML, /перезапускICE: \{ таймер: 0, таймерОтвета: 0, выполняется: false, попытки: 0 \}/, 'состояние ICE restart изолировано на звонок');
+  assert.match(HTML, /перезапускICE: \{ таймер: 0, таймерОтвета: 0, задержка: null, выполняется: false, попытки: 0 \}/, 'состояние ICE restart изолировано на звонок');
   assert.match(HTML, /String\(МОЙ\.ид\) > String\(ЗВ\.пир\.id\)/, 'только один peer инициирует offer — glare предотвращён');
+  assert.match(HTML, /restartRequest: true/, 'неинициирующий peer просит выбранного владельца перестроить ICE');
+  assert.match(HTML, /if \(м\.restartRequest\) \{ звонокICEПерезапускПлан\(0\); return; \}/, 'запрос на restart доходит до инициатора по ICE signaling');
+  assert.match(HTML, /с\.задержка !== null && с\.задержка <= задержка/, 'failed ускоряет отложенный disconnected restart');
   assert.match(HTML, /звонокICEПерезапускПлан\(ст === 'failed' \? 0 : 4000\)/, 'failed немедленный, disconnected получает grace 4 с');
   assert.match(HTML, /createOffer\(\{ iceRestart: true \}\)/, 'создаётся именно ICE restart offer');
   assert.match(HTML, /тип: 'звонок-sdp'.{0,180}вид: 'offer'/s, 'restart SDP идёт штатным signaling транспортом');
