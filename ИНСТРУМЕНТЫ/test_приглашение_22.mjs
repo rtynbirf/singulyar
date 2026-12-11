@@ -103,7 +103,7 @@ function патчСтраницы(факУрл) {
 
 test('e2e ·22: приглашение ?зал=ТЕСТ1 собирает двух людей по релею (без сети и локального канала)', { timeout: 180000 }, async (t) => {
   const pw = await import('playwright').catch(() => null);
-  if (!pw || !pw.chromium) { t.skip('playwright не установлен в среде — его ставит воркфлоу «связь-e2e»'); return; }
+  assert.ok(pw && pw.chromium, 'Playwright должен быть установлен PR conformance workflow');
 
   const стенд = await поднятьСтенд((с) => console.log('  ' + с));
   const релейПорт = стенд.порт; /* релей — upgrade того же порта ('self') */
@@ -118,7 +118,7 @@ test('e2e ·22: приглашение ?зал=ТЕСТ1 собирает дву
     try { браузер = await pw.chromium.launch({ headless: true, ...(канал ? { channel: канал } : {}) }); break; }
     catch (е) { последняя = е; }
   }
-  if (!браузер) { t.skip('нет ни chromium, ни предустановленного chrome/msedge: ' + String(последняя).slice(0, 140)); return; }
+  assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для настоящего двухклиентского прогона: ' + String(последняя).slice(0, 140));
   const журналы = [];
   try {
     const окна = [];
@@ -185,9 +185,14 @@ test('e2e ·22: приглашение ?зал=ТЕСТ1 собирает дву
 
 test('e2e ·22: WebCrypto отсутствует — сигналинг закрывается без открытого fallback', { timeout: 90000 }, async (t) => {
   const pw = await import('playwright').catch(() => null);
-  if (!pw || !pw.chromium) { t.skip('Playwright/Chromium отсутствует'); return; }
+  assert.ok(pw && pw.chromium, 'Playwright должен быть установлен PR conformance workflow');
   const стенд = await поднятьСтенд(() => {});
-  const браузер = await pw.chromium.launch({ headless: true });
+  let браузер = null, последняя = null;
+  for (const канал of [null, 'chrome', 'msedge']) {
+    try { браузер = await pw.chromium.launch({ headless: true, ...(канал ? { channel: канал } : {}) }); break; }
+    catch (е) { последняя = е; }
+  }
+  assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для проверки fail-closed: ' + String(последняя).slice(0, 140));
   try {
     const страница = await браузер.newPage();
     await страница.addInitScript(патчСтраницы('ws://127.0.0.1:' + стенд.порт) + `
