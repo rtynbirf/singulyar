@@ -186,22 +186,27 @@ function патчСтраницы(факУрл, turnCfg) {
   return `
     window.__wsЛог = [];
     window.__rtcOfferOptions = [];
-    window.__rtcPeers = [];
+    window.__rtcCallPeers = [];
     const rtcPrototype = window.RTCPeerConnection.prototype;
     const nativeCreateOffer = rtcPrototype.createOffer;
     const nativeCreateAnswer = rtcPrototype.createAnswer;
+    const isS22CallPeer = (pc) => typeof pc.oniceconnectionstatechange === 'function' &&
+      String(pc.oniceconnectionstatechange).includes('звонокICEПерезапускПлан');
+    const rememberS22CallPeer = (pc) => {
+      if (isS22CallPeer(pc) && !window.__rtcCallPeers.includes(pc)) window.__rtcCallPeers.push(pc);
+    };
     Object.defineProperty(rtcPrototype, 'createOffer', {
       configurable: true, writable: true,
       value: function (options) {
-        if (!window.__rtcPeers.includes(this)) window.__rtcPeers.push(this);
-        window.__rtcOfferOptions.push(options || {});
+        rememberS22CallPeer(this);
+        if (isS22CallPeer(this)) window.__rtcOfferOptions.push(options || {});
         return nativeCreateOffer.apply(this, arguments);
       }
     });
     Object.defineProperty(rtcPrototype, 'createAnswer', {
       configurable: true, writable: true,
       value: function () {
-        if (!window.__rtcPeers.includes(this)) window.__rtcPeers.push(this);
+        rememberS22CallPeer(this);
         return nativeCreateAnswer.apply(this, arguments);
       }
     });
@@ -305,7 +310,7 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
        успешного initial call. Это проверяет реальный offer/answer restart через
        signaling relay и новый ICE gathering, не изображая физический обрыв сети. */
     await Promise.all(окна.map((стр, i) => стр.evaluate(() => {
-      const pc = window.__rtcPeers[0];
+      const pc = window.__rtcCallPeers[0];
       if (!pc || typeof pc.oniceconnectionstatechange !== 'function') throw new Error('окно ' + i + ': RTCPeerConnection не перехвачен');
       Object.defineProperty(pc, 'iceConnectionState', { configurable: true, get: () => 'failed' });
       try { pc.oniceconnectionstatechange(); } finally { delete pc.iceConnectionState; }
@@ -320,10 +325,10 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
     assert.equal(restartOffers.reduce((сумма, число) => сумма + число, 0), 1,
       'ровно один peer должен инициировать restart offer, чтобы не возникло glare');
     await Promise.all(окна.map((стр, i) => стр.waitForFunction(() => {
-      const pc = window.__rtcPeers[0];
+      const pc = window.__rtcCallPeers[0];
       return pc && (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed');
     }, { timeout: 60000 }).catch(async () => {
-      const состояние = await стр.evaluate(() => window.__rtcPeers[0]?.iceConnectionState || 'нет peer');
+      const состояние = await стр.evaluate(() => window.__rtcCallPeers[0]?.iceConnectionState || 'нет peer');
       throw new Error('окно ' + i + ': ICE не восстановился после restart; state=' + состояние);
     })));
 
