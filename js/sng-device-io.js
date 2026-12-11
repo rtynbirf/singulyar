@@ -318,7 +318,7 @@
       if(peerExpected)peerExpected.setAttribute('aria-invalid',String(!!expected&&!fingerprintMatches));
     }
     function peerBindChannel(channel){
-      peerChannel=channel;channel.onopen=function(){peerSay('Прямой WebRTC DataChannel открыт. Передача зашифрована DTLS; проверьте отпечаток перед отправкой.');peerRefreshSend();};
+      peerChannel=channel;channel.onopen=function(){peerSay('WebRTC DataChannel открыт. Передача зашифрована DTLS; проверьте отпечаток перед отправкой.');peerPending.forEach(function(item,id){if(item.timer)clearTimeout(item.timer);try{channel.send(item.serialized);item.timer=setTimeout(function(){peerRetry(id);},PEER_ACK_TIMEOUT_MS);}catch(e){peerSay('Ожидающее сообщение '+id+' не отправлено: '+e.message);}});peerRefreshSend();};
       channel.onclose=function(){peerSay('Прямой канал закрыт.');peerRefreshSend();};
       channel.onerror=function(){peerSay('Ошибка прямого канала.');peerRefreshSend();};
       channel.onmessage=function(event){
@@ -342,7 +342,7 @@
       peerPC=new root.RTCPeerConnection({iceServers:peerIceServers,iceTransportPolicy:relayOnly?'relay':'all'});
       peerPC.onconnectionstatechange=function(){
         var state=peerPC.connectionState;
-        if(state==='connected'){peerRestartAttempts=0;if(peerRestartTimer){clearTimeout(peerRestartTimer);peerRestartTimer=null;}peerSay('WebRTC: соединение восстановлено. Сверьте отпечаток перед отправкой.');}
+        if(state==='connected'){peerRestartAttempts=0;if(peerRestartTimer){clearTimeout(peerRestartTimer);peerRestartTimer=null;}peerSay('WebRTC: соединение установлено. Проверяем выбранную ICE-пару…');peerPC.getStats().then(function(stats){var pair=null;stats.forEach(function(s){if(s.type==='candidate-pair'&&s.state==='succeeded'&&(s.selected||s.nominated))pair=s;});if(!pair){peerSay('Соединение установлено, но выбранная ICE-пара не обнаружена в статистике.');return;}var local=stats.get(pair.localCandidateId),remote=stats.get(pair.remoteCandidateId);var relay=local&&local.candidateType==='relay'||remote&&remote.candidateType==='relay';peerSay('WebRTC connected. ICE: '+(relay?'RELAY подтверждён':'прямой/не relay')+'; local='+(local&&local.candidateType||'?')+', remote='+(remote&&remote.candidateType||'?')+'. Сверьте отпечаток перед отправкой.');}).catch(function(){peerSay('Соединение установлено; статистика ICE недоступна. Relay не подтверждён.');});}
         else if(state==='disconnected'||state==='failed'){peerSay('WebRTC: '+state+'. Пытаемся восстановить ICE-соединение…');if(!peerRestartTimer&&peerRestartAttempts<2)peerRestartTimer=setTimeout(restartPeerIce,2500);}
         else peerSay('WebRTC: '+state+'.');
       };
