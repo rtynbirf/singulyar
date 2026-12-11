@@ -793,6 +793,8 @@ function sendMsg(){
   forceBottom=true;
   S.messages.push({id:uid(),channelId:curChannel,authorId:me.id,authorName:me.name,text:text,ts:nowMs()});
   commit();
+  try { if (window.__SNG_MSG_BRIDGE__) window.__SNG_MSG_BRIDGE__.отправить({ текст:text, conversationId:curChannel, personId:me.id }); }
+  catch (ошибка) { toast('Сообщение сохранено локально, но SNG-MSG/1 не отправлен: '+ошибка.message,'warn'); }
 }
 function dmChannel(p){
   var c=S.channels.find(function(x){ return x.kind==='dm'&&x.memberIds.indexOf(p.id)>=0; });
@@ -1377,6 +1379,40 @@ function init(){
   renderAll();
 }
 init();
+</script>
+<script type="module">
+/* SNG-MSG/1: ·22 принимает смысловые конверты и отдаёт исходящие сообщения ·21. */
+import { подключитьМостСообщений } from './БИБЛИОТЕКИ/ткань/мост-сообщений.mjs';
+try {
+  const мост = подключитьМостСообщений({
+    модуль: 's22',
+    приём(сообщение) {
+      const состояние = window.S;
+      if (!состояние || !Array.isArray(состояние.channels) || !Array.isArray(состояние.messages)) return;
+      let каналId = window.curChannel;
+      if (!каналId || !состояние.channels.some(c => c.id === каналId)) {
+        каналId = состояние.channels[0] && состояние.channels[0].id;
+      }
+      if (!каналId) return;
+      const текст = сообщение.body.text;
+      if (!текст) return;
+      состояние.messages.push({
+        id: сообщение.id,
+        channelId: каналId,
+        authorId: сообщение.origin.personId || 's21',
+        authorName: '·21 · ' + (сообщение.origin.personId || 'человек'),
+        text: текст,
+        ts: Date.parse(сообщение.createdAt)
+      });
+      window.curChannel = каналId;
+      window.forceBottom = true;
+      window.commit();
+      window.toast('Получено сообщение SNG-MSG/1 из ·21');
+    }
+  });
+  window.__SNG_MSG_BRIDGE__ = мост;
+  if (!мост) console.warn('SNG-MSG/1: BroadcastChannel недоступен');
+} catch (ошибка) { console.error('SNG-MSG/1 ·22 bridge unavailable', ошибка); }
 </script>
 </body>
 </html>
