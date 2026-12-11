@@ -323,7 +323,7 @@
       channel.onerror=function(){peerSay('Ошибка прямого канала.');peerRefreshSend();};
       channel.onmessage=function(event){
         try{var packet=JSON.parse(event.data);
-          if(packet&&packet.type==='sng-text'&&typeof packet.text==='string'){
+          if(packet&&packet.type==='sng-text'&&typeof packet.messageId==='string'&&packet.messageId.length>0&&typeof packet.text==='string'){
             var duplicate=peerReceived.has(packet.messageId);if(!duplicate){output.textContent=packet.text;announce('Получено сообщение по прямому WebRTC-каналу.');output.focus();peerReceived.set(packet.messageId,Date.now());if(peerReceived.size>500)peerReceived.delete(peerReceived.keys().next().value);}
             channel.send(JSON.stringify({type:'sng-ack',messageId:packet.messageId,receivedAt:new Date().toISOString(),duplicate:duplicate}));
           }else if(packet&&packet.type==='sng-ack'&&typeof packet.messageId==='string'){
