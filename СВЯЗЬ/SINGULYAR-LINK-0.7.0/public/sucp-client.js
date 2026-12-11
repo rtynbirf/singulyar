@@ -641,10 +641,12 @@ class SUCPClient {
     const session=this.sessions.get(peer.device);if(!session)throw new Error("Защищённая сессия ещё не установлена");
     const envelope=await encryptSessionRecord(session,meta,text);
     await this.vault.put("outbox:"+envelope.event_id,{envelope,queuedAt:Date.now()});
-    const via=this.transmitEnvelope(envelope,peer);
-    if(via==="relay")this.status("Сообщение поставлено в Relay · ожидание подтверждения");else this.status("Сообщение отправлено по P2P и поставлено в Relay для гарантии доставки");
+    // Commit the sender's local conversation record before touching the network.
+    // If LINK is offline or the tab closes now, the message remains visible and queued.
     await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
     this.renderMessage("Вы",text,true);$("sucpText").value="";
+    const via=this.transmitEnvelope(envelope,peer);
+    if(via==="relay")this.status("Сообщение сохранено локально и в очереди отправки · ожидается Relay/получатель");else this.status("Сообщение сохранено локально, передано по P2P и поставлено в долговременный Relay");
   }
   async restore(){
     this.cursor=await this.vault.get("cursor:"+this.conversationId)||0;
