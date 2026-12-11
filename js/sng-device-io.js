@@ -177,7 +177,7 @@
     /* Прямой WebRTC DataChannel с ручным обменом SDP. Никакого relay/fallback.
        DTLS шифрует транспорт; сверка SDP fingerprint пользователями — единственная
        аутентификация в этом пилоте, поэтому её нельзя пропускать. */
-    var peerPC=null, peerChannel=null;
+    var peerPC=null, peerChannel=null, peerRestartAttempts=0, peerRestartTimer=null;
     var peerSdp=$('sngPeerSdp'), peerStatus=$('sngPeerStatus'), peerFingerprint=$('sngPeerFingerprint');
     var peerVerified=$('sngPeerVerified'), peerSend=$('sngPeerSend'), peerExpected=$('sngPeerExpectedFingerprint');
     if(peerFingerprint)peerFingerprint.style.whiteSpace='pre-wrap';
@@ -229,7 +229,12 @@
         });
       }
       peerPC=new root.RTCPeerConnection({iceServers:iceServers});
-      peerPC.onconnectionstatechange=function(){peerSay('WebRTC: '+peerPC.connectionState+'. '+(peerPC.connectionState==='connected'?'Сверьте отпечатки перед отправкой.':''));};
+      peerPC.onconnectionstatechange=function(){
+        var state=peerPC.connectionState;
+        if(state==='connected'){peerRestartAttempts=0;if(peerRestartTimer){clearTimeout(peerRestartTimer);peerRestartTimer=null;}peerSay('WebRTC: соединение восстановлено. Сверьте отпечаток перед отправкой.');}
+        else if(state==='disconnected'||state==='failed'){peerSay('WebRTC: '+state+'. Пытаемся восстановить ICE-соединение…');if(!peerRestartTimer&&peerRestartAttempts<2)peerRestartTimer=setTimeout(restartPeerIce,2500);}
+        else peerSay('WebRTC: '+state+'.');
+      };
       peerPC.ondatachannel=function(event){peerBindChannel(event.channel);};
       return peerPC;
     }
@@ -241,6 +246,19 @@
         function changed(){if(pc.iceGatheringState==='complete')done();}
         pc.addEventListener('icegatheringstatechange',changed);
       });
+    }
+    function restartPeerIce(){
+      peerRestartTimer=null;
+      if(!peerPC||peerPC.connectionState==='closed'||peerRestartAttempts>=2)return;
+      peerRestartAttempts++;
+      try{
+        if(typeof peerPC.restartIce==='function')peerPC.restartIce();
+        peerPC.createOffer({iceRestart:true}).then(function(offer){return peerPC.setLocalDescription(offer);}).then(function(){return waitIce(peerPC);}).then(function(){
+          if(!peerSdp)return;
+          peerSdp.value=peerPC.localDescription.sdp;
+          peerSay('Подготовлено ICE-предложение восстановления ('+peerRestartAttempts+'/2). Передайте обновлённый SDP собеседнику отдельным каналом и примените его ответ.');
+        }).catch(function(e){peerSay('Автоматическое восстановление не удалось: '+e.message+'. Можно повторить вручную.');});
+      }catch(e){peerSay('Восстановление соединения недоступно: '+e.message);}
     }
     function peerOffer(){
       try{
@@ -273,10 +291,11 @@
     if($('sngPeerOffer'))$('sngPeerOffer').addEventListener('click',peerOffer);
     if($('sngPeerAnswer'))$('sngPeerAnswer').addEventListener('click',peerAnswer);
     if($('sngPeerApply'))$('sngPeerApply').addEventListener('click',peerApply);
+    if($('sngPeerRestart'))$('sngPeerRestart').addEventListener('click',function(){if(peerRestartTimer){clearTimeout(peerRestartTimer);peerRestartTimer=null;}peerRestartAttempts=0;restartPeerIce();});
     if(peerVerified)peerVerified.addEventListener('change',peerRefreshSend);
     if(peerExpected)peerExpected.addEventListener('input',peerRefreshSend);
     if($('sngPeerClose'))$('sngPeerClose').addEventListener('click',function(){
-      if(peerPC)peerPC.close();peerPC=null;peerChannel=null;peerVerified.checked=false;if(peerExpected)peerExpected.value='';peerRefreshSend();if(peerFingerprint)peerFingerprint.textContent='Соединение завершено.';peerSay('Не подключено.');
+      if(peerRestartTimer){clearTimeout(peerRestartTimer);peerRestartTimer=null;}if(peerPC)peerPC.close();peerPC=null;peerChannel=null;peerRestartAttempts=0;peerVerified.checked=false;if(peerExpected)peerExpected.value='';peerRefreshSend();if(peerFingerprint)peerFingerprint.textContent='Соединение завершено.';peerSay('Не подключено.');
     });
     if($('sngPeerCopy'))$('sngPeerCopy').addEventListener('click',function(){
       if(!peerSdp.value){peerSay('Нет SDP для копирования.');return;}
