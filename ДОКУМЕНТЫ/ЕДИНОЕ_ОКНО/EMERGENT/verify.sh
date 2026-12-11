@@ -4,7 +4,7 @@ node --check src/core.js
 node --check src/adapters.js
 node --check src/intent-engine.js
 node --check prototype/app.js
-node --check ../../js/sng-intent-engine-v1.js
+node --check ../../../js/sng-intent-engine-v1.js
 node --check tests/e2e.chromium.cjs
 node tests/core.test.js
 node tests/intent-engine.test.js
