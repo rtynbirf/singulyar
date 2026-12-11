@@ -1,6 +1,7 @@
 // SUCP experimental browser crypto adapter.
-// Uses WebCrypto only. Static ECDH is an interoperability prototype, NOT Signal,
-// does not provide forward secrecy, and requires out-of-band fingerprint verification.
+// The live client uses the signed ephemeral SUCP-SESSION-1 handshake. Legacy
+// static-ECDH helpers remain for compatibility tests only; no ratchet/resumption
+// is implemented, and the profile is not production-approved.
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -87,15 +88,16 @@ async function importPeerPublic(jwk) {
   return crypto.subtle.importKey("jwk", jwk, { name: "ECDH", namedCurve: "P-256" }, false, []);
 }
 export async function createIdentity() {
-  const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
-  const signing = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const identity = {
+  // Generate private CryptoKeys as non-extractable from the start. Only public
+  // JWKs cross the wire or enter the identity record; no private JWK is created.
+  const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+  const signing = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
+  return {
     publicKey: await crypto.subtle.exportKey("jwk", pair.publicKey),
-    privateKey: await crypto.subtle.exportKey("jwk", pair.privateKey),
+    privateKey: pair.privateKey,
     signingPublicKey: await crypto.subtle.exportKey("jwk", signing.publicKey),
-    signingPrivateKey: await crypto.subtle.exportKey("jwk", signing.privateKey)
+    signingPrivateKey: signing.privateKey
   };
-  return protectIdentity(identity);
 }
 export async function signIdentity(identity, payload) {
   if (!identity?.signingPrivateKey || !identity?.signingPublicKey) throw new Error("Identity signing key unavailable");
@@ -191,25 +193,17 @@ async function deriveSessionMaterial(privateKey, peerPublicKey, transcript) {
   return { aToB, bToA, confirmKey, transcriptHash: b64(salt) };
 }
 export async function createSessionOffer(identity, context) {
-  const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
   const offer = { protocol: "SUCP-SESSION-1", sessionId: b64(crypto.getRandomValues(new Uint8Array(24))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""), nonce: b64(crypto.getRandomValues(new Uint8Array(32))), context, ephemeralPublicKey: await crypto.subtle.exportKey("jwk", ephemeral.publicKey), signingPublicKey: identity.signingPublicKey };
-  const ephemeralPrivateKey = await nonExtractablePrivateKey(
-    await crypto.subtle.exportKey("jwk", ephemeral.privateKey),
-    { name: "ECDH", namedCurve: "P-256" }, ["deriveBits"]
-  );
-  return { offer, signature: await signBytes(identity, enc.encode(canonical(offer))), ephemeralPrivateKey };
+  return { offer, signature: await signBytes(identity, enc.encode(canonical(offer))), ephemeralPrivateKey: ephemeral.privateKey };
 }
 export async function acceptSessionOffer(identity, trustedSigningKey, signedOffer) {
   const { offer } = signedOffer || {};
   if (!offer || offer.protocol !== "SUCP-SESSION-1" || canonical(offer.signingPublicKey) !== canonical(trustedSigningKey) || !(await verifyBytes(trustedSigningKey, enc.encode(canonical(offer)), signedOffer.signature))) throw new Error("Unauthenticated SUCP session offer");
-  const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const ephemeral = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
   const answer = { protocol: "SUCP-SESSION-1", sessionId: offer.sessionId, offerNonce: offer.nonce, nonce: b64(crypto.getRandomValues(new Uint8Array(32))), ephemeralPublicKey: await crypto.subtle.exportKey("jwk", ephemeral.publicKey), signingPublicKey: identity.signingPublicKey };
   const transcript = sessionTranscript(offer, answer);
-  const ephemeralPrivateKey = await nonExtractablePrivateKey(
-    await crypto.subtle.exportKey("jwk", ephemeral.privateKey),
-    { name: "ECDH", namedCurve: "P-256" }, ["deriveBits"]
-  );
-  const material = await deriveSessionMaterial(ephemeralPrivateKey, offer.ephemeralPublicKey, transcript);
+  const material = await deriveSessionMaterial(ephemeral.privateKey, offer.ephemeralPublicKey, transcript);
   const confirmation = b64(await crypto.subtle.sign("HMAC", material.confirmKey, enc.encode("responder|" + material.transcriptHash)));
   return { signedAnswer: { answer, signature: await signBytes(identity, enc.encode(canonical({ offer, answer }))) }, session: { ...material, sessionId: offer.sessionId, role: "responder", txKey: material.bToA, rxKey: material.aToB, txSeq: 0, rxSeen: new Set() }, confirmation };
 }
@@ -278,5 +272,5 @@ export const securityStatus = Object.freeze({
   sessionHandshake: "experimental-ephemeral-p256-ed25519-hmac-confirmation",
   directionalTrafficKeys: true,
   fingerprintVerificationRequired: true,
-  note: "Ed25519 signed identity packages plus experimental static ECDH. No forward secrecy or ratchet; not production-ready."
+  note: "Signed ephemeral P-256 session handshake; no ratchet, epoch update or PSK-DHE resumption. Browser key zeroization is not deterministic; not production-ready."
 });
