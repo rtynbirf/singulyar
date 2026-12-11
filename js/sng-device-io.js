@@ -124,6 +124,7 @@
     var peerPC=null, peerChannel=null;
     var peerSdp=$('sngPeerSdp'), peerStatus=$('sngPeerStatus'), peerFingerprint=$('sngPeerFingerprint');
     var peerVerified=$('sngPeerVerified'), peerSend=$('sngPeerSend');
+    if(peerFingerprint)peerFingerprint.style.whiteSpace='pre-wrap';
     function peerSay(message){if(peerStatus)peerStatus.textContent=message;}
     function peerFingerprints(){
       if(!peerPC||!peerPC.localDescription||!peerPC.remoteDescription)return;
@@ -215,7 +216,7 @@
     if(caps.speechIn)available.push('голосовой ввод');
     if(caps.speechOut)available.push('голосовой вывод');
     if(caps.vibration)available.push('вибрация');
-    announce('Доступно на этом устройстве: '+(available.join(', ')||'ручной текст')+'. Брайль — через системный скринридер; прямой драйвер не подключён. Связь между устройствами открывается отдельно в модуле ·22.');
+    announce('Доступно на этом устройстве: '+(available.join(', ')||'ручной текст')+'. Брайль — через системный скринридер; прямой драйвер не подключён. Прямая связь двух устройств доступна в панели WebRTC ниже, если браузер поддерживает её.');
   }
   ready(start);
 })(typeof window!=='undefined'?window:globalThis);
