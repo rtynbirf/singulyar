@@ -992,8 +992,8 @@ const S22 = (function () {
      v1.25.1 (ревью): сигналинг шифруется ПАРОЛЕМ зала (SDP/ICE не читает
      оператор релея), onJoinError честно называет отказ входа, зал, закрытый
      во время загрузки транспорта, не оставляет комнату-сироту. */
-  function rtcConfig22() {
-    try { return S22.rtcConfig(globalThis.SG_TURN_CONFIG, Date.now()); }
+  function rtcConfig22(ввод) {
+    try { return S22.rtcConfig(ввод || globalThis.SG_TURN_CONFIG, Date.now()); }
     catch (е) { return S22.rtcConfig(null, Date.now()); }
   }
 
@@ -1616,7 +1616,7 @@ const S22 = (function () {
     /* STUN — базовый путь. Краткоживущие TURN credentials приходят только
        через runtime SG_TURN_CONFIG; окна одного браузера могут соединиться
        host-кандидатами. Отсутствие TURN не маскируется как relay-доступность. */
-    ЗВ.pc = new RTCPeerConnection(rtcConfig22());
+    ЗВ.pc = new RTCPeerConnection(rtcConfig22(globalThis.SG_CALL_TURN_CONFIG || globalThis.SG_TURN_CONFIG));
     ЗВ.поток.getTracks().forEach(function (т) { try { ЗВ.pc.addTrack(т, ЗВ.поток); } catch (e) {} });
     ЗВ.pc.onicecandidate = function (е) {
       проводПослать({ v: S22.PROTO, t: Date.now(), тип: 'звонок-ice', зал: код, звонкаId: ЗВ.звонкаId, от: { id: МОЙ.ид, имя: имя }, кандидат: е.candidate ? е.candidate.toJSON() : null });
