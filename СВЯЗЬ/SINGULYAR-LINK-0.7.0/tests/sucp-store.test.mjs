@@ -285,6 +285,11 @@ test("encrypted SUCP mailbox backup and restore are verified and atomic", t => {
   assert.equal(backupText.includes(envelope.ciphertext), false);
   assert.throws(() => backupSUCPMailbox({ sourcePath, backupPath, encryptionKey: key }), /already exists/);
 
+  // Simulate loss of the complete primary volume: recovery must depend only
+  // on the independently stored encrypted backup, not the source mailbox.
+  fs.rmSync(path.dirname(sourcePath), { recursive: true, force: true });
+  assert.equal(fs.existsSync(sourcePath), false);
+
   const other = createSUCPStore({ filePath: targetPath, encryptionKey: key });
   const otherEnvelope = {
     ...envelope,
