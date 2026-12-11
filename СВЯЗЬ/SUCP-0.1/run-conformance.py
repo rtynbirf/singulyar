@@ -64,7 +64,6 @@ def run_python_cases():
             n, r = decide(name, synth_envelope({"ciphertext": "A" * (10 * 1024 * 1024 + 1)}))
             cases[n] = r
         else:
-            raw = None
             if s["synthetic"] == "raw_truncated":
                 raw = canonical_json(V["valid"][0]["envelope"])
                 raw = raw[: int(len(raw) * 0.7)]
@@ -72,6 +71,18 @@ def run_python_cases():
                 raw = '{"a":' * 10000 + "1" + "}" * 10000
             elif s["synthetic"] == "raw_invalid_escape":
                 raw = '{"protocol":"\\x41","version":1}'
+            elif s["synthetic"] == "raw_braces_in_string":
+                raw = canonical_json(synth_envelope({"ciphertext": "{[" * 65 + "]}" * 65}))
+            elif s["synthetic"] == "raw_invalid_utf8":
+                try:
+                    raw = bytes(s["bytes"]).decode("utf-8", "strict")
+                    valid, reason = validate_raw_json(raw)
+                except UnicodeDecodeError:
+                    valid, reason = False, "REJECT_MALFORMED_UTF8"
+                cases[name] = {"decision": "accept" if valid else "reject",
+                               "validate_reason": reason, "accept_reason": reason,
+                               "accept_decision": "accept" if valid else "reject", "canonical_hex": None}
+                continue
             valid, reason = validate_raw_json(raw)
             cases[name] = {"decision": "accept" if valid else "reject",
                            "validate_reason": reason, "accept_reason": reason,
@@ -285,10 +296,7 @@ def main():
         if any(v is None for v in sides.values()):
             diffs.append({"case": k, "problem": "missing side", **sides})
             continue
-        raw_case = k.startswith("synthetic/raw_")
         for field in ("decision", "validate_reason", "accept_decision", "accept_reason", "canonical_hex"):
-            if field == "validate_reason" and raw_case:
-                continue
             values = {name: result.get(field) for name, result in sides.items()}
             if len({json.dumps(value, sort_keys=True) for value in values.values()}) != 1:
                 diffs.append({"case": k, "field": field, **values})
@@ -312,7 +320,7 @@ def main():
     # self-checks python: ожидания векторов
     self_fail = []
     for k, r in cases.items():
-        expect = "accept" if k.startswith("valid/") else "reject"
+        expect = "accept" if k.startswith("valid/") or k == "synthetic/raw_braces_in_string" else "reject"
         if r["accept_decision"] != expect:
             self_fail.append(f"{k}: expect={expect} got={r['accept_decision']} ({r['accept_reason']})")
     for k, c in canonical.items():

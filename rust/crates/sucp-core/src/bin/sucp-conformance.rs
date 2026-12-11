@@ -43,12 +43,23 @@ fn main(){
   if c["synthetic"]=="oversize_ciphertext"{
    let mut e=v["valid"][0]["envelope"].clone();e["ciphertext"]=Value::String("A".repeat(10*1024*1024+1));
    cases.insert(key,decision(n,&e,&policy));
+  }else if c["synthetic"]=="raw_invalid_utf8"{
+   let bytes=c["bytes"].as_array().unwrap().iter().map(|x|x.as_u64().unwrap() as u8).collect::<Vec<_>>();
+   let r=std::str::from_utf8(&bytes).map_err(|_|"REJECT_MALFORMED_UTF8").and_then(sucp_core::wire::validate_raw);
+   let ok=r.is_ok();let why=r.err().unwrap_or("OK");
+   cases.insert(key,json!({"decision":if ok{"accept"}else{"reject"},"validate_reason":why,
+    "accept_decision":if ok{"accept"}else{"reject"},"accept_reason":why,"canonical_hex":null}));
   }else{
    let base=sucp_core::wire::canonical(&v["valid"][0]["envelope"]).unwrap();
    let raw=match c["synthetic"].as_str().unwrap(){
     "raw_truncated"=>base[..(base.len()*7/10)].to_string(),
     "raw_deep_nesting"=>format!("{}1{}","{\"a\":".repeat(10000),"}".repeat(10000)),
     "raw_invalid_escape"=>r#"{"protocol":"\x41","version":1}"#.to_string(),
+    "raw_braces_in_string"=>{
+     let mut e=v["valid"][0]["envelope"].clone();
+     e["ciphertext"]=Value::String(format!("{}{}","{[".repeat(65),"]}".repeat(65)));
+     sucp_core::wire::canonical(&e).unwrap()
+    },
     _=>String::new()};
    let r=sucp_core::wire::validate_raw(&raw);let ok=r.is_ok();let why=r.err().unwrap_or("OK");
    cases.insert(key,json!({"decision":if ok{"accept"}else{"reject"},"validate_reason":why,

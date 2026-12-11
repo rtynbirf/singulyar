@@ -1190,6 +1190,19 @@
       "synthetic": "raw_invalid_escape",
       "reason": "REJECT_MALFORMED_JSON",
       "store_compat": false
+    },
+    {
+      "name": "raw_json_braces_inside_string",
+      "synthetic": "raw_braces_in_string",
+      "reason": "OK",
+      "store_compat": false
+    },
+    {
+      "name": "raw_json_invalid_utf8",
+      "synthetic": "raw_invalid_utf8",
+      "bytes": [123, 34, 120, 34, 58, 34, 192, 34, 125],
+      "reason": "REJECT_MALFORMED_UTF8",
+      "store_compat": false
     }
   ]
 }
