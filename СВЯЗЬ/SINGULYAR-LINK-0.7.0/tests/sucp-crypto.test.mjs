@@ -51,8 +51,12 @@ test("SUCP identity private keys are non-extractable and legacy JWKs migrate wit
   const proof = await signIdentity(migrated, { purpose: "migration-test" });
   assert.equal(await verifyIdentitySignature({ purpose: "migration-test" }, proof), true);
   const fresh = await createIdentity();
+  assert.equal(fresh.privateKey.type, "private");
   assert.equal(fresh.privateKey.extractable, false);
+  assert.equal(fresh.signingPrivateKey.type, "private");
   assert.equal(fresh.signingPrivateKey.extractable, false);
+  await assert.rejects(() => crypto.subtle.exportKey("jwk", fresh.privateKey));
+  await assert.rejects(() => crypto.subtle.exportKey("jwk", fresh.signingPrivateKey));
 });
 
 test("SUCP identity: Ed25519 signatures authenticate key packages and reject tampering", async () => {
@@ -101,7 +105,9 @@ test("SUCP session handshake: signed ephemeral ECDH transcript and mutual key co
   const bob = await createIdentity();
   const context = { conversationId: "conv_session_test", initiatorDevice: "alice-device", responderDevice: "bob-device" };
   const offer = await createSessionOffer(alice, context);
+  assert.equal(offer.ephemeralPrivateKey.type, "private");
   assert.equal(offer.ephemeralPrivateKey.extractable, false, "ephemeral initiator key must be non-extractable");
+  assert.equal("d" in offer.offer.ephemeralPublicKey, false, "wire offer must contain only the ephemeral public key");
   const accepted = await acceptSessionOffer(bob, alice.signingPublicKey, offer);
   const finished = await finishSessionOffer(alice, bob.signingPublicKey, offer, accepted.signedAnswer, accepted.confirmation);
   assert.equal(await verifySessionConfirmation(accepted.session, finished.confirmation), true);

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashSet};
 use sha2::{Digest, Sha256};
+use zeroize::{Zeroize, Zeroizing};
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -301,8 +302,8 @@ impl Session {
         let transcript_value = json!({"protocol":"SUCP-SESSION-1","offer":offer,"answer":answer});
         let transcript = canonical(&transcript_value)?;
         let peer_point = peer_sec1(&offer.ephemeral_public_key)?;
-        let own_bytes: [u8; 32] = ephemeral.to_bytes().into();
-        let shared = p256_ecdh(&own_bytes, &peer_point)?;
+        let own_bytes = Zeroizing::new(<[u8; 32]>::from(ephemeral.to_bytes()));
+        let shared = Zeroizing::new(p256_ecdh(&own_bytes, &peer_point)?);
         self.derive(&shared, &transcript, false)?;
         let confirmation = self.confirm_message(&format!("responder|{}", self.transcript_hash.as_ref().unwrap()))?;
         let signed_answer = SignedAnswer { signature: sign_seed(&self.identity_seed,
@@ -331,9 +332,9 @@ impl Session {
         }
         let transcript = canonical(&json!({"protocol":"SUCP-SESSION-1","offer":offer,"answer":answer}))?;
         let ephemeral = self.ephemeral.as_ref().ok_or(SessionError::State)?;
-        let own_bytes: [u8; 32] = ephemeral.to_bytes().into();
+        let own_bytes = Zeroizing::new(<[u8; 32]>::from(ephemeral.to_bytes()));
         let peer_point = peer_sec1(&answer.ephemeral_public_key)?;
-        let shared = p256_ecdh(&own_bytes, &peer_point)?;
+        let shared = Zeroizing::new(p256_ecdh(&own_bytes, &peer_point)?);
         self.derive(&shared, &transcript, true)?;
         let expected = self.confirm_message(&format!("responder|{}", self.transcript_hash.as_ref().unwrap()))?;
         let received = STANDARD.decode(responder_confirmation).map_err(|_| SessionError::InvalidMessage)?;
@@ -368,14 +369,14 @@ impl Session {
     }
 
     fn derive(&mut self, shared: &[u8; 32], transcript: &[u8], initiator: bool) -> Result<(), SessionError> {
-        let a_to_b = session_hkdf(shared, transcript, "A_TO_B").map_err(|_| SessionError::KeyDerivation)?;
-        let b_to_a = session_hkdf(shared, transcript, "B_TO_A").map_err(|_| SessionError::KeyDerivation)?;
-        let confirm = session_hkdf(shared, transcript, "CONFIRM").map_err(|_| SessionError::KeyDerivation)?;
+        let a_to_b = Zeroizing::new(session_hkdf(shared, transcript, "A_TO_B").map_err(|_| SessionError::KeyDerivation)?);
+        let b_to_a = Zeroizing::new(session_hkdf(shared, transcript, "B_TO_A").map_err(|_| SessionError::KeyDerivation)?);
+        let confirm = Zeroizing::new(session_hkdf(shared, transcript, "CONFIRM").map_err(|_| SessionError::KeyDerivation)?);
         let hash = Sha256::digest(transcript);
         self.transcript_hash = Some(STANDARD.encode(hash));
-        self.tx_key = Some(if initiator { a_to_b } else { b_to_a });
-        self.rx_key = Some(if initiator { b_to_a } else { a_to_b });
-        self.confirm_key = Some(confirm);
+        self.tx_key = Some(if initiator { *a_to_b } else { *b_to_a });
+        self.rx_key = Some(if initiator { *b_to_a } else { *a_to_b });
+        self.confirm_key = Some(*confirm);
         Ok(())
     }
     fn confirm_message(&self, message: &str) -> Result<[u8; 32], SessionError> {
@@ -461,6 +462,19 @@ impl Session {
         let plaintext = aes256gcm_decrypt(key,&nonce,aad.as_bytes(),&ciphertext)?;
         self.rx_seen.insert(sequence);
         Ok(plaintext)
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.identity_seed.zeroize();
+        if let Some(key) = self.tx_key.as_mut() { key.zeroize(); }
+        if let Some(key) = self.rx_key.as_mut() { key.zeroize(); }
+        if let Some(key) = self.confirm_key.as_mut() { key.zeroize(); }
+        self.transcript.zeroize();
+        // p256::SecretKey owns the ephemeral scalar and zeroizes on drop.
+        self.ephemeral.take();
+        self.rx_seen.clear();
     }
 }
 
