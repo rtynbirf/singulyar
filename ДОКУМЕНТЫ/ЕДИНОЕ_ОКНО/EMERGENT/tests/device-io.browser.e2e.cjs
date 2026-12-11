@@ -148,8 +148,8 @@ const server=http.createServer((req,res)=>{
   await page.locator('#sngCompose').fill('Сообщение между двумя браузерными устройствами');
   await page.locator('#sngPeerSend').click();
   await peer.waitForFunction(()=>document.querySelector('#sngAccessibleOutput').innerText==='Сообщение между двумя браузерными устройствами',{timeout:10000});
-  assert.match(await page.locator('#sngPeerStatus').innerText(),/передано в открытый прямой канал/);
-  console.log('PASS two isolated browser peers establish real WebRTC DataChannel and exchange a message after fingerprint gate');
+  await page.waitForFunction(()=>document.querySelector('#sngPeerStatus').innerText.includes('Получено подтверждение приёма'),{timeout:10000});
+  console.log('PASS two isolated browser peers establish real WebRTC DataChannel, exchange a message and return receiver ACK after fingerprint gate');
   assert.deepEqual(errors,[],'Browser errors: '+errors.join(' | '));
   console.log('PASS no uncaught browser errors');
  }finally{
