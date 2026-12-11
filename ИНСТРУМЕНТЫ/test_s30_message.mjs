@@ -27,6 +27,13 @@ test('SNG-MSG/1: неизвестная версия и неверная ссы�
   assert.throws(() => создатьСообщение({ id: 'm-4', body: { kind: 'object-ref', objectId: 'bad' } }));
 });
 
+test('SNG-MSG/1: транспорт, представление и криптография остаются вне конверта', () => {
+  const m = создатьСообщение({ id: 'm-7' });
+  assert.equal(проверитьСообщениеСмысла({ ...m, representation: { kind: 'braille' } }).ok, false);
+  assert.equal(проверитьСообщениеСмысла({ ...m, transport: 'webrtc' }).ok, false);
+  assert.equal(проверитьСообщениеСмысла({ ...m, security: { algorithm: 'AES-GCM' } }).ok, false);
+});
+
 test('SNG-MSG/1: опасные JSON-ключи отвергаются', () => {
   const body = JSON.parse('{"kind":"structured","mediaType":"application/json","data":{"__proto__":{"polluted":true}}}');
   assert.throws(() => создатьСообщение({ id: 'm-5', body: body }));
