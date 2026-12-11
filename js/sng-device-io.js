@@ -109,6 +109,27 @@
     $('sngStop').addEventListener('click',stopSpeech);
     $('sngHaptic').addEventListener('click',vibrate);
     var aacStorageKey='singulyar.aac.phrases.v1', aacProfilesKey='singulyar.aac.profiles.v1', aacActiveProfile='default';
+    function symbolStorageKey(){return profileStorageKey()+'.symbols.v1';}
+    function readAacSymbols(){try{var v=JSON.parse(root.localStorage.getItem(symbolStorageKey())||'[]');return Array.isArray(v)?v.filter(function(x){return x&&typeof x.symbol==='string'&&typeof x.meaning==='string';}).slice(0,60):[];}catch(e){return [];}}
+    function renderAacSymbols(){
+      var host=$('sngAacPersonalSymbols');if(!host)return;host.textContent='';
+      readAacSymbols().forEach(function(item,index){
+        var button=document.createElement('button');button.type='button';button.textContent=item.symbol+' '+item.meaning;
+        button.setAttribute('aria-label',item.meaning+' '+item.symbol);
+        button.addEventListener('click',function(){aacSelectedPhrase=item.meaning;compose.value=(compose.value?compose.value+' ':'')+item.meaning;present();compose.focus();});
+        host.appendChild(button);
+      });
+    }
+    $('sngAacSymbolAdd').addEventListener('click',function(){
+      var symbol=String($('sngAacSymbolValue').value||'').trim(),meaning=String($('sngAacSymbolMeaning').value||'').trim();
+      if(!symbol||!meaning){announce('Укажите символ и его значение.');return;}
+      var items=readAacSymbols();if(items.length>=60){announce('Достигнут предел: 60 личных символов.');return;}
+      items.push({symbol:symbol,meaning:meaning});
+      try{root.localStorage.setItem(symbolStorageKey(),JSON.stringify(items));$('sngAacSymbolValue').value='';$('sngAacSymbolMeaning').value='';renderAacSymbols();announce('Символ добавлен в персональный набор текущего профиля.');}
+      catch(e){announce('Не удалось сохранить символ на этом устройстве.');}
+    });
+    $('sngAacSpeakSelected').addEventListener('click',function(){if(!aacSelectedPhrase){announce('Сначала выберите фразу или символ.');return;}compose.value=aacSelectedPhrase;speak();});
+
     try{var rememberedProfile=root.localStorage.getItem('singulyar.aac.active-profile.v1');if(rememberedProfile&&/^[a-z0-9_-]{1,40}$/i.test(rememberedProfile))aacActiveProfile=rememberedProfile;}catch(e){}
     var aacProfileSelect=$('sngAacProfile');
     function readProfiles(){try{var p=JSON.parse(root.localStorage.getItem(aacProfilesKey)||'["default"]');return Array.isArray(p)?p.filter(function(x){return typeof x==='string'&&/^[a-z0-9_-]{1,40}$/i.test(x);}).slice(0,20):['default'];}catch(e){return ['default'];}}
@@ -198,19 +219,19 @@
       try{root.localStorage.setItem(profileStorageKey(),JSON.stringify(items));aacNewText.value='';renderCustomAac();announce('Личная фраза сохранена только на этом устройстве.');}
       catch(e){announce('Не удалось сохранить фразу локально. Проверьте настройки хранилища браузера.');}
     });
-    renderCustomAac();
+    renderCustomAac();renderAacSymbols();
     panel.querySelectorAll('[data-aac-symbol]').forEach(function(button){button.addEventListener('click',function(){var symbol=button.getAttribute('data-aac-symbol');compose.value=(compose.value?compose.value+' ':'')+symbol;present();aacSelectedPhrase=symbol;compose.focus();});});
     $('sngAacExport').addEventListener('click',function(){
-      var payload={format:'singulyar-aac-profile',version:1,profile:aacActiveProfile,phrases:readCustomAac()};
+      var payload={format:'singulyar-aac-profile',version:1,profile:aacActiveProfile,phrases:readCustomAac(),symbols:readAacSymbols()};
       var blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');
       link.href=url;link.download='singulyar-aac-'+aacActiveProfile+'.json';link.click();URL.revokeObjectURL(url);announce('Экспорт профиля подготовлен. Храните файл в безопасном месте.');
     });
     $('sngAacImport').addEventListener('change',function(){
       var file=this.files&&this.files[0];if(!file)return;
       var reader=new FileReader();reader.onload=function(){
-        try{var data=JSON.parse(String(reader.result||''));if(!data||data.format!=='singulyar-aac-profile'||data.version!==1||!Array.isArray(data.phrases)||data.phrases.length>100)throw new Error('Неверный формат профиля.');
+        try{var data=JSON.parse(String(reader.result||''));if(!data||data.format!=='singulyar-aac-profile'||data.version!==1||!Array.isArray(data.phrases)||data.phrases.length>100||(data.symbols!==undefined&&!Array.isArray(data.symbols)))throw new Error('Неверный формат профиля.');
           var phrases=data.phrases.filter(function(p){return p&&typeof p.text==='string'&&p.text.trim()&&p.text.length<=500&&typeof p.category==='string';});
-          root.localStorage.setItem(profileStorageKey(),JSON.stringify(phrases));renderCustomAac();announce('Профиль AAC импортирован в выбранный локальный профиль.');
+          root.localStorage.setItem(profileStorageKey(),JSON.stringify(phrases));if(Array.isArray(data.symbols)){var symbols=data.symbols.filter(function(x){return x&&typeof x.symbol==='string'&&x.symbol.length<=8&&typeof x.meaning==='string'&&x.meaning.trim()&&x.meaning.length<=80;}).slice(0,60);root.localStorage.setItem(symbolStorageKey(),JSON.stringify(symbols));}renderCustomAac();renderAacSymbols();announce('Профиль AAC импортирован в выбранный локальный профиль.');
         }catch(e){announce('Импорт отклонён: '+e.message);}
       };reader.readAsText(file);
     });
