@@ -109,6 +109,13 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#sngPeerPanel').count(),1);
   console.log('PASS peer send is initially blocked pending live channel and manual fingerprint confirmation');
 
+  // Fail closed: relay-only must not silently downgrade to STUN/direct ICE.
+  await page.locator('#sngRelayOnly').check();
+  await page.locator('#sngPeerOffer').click();
+  assert.match(await page.locator('#sngPeerStatus').innerText(),/TURN credentials не загружены/);
+  await page.locator('#sngRelayOnly').uncheck();
+  console.log('PASS relay-only refuses to start without LINK-issued TURN credentials');
+
   // Two real browser pages, two RTCPeerConnections, actual ICE + DTLS + DataChannel.
   const peer=await context.newPage();
   peer.on('pageerror',e=>errors.push('peer: '+e.message));
