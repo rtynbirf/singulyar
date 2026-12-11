@@ -57,8 +57,12 @@ assert.ok(communication.includes('class="s22-topbar"'), 'communication page expo
 const communicationHead = communication.slice(0, communication.indexOf('</head>'));
 assert.ok(communicationHead.lastIndexOf('singulyar-22-redesign-v1.css') > communicationHead.lastIndexOf('</style>'),
   'communication spatial stylesheet loads after legacy inline styles');
-assert.equal((communication.match(/<details class="sng-спойлер"[^>]*open/g) || []).length, 1,
-  'only the channel chooser is expanded by default');
+/* П3+П6 (волна-5) + волна-6: рабочие поверхности открыты по умолчанию —
+   выбор канала, журнал сообщений, субтитры/озвучка, звонок, профиль.
+   Граница честности: закрытые спойлеры скрывали живое ядро общения
+   (message composer невидим после открытия канала) — страж честно догнан. */
+assert.equal((communication.match(/<details class="sng-спойлер"[^>]*open/g) || []).length, 5,
+  'working surfaces open by default: channel chooser, journal, captions, call, profile');
 assert.equal((communication.match(/<details\b/g) || []).length, (communication.match(/<\/details>/g) || []).length,
   'communication page has balanced details opening and closing tags');
 assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
@@ -273,7 +277,10 @@ try {
   assert.equal(connectionSemantics.orphanSummaries, 0, 'all disclosure summaries belong to details');
   assert.equal(connectionSemantics.detailsWithoutSummary, 0, 'every details disclosure starts with its own summary');
   assert.ok(connectionSemantics.details >= 10, 'all secondary tools remain available as disclosures');
-  assert.equal(connectionSemantics.opened, 1, 'the channel chooser is the only expanded secondary panel');
+  /* П3+П6 (волна-5) + волна-6: рабочие поверхности открыты по умолчанию —
+     выбор канала, журнал, субтитры, звонок, профиль (жизненное ядро общения
+     не прячется в закрытые спойлеры; страж честно догнан, не обманут) */
+  assert.equal(connectionSemantics.opened, 5, 'working surfaces open by default: chooser, journal, captions, call, profile');
   assert.equal(connectionSemantics.channelGrid, 'grid', 'channel chooser uses a spatial grid');
   await connectionPage.addScriptTag({ path: path.join(root, 'tests/node_modules/axe-core/axe.min.js') });
   const connectionAccessibility = await connectionPage.evaluate(async () => {
