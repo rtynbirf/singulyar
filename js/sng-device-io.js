@@ -118,7 +118,7 @@
       profiles.forEach(function(name){var option=document.createElement('option');option.value=name;option.textContent=name==='default'?'Основной':name;aacProfileSelect.appendChild(option);});
       aacProfileSelect.value=aacActiveProfile;
     }
-    if(aacProfileSelect)aacProfileSelect.addEventListener('change',function(){aacActiveProfile=aacProfileSelect.value;renderCustomAac();});
+    if(aacProfileSelect)aacProfileSelect.addEventListener('change',function(){aacActiveProfile=aacProfileSelect.value;renderCustomAac();loadAacSequence();});
     $('sngAacProfileCreate').addEventListener('click',function(){
       var label=String($('sngAacProfileName').value||'').trim();
       var id=label.toLowerCase().replace(/[^a-z0-9а-яё_-]+/gi,'-').replace(/^-|-$/g,'').slice(0,40);
@@ -129,32 +129,47 @@
     });
     if(aacProfileSelect)renderProfiles();
 
-    var aacSequence=[], aacSelectedPhrase='';
+    var aacSequence=[], aacSelectedPhrase='', aacSequenceSelected=-1;
     var aacSequenceView=$('sngAacSequence');
+    function aacSequenceKey(){return profileStorageKey()+'.sequence.v1';}
+    function saveAacSequence(){
+      try{root.localStorage.setItem(aacSequenceKey(),JSON.stringify(aacSequence));}
+      catch(e){announce('Не удалось сохранить последовательность на этом устройстве.');}
+    }
+    function loadAacSequence(){
+      try{var saved=JSON.parse(root.localStorage.getItem(aacSequenceKey())||'[]');
+        aacSequence=Array.isArray(saved)?saved.filter(function(x){return typeof x==='string'&&x.trim().length>0&&x.length<=500;}).slice(0,12):[];
+      }catch(e){aacSequence=[];}
+      aacSequenceSelected=aacSequence.length?0:-1;renderAacSequence();
+    }
     function renderAacSequence(){
       if(!aacSequenceView)return;
       aacSequenceView.textContent='';
       aacSequence.forEach(function(value,index){
-        var item=document.createElement('li');item.textContent=(index+1)+'. '+value;
-        item.setAttribute('aria-current',index===aacSequence.length-1?'true':'false');
-        aacSequenceView.appendChild(item);
+        var item=document.createElement('li'),button=document.createElement('button');
+        button.type='button';button.textContent=(index+1)+'. '+value;
+        button.setAttribute('aria-pressed',String(index===aacSequenceSelected));
+        button.addEventListener('click',function(){aacSequenceSelected=index;renderAacSequence();});
+        item.appendChild(button);aacSequenceView.appendChild(item);
       });
     }
     function moveAacSequence(delta){
-      var index=aacSequence.length-1,target=index+delta;
+      var index=aacSequenceSelected,target=index+delta;
       if(index<0||target<0||target>=aacSequence.length)return;
-      var item=aacSequence.splice(index,1)[0];aacSequence.splice(target,0,item);renderAacSequence();
+      var item=aacSequence.splice(index,1)[0];aacSequence.splice(target,0,item);
+      aacSequenceSelected=target;saveAacSequence();renderAacSequence();
     }
     function addAacSequencePhrase(value){
       value=String(value||'').trim();
       if(!value||aacSequence.length>=12)return;
-      aacSelectedPhrase=value;aacSequence.push(value);renderAacSequence();
+      aacSelectedPhrase=value;aacSequence.push(value);aacSequenceSelected=aacSequence.length-1;saveAacSequence();renderAacSequence();
     }
     $('sngAacSequenceAdd').addEventListener('click',function(){addAacSequencePhrase(aacSelectedPhrase||compose.value);});
     $('sngAacSequenceUp').addEventListener('click',function(){moveAacSequence(-1);});
     $('sngAacSequenceDown').addEventListener('click',function(){moveAacSequence(1);});
-    $('sngAacSequenceRemove').addEventListener('click',function(){if(aacSequence.length){aacSequence.pop();renderAacSequence();}});
-    $('sngAacSequenceClear').addEventListener('click',function(){aacSequence=[];renderAacSequence();});
+    $('sngAacSequenceRemove').addEventListener('click',function(){if(aacSequenceSelected>=0){aacSequence.splice(aacSequenceSelected,1);aacSequenceSelected=Math.min(aacSequenceSelected,aacSequence.length-1);saveAacSequence();renderAacSequence();}});
+    $('sngAacSequenceClear').addEventListener('click',function(){aacSequence=[];aacSequenceSelected=-1;saveAacSequence();renderAacSequence();});
+    loadAacSequence();
     $('sngAacSequenceUse').addEventListener('click',function(){
       if(!aacSequence.length){announce('Сначала добавьте фразы в последовательность.');return;}
       compose.value=aacSequence.join(' ');present();announce('Последовательность подготовлена. Проверьте сообщение перед отправкой.');compose.focus();
