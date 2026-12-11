@@ -5,6 +5,7 @@
 # ·18 (ссылка на зал, ?зал=КОД); честные статусы; 0 ошибок консоли.
 # Запуск: python3 ИНСТРУМЕНТЫ/test_s22_browser.py   (пути считаются от файла — из любого клона репо)
 import subprocess, time, sys, os, json, tempfile
+from urllib.parse import unquote
 from playwright.sync_api import sync_playwright
 
 РЕПО = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # корень репо
@@ -47,7 +48,11 @@ with sync_playwright() as p:
     ctx = браузер.new_context()
     ошибки = []
     A = ctx.new_page()
-    A.on('console', lambda m: ошибки.append(m.text) if m.type == 'error' else None)
+    # в текст ошибки добавляем источник (url): сетевые 404 живой лестницы
+    # «дислокация.json» (замер генерирует CI раз в 15 минут и в клон не кладёт —
+    # спроектированное честное «нет замера — строка честно скрыта») отличаем от
+    # настоящих ошибок страницы по url в хвосте строки
+    A.on('console', lambda m: ошибки.append(m.text + ' @ ' + str((m.location or {}).get('url') or '')) if m.type == 'error' else None)
     A.on('pageerror', lambda e: ошибки.append(str(e)))
 
     print('— ЗАГРУЗКА И ОБОЗНАЧЕНИЯ')
@@ -99,46 +104,46 @@ with sync_playwright() as p:
     B.fill('#inName', 'Борис')
     B.fill('#inCode', КОД); B.click('#btnOpen')
     A.fill('#inMsg', 'привал в горах'); A.click('#btnSend')
-    B.wait_for_function("document.getElementById('journal').textContent.includes('привал в горах')", timeout=15000)
+    B.wait_for_function("() => (document.getElementById('journal').textContent.includes('привал в горах'))", timeout=15000)
     ок('текст дошёл из окна A в окно B', True)
     ок('отправитель подписан по имени', 'Алиса' in B.text_content('#journal'))
     ок('субтитры у B показали входящее', 'привал в горах' in B.text_content('#subNow'))
     B.fill('#inMsg', 'привет с юга'); B.click('#btnSend')
-    A.wait_for_function("document.getElementById('journal').textContent.includes('привет с юга')", timeout=15000)
+    A.wait_for_function("() => (document.getElementById('journal').textContent.includes('привет с юга'))", timeout=15000)
     ок('ответ дошёл из B в A', True)
     ок('своё сообщение B показал себе в субтитрах', 'ты: привет с юга' in B.text_content('#subNow'))
 
     print('— V1.22: ВЕРИФИКАЦИЯ ПОДПИСАННОГО ПРИВЕТСТВИЯ')
-    A.wait_for_function("document.getElementById('stVer').textContent.includes('СОШЛАСЬ')", timeout=8000)
+    A.wait_for_function("() => (document.getElementById('stVer').textContent.includes('СОШЛАСЬ'))", timeout=8000)
     ок('v1.22: подпись ·19 СОШЛАСЬ — имя подтверждено ключом с устройства', True)
     ок('v1.22: в вердикте имя личности из ·19 (не локальное имя окна)', 'Алиса·19' in A.text_content('#stVer'))
     # эхо-рукопожатие: получив первый «прив», вкладка отвечает своим —
     # поздний участник тоже получает подписанное приветствие и верифицирует
-    B.wait_for_function("document.getElementById('stVer').textContent.includes('СОШЛАСЬ')", timeout=8000)
+    B.wait_for_function("() => (document.getElementById('stVer').textContent.includes('СОШЛАСЬ'))", timeout=8000)
     ок('v1.22: эхо-рукопожатие — обе вкладки верифицировали друг друга', True)
 
     print('— ГОЛОСОВОЕ МЕЖДУ ОКНАМИ (fake-микрофон)')
     A.click('#btnRec'); time.sleep(1.1); A.click('#btnRecStop')
-    A.wait_for_function("document.getElementById('stRec').textContent.includes('Голосовое отправлено')", timeout=6000)
+    A.wait_for_function("() => (document.getElementById('stRec').textContent.includes('Голосовое отправлено'))", timeout=6000)
     ок('запись стартовала и отправилась', True)
     ок('у A в журнале аудио-элемент', A.locator('#journal .jmsg.voice audio').count() >= 1)
-    B.wait_for_function("document.querySelectorAll('#journal .jmsg.voice audio').length > 0", timeout=6000)
+    B.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice audio').length > 0)", timeout=6000)
     src_b = B.get_attribute('#journal .jmsg.voice audio', 'src')
     ок('голосовое дошло до B как blob', bool(src_b) and src_b.startswith('blob:'))
     ок('у B честная подпись «голосовое сообщение»', 'голосовое сообщение' in B.text_content('#journal'))
 
     print('— ФАЙЛ МЕЖДУ ОКНАМИ')
     A.set_input_files('#inFile', ФАЙЛ_ТЕСТ)
-    A.wait_for_function("document.getElementById('journal').textContent.includes('связь-тест.png') || document.getElementById('journal').textContent.includes('s22_upload_test.png')", timeout=6000)
+    A.wait_for_function("() => (document.getElementById('journal').textContent.includes('связь-тест.png') || document.getElementById('journal').textContent.includes('s22_upload_test.png'))", timeout=6000)
     ок('файл в журнале у A с именем и размером', 'КБ' in A.text_content('#journal') or 'Б' in A.text_content('#journal'))
-    B.wait_for_function("document.querySelectorAll('#journal .jmsg a[download]').length > 0", timeout=6000)
+    B.wait_for_function("() => (document.querySelectorAll('#journal .jmsg a[download]').length > 0)", timeout=6000)
     ок('файл дошёл до B со ссылкой «скачать»', 'скачать' in B.text_content('#journal'))
 
     print('— КАНАЛ: ВЫБОР ЧЕЛОВЕКА И ЧЕСТНЫЕ СТАТУСЫ')
     A.click('.chan-grid button:has-text("Видеозвонок")')
     стат = A.text_content('#stChan')
     ок('выбор канала отразился: канал «Видеозвонок»', 'Видеозвонок' in стат)
-    ок('override сохранился в профиле', json.loads(A.evaluate("localStorage.getItem('singulyar.svyaz.v1')"))['override'] == 'callVideo')
+    ок('override сохранился в профиле', json.loads(A.evaluate("() => (localStorage.getItem('singulyar.svyaz.v1'))"))['override'] == 'callVideo')
     A.click('#btnSTT')
     стт = A.text_content('#stSTT')
     ок('речь→текст: честный статус', ('распознавания' in стт) or ('слушаю' in стт) or ('запустилось' in стт))
@@ -155,7 +160,7 @@ with sync_playwright() as p:
 
     print('— ПРОФИЛЬ: ПЕРЕЖИВАЕТ ПЕРЕЗАГРУЗКУ, СБРАСЫВАЕТСЯ')
     A.uncheck('#pText'); A.check('#pTts'); A.click('#btnSaveP')
-    пр = json.loads(A.evaluate("localStorage.getItem('singulyar.svyaz.v1')"))
+    пр = json.loads(A.evaluate("() => (localStorage.getItem('singulyar.svyaz.v1'))"))
     ок('профиль сохранён: озвучка вкл, текст выкл', пр['озвучка'] is True and пр['текст'] is False)
     A.reload(); A.wait_for_selector('.chan-grid button', timeout=10000)
     ок('перезагрузка: озвучка осталась включённой', A.is_checked('#pTts'))
@@ -188,7 +193,7 @@ with sync_playwright() as p:
     C.wait_for_selector('.chan-grid button', timeout=10000)
     адапт = C.text_content('#stAdapt')
     ок('решения ·19 показаны честно', 'вибрация — нет' in адапт and 'меньше движения — да' in адапт)
-    ок('меньше движения применено к документу', C.evaluate("document.documentElement.dataset.reducedMotion") == 'true')
+    ок('меньше движения применено к документу', C.evaluate("() => (document.documentElement.dataset.reducedMotion)") == 'true')
 
     print('— ?зал=КОД: ВХОД ПО ССЫЛКЕ')
     D = ctx2.new_page()
@@ -233,45 +238,45 @@ with sync_playwright() as p:
     ок('v1.23: личность Глеба создана (подмена до загрузки второго окна)', bool(F.evaluate(JS_ЛИЧ, ['ид-F-0002', 'Глеб·19'])))
     F.reload(); F.wait_for_selector('.chan-grid button', timeout=10000)
     F.fill('#inCode', ЗАЛ2); F.click('#btnOpen')
-    E.wait_for_function("document.getElementById('stVer').textContent.includes('СОШЛАСЬ')", timeout=8000)
-    F.wait_for_function("document.getElementById('stVer').textContent.includes('СОШЛАСЬ')", timeout=8000)
+    E.wait_for_function("() => (document.getElementById('stVer').textContent.includes('СОШЛАСЬ'))", timeout=8000)
+    F.wait_for_function("() => (document.getElementById('stVer').textContent.includes('СОШЛАСЬ'))", timeout=8000)
     ок('v1.23: две разные личности верифицировали друг друга', True)
     ок('v1.23: список звонка у E: Глеб с честной меткой подписи', 'звук · Глеб·19' in E.text_content('#callList') and 'подпись ·19 сошлась' in E.text_content('#callList'))
     ок('v1.23: список звонка у F: Вера', 'звук · Вера·19' in F.text_content('#callList'))
     ок('v1.23: свободное состояние — кнопки решения скрыты', E.locator('#callActions').is_hidden())
     E.click('#callList button:has-text("звук · Глеб·19")')
-    E.wait_for_function("document.getElementById('stCall').textContent.includes('звоню')", timeout=15000)
+    E.wait_for_function("() => (document.getElementById('stCall').textContent.includes('звоню'))", timeout=15000)
     ок('v1.23: E звонит — статус «звоню»', True)
-    F.wait_for_function("document.getElementById('stCall').textContent.includes('ВХОДЯЩИЙ ЗВОНОК')", timeout=15000)
+    F.wait_for_function("() => (document.getElementById('stCall').textContent.includes('ВХОДЯЩИЙ ЗВОНОК'))", timeout=15000)
     ок('v1.23: F видит ВХОДЯЩИЙ ЗВОНОК', True)
-    F.wait_for_function("document.getElementById('stCall').textContent.includes('СОШЛАСЬ')", timeout=8000)
+    F.wait_for_function("() => (document.getElementById('stCall').textContent.includes('СОШЛАСЬ'))", timeout=8000)
     ок('v1.23: F видит вердикт подписи звонка СОШЛАСЬ', True)
     ок('v1.23: кнопки решения активны у F', not F.locator('#btnAccept').is_disabled() and not F.locator('#btnDecline').is_disabled())
     F.click('#btnAccept')
-    E.wait_for_function("document.getElementById('stCall').textContent.includes('разговор')", timeout=8000)
+    E.wait_for_function("() => (document.getElementById('stCall').textContent.includes('разговор'))", timeout=8000)
     ок('v1.23: разговор установлен (E)', True)
-    F.wait_for_function("document.getElementById('stCall').textContent.includes('разговор')", timeout=15000)
+    F.wait_for_function("() => (document.getElementById('stCall').textContent.includes('разговор'))", timeout=15000)
     ок('v1.23: разговор установлен (F)', True)
     try:
-        E.wait_for_function("document.getElementById('vidRem').classList.contains('live')", timeout=15000)
+        E.wait_for_function("() => (document.getElementById('vidRem').classList.contains('live'))", timeout=15000)
         ок('v1.23: WebRTC медиа дошло (vidRem live у E)', True)
     except Exception:
-        дам = {'E': E.evaluate("window.__КРИСТ22.звонок"), 'F': F.evaluate("window.__КРИСТ22.звонок")}
+        дам = {'E': E.evaluate("() => (window.__КРИСТ22.звонок)"), 'F': F.evaluate("() => (window.__КРИСТ22.звонок)")}
         ок('v1.23: WebRTC медиа дошло (vidRem live у E)', False, 'ontrack за 15 с | ' + json.dumps(дам, ensure_ascii=False))
     факты = E.evaluate("async () => { const все = await window.__КРИСТ22.события(); return все.filter(e => e.conversation === 'call.signal').map(e => e.semantic.attachments[0].действие + ':' + e.semantic.attachments[0].от.имя); }")
     ок('v1.23: в журнале факты ring(Вера) и accept(Глеб)', 'ring:Вера·19' in факты and 'accept:Глеб·19' in факты, факты)
     ок('v1.23: дедуп — каждый факт звонка в журнале один раз', len(факты) == len(set(факты)), факты)
     E.click('#btnEnd')
-    F.wait_for_function("document.getElementById('stCall').textContent.includes('завершён')", timeout=15000)
+    F.wait_for_function("() => (document.getElementById('stCall').textContent.includes('завершён'))", timeout=15000)
     ок('v1.23: F увидел «завершён» после end от E', True)
-    E.wait_for_function("document.getElementById('stCall').textContent.includes('завершён')", timeout=15000)
+    E.wait_for_function("() => (document.getElementById('stCall').textContent.includes('завершён'))", timeout=15000)
     ок('v1.23: E видит свой «завершён» и свободен', 'свободен' not in E.text_content('#stCall') or 'завершён' in E.text_content('#stCall'))
 
     print('— V1.23: ОТКЛОН И ЗАНЯТОСТЬ (третий участник)')
     E.click('#callList button:has-text("звук · Глеб·19")')
-    F.wait_for_function("document.getElementById('stCall').textContent.includes('ВХОДЯЩИЙ ЗВОНОК')", timeout=15000)
+    F.wait_for_function("() => (document.getElementById('stCall').textContent.includes('ВХОДЯЩИЙ ЗВОНОК'))", timeout=15000)
     F.click('#btnDecline')
-    E.wait_for_function("document.getElementById('stCall').textContent.includes('отклонён')", timeout=15000)
+    E.wait_for_function("() => (document.getElementById('stCall').textContent.includes('отклонён'))", timeout=15000)
     ок('v1.23: отклон — E честно видит «отклонён»', True)
     G = ctx.new_page()
     G.on('pageerror', lambda e: ошибки.append('G: ' + str(e)))
@@ -280,26 +285,34 @@ with sync_playwright() as p:
     ок('v1.23: личность Ганы создана', bool(G.evaluate(JS_ЛИЧ, ['ид-G-0003', 'Гана·19'])))
     G.reload(); G.wait_for_selector('.chan-grid button', timeout=10000)
     G.fill('#inCode', ЗАЛ2); G.click('#btnOpen')
-    G.wait_for_function("document.getElementById('stVer').textContent.includes('СОШЛАСЬ')", timeout=8000)
-    G.wait_for_function("document.getElementById('callList').textContent.includes('звук · Вера·19')", timeout=8000)
+    G.wait_for_function("() => (document.getElementById('stVer').textContent.includes('СОШЛАСЬ'))", timeout=8000)
+    G.wait_for_function("() => (document.getElementById('callList').textContent.includes('звук · Вера·19'))", timeout=8000)
     ок('v1.23: третий участник вошёл и верифицирован', True)
     E.click('#callList button:has-text("звук · Глеб·19")')
-    F.wait_for_function("document.getElementById('stCall').textContent.includes('ВХОДЯЩИЙ ЗВОНОК')", timeout=15000)
+    F.wait_for_function("() => (document.getElementById('stCall').textContent.includes('ВХОДЯЩИЙ ЗВОНОК'))", timeout=15000)
     F.click('#btnAccept')
-    F.wait_for_function("document.getElementById('stCall').textContent.includes('разговор')", timeout=8000)
+    F.wait_for_function("() => (document.getElementById('stCall').textContent.includes('разговор'))", timeout=8000)
     ок('v1.23: E–F снова в разговоре (для сцены занятости)', True)
     G.click('#callList button:has-text("звук · Вера·19")')
-    G.wait_for_function("document.getElementById('stCall').textContent.includes('отклонён') && document.getElementById('stCall').textContent.includes('занят')", timeout=8000)
+    G.wait_for_function("() => (document.getElementById('stCall').textContent.includes('отклонён') && document.getElementById('stCall').textContent.includes('занят'))", timeout=8000)
     ок('v1.23: занятый звонок честно авто-отклонил: «отклонён (занят)»', True)
     ок('v1.23: активный разговор E–F не пострадал от авто-отказа', 'разговор' in E.text_content('#stCall') and 'разговор' in F.text_content('#stCall'))
     E.click('#btnEnd')
-    E.wait_for_function("document.getElementById('stCall').textContent.includes('завершён')", timeout=15000)
+    E.wait_for_function("() => (document.getElementById('stCall').textContent.includes('завершён'))", timeout=15000)
     факты2 = E.evaluate("async () => { const все = await window.__КРИСТ22.события(); return все.filter(e => e.conversation === 'call.signal').map(e => e.idempotencyKey); }")
     ок('v1.23: журнал знает все действия звонка (ring/accept/end/decline)', set(['ring', 'accept', 'end', 'decline']).issubset(set(к.split(':')[3] for к in факты2)), факты2)
     ок('v1.23: дедуп журнала по актам финальный (ключ идемпотентности уникален)', len(факты2) == len(set(факты2)), факты2)
 
     print('— ОШИБКИ КОНСОЛИ')
-    важные = [о for о in ошибки if 'favicon' not in о]
+    # публичный релей не обязан отвечать (503/обрыв) — дом живёт без него,
+    # это документированная граница («межустройство: релеи публичные»);
+    # отказ declaring-релея — среда; отказ ЛЮБОГО другого хоста — ошибка страницы
+    РЕЛЕИ_ДОМА = ('nostr.oxtr.dev', 'nos.lol', 'relay.damus.io', 'nostr.sathoarder.com',
+                  'nostr.islandarea.net', 'tracker.openwebtorrent.com', 'tracker.webtorrent.dev')
+    важные = [о for о in ошибки
+              if 'favicon' not in unquote(о)
+              and 'дислокация.json' not in unquote(о)
+              and not ('WebSocket connection to' in о and any(р in о for р in РЕЛЕИ_ДОМА))]
     ок('0 ошибок консоли во всех окнах', not важные, важные[:3])
 
     браузер.close()
