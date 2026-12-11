@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../../../../index.html'),'utf8');
+for(const id of ['удГолосЧитать','удГолосСтоп','удСтатус']) assert.match(html,new RegExp('id="'+id+'"'));
+assert.match(html,/window\.speechSynthesis/,'must use the actual browser speech synthesis API');
+assert.match(html,/new window\.SpeechSynthesisUtterance/,'must create a device speech utterance');
+assert.match(html,/utterance\.lang='ru-RU'/,'Russian voice must be requested');
+assert.match(html,/synth\.speak\(utterance\)/,'speech must be started by the explicit read action');
+assert.match(html,/synth\.cancel\(\)/,'previous speech must be cancellable');
+assert.match(html,/document\.hidden && window\.speechSynthesis/,'speech must stop when the page is backgrounded');
+assert.match(html,/Выделите фрагмент или прочитайте страницу по запросу/,'the user must be told how to invoke speech');
+console.log('PASS home speech controls exist in the actual SINGULYAR landing page');
+console.log('PASS browser-native Russian speech is explicitly user-triggered and stoppable');
