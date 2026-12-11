@@ -140,6 +140,18 @@ test('·22: обвязка — старт при разговоре (обе то
   assert.match(HTML, /S22\.разборICE\(отчёт\)/, 'тик разбирает отчёт ядром S22, не своей копией');
 });
 
+test('·22: ICE restart — один инициатор, grace для disconnected, быстрый failed, rollback и ограниченные повторы', () => {
+  assert.match(HTML, /перезапускICE: \{ таймер: 0, таймерОтвета: 0, выполняется: false, попытки: 0 \}/, 'состояние ICE restart изолировано на звонок');
+  assert.match(HTML, /String\(МОЙ\.ид\) > String\(ЗВ\.пир\.id\)/, 'только один peer инициирует offer — glare предотвращён');
+  assert.match(HTML, /звонокICEПерезапускПлан\(ст === 'failed' \? 0 : 4000\)/, 'failed немедленный, disconnected получает grace 4 с');
+  assert.match(HTML, /createOffer\(\{ iceRestart: true \}\)/, 'создаётся именно ICE restart offer');
+  assert.match(HTML, /тип: 'звонок-sdp'.{0,180}вид: 'offer'/s, 'restart SDP идёт штатным signaling транспортом');
+  assert.match(HTML, /pc\.setLocalDescription\(\{ type: 'rollback' \}\)/, 'зависший offer откатывается до повторной попытки');
+  assert.match(HTML, /с\.попытки >= 2/, 'число попыток ограничено');
+  assert.match(HTML, /с\.таймерОтвета = setTimeout[\s\S]{0,1500}15000/, 'ответ ожидается ограниченное время');
+  assert.match(HTML, /звонокICEПерезапускСброс\(true\)/, 'успешный ICE путь сбрасывает backoff и блокировку');
+});
+
 /* ═══ e2e: живой звонок двух окон через локальный фейк-релей ════════ */
 
 const МИМЕ = {
