@@ -91,6 +91,17 @@ header{padding:12px 2px 10px}.eyebrow{font-size:10px;letter-spacing:.16em;color:
   <label class="device-label" for="sngAacNewText">Добавить личную фразу</label>
   <textarea id="sngAacNewText" rows="2" maxlength="500" placeholder="Например: Мне нужно немного тишины."></textarea>
   <div class="device-actions"><button type="button" id="sngAacAdd">Сохранить фразу на устройстве</button></div>
+  <div class="device-label" id="sngAacSequenceLabel">Последовательность фраз</div>
+  <p class="device-note">Соберите несколько фраз в одно сообщение. Порядок можно менять кнопками; перед отправкой проверьте итоговый текст.</p>
+  <div class="device-actions" role="group" aria-labelledby="sngAacSequenceLabel">
+    <button type="button" id="sngAacSequenceAdd">Добавить текущую фразу</button>
+    <button type="button" id="sngAacSequenceUp">Выше</button>
+    <button type="button" id="sngAacSequenceDown">Ниже</button>
+    <button type="button" id="sngAacSequenceRemove">Убрать</button>
+    <button type="button" id="sngAacSequenceUse">Использовать последовательность</button>
+    <button type="button" id="sngAacSequenceClear">Очистить</button>
+  </div>
+  <ol id="sngAacSequence" aria-label="Собранная последовательность фраз"></ol>
   <div class="device-label" id="sngOutputLabel">Представление для меня</div>
   <div class="device-actions" role="group" aria-labelledby="sngOutputLabel">
     <button type="button" data-output="text" aria-pressed="true">Текст</button>
