@@ -15,7 +15,7 @@ for (const source of registry.sources) {
   assert.ok(/^https:\/\//.test(source.url), 'source URLs must use HTTPS');
   assert.ok(Array.isArray(source.use) && source.use.length > 0);
 }
-for (const id of ['wcag-22', 'etsi-en-301-549-v4-1-1', 'iso-9241-210', 'wai-aria-apg', 'wai-cognitive']) {
+for (const id of ['wcag-22', 'etsi-en-301-549-v4-1-1', 'iso-9241-210', 'wai-aria-apg', 'wai-cognitive', 'wai-adapt']) {
   assert.ok(ids.has(id), 'required primary source missing: ' + id);
 }
 console.log('PASS accessibility source registry: ' + registry.sources.length + ' curated sources');
