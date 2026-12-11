@@ -66,8 +66,17 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>document.querySelector('#sngPeerStatus').innerText.includes('connected'),{timeout:30000});
   await peer.waitForFunction(()=>document.querySelector('#sngPeerStatus').innerText.includes('открыт'),{timeout:30000});
   assert.equal(await page.locator('#sngPeerSend').isDisabled(),true);
+  // A checkbox alone must never authorize a peer: the independently exchanged
+  // SHA-256 value must match the remote DTLS certificate on each endpoint.
+  const fp=(sdp)=>(sdp.match(/a=fingerprint:sha-256 ([A-F0-9:]+)/i)||[])[1];
+  await page.locator('#sngPeerExpectedFingerprint').fill(fp(answer));
+  await peer.locator('#sngPeerExpectedFingerprint').fill(fp(offer));
   await page.locator('#sngPeerVerified').check();
   await peer.locator('#sngPeerVerified').check();
+  assert.equal(await page.locator('#sngPeerSend').isDisabled(),false);
+  await page.locator('#sngPeerExpectedFingerprint').fill('00:00');
+  assert.equal(await page.locator('#sngPeerSend').isDisabled(),true,'mismatched fingerprint must block sending');
+  await page.locator('#sngPeerExpectedFingerprint').fill(fp(answer));
   assert.equal(await page.locator('#sngPeerSend').isDisabled(),false);
   await page.locator('#sngCompose').fill('Сообщение между двумя браузерными устройствами');
   await page.locator('#sngPeerSend').click();
