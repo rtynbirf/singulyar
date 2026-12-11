@@ -49,3 +49,9 @@ Run `node tests/intent-engine.test.js` or `./verify.sh`. The engine is connected
 Адаптеры bridge-типа `door-navigation` создаются только для найденных на странице same-origin ссылок. Они подтверждают исключительно переход к существующей двери с текстовым контекстом; они не являются транспортом и не имеют `send()`. Bridge не вызывает `execute()`, не отправляет сообщения, не хранит текст запроса, не пишет телеметрию и не объявляет доступность устройств. Проверка Брайля/AAC/речи/вибро и фактического канала остаётся внутри целевой двери.
 
 `tests/hub-intent-engine.test.js` проверяет привязку к существующей кнопке, фильтрацию внешних ссылок и отсутствие доставки. `verify.sh` включает этот тест.
+
+## Human-centred accessibility and content
+
+The project baseline is now documented in `docs/17_HUMAN_CENTERED_ACCESSIBILITY_AND_CONTENT.md`. It translates WCAG 2.2, ETSI EN 301 549, ISO 9241-210, W3C APG and W3C cognitive-accessibility guidance into implementation and user-testing rules. The curated primary-source register is `docs/accessibility-content-sources.json`; `tests/accessibility-content.test.js` validates its structure and is part of `./verify.sh`.
+
+This is a product-quality baseline, not a claim that the current prototype already conforms to every listed standard. Real assistive-technology and user testing remain required.
