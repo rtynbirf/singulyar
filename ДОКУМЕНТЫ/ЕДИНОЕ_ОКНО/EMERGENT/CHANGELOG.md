@@ -23,3 +23,10 @@
 - Added capability-confirmed modality selection, explicit transformation registry, adapter compatibility checks, explainable fallback trace, local-draft fallback and consent-gated execution.
 - Added regression tests and wired them into `verify.sh`.
 - No existing adapter definitions or legacy core APIs were replaced. No live UI integration or new transport is claimed.
+
+## 2026-12-11 — SNG-INTENT-ENGINE/1 · подключение к ·55
+- Прототип `EMERGENT/prototype/app.js` переведён на планирование через движок; старые формы, локальное сохранение и экспорт сохранены.
+- Добавлена интеграция в существующую дверь `СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html` через `js/sng-intent-engine-v1.js`.
+- Bridge использует существующие кнопки намерений, видимые карточки и локальные ссылки на двери; старые фильтры и каталог остаются источником навигации.
+- Для планов перехода введён локальный тип `door-navigation`; он не отправляет сообщения и не подменяет сетевые/сенсорные адаптеры.
+- Добавлен тест bridge-интеграции и подключён к `verify.sh`.
