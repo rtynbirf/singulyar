@@ -25,4 +25,4 @@ jobs:
         working-directory: ДОКУМЕНТЫ/ЕДИНОЕ_ОКНО/EMERGENT
         env:
           CHROMIUM_BIN: /not-installed-in-this-job
-        run: ./verify.sh
+        run: sh ./verify.sh
