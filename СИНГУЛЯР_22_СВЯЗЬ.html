@@ -299,6 +299,87 @@ section[hidden]{display:none!important}
   #toasts{right:10px;left:10px;bottom:70px}
   .toast{max-width:none}
 }
+
+/* ============================================================
+   АДАПТИВНЫЙ СЛОЙ: представление подстраивается под способ
+   взаимодействия, выбранный человеком. Не человек под устройство,
+   а СИНГУЛЯР под человека. Режимы: АВТО / мышь / сенсор / клавиатура
+   и читатель экрана. Плюс размер текста, контраст, движение.
+   ============================================================ */
+.skip{position:fixed;left:12px;top:-64px;z-index:200;background:var(--acc);color:var(--acc-ink);
+  padding:10px 16px;border-radius:10px;font-weight:700;font-size:14px;text-decoration:none;transition:top .15s}
+.skip:focus{top:12px}
+#keysHint{display:none;gap:16px;align-items:center;flex-wrap:wrap;padding:8px 24px;
+  border-bottom:1px dashed var(--line);color:var(--muted);font-size:12px;letter-spacing:.04em;background:var(--bg2)}
+html[data-mode="keys"] #keysHint{display:flex}
+html[data-mode="keys"] :focus-visible{outline:3.5px solid var(--acc);outline-offset:3px}
+html[data-mode="keys"] .pcard:hover{transform:none}
+html[data-mode="keys"] .pcard:focus-visible{transform:none}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.mode-opt{display:flex;flex-direction:column;gap:6px;text-align:left;padding:13px 14px;border-radius:13px;
+  border:1.5px solid var(--line2);background:var(--bg1);color:var(--text);cursor:pointer;font:inherit;transition:.15s;min-height:78px}
+.mode-opt:hover{border-color:var(--acc)}
+.mode-opt.on{border-color:var(--acc);background:var(--acc-soft);box-shadow:0 0 0 3px rgba(var(--acc-rgb),.14)}
+.mode-opt b{font-size:13.5px;letter-spacing:.04em}
+.mode-opt span{font-size:12.5px;color:var(--muted);line-height:1.45}
+.seg{display:inline-flex;background:var(--bg2);border:1px solid var(--line2);border-radius:11px;padding:3px;gap:3px;flex-wrap:wrap}
+.seg button{min-height:34px;min-width:46px;padding:4px 12px;border:none;background:transparent;border-radius:8px;
+  color:var(--muted);font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:.15s}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--bg1);color:var(--acc);box-shadow:var(--shadow-card)}
+
+/* СЕНСОРНЫЙ ЭКРАН: крупные цели, навигация внизу — на любом размере окна */
+html[data-mode="touch"] #app{grid-template-columns:1fr}
+html[data-mode="touch"] .side{position:fixed;bottom:0;left:0;right:0;top:auto;height:64px;flex-direction:row;align-items:center;
+  padding:0 4px env(safe-area-inset-bottom);border-right:none;border-top:1px solid var(--line);z-index:50;
+  box-shadow:0 -6px 24px -14px rgba(28,36,28,.25)}
+html[data-mode="touch"] .brand,html[data-mode="touch"] .side-foot{display:none}
+html[data-mode="touch"] #nav{flex-direction:row;overflow-x:auto;gap:1px;padding:0}
+html[data-mode="touch"] .nav-btn{flex-direction:column;gap:3px;font-size:10.5px;min-height:56px;padding:6px 12px;letter-spacing:.03em;font-weight:600}
+html[data-mode="touch"] .nav-btn svg{width:24px;height:24px}
+html[data-mode="touch"] .nav-btn.active::before{display:none}
+html[data-mode="touch"] main{padding-bottom:86px}
+html[data-mode="touch"] .btn{min-height:50px}
+html[data-mode="touch"] .btn.sm{min-height:42px}
+html[data-mode="touch"] .input,html[data-mode="touch"] .select,html[data-mode="touch"] .textarea{min-height:50px}
+html[data-mode="touch"] .ch-item{min-height:54px}
+html[data-mode="touch"] .prow{min-height:52px}
+html[data-mode="touch"] .check{min-height:46px}
+html[data-mode="touch"] .t-acts button,html[data-mode="touch"] .n-foot button{min-height:42px;padding:6px 14px}
+html[data-mode="touch"] .mdel{opacity:.8;padding:8px 10px}
+html[data-mode="touch"] .msg{max-width:86%}
+html[data-mode="touch"] .m-t{font-size:16px}
+html[data-mode="touch"] .kbd{display:none}
+html[data-mode="touch"] .chat-grid{height:calc(100vh - 246px)}
+html[data-mode="touch"] #toasts{bottom:84px}
+html[data-mode="touch"] .mode-opt{min-height:92px}
+html[data-mode="touch"] .seg button{min-height:40px;min-width:52px}
+
+/* РАЗМЕР ТЕКСТА: четыре ступени */
+html[data-itext="s"] body{font-size:14px}
+html[data-itext="l"] body{font-size:17px}
+html[data-itext="xl"] body{font-size:19px}
+html[data-itext="l"] .m-t,html[data-itext="l"] .n-body{font-size:16.5px}
+html[data-itext="xl"] .m-t,html[data-itext="xl"] .n-body{font-size:18.5px}
+html[data-itext="l"] .sm,html[data-itext="l"] .hint,html[data-itext="l"] .ch-last{font-size:14.5px}
+html[data-itext="xl"] .sm,html[data-itext="xl"] .hint,html[data-itext="xl"] .ch-last{font-size:16px}
+html[data-itext="l"] .t-title{font-size:16px}
+html[data-itext="xl"] .t-title{font-size:17.5px}
+html[data-itext="l"] h3{font-size:18px}
+html[data-itext="xl"] h3{font-size:19.5px}
+
+/* УСИЛЕННЫЙ КОНТРАСТ */
+html[data-contrast="high"]{--text:#141914;--muted:#39413a;--faint:#565e54;--line:#a2aca0;--line2:#6e7a6c}
+html[data-contrast="high"][data-theme="dark"]{--text:#ffffff;--muted:#d6dee7;--faint:#b0bac6;--line:#64707e;--line2:#9aa7b7}
+html[data-contrast="high"] :focus-visible{outline-width:3.5px}
+html[data-contrast="high"] .card,html[data-contrast="high"] .stat{border-width:1.5px}
+html[data-contrast="high"] .btn,html[data-contrast="high"] .input,html[data-contrast="high"] .select,html[data-contrast="high"] .textarea{border-color:var(--line2)}
+html[data-contrast="high"] .tag,html[data-contrast="high"] .chip{border-color:currentColor}
+
+/* СПОКОЙНОЕ ДВИЖЕНИЕ: без анимаций; физическая сеть останавливается после укладки */
+html[data-motion="calm"] *{animation:none!important;transition:none!important}
+html[data-motion="calm"]{scroll-behavior:auto}
+
 @media (prefers-reduced-motion: reduce){
   *{animation:none!important;transition:none!important}
   html{scroll-behavior:auto}
@@ -307,6 +388,7 @@ section[hidden]{display:none!important}
 </head>
 <body>
 <noscript><div style="padding:24px">Для работы СВЯЗИ нужен JavaScript — включи его и обнови страницу.</div></noscript>
+<a class="skip" href="#views">Перейти к содержанию</a>
 <div id="app">
   <aside class="side">
     <div class="brand">
@@ -324,16 +406,19 @@ section[hidden]{display:none!important}
     <header class="top">
       <h1 id="viewTitle">СВОДКА</h1>
       <div class="top-actions">
-        <span class="conn" id="connBadge" title="Живая связь между открытыми окнами этой страницы"><span class="dot"></span><span id="connText">СВЯЗЬ: 1 узел</span></span>
+        <span class="conn" id="connBadge" role="status" title="Живая связь между открытыми окнами этой страницы"><span class="dot"></span><span id="connText">СВЯЗЬ: 1 узел</span></span>
         <button class="btn ghost" id="btnSearch" title="Искать по всей связи">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.4"/><path d="m16.2 16.2 4.6 4.6"/></svg>
           Поиск <span class="kbd">Ctrl K</span>
         </button>
+        <button class="btn ghost" id="btnMode" title="Способ взаимодействия — представление подстроится под тебя"></button>
         <button class="btn ghost" id="btnPersona" title="Сменить личность в этом окне"></button>
       </div>
     </header>
 
-    <div id="views">
+    <div id="keysHint" aria-hidden="true"><span><span class="kbd">Alt</span>+<span class="kbd">1…7</span> — разделы</span><span><span class="kbd">Ctrl K</span> — поиск</span><span><span class="kbd">Tab</span> — обход</span><span><span class="kbd">Esc</span> — закрыть окно</span></div>
+
+    <div id="views" tabindex="-1">
 
       <section data-view="svodka">
         <div class="hero">
@@ -378,7 +463,7 @@ section[hidden]{display:none!important}
           </div>
           <div class="chat-pane card">
             <div class="chat-head" id="chatHead"></div>
-            <div class="msg-list" id="msgList"></div>
+            <div class="msg-list" id="msgList" role="log" aria-label="Сообщения канала"></div>
             <div class="composer">
               <textarea id="composer" rows="1" placeholder="Сообщение… Enter — отправить, Shift+Enter — новая строка"></textarea>
               <button class="btn primary" id="btnSend" title="Отправить" aria-label="Отправить сообщение">
@@ -437,6 +522,17 @@ section[hidden]{display:none!important}
       </section>
 
       <section data-view="nastrojki">
+        <div class="card" id="modeCard">
+          <h3>Способ взаимодействия — интерфейс подстроится под тебя</h3>
+          <p class="muted sm">Не человек подстраивается под устройство, а СИНГУЛЯР подстраивается под человека. Выбери, как удобно, — представление перестроится сразу. АВТО следит за настройками системы и устройством и меняется вместе с ними.</p>
+          <div class="modes" id="modeBtns"></div>
+          <div class="row" style="margin-top:16px">
+            <div class="field grow" style="min-width:180px"><label>Размер текста</label><div class="seg" id="segText"></div></div>
+            <div class="field grow" style="min-width:180px"><label>Контраст</label><div class="seg" id="segContrast"></div></div>
+            <div class="field grow" style="min-width:180px"><label>Движение</label><div class="seg" id="segMotion"></div></div>
+          </div>
+          <p class="muted sm" id="modeEff" style="margin-top:10px"></p>
+        </div>
         <div class="cols">
           <div class="card">
             <h3>Профиль узла</h3>
@@ -471,7 +567,7 @@ section[hidden]{display:none!important}
         </div>
         <div class="card" style="margin-top:14px">
           <h3>О прототипе</h3>
-          <p class="muted sm">СИНГУЛЯР_22 · СВЯЗЬ — рабочий прототип узла коммуникации и социализации: каналы, люди, карта сети, задачи, заметки. Один файл, без серверов и трекеров, работает офлайн и на статичном хостинге. Живая синхронизация — между открытыми окнами одного устройства (BroadcastChannel); перенос между устройствами — экспорт/импорт JSON. Цель одна: чтобы всё работало и приносило пользу.</p>
+          <p class="muted sm">СИНГУЛЯР_22 · СВЯЗЬ — рабочий прототип узла коммуникации и социализации: каналы, люди, карта сети, задачи, заметки. Представление подстраивается под выбранный способ взаимодействия: АВТО, мышь и клавиатура, сенсорный экран, клавиатура и читатель экрана; размер текста, контраст и движение настраиваются. Один файл, без серверов и трекеров, работает офлайн и на статичном хостинге. Живая синхронизация — между открытыми окнами одного устройства (BroadcastChannel); перенос между устройствами — экспорт/импорт JSON. Цель одна: чтобы всё работало и приносило пользу.</p>
           <div class="hero-formula" style="font-size:13.5px">ЕДИНСТВО В МНОЖЕСТВЕ = МНОЖЕСТВО В ЕДИНСТВЕ</div>
         </div>
       </section>
@@ -982,10 +1078,15 @@ function renderSet(){
     statCard('Плотность',density+'%')+
     statCard('Без связей',isolated,isolated?'их стоит соединить':'все включены в общее');
   attachNetDrag(svg);
-  if(!simRaf) simRaf=requestAnimationFrame(simTick);
+  if(effMotion()==='calm'){
+    var k; for(k=0;k<420;k++) stepPhysics();
+    drawNet();
+    if(simRaf){ cancelAnimationFrame(simRaf); simRaf=0; }
+  }
+  else if(!simRaf) simRaf=requestAnimationFrame(simTick);
 }
-function simTick(){
-  if(!simActive||document.hidden||currentRoute!=='set'){ simRaf=0; return; }
+function stepPhysics(){
+  if(!simActive||document.hidden||currentRoute!=='set') return;
   var W=netW,H=netH,i,j,a,b,dx,dy,d2,f;
   for(i=0;i<simNodes.length;i++) for(j=i+1;j<simNodes.length;j++){
     a=simNodes[i]; b=simNodes[j];
@@ -1003,13 +1104,16 @@ function simTick(){
     a.vx+=ux*f; a.vy+=uy*f; b.vx-=ux*f; b.vy-=uy*f;
   });
   simNodes.forEach(function(n){
-    n.vx+=(W/2-n.x)*0.0012; n.vy+=(H/2-n.y)*0.0016;
+    var pull=(n.id==='me')?0.02:0.0012, pullY=(n.id==='me')?0.02:0.0016;
+    n.vx+=(W/2-n.x)*pull; n.vy+=(H/2-n.y)*pullY;
     n.vx*=0.86; n.vy*=0.86;
     n.vx=Math.max(-6,Math.min(6,n.vx)); n.vy=Math.max(-6,Math.min(6,n.vy));
     n.x+=n.vx; n.y+=n.vy;
     if(n.x<30||n.x>W-30) n.vx*=-0.6; if(n.y<30||n.y>H-30) n.vy*=-0.6;
     n.x=Math.max(28,Math.min(W-28,n.x)); n.y=Math.max(28,Math.min(H-28,n.y));
   });
+}
+function drawNet(){
   var gE=$('#gEdges');
   if(gE) $$('#gEdges .edge').forEach(function(ln){
     var e=simEdges[+ln.dataset.ei]; if(!e) return;
@@ -1021,6 +1125,10 @@ function simTick(){
     var n=nodeById(g.dataset.nid); if(!n) return;
     g.setAttribute('transform','translate('+n.x+','+n.y+')');
   });
+}
+function simTick(){
+  if(!simActive||document.hidden||currentRoute!=='set'){ simRaf=0; return; }
+  stepPhysics(); drawNet();
   simRaf=requestAnimationFrame(simTick);
 }
 function attachNetDrag(svg){
@@ -1042,6 +1150,7 @@ function attachNetDrag(svg){
     drag.n.x=Math.max(28,Math.min(netW-28,p.x));
     drag.n.y=Math.max(28,Math.min(netH-28,p.y));
     drag.n.vx=0; drag.n.vy=0;
+    drawNet();
   });
   svg.addEventListener('pointerup',function(e){
     if(!drag) return;
@@ -1216,6 +1325,128 @@ function toggleTheme(){
   applyTheme();
 }
 
+/* ---------- способ взаимодействия: представление подстраивается под человека ---------- */
+var IPREF_KEY='snglr22_interaction';
+var IPREF_DEF={mode:'auto',text:'m',contrast:'auto',motion:'auto',chosen:false};
+function loadPrefs(){
+  var p=Object.assign({},IPREF_DEF);
+  try{ var raw=localStorage.getItem(IPREF_KEY); if(raw) Object.assign(p,JSON.parse(raw)||{}); }catch(e){}
+  return p;
+}
+var IPREF=loadPrefs();
+function savePrefs(){ try{ localStorage.setItem(IPREF_KEY,JSON.stringify(IPREF)); }catch(e){} }
+function mq(q){ try{ return window.matchMedia?window.matchMedia(q):null; }catch(e){ return null; } }
+function effMode(){
+  if(IPREF.mode&&IPREF.mode!=='auto') return IPREF.mode;
+  var m=mq('(pointer: coarse)'), h=mq('(hover: none)');
+  if(m&&h&&m.matches&&h.matches) return 'touch';
+  return 'std';
+}
+function effText(){ return ['s','m','l','xl'].indexOf(IPREF.text)>=0?IPREF.text:'m'; }
+function effContrast(){
+  if(IPREF.contrast==='high'||IPREF.contrast==='normal') return IPREF.contrast;
+  var m=mq('(prefers-contrast: more)'); if(m&&m.matches) return 'high';
+  return 'normal';
+}
+function effMotion(){
+  if(IPREF.motion==='calm'||IPREF.motion==='full') return IPREF.motion;
+  var m=mq('(prefers-reduced-motion: reduce)'); if(m&&m.matches) return 'calm';
+  return 'full';
+}
+var MODES=[
+  {id:'auto',name:'АВТО',desc:'Как решит система: по устройству и системным настройкам. Меняется вместе с ними.'},
+  {id:'std',name:'МЫШЬ И КЛАВИАТУРА',desc:'Точный курсор, привычная боковая навигация, компактные цели.'},
+  {id:'touch',name:'СЕНСОРНЫЙ ЭКРАН',desc:'Крупные кнопки и поля, навигация внизу — до всего одним пальцем.'},
+  {id:'keys',name:'КЛАВИАТУРА И ЧИТАТЕЛЬ ЭКРАНА',desc:'Явный фокус, Alt+1…7 — разделы, живые области для чтения с экрана.'}
+];
+function modeLabel(){
+  var m=effMode();
+  return {std:'МЫШЬ',touch:'СЕНСОР',keys:'КЛАВИАТУРА'}[m]||'АВТО';
+}
+function applyInteraction(){
+  var de=document.documentElement;
+  de.dataset.mode=effMode();
+  de.dataset.itext=effText();
+  de.dataset.contrast=effContrast();
+  de.dataset.motion=effMotion();
+  var b=$('#btnMode'); if(b) b.textContent='Режим: '+modeLabel();
+}
+function modeOptsHTML(cur){
+  return MODES.map(function(m){
+    var on=cur===m.id;
+    return '<button class="mode-opt'+(on?' on':'')+'" data-mid="'+m.id+'" aria-pressed="'+on+'"><b>'+m.name+(on?' — сейчас':'')+'</b><span>'+m.desc+'</span></button>';
+  }).join('');
+}
+function bindModeOpts(root,onPick){
+  $$(root+' .mode-opt').forEach(function(x){ x.onclick=function(){ onPick(x.dataset.mid); }; });
+}
+function segHTML(items,cur){
+  return items.map(function(it){
+    return '<button data-v="'+it[0]+'"'+(String(cur)===String(it[0])?' class="on" aria-pressed="true"':' aria-pressed="false"')+'>'+it[1]+'</button>';
+  }).join('');
+}
+function bindSeg(sel,key){
+  $$(sel+' button').forEach(function(btn){ btn.onclick=function(){ setPref(key,btn.dataset.v); }; });
+}
+function renderModeUI(){
+  applyInteraction();
+  var host=$('#modeBtns');
+  if(!host) return;
+  host.innerHTML=modeOptsHTML(IPREF.mode);
+  bindModeOpts('#modeBtns',function(mid){ setPref('mode',mid); });
+  $('#segText').innerHTML=segHTML([['s','A-'],['m','A'],['l','A+'],['xl','A++']],IPREF.text);
+  $('#segContrast').innerHTML=segHTML([['auto','АВТО'],['high','ВЫСОКИЙ']],IPREF.contrast);
+  $('#segMotion').innerHTML=segHTML([['auto','АВТО'],['calm','СПОКОЙНЕЕ'],['full','ОБЫЧНО']],IPREF.motion);
+  bindSeg('#segText','text'); bindSeg('#segContrast','contrast'); bindSeg('#segMotion','motion');
+  var lab={s:'меньше',m:'обычный',l:'крупный',xl:'очень крупный'};
+  var con={normal:'обычный',high:'высокий'};
+  var mot={full:'обычное',calm:'спокойное'};
+  $('#modeEff').textContent='Сейчас: режим — '+modeLabel()+' · текст — '+lab[effText()]+' · контраст — '+con[effContrast()]+' · движение — '+mot[effMotion()]+'. АВТО следит за настройками системы.';
+}
+function setPref(k,v){
+  IPREF[k]=v; IPREF.chosen=true; savePrefs();
+  renderModeUI();
+  if(k==='mode') toast('Представление перестроено: '+modeLabel());
+  else toast('Представление обновлено');
+  if(k==='motion'&&currentRoute==='set') renderSet();
+}
+function modeDialog(){
+  openDialog('<h3>Способ взаимодействия</h3>'
+    +'<p class="muted sm" style="margin-bottom:12px">Не ты под устройство — устройство под тебя. Выбери способ, и СИНГУЛЯР перестроит представление. Тонкая настройка — в «НАСТРОЙКАХ».</p>'
+    +'<div class="modes" id="dlgModes">'+modeOptsHTML(IPREF.mode)+'</div>');
+  bindModeOpts('#dlgModes',function(mid){ setPref('mode',mid); closeDialog(); });
+}
+function firstRunMode(){
+  if(IPREF.chosen) return;
+  IPREF.chosen=true; savePrefs();
+  openDialog('<h3>Как тебе удобнее общаться?</h3>'
+    +'<p class="muted sm" style="margin-bottom:12px">СИНГУЛЯР подстроит представление под твой способ взаимодействия, а не наоборот. Решение можно изменить в любой момент: кнопка «Режим» вверху или «НАСТРОЙКИ».</p>'
+    +'<div class="modes" id="frModes">'+modeOptsHTML(IPREF.mode)+'</div>'
+    +'<div class="row end" style="margin-top:14px"><button class="btn ghost" id="frLater">Пока оставить авто</button></div>');
+  bindModeOpts('#frModes',function(mid){ setPref('mode',mid); closeDialog(); });
+  $('#frLater').onclick=function(){ closeDialog(); toast('Режим АВТО: СИНГУЛЯР следит за настройками системы'); };
+}
+window.addEventListener('storage',function(e){
+  if(e&&e.key===IPREF_KEY){ IPREF=loadPrefs(); renderModeUI(); }
+});
+document.addEventListener('keydown',function(e){
+  if(e.altKey&&!e.ctrlKey&&!e.metaKey){
+    var m=/^Digit([1-7])$/.exec(e.code||'')||/^([1-7])$/.exec(e.key||'');
+    if(m){
+      var r=Object.keys(NAV)[+m[1]-1];
+      if(r&&r!==currentRoute){ e.preventDefault(); go(r); }
+    }
+  }
+});
+(function(){
+  function onSys(){ renderModeUI(); }
+  [mq('(pointer: coarse)'),mq('(prefers-contrast: more)'),mq('(prefers-reduced-motion: reduce)')].forEach(function(m){
+    if(!m) return;
+    if(m.addEventListener) m.addEventListener('change',onSys);
+    else if(m.addListener) m.addListener(onSys);
+  });
+})();
+
 /* ---------- диалоги ---------- */
 function openDialog(html){
   var host=$('#dlgHost');
@@ -1308,6 +1539,10 @@ function init(){
   $('#btnTheme').onclick=toggleTheme;
   $('#btnSearch').onclick=openSearch;
   $('#btnPersona').onclick=personaDialog;
+  $('#btnMode').onclick=modeDialog;
+  applyInteraction();
+  renderModeUI();
+  setTimeout(firstRunMode,700);
   $('#btnAddCh').onclick=channelDialog;
   $('#btnAddPerson').onclick=function(){ personDialog(null); };
   $('#btnAddTask').onclick=function(){ taskDialog(null); };
