@@ -73,6 +73,20 @@ for (const s of V.synthetic_cases) {
     try { const res = validateRawJson(raw); d = res.valid ? "accept" : "reject"; r = res.reason; }
     catch (e) { d = "reject"; r = "REJECT_MALFORMED_JSON"; }
     cases["synthetic/" + s.name] = { decision: d, validate_reason: r, accept_decision: d, accept_reason: r, canonical_hex: null };
+  } else if (s.synthetic === "raw_braces_in_string") {
+    const raw = canonicalJSON(synthEnvelope({ ciphertext: "{[".repeat(65) + "]}" .repeat(65) }));
+    const res = validateRawJson(raw);
+    const d = res.valid ? "accept" : "reject";
+    cases["synthetic/" + s.name] = { decision: d, validate_reason: res.reason, accept_decision: d, accept_reason: res.reason, canonical_hex: null };
+  } else if (s.synthetic === "raw_invalid_utf8") {
+    let d = "reject", r = "REJECT_MALFORMED_UTF8";
+    try {
+      const raw = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(s.bytes));
+      const res = validateRawJson(raw);
+      d = res.valid ? "accept" : "reject";
+      r = res.reason;
+    } catch (_) {}
+    cases["synthetic/" + s.name] = { decision: d, validate_reason: r, accept_decision: d, accept_reason: r, canonical_hex: null };
   }
 }
 
@@ -212,7 +226,7 @@ writeFileSync(outPath, JSON.stringify(verdict, null, 1));
 console.log("JS verdict:", outPath);
 const bad = [];
 for (const [n, c] of Object.entries(cases)) {
-  const expect = n.startsWith("valid/") ? "accept" : "reject";
+  const expect = n.startsWith("valid/") || n === "synthetic/raw_json_braces_inside_string" ? "accept" : "reject";
   if (c.accept_decision !== expect) bad.push(n + " expect=" + expect + " got=" + c.accept_decision + " (" + c.accept_reason + ")");
 }
 for (const [n, c] of Object.entries(canonicalResults)) {

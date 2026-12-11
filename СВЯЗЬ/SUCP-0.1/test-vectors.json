@@ -225,6 +225,34 @@
         },
         "ciphertext": "eA=="
       }
+    },
+    {
+      "name": "integral_float_lexemes_are_safe_integers",
+      "store_compat": false,
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1.0,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8=",
+        "created_at": 1765300000.0,
+        "delivery": {
+          "client_sequence": 42.0,
+          "ack_stage": "queued"
+        }
+      }
     }
   ],
   "invalid": [
@@ -924,6 +952,30 @@
           "client_sequence": -1
         }
       }
+    },
+    {
+      "name": "created_at_unsafe_integer",
+      "envelope": {
+        "protocol": "sucp",
+        "version": 1,
+        "conversation_id": "conv0000000000000001",
+        "event_id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "sender_account": "acct0000000000000001",
+        "sender_device": "dev00000001",
+        "scope": {
+          "kind": "device",
+          "recipient_device": "dev00000002"
+        },
+        "event_type": "message",
+        "content_type": "text/plain",
+        "crypto": {
+          "suite": "sucp-test-suite/1",
+          "nonce": "AAAAAAAAAAAAAAAA"
+        },
+        "ciphertext": "aGVsbG8=",
+        "created_at": 9007199254740992
+      },
+      "reason": "REJECT_TYPE"
     }
   ],
   "canonical": [
@@ -1137,6 +1189,19 @@
       "name": "raw_json_invalid_escape",
       "synthetic": "raw_invalid_escape",
       "reason": "REJECT_MALFORMED_JSON",
+      "store_compat": false
+    },
+    {
+      "name": "raw_json_braces_inside_string",
+      "synthetic": "raw_braces_in_string",
+      "reason": "OK",
+      "store_compat": false
+    },
+    {
+      "name": "raw_json_invalid_utf8",
+      "synthetic": "raw_invalid_utf8",
+      "bytes": [123, 34, 120, 34, 58, 34, 192, 34, 125],
+      "reason": "REJECT_MALFORMED_UTF8",
       "store_compat": false
     }
   ]

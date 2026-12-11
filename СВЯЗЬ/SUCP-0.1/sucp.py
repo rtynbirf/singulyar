@@ -42,7 +42,7 @@ def _int_or_none(v: Any) -> Optional[int]:
     if isinstance(v, bool):
         return None
     if isinstance(v, int):
-        return v
+        return v if abs(v) < 2 ** 53 else None
     if isinstance(v, float) and v.is_integer() and abs(v) < 2 ** 53:
         return int(v)
     return None
@@ -218,8 +218,37 @@ def accept_envelope(e: Any, policy: Dict[str, Any]) -> Tuple[bool, str]:
     return _ok()
 
 
+MAX_JSON_DEPTH = 64
+
+
+def _exceeds_json_depth(raw: str) -> bool:
+    depth = 0
+    in_string = False
+    escaped = False
+    for ch in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch in "{[":
+            depth += 1
+            if depth > MAX_JSON_DEPTH:
+                return True
+        elif ch in "}]":
+            depth = max(0, depth - 1)
+    return False
+
+
 def validate_raw_json(raw: str) -> Tuple[bool, str]:
-    """Разбор сырого текста: любая ошибка разбора — честный REJECT_MALFORMED_JSON, не исключение."""
+    """Разбор сырого текста с общим лимитом глубины и fail-closed ошибкой."""
+    if not isinstance(raw, str) or _exceeds_json_depth(raw):
+        return _bad("REJECT_MALFORMED_JSON")
     try:
         obj = json.loads(raw)
     except RecursionError:
@@ -260,7 +289,10 @@ def canonical_json(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int) and not isinstance(value, bool):
-        return str(value)
+        n = _int_or_none(value)
+        if n is None:
+            raise ValueError("non-safe integers are outside the JS-compatible profile 0.1")
+        return str(n)
     if isinstance(value, float):
         n = _int_or_none(value)
         if n is None:

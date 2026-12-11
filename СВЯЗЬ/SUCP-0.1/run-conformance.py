@@ -64,7 +64,6 @@ def run_python_cases():
             n, r = decide(name, synth_envelope({"ciphertext": "A" * (10 * 1024 * 1024 + 1)}))
             cases[n] = r
         else:
-            raw = None
             if s["synthetic"] == "raw_truncated":
                 raw = canonical_json(V["valid"][0]["envelope"])
                 raw = raw[: int(len(raw) * 0.7)]
@@ -72,6 +71,18 @@ def run_python_cases():
                 raw = '{"a":' * 10000 + "1" + "}" * 10000
             elif s["synthetic"] == "raw_invalid_escape":
                 raw = '{"protocol":"\\x41","version":1}'
+            elif s["synthetic"] == "raw_braces_in_string":
+                raw = canonical_json(synth_envelope({"ciphertext": "{[" * 65 + "]}" * 65}))
+            elif s["synthetic"] == "raw_invalid_utf8":
+                try:
+                    raw = bytes(s["bytes"]).decode("utf-8", "strict")
+                    valid, reason = validate_raw_json(raw)
+                except UnicodeDecodeError:
+                    valid, reason = False, "REJECT_MALFORMED_UTF8"
+                cases[name] = {"decision": "accept" if valid else "reject",
+                               "validate_reason": reason, "accept_reason": reason,
+                               "accept_decision": "accept" if valid else "reject", "canonical_hex": None}
+                continue
             valid, reason = validate_raw_json(raw)
             cases[name] = {"decision": "accept" if valid else "reject",
                            "validate_reason": reason, "accept_reason": reason,
@@ -249,6 +260,18 @@ def main():
         print("JS runner FAILED:", js.stderr.strip()[-1500:])
         sys.exit(1)
     verdict_js = json.loads(node_out.read_text(encoding="utf-8"))
+    # Rust verdict runner consumes the same immutable corpus on this checkout.
+    rust_out = tmp / "verdict-rust.json"
+    rust_cmd = ["cargo", "run", "--quiet", "--manifest-path", str(HERE.parent.parent / "rust" / "Cargo.toml"),
+                "-p", "sucp-core", "--bin", "sucp-conformance", "--",
+                "--vectors", str(HERE / "test-vectors.json"), "--fuzz", str(tmp / "fuzz-corpus.json"), "--out", str(rust_out)]
+    rust = subprocess.run(rust_cmd, capture_output=True, text=True, timeout=300, cwd=HERE.parent.parent)
+    print(rust.stdout.strip())
+    if rust.returncode != 0:
+        print("Rust runner FAILED:", rust.stderr.strip()[-3000:])
+        sys.exit(1)
+    verdict_rust = json.loads(rust_out.read_text(encoding="utf-8"))
+
 
     # interop: node-конверты принимает python
     interop_ok = True
@@ -266,43 +289,38 @@ def main():
 
     # сравнение вердиктов двух реализаций
     diffs = []
-    keys = set(verdict_py["cases"]) | set(verdict_js["cases"])
+    keys = set(verdict_py["cases"]) | set(verdict_js["cases"]) | set(verdict_rust["cases"])
     for k in sorted(keys):
-        p = verdict_py["cases"].get(k)
-        j = verdict_js["cases"].get(k)
-        if p is None or j is None:
-            diffs.append({"case": k, "problem": "missing side", "py": p, "js": j})
+        sides = {"py": verdict_py["cases"].get(k), "js": verdict_js["cases"].get(k),
+                 "rust": verdict_rust["cases"].get(k)}
+        if any(v is None for v in sides.values()):
+            diffs.append({"case": k, "problem": "missing side", **sides})
             continue
-        raw_case = k.startswith("synthetic/raw_")
-        if p["decision"] != j["decision"]:
-            diffs.append({"case": k, "py": (p["decision"], p["validate_reason"]), "js": (j["decision"], j["validate_reason"])})
-        elif not raw_case and p["validate_reason"] != j["validate_reason"]:
-            diffs.append({"case": k, "py": p["validate_reason"], "js": j["validate_reason"]})
-        if p["accept_decision"] != j["accept_decision"]:
-            diffs.append({"case": k, "layer": "accept", "py": (p["accept_decision"], p["accept_reason"]), "js": (j["accept_decision"], j["accept_reason"])})
-        elif not raw_case and p["accept_decision"] == "reject" and p["accept_reason"] != j["accept_reason"]:
-            diffs.append({"case": k, "layer": "accept-reason", "py": p["accept_reason"], "js": j["accept_reason"]})
-        if p["canonical_hex"] is not None and p["canonical_hex"] != j["canonical_hex"]:
-            diffs.append({"case": k, "problem": "canonical bytes differ"})
+        for field in ("decision", "validate_reason", "accept_decision", "accept_reason", "canonical_hex"):
+            values = {name: result.get(field) for name, result in sides.items()}
+            if len({json.dumps(value, sort_keys=True) for value in values.values()}) != 1:
+                diffs.append({"case": k, "field": field, **values})
 
-    for k in set(verdict_py["canonical"]) | set(verdict_js["canonical"]):
+    for k in set(verdict_py["canonical"]) | set(verdict_js["canonical"]) | set(verdict_rust["canonical"]):
         p = verdict_py["canonical"].get(k, {})
         j = verdict_js["canonical"].get(k, {})
-        if p.get("got") != j.get("got"):
-            diffs.append({"case": "canonical/" + k, "problem": "canonical string differs"})
+        r = verdict_rust["canonical"].get(k, {})
+        if p.get("got") != j.get("got") or p.get("got") != r.get("got"):
+            diffs.append({"case": "canonical/" + k, "problem": "canonical string differs",
+                          "py": p.get("got"), "js": j.get("got"), "rust": r.get("got")})
 
-    fz_p, fz_j = verdict_py["fuzz"], verdict_js["fuzz"]
-    if fz_p["decisions"] != fz_j["decisions"]:
-        for i, (a, b) in enumerate(zip(fz_p["decisions"], fz_j["decisions"])):
-            if a != b:
-                diffs.append({"case": f"fuzz[{i}]", "py": a, "js": b})
-    if fz_p["crashed"] or fz_j["crashed"]:
-        diffs.append({"case": "fuzz", "problem": "crash", "py": fz_p["crashed"], "js": fz_j["crashed"]})
+    fz_p, fz_j, fz_r = verdict_py["fuzz"], verdict_js["fuzz"], verdict_rust["fuzz"]
+    if fz_p["decisions"] != fz_j["decisions"] or fz_p["decisions"] != fz_r["decisions"]:
+        for i, values in enumerate(zip(fz_p["decisions"], fz_j["decisions"], fz_r["decisions"])):
+            if len(set(values)) != 1:
+                diffs.append({"case": "fuzz[{}]".format(i), "py": values[0], "js": values[1], "rust": values[2]})
+    if fz_p["crashed"] or fz_j["crashed"] or fz_r["crashed"]:
+        diffs.append({"case": "fuzz", "problem": "crash", "py": fz_p["crashed"], "js": fz_j["crashed"], "rust": fz_r["crashed"]})
 
     # self-checks python: ожидания векторов
     self_fail = []
     for k, r in cases.items():
-        expect = "accept" if k.startswith("valid/") else "reject"
+        expect = "accept" if k.startswith("valid/") or k == "synthetic/raw_json_braces_inside_string" else "reject"
         if r["accept_decision"] != expect:
             self_fail.append(f"{k}: expect={expect} got={r['accept_decision']} ({r['accept_reason']})")
     for k, c in canonical.items():
@@ -332,7 +350,7 @@ def main():
     if self_fail or diffs or not interop_ok:
         print("GATE 1: FAIL")
         sys.exit(1)
-    print("GATE 1: PASS — две независимые реализации согласованы байт в байт, fuzz fail-closed без крашей")
+    print("GATE 1: PASS — JS/Python/Rust shared vectors and canonical bytes agree; JS/Python fuzz fail-closed without crashes")
 
 
 if __name__ == "__main__":

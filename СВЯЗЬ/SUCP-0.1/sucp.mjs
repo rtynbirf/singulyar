@@ -192,8 +192,34 @@ export function acceptEnvelope(e, policy) {
   return accept();
 }
 
-/** Разбор сырого текста: любая ошибка разбора — честный REJECT_MALFORMED_JSON, не исключение. */
+const MAX_JSON_DEPTH = 64;
+
+function exceedsJsonDepth(raw) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{" || ch === "[") {
+      depth += 1;
+      if (depth > MAX_JSON_DEPTH) return true;
+    } else if (ch === "}" || ch === "]") {
+      depth = Math.max(0, depth - 1);
+    }
+  }
+  return false;
+}
+
+/** Разбор сырого текста с общим лимитом глубины и fail-closed ошибкой. */
 export function validateRawJson(raw) {
+  if (typeof raw !== "string" || exceedsJsonDepth(raw)) return reject("REJECT_MALFORMED_JSON");
   let obj;
   try {
     obj = JSON.parse(raw);
