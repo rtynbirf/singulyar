@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 22
       - name: Verify intent engine and ·55 bridge
-        working-directory: ДOКУМЕНТЫ/ЕДИНОЕ_ОКНО/EMERGENT
+        working-directory: ДОКУМЕНТЫ/ЕДИНОЕ_ОКНО/EMERGENT
         env:
           CHROMIUM_BIN: /not-installed-in-this-job
         run: ./verify.sh
