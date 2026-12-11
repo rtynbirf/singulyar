@@ -25,6 +25,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { spawn } from 'node:child_process';
+import { networkInterfaces } from 'node:os';
 import { привинтитьФейкРелей } from './фейк-релей-nip01.mjs';
 
 const КОРЕНЬ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -294,7 +295,8 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
   if (process.env.S22_REQUIRE_TURN !== '1') { t.skip('TURN integration запускается только в CI с S22_REQUIRE_TURN=1'); return; }
   const pw = await import('playwright').catch(() => null);
   assert.ok(pw && pw.chromium, 'Playwright Chromium обязателен для TURN integration');
-  const turn = spawn('turnserver', ['-n', '--listening-ip=127.0.0.1', '--relay-ip=127.0.0.1', '--listening-port=3478', '--min-port=49160', '--max-port=49200', '--lt-cred-mech', '--realm=singulyar.test', '--user=ci:ci-secret', '--no-cli', '--no-tls', '--no-dtls', '--log-file=stdout'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const turnHost = Object.values(networkInterfaces()).flat().filter(x => x && x.family === 'IPv4' && !x.internal).map(x => x.address)[0] || '127.0.0.1';
+  const turn = spawn('turnserver', ['-n', '--listening-ip=0.0.0.0', '--relay-ip=' + turnHost, '--listening-port=3478', '--min-port=49160', '--max-port=49200', '--lt-cred-mech', '--realm=singulyar.test', '--user=ci:ci-secret', '--no-cli', '--no-tls', '--no-dtls', '--log-file=stdout'], { stdio: ['ignore', 'pipe', 'pipe'] });
   let turnLog = '';
   turn.stdout.on('data', b => { turnLog += String(b).slice(-2000); });
   turn.stderr.on('data', b => { turnLog += String(b).slice(-2000); });
@@ -307,7 +309,7 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
       try { браузер = await pw.chromium.launch({ headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'], ...(канал ? { channel: канал } : {}) }); break; } catch (е) {}
     }
     assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для TURN e2e');
-    const cfg = ядроS22().rtcConfig({ expiresAt: Date.now() + 5 * 60 * 1000, iceTransportPolicy: 'relay', iceServers: [{ urls: ['turn:127.0.0.1:3478?transport=udp'], username: 'ci', credential: 'ci-secret' }] }, Date.now());
+    const cfg = ядроS22().rtcConfig({ expiresAt: Date.now() + 5 * 60 * 1000, iceTransportPolicy: 'relay', iceServers: [{ urls: ['turn:' + turnHost + ':3478?transport=udp'], username: 'ci', credential: 'ci-secret' }] }, Date.now());
     const ссылка = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html';
     const окна = [];
     for (let i = 0; i < 2; i++) {
@@ -324,7 +326,7 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
       pc.addTrack(stream.getAudioTracks()[0], stream);
       const dc = window.__turnDc = pc.createDataChannel('turn-probe');
       await pc.setLocalDescription(await pc.createOffer());
-      if (pc.iceGatheringState !== 'complete') await new Promise(resolve => pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') resolve(); }));
+      if (pc.iceGatheringState !== 'complete') await new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error('ICE gathering timeout: ' + pc.iceGatheringState)), 30000); const check = () => { if (pc.iceGatheringState === 'complete') { clearTimeout(timer); pc.removeEventListener('icegatheringstatechange', check); resolve(); } }; pc.addEventListener('icegatheringstatechange', check); check(); });
       return { type: pc.localDescription.type, sdp: pc.localDescription.sdp };
     }, cfg);
     const answer = await окна[1].evaluate(async ({ cfg, offer }) => {
@@ -352,7 +354,7 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
       const remote = pair && report.get(pair.remoteCandidateId);
       return { state: window.__turnPc.connectionState, ice: window.__turnPc.iceConnectionState, local: local && local.candidateType, remote: remote && remote.candidateType, pairState: pair && pair.state };
     })));
-    for (let i = 0; i < stats.length; i++) assert.equal(stats[i].local, 'relay', 'peer ' + i + ' обязан выбрать local relay candidate: ' + JSON.stringify(stats[i]));
+    for (let i = 0; i < stats.length; i++) assert.equal(stats[i].local, 'relay', 'peer ' + i + ' обязан выбрать local relay candidate: ' + JSON.stringify(stats[i]) + '; coturn=' + turnLog.slice(-1200));
     for (let i = 0; i < stats.length; i++) assert.equal(stats[i].state, 'connected', 'peer ' + i + ' должен иметь connected transport');
   } finally {
     if (браузер) await браузер.close().catch(() => {});
