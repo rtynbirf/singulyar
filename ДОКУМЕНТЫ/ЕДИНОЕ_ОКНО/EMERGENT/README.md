@@ -30,7 +30,7 @@ Singulyar — не новый универсальный чат, который 
 
 Публичный hub и GitHub README были просмотрены 14.10.2026; текущий проект уже содержит поле намерения, ·29 СВОБОДА (Composition Engine), ·30 ТКАНЬ, ·41 НАМЕРЕНИЕ, ·53 СВЯЗЬ ЧЕЛОВЕКА и ·54 ПИР. Модуль ·21 уже преобразует смысл в доступные представления, а ·22 объявляет девять каналов и fallback к тексту. Поэтому этот прототип не должен становиться ещё одной дверью или заменять эти модули: его роль — тестовый composer/реестр возможностей, который необходимо встроить за существующим полем намерения и связать с существующими контрактами. Детали с источниками и границами проверки — `integrations/CURRENT_REPO_AUDIT.md`.
 
-**Номер ·43 не назначать:** он конфликтует с текущим счётчиком дверей. Сохранённый `legacy-proposal-43.html` — только исторический артефакт. Полная интеграция в live-сайт не произведена, потому что для безопасного изменения нужен pinned checkout, тестирование и commit/PR; архив содержит исполняемый прототип и реализационный пакет, а не притворяется уже опубликованным изменением.
+**Номер ·43 не назначать:** он конфликтует с текущим счётчиком дверей. Сохранённый `legacy-proposal-43.html` — только исторический артефакт. В этой ветке добавлен bridge в существующую дверь ·55 через PR #213: он дополняет текущие кнопки намерений и ссылки на двери, но не заменяет их. Изменение ещё не слито и не опубликовано; GitHub Pages продолжает показывать предыдущую версию до принятия PR и деплоя.
 
 Смотрите `docs/00_STATUS_AND_EVIDENCE.md` первым, затем `docs/12_REPAIR_REPORT.md` — отчёт об исправлениях и границах тестирования. Текущий результат: unit/contract — 14/14; Chromium browser-flow — 7/7. Это не означает тестирования опубликованного сайта: тест использует in-memory storage shim, а исполняемый regression на pinned commit исходного репозитория ещё не подтверждён. Подробности — `TEST_RESULTS.txt` и `docs/14_BROWSER_E2E_RESULTS.md`.
 
@@ -40,7 +40,7 @@ Singulyar — не новый универсальный чат, который 
 
 The engine is planning-only until `execute()` is explicitly called. Execution rechecks the unchanged intent/recipient and delegates to the adapter only when the existing `canDeliver()` consent gate passes. It reports `sent-to-provider` separately from `delivered`; delivery requires an explicit provider receipt. The built-in adapter catalogue remains unchanged; Matrix and ActivityPub remain disconnected.
 
-Run `node tests/intent-engine.test.js` or `./verify.sh`. This engine is not yet wired into the live hub UI, and it does not claim that the prototype's five accessibility representations are physically available without runtime capability confirmation.
+Run `node tests/intent-engine.test.js` or `./verify.sh`. The engine is connected to the existing ·55 intent controls in this PR through `js/sng-intent-engine-v1.js`. The bridge only ranks and opens existing local door links; it does not send messages. It does not claim that the prototype's accessibility representations are physically available without runtime capability confirmation. The change is not live on GitHub Pages until the PR is merged and deployed.
 
 ## Подключение к существующей двери ·55
 
