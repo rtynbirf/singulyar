@@ -314,11 +314,14 @@ test('e2e TURN relay-only: два клиента звонят через лок�
       const контекст = await браузер.newContext();
       const стр = await контекст.newPage();
       стр.on('pageerror', е => console.log('  TURN pageerror окно' + i + ': ' + String(е)));
-      await стр.addInitScript(патчСтраницы('ws://127.0.0.1:' + стенд.порт, cfg));
+      await стр.addInitScript(патчСтраницы('ws://127.0.0.1:' + стенд.порт));
       await стр.goto(ссылка, { waitUntil: 'domcontentloaded', timeout: 45000 });
       окна.push(стр);
     }
-    await Promise.all(окна.map(стр => стр.waitForFunction(() => { const с = document.getElementById('callList'); return !!с && с.querySelectorAll('button').length >= 2; }, { timeout: 90000 })));
+    await Promise.all(окна.map(стр => стр.waitForFunction(() => { const с = document.getElementById('callList'); return !!с && с.querySelectorAll('button').length >= 2; }, null, { timeout: 90000 })));
+    /* Сигналинг Trystero уже поднят на обычном STUN; TURN relay-only
+       включаем непосредственно перед созданием media RTCPeerConnection. */
+    for (const стр of окна) await стр.evaluate(c => { window.SG_TURN_CONFIG = c; }, cfg);
     for (const стр of окна) await стр.evaluate(() => document.querySelectorAll('details').forEach(д => { д.open = true; }));
     await окна[0].locator('#callList button', { hasText: 'звук · ' }).first().click({ timeout: 30000 });
     await окна[1].waitForFunction(() => /ВХОДЯЩИЙ ЗВОНОК/.test(document.getElementById('stCall')?.textContent || ''), { timeout: 45000 });
