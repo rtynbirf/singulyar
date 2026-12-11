@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self' stun:stun.l.google.com:19302; object-src 'none'; base-uri 'self'; form-action 'self'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#11151b">
 <!--СНГ:КОРД--><script src="./cord.js"></script><!-- страховочный корд дома — общий файл --><!--/СНГ:КОРД-->
 <meta name="referrer" content="no-referrer">
@@ -93,7 +93,7 @@ header{padding:12px 2px 10px}.eyebrow{font-size:10px;letter-spacing:.16em;color:
   <div class="device-note"><strong>Голосовой ввод:</strong> браузер запросит доступ к микрофону. Некоторые браузеры передают распознаваемое аудио своей облачной службе; используйте этот режим только если это приемлемо для вас.</div>
   <div class="device-peer" id="sngPeerPanel">
     <strong>Прямая связь двух устройств · WebRTC</strong>
-    <p>Пилот прямого соединения без учётной записи и сервера сообщений. На двух устройствах обменяйтесь SDP-текстом через отдельный канал. Перед отправкой обязательно сравните SHA-256 отпечатки голосом или другим независимым способом. Канал шифруется DTLS браузера, но SINGULYAR пока не удостоверяет личность автоматически. TURN и гарантированный обход NAT не предусмотрены.</p>
+    <p>Пилот прямого соединения без учётной записи и сервера сообщений. На двух устройствах обменяйтесь SDP-текстом через отдельный канал. Перед отправкой обязательно сравните SHA-256 отпечатки голосом или другим независимым способом. Канал шифруется DTLS браузера, но SINGULYAR пока не удостоверяет личность автоматически. Используется публичный STUN Google, который видит сетевые метаданные запроса; TURN и гарантированный обход NAT не предусмотрены.</p>
     <div class="device-actions"><button type="button" id="sngPeerOffer">Создать предложение</button><button type="button" id="sngPeerAnswer">Принять предложение</button><button type="button" id="sngPeerApply">Применить ответ</button></div>
     <label class="device-label" for="sngPeerSdp">SDP для обмена (скопируйте на другое устройство / вставьте полученный текст)</label>
     <textarea id="sngPeerSdp" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
