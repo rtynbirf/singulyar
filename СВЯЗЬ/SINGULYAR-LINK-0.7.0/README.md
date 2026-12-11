@@ -12,9 +12,13 @@ SUCP теперь реализован как отдельный экспери�
 - Native Rust `sucp-link-peer` ↔ browser JS: TURN-only DataChannel, доставка SUCP-записей в обе стороны и шесть SIGKILL/restart/replay границ на Chromium/Firefox.
 - Браузерные identity JWK мигрируются в non-extractable WebCrypto private CryptoKeys; это блокирует обычный WebCrypto API export, но не доказывает шифрование raw IndexedDB/profile и не защищает от XSS.
 - Native WSS-клиент собирается с rustls/WebPKI; живой WSS handshake с валидным и недоверенным сертификатом ещё не проверен.
-- Production Docker image: `Dockerfile.sucp`; production старт требует `SUCP_STORE_PATH`. У Relay ещё открыты глобальные квоты, TTL, encrypted backup/restore и durable-volume drills.
-
-Последний полностью зелёный SUCP integration run на SHA `4829d09ec88d1c088b49dc2ef3b1fd3c632f0679`: [10/10 jobs passed](https://github.com/rtynbirf/singulyar/actions/runs/48565520648), включая container build/guard, три браузерных job и шесть TURN-only crash/restart job. PR #175 остаётся Draft и не смержен.
+- LINK Relay хранит opaque SUCP envelopes на диске при заданном `SUCP_STORE_PATH`; production требует также `SUCP_STORE_KEY` (32 байта в Base64). Снимок шифруется AES-256-GCM, запись атомарная (temporary file → fsync → rename), каталог синхронизируется; есть exclusive writer lock, лимиты по числу разговоров/событий/байтам и TTL.
+- В браузере исходный зашифрованный envelope сначала сохраняется в IndexedDB `outbox:`, затем публикуется в Relay. После переподключения LINK клиент повторно публикует сохранённые envelopes по тому же `event_id`; Relay дедуплицирует повторную публикацию. Получатель синхронизирует mailbox по cursor и сохраняет inbox + replay marker + сообщение одной IndexedDB-транзакцией до P2P ACK.
+- Проверка восстановления процесса добавлена в `tests/sucp-two-client.e2e.mjs`: два независимых браузерных профиля, временный production-mode LINK, зашифрованный файл mailbox, отключение получателя, доставка, остановка/перезапуск LINK на том же файле, повторное подключение и проверка, что сообщение восстановлено ровно один раз.
+- Есть CLI для проверенной зашифрованной копии, ротации резервов, восстановления и смены ключа: `npm run sucp:backup`, `npm run sucp:backup:rotate`, `npm run sucp:restore`, `npm run sucp:rekey` (см. `server/sucp/snapshot-tools.mjs`).
+- Граница: это долговременный mailbox на одном узле/томе, не распределённая HA-очередь. Нужны внешний независимый backup/restore drill, мониторинг свободного места и эксплуатационная проверка постоянного тома. Браузерная outbox переживает перезапуск вкладки, но остаётся локальной копией профиля устройства; удаление данных браузера удалит её. Отдельный end-to-end receipt от приложения получателя ещё не удаляет серверную очередь и не означает, что пользователь прочитал сообщение.
+  
+Новый E2E restart-тест и повторная отправка outbox закоммичены в ветку; проверки CI для нового SHA запускаются.
 
 Подробности: [текущий статус](../SUCP-0.1/IMPLEMENTATION-STATUS.md), [production acceptance](../../docs/SUCP_PRODUCTION_ACCEPTANCE.md), [threat model](../../docs/SUCP_THREAT_MODEL.md), [deployment](../../docs/SUCP_DEPLOYMENT.md).
 
