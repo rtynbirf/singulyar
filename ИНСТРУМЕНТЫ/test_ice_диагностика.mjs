@@ -149,6 +149,7 @@ test('·22: ICE restart — один инициатор, grace для disconnect
   assert.match(HTML, /с\.задержка !== null && с\.задержка <= задержка/, 'failed ускоряет отложенный disconnected restart');
   assert.match(HTML, /звонокICEПерезапускПлан\(ст === 'failed' \? 0 : 4000\)/, 'failed немедленный, disconnected получает grace 4 с');
   assert.match(HTML, /createOffer\(\{ iceRestart: true \}\)/, 'создаётся именно ICE restart offer');
+  assert.match(HTML, /function звонокICEСообщи\(текст\)[\s\S]{0,300}текущий \|\| 'СВЯЗЬ:'/, 'статус ICE restart дополняет живые метрики, не затирает их');
   assert.match(HTML, /тип: 'звонок-sdp'.{0,180}вид: 'offer'/s, 'restart SDP идёт штатным signaling транспортом');
   assert.match(HTML, /pc\.setLocalDescription\(\{ type: 'rollback' \}\)/, 'зависший offer откатывается до повторной попытки');
   assert.match(HTML, /с\.попытки >= 2/, 'число попыток ограничено');
