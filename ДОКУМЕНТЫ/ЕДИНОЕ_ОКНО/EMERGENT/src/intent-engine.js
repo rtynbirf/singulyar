@@ -44,7 +44,7 @@ function createIntentEngine(options={}){
     if(!adapter){trace.push(makeTrace('skip-choice',{choiceId:choice.id||null,reason:'adapter-not-registered'}));continue;}
     const state=runtimeAdapters[adapter.id]||{};
     const status=state.status||adapter.status;
-    const enabled=state.enabled===true||adapter.enabled===true;
+    const enabled=state.enabled===undefined?adapter.enabled===true:state.enabled===true;
     if(!enabled||TERMINAL_STATUSES.has(status)||status==='not-connected'||status==='capability-check-required'&&state.capabilityConfirmed!==true){
      trace.push(makeTrace('skip-adapter',{adapterId:adapter.id,status,reason:'adapter-not-available'}));continue;
     }
