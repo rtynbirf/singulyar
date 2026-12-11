@@ -33,3 +33,11 @@ Singulyar — не новый универсальный чат, который 
 **Номер ·43 не назначать:** он конфликтует с текущим счётчиком дверей. Сохранённый `legacy-proposal-43.html` — только исторический артефакт. Полная интеграция в live-сайт не произведена, потому что для безопасного изменения нужен pinned checkout, тестирование и commit/PR; архив содержит исполняемый прототип и реализационный пакет, а не притворяется уже опубликованным изменением.
 
 Смотрите `docs/00_STATUS_AND_EVIDENCE.md` первым, затем `docs/12_REPAIR_REPORT.md` — отчёт об исправлениях и границах тестирования. Текущий результат: unit/contract — 14/14; Chromium browser-flow — 7/7. Это не означает тестирования опубликованного сайта: тест использует in-memory storage shim, а исполняемый regression на pinned commit исходного репозитория ещё не подтверждён. Подробности — `TEST_RESULTS.txt` и `docs/14_BROWSER_E2E_RESULTS.md`.
+
+## SNG-INTENT-ENGINE/1
+
+`src/intent-engine.js` adds a unified intent, representation and route planner on top of the existing `core.js` API. It validates the existing intent contract, uses `rankChoices()` for explainable ordering, requires explicitly confirmed modality capabilities and registered transformations, checks adapter intent/modality support, and returns a trace explaining every fallback decision.
+
+The engine is planning-only until `execute()` is explicitly called. Execution rechecks the unchanged intent/recipient and delegates to the adapter only when the existing `canDeliver()` consent gate passes. It reports `sent-to-provider` separately from `delivered`; delivery requires an explicit provider receipt. The built-in adapter catalogue remains unchanged; Matrix and ActivityPub remain disconnected.
+
+Run `node tests/intent-engine.test.js` or `./verify.sh`. This engine is not yet wired into the live hub UI, and it does not claim that the prototype's five accessibility representations are physically available without runtime capability confirmation.
