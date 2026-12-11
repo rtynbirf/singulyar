@@ -97,11 +97,12 @@
     panel.id = 'sng-intent-engine-routes';
     panel.setAttribute('role', 'region');
     panel.setAttribute('aria-live', 'polite');
-    panel.setAttribute('aria-label', 'Маршруты движка намерений');
-    panel.style.cssText = 'display:grid;gap:6px;margin-top:9px;padding-top:8px;border-top:1px solid #34504f';
+    panel.setAttribute('aria-atomic', 'false');
+    panel.setAttribute('aria-label', 'Предложенные способы выполнить задачу');
+    panel.style.cssText = 'display:grid;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #34504f';
     var heading = document.createElement('strong');
-    heading.textContent = 'МАРШРУТЫ · SNG-INTENT-ENGINE/1';
-    heading.style.cssText = 'font-size:10px;color:var(--cyan,#7de2d1)';
+    heading.textContent = 'ПОДХОДЯЩИЕ СПОСОБЫ';
+    heading.style.cssText = 'font-size:14px;line-height:1.35;color:var(--cyan,#7de2d1)';
     panel.appendChild(heading);
     host.appendChild(panel);
     return panel;
@@ -129,10 +130,10 @@
       urgency: 'normal'
     });
     var summary = document.createElement('p');
-    summary.style.cssText = 'font-size:10px;color:var(--muted);margin:0';
+    summary.style.cssText = 'font-size:13px;line-height:1.45;color:var(--muted);margin:0';
     summary.textContent = choices.length
-      ? 'Движок ранжирует уже существующие двери. Переход откроет выбранный модуль; сообщение не отправляется.'
-      : 'Для этой задачи среди текущих результатов нет подходящей двери. Каталог и все остальные способы остаются доступны.';
+      ? 'Выберите раздел. Варианты упорядочены по соответствию действию. Откроется выбранный инструмент — сообщение не отправляется.'
+      : 'Пока не найден подходящий раздел. Каталог остаётся доступен: измените запрос или фильтр и попробуйте ещё раз.';
     panel.appendChild(summary);
     ranked.forEach(function (choice, index) {
       var plan = engine.resolve({
@@ -148,12 +149,12 @@
       link.className = 'route';
       link.href = adapter.href;
       link.textContent = (index + 1) + '. ' + choice.label;
-      link.title = 'Переход в существующую дверь. Это навигация, не отправка сообщения.';
-      link.style.cssText = 'display:block;margin:0;text-align:left';
+      link.title = 'Открыть выбранный раздел. Сообщение не отправляется.';
+      link.style.cssText = 'display:flex;align-items:center;min-height:44px;padding:8px 12px;margin:0;text-align:left;font-size:14px;line-height:1.35;text-decoration:none';
       panel.appendChild(link);
       var detail = document.createElement('span');
-      detail.style.cssText = 'display:block;font-size:9px;color:var(--muted);padding:0 3px 4px';
-      detail.textContent = choice.description + ' · план: ' + plan.status + ' · доставка: не запускалась';
+      detail.style.cssText = 'display:block;font-size:12px;line-height:1.4;color:var(--muted);padding:0 3px 4px';
+      detail.textContent = choice.description || 'Откроется выбранный раздел. Сообщение не отправляется.';
       panel.appendChild(detail);
     });
   }
@@ -165,7 +166,7 @@
         var panel = ensurePanel();
         if (!panel) return;
         var note = document.createElement('p');
-        note.textContent = 'Маршрутизация временно недоступна; исходный каталог продолжает работать.';
+        note.textContent = 'Не удалось показать варианты. Исходный каталог по-прежнему работает.';
         panel.appendChild(note);
       }
     });
