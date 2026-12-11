@@ -62,4 +62,19 @@ Until its gates are implemented and tested:
 
 ## Exact verification
 
-Pending the current WP02 branch CI. Do not treat a commit or a successful compile as acceptance of the blocker.
+- Code SHA tested: `4ff08e08cae954faf6add87f8e0523cbafdc1071`.
+- `Rust SUCP Core`: PASS — cargo workspace tests, JS compatibility vectors and conformance gate.
+- `SUCP two-client integration`: PASS — Chromium, Firefox, WebKit; native Rust ↔ browser JS; TURN-only ICE; all six crash-point/browser combinations.
+- `CodeQL`: PASS.
+- `Workflow security lint (zizmor)`: PASS.
+- `protocol-verify`: PASS.
+- `летопись-страж`: PASS.
+- `dom-avtomat`: PASS.
+- Chromium E2E also ran `node --test tests/sucp-crypto.test.mjs tests/sucp-store.test.mjs ...`; 0 test failures, including the non-extractable identity migration test.
+- Exact runs:
+  - [Rust SUCP Core](https://github.com/rtynbirf/singulyar/actions/runs/48732388580)
+  - [SUCP two-client integration](https://github.com/rtynbirf/singulyar/actions/runs/48732388891)
+  - [CodeQL](https://github.com/rtynbirf/singulyar/actions/runs/48732388588)
+  - [Workflow security lint](https://github.com/rtynbirf/singulyar/actions/runs/48732388646)
+
+These checks prove the listed CI scenarios only. The epoch/recovery blocker remains open by design; this report is not an independent audit or production approval.
