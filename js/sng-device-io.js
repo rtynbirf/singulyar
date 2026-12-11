@@ -23,7 +23,11 @@
     function loadBrailleModule(){if(!brailleModulePromise)brailleModulePromise=import('../БИБЛИОТЕКИ/adapter-os/adapters/braille.mjs');return brailleModulePromise;}
     $('sngBraillePrepare').addEventListener('click',async function(){
       var text=String(compose.value||'');if(!text){$('sngBrailleStatus').textContent='Введите текст перед преобразованием.';return;}
-      try{var mod=await loadBrailleModule();var result=mod.брайль({текст:text});
+      try{var mod=await loadBrailleModule();
+        if(!mod.списокТаблиц().some(function(t){return t.id==='rus-g1';})){
+          if(!mod.registerBrailleTable({id:'rus-g1',таблица:mod.ТАБЛИЦА_RUS_G1}))throw new Error('Не удалось зарегистрировать русскую таблицу Брайля.');
+        }
+        var result=mod.брайль({текст:text},'rus-g1');
         if(result.отказ){$('sngBrailleStatus').textContent='Преобразование отклонено: '+result.отказ;return;}
         brailleReport=result;$('sngBrailleCells').textContent=result.ячейки;
         $('sngBrailleStatus').textContent='output.braille: '+result.ячейки+' ячеек, таблица '+result.таблица+'. Это Unicode-представление, не подтверждение аппаратного вывода.';
