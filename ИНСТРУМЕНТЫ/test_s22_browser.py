@@ -126,6 +126,7 @@ with sync_playwright() as p:
     A.click('#btnRec'); time.sleep(1.1); A.click('#btnRecStop')
     A.wait_for_function("() => (document.getElementById('stRec').textContent.includes('Голосовое отправлено'))", timeout=6000)
     ок('запись стартовала и отправилась', True)
+    A.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice audio').length > 0)", timeout=6000)
     ок('у A в журнале аудио-элемент', A.locator('#journal .jmsg.voice audio').count() >= 1)
     B.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice audio').length > 0)", timeout=6000)
     src_b = B.get_attribute('#journal .jmsg.voice audio', 'src')
@@ -138,6 +139,47 @@ with sync_playwright() as p:
     ок('файл в журнале у A с именем и размером', 'КБ' in A.text_content('#journal') or 'Б' in A.text_content('#journal'))
     B.wait_for_function("() => (document.querySelectorAll('#journal .jmsg a[download]').length > 0)", timeout=6000)
     ок('файл дошёл до B со ссылкой «скачать»', 'скачать' in B.text_content('#journal'))
+
+    print('— V1.27: ЗАПЕЧАТАННЫЙ ГОЛОС МЕЖДУ ОКНАМИ (крипта вкл — печать едет кусками)')
+    ЗАЛГ = 'V0IC3'; ФРАЗАГ = 'эхо-в-горах-2026'
+    A.fill('#inCode', ЗАЛГ); A.fill('#inPass', ФРАЗАГ); A.click('#btnOpen')
+    A.wait_for_function("() => (document.getElementById('stКрипта').textContent.includes('вкл'))", timeout=8000)
+    ок('крипта включена честно (эпоха 1)', 'вкл' in A.text_content('#stКрипта'), A.text_content('#stКрипта'))
+    B.fill('#inCode', ЗАЛГ); B.fill('#inPass', ФРАЗАГ); B.click('#btnOpen')
+    B.wait_for_function("() => (document.getElementById('stКрипта').textContent.includes('вкл'))", timeout=8000)
+    было_аудио_A = A.locator('#journal .jmsg.voice audio').count()
+    было_аудио_B = B.locator('#journal .jmsg.voice audio').count()
+    A.click('#btnRec'); time.sleep(1.1); A.click('#btnRecStop')
+    A.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice audio').length > %d)" % было_аудио_A, timeout=8000)
+    ок('v1.27: голос у отправителя в журнале (запечатанный путь)', True)
+    try:
+        B.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice audio').length > %d)" % было_аудио_B, timeout=8000)
+        src_b2 = B.get_attribute('#journal .jmsg.voice audio >> nth=-1', 'src')
+        ок('v1.27: голос дошёл до B по куска-рельсу и ВСКРЫЛСЯ (audio blob на месте)', bool(src_b2) and src_b2.startswith('blob:'))
+        ок('v1.27: у B честная подпись голосового', 'голосовое сообщение' in B.text_content('#journal'))
+    except Exception:
+        ок('v1.27: голос дошёл до B по куска-рельсу и ВСКРЫЛСЯ (audio blob на месте)', False, 'stRec A: ' + A.text_content('#stRec') + ' | stКрипта B: ' + B.text_content('#stКрипта'))
+    # Европа в том же браузере: вошла в зал БЕЗ фразы — куски придут, звук не вскроется
+    E = ctx.new_page()
+    E.on('pageerror', lambda e: ошибки.append('E: ' + str(e)))
+    E.goto(БАЗА + '/СИНГУЛЯР_22_СВЯЗЬ.html')
+    E.wait_for_selector('.chan-grid button', timeout=10000)
+    E.fill('#inCode', ЗАЛГ); E.click('#btnOpen')   # без фразы — честная «Европа»
+    было_карт_E = E.locator('#journal .jmsg.voice').count()
+    A.click('#btnRec'); time.sleep(1.1); A.click('#btnRecStop')
+    A.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice audio').length > 0)", timeout=8000)
+    try:
+        E.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice').length > %d)" % было_карт_E, timeout=8000)
+        ок('v1.27: Европа получила голосовую карточку и видит честное «запечатано»', 'запечатано (нужна фраза зала)' in E.text_content('#journal'),
+           'E журнал: ' + E.text_content('#journal')[-260:] + ' | A stКрипта: ' + A.text_content('#stКрипта') + ' | A stRec: ' + A.text_content('#stRec'))
+        ок('v1.27: у Европы НЕТ аудио-элемента (звук не вскрылся)', E.locator('#journal .jmsg.voice audio').count() == 0)
+    except Exception:
+        ок('v1.27: Европа получила голосовую карточку и видит честное «запечатано»', False, 'журнал E: ' + E.text_content('#journal')[-300:])
+        ок('v1.27: у Европы НЕТ аудио-элемента (звук не вскрылся)', E.locator('#journal .jmsg.voice audio').count() == 0)
+    # исходный зал возвращаем: соседние проверки ждут код КОД (крипта выкл)
+    A.fill('#inCode', КОД); A.fill('#inPass', ''); A.click('#btnOpen')
+    B.fill('#inCode', КОД); B.fill('#inPass', ''); B.click('#btnOpen')
+    A.wait_for_function("() => (document.getElementById('stКрипта').textContent.includes('выкл'))", timeout=8000)
 
     print('— КАНАЛ: ВЫБОР ЧЕЛОВЕКА И ЧЕСТНЫЕ СТАТУСЫ')
     A.click('.chan-grid button:has-text("Видеозвонок")')
