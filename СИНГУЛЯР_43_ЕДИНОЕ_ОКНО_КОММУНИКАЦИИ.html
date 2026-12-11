@@ -130,10 +130,21 @@ header{padding:12px 2px 10px}.eyebrow{font-size:10px;letter-spacing:.16em;color:
   </div>
   <div id="sngAccessibleOutput" class="device-output" role="status" aria-live="polite" aria-atomic="true" tabindex="0">Здесь появится выбранное сообщение. Совместимый Брайль-дисплей получает этот текст через системный скринридер устройства.</div>
   <p class="device-note" id="sngDeviceStatus" role="status" aria-live="polite">Проверяем возможности браузера…</p>
+  <div class="device-peer" id="sngBrailleHardware">
+    <strong>Физический Брайль · подключение устройства</strong>
+    <p>СИНГУЛЯР использует существующий преобразователь output.braille. Для физической передачи нужен проверенный профиль конкретной модели HID; неизвестные команды не отправляются.</p>
+    <div class="device-actions"><button type="button" id="sngBraillePrepare">Преобразовать текст в Unicode-Брайль</button><button type="button" id="sngBrailleConnect">Подключить совместимый дисплей</button><button type="button" id="sngBrailleSend" disabled>Передать на дисплей</button></div>
+    <p id="sngBrailleStatus" class="device-note" role="status" aria-live="polite">Физический профиль устройства не выбран.</p>
+    <pre id="sngBrailleCells" class="device-output" aria-label="Unicode-Брайль"></pre>
+  </div>
   <div class="device-note"><strong>Брайль:</strong> физические дисплеи обычно работают через системный скринридер (VoiceOver, TalkBack с поддерживаемым дисплеем, NVDA или JAWS). СИНГУЛЯР не имитирует подключение неизвестного устройства и не заявляет неподтверждённый WebHID-драйвер.</div>
   <div class="device-note"><strong>Голосовой ввод:</strong> браузер запросит доступ к микрофону. Некоторые браузеры передают распознаваемое аудио своей облачной службе; используйте этот режим только если это приемлемо для вас.</div>
   <div class="device-peer" id="sngPeerPanel">
     <strong>Прямая связь двух устройств · WebRTC</strong>
+    <label class="device-label" for="sngLinkConfigUrl">Адрес работающего LINK ·22 (HTTPS), если он развёрнут отдельно</label>
+    <input id="sngLinkConfigUrl" type="url" inputmode="url" placeholder="https://link.example.org" autocomplete="url">
+    <div class="device-actions"><button type="button" id="sngLoadTurnConfig">Загрузить ICE/TURN-конфигурацию LINK</button><label><input type="checkbox" id="sngRelayOnly"> Использовать только TURN relay</label></div>
+    <p id="sngTurnStatus" class="device-note" role="status" aria-live="polite">Используется STUN по умолчанию. TURN не подтверждён.</p>
     <p>Пилот прямого соединения без учётной записи и сервера сообщений. На двух устройствах обменяйтесь SDP-текстом через отдельный канал. Перед отправкой обязательно сравните SHA-256 отпечатки голосом или другим независимым способом. Канал шифруется DTLS браузера, но SINGULYAR пока не удостоверяет личность автоматически. Используется публичный STUN Google. TURN можно подключить конфигурацией развёртывания; автоматическая сигнализация пока не подключена. При обрыве инициируется ограниченная ICE-переговорка, её SDP нужно передать собеседнику отдельно.</p>
     <div class="device-actions"><button type="button" id="sngPeerOffer">Создать предложение</button><button type="button" id="sngPeerAnswer">Принять предложение</button><button type="button" id="sngPeerApply">Применить ответ</button><button type="button" id="sngPeerRestart">Восстановить связь</button></div>
     <label class="device-label" for="sngPeerSdp">SDP для обмена (скопируйте на другое устройство / вставьте полученный текст)</label>
@@ -170,7 +181,7 @@ header{padding:12px 2px 10px}.eyebrow{font-size:10px;letter-spacing:.16em;color:
 .aac-grid button{flex:1 1 135px;min-height:52px}
 .device-output{margin:12px 0;padding:14px;min-height:66px;border:1px solid #36504f;border-radius:12px;background:#0d1d20;color:#f4fffc;font-size:18px;line-height:1.5;overflow-wrap:anywhere}
 .device-note{font-size:12px}
-#sngAacCategory,#sngAacNewText,#sngPeerSdp,#sngPeerExpectedFingerprint{max-width:100%;width:100%;min-height:44px;border:1px solid var(--line2);border-radius:10px;padding:10px;background:#0d1520;color:var(--text);font:inherit}
+#sngAacCategory,#sngAacNewText,#sngPeerSdp,#sngPeerExpectedFingerprint,#sngLinkConfigUrl{max-width:100%;width:100%;min-height:44px;border:1px solid var(--line2);border-radius:10px;padding:10px;background:#0d1520;color:var(--text);font:inherit}
 #sngAacPhrases button{flex:1 1 135px;min-height:52px}
 @media(max-width:360px){.device-panel{padding:10px}.device-actions>*{flex:1 1 100%;min-width:0}.aac-grid button{flex:1 1 100%}.device-panel button{width:100%;overflow-wrap:anywhere}}
 @media(min-width:700px){.device-panel{padding:22px}.aac-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
