@@ -16,7 +16,7 @@
       semanticText:true,
       brailleViaScreenReader:true,
       physicalBrailleDriver:false,
-      peerTransport:false
+      peerTransport:typeof root.RTCPeerConnection==='function'
     };
     root.SingulyarDeviceIO=Object.freeze({version:'1.0.0',capabilities:Object.freeze(caps)});
     function announce(message){if(status)status.textContent=message;}
@@ -118,6 +118,99 @@
     });
     panel.querySelectorAll('[data-output]').forEach(function(button){button.addEventListener('click',function(){chooseOutput(button);});});
     document.addEventListener('visibilitychange',function(){if(document.hidden){if(synth)synth.cancel();if(recognition){try{recognition.stop();}catch(e){}}}});
+    /* Прямой WebRTC DataChannel с ручным обменом SDP. Никакого relay/fallback.
+       DTLS шифрует транспорт; сверка SDP fingerprint пользователями — единственная
+       аутентификация в этом пилоте, поэтому её нельзя пропускать. */
+    var peerPC=null, peerChannel=null;
+    var peerSdp=$('sngPeerSdp'), peerStatus=$('sngPeerStatus'), peerFingerprint=$('sngPeerFingerprint');
+    var peerVerified=$('sngPeerVerified'), peerSend=$('sngPeerSend');
+    function peerSay(message){if(peerStatus)peerStatus.textContent=message;}
+    function peerFingerprints(){
+      if(!peerPC||!peerPC.localDescription||!peerPC.remoteDescription)return;
+      var local=(peerPC.localDescription.sdp.match(/a=fingerprint:sha-256 ([A-F0-9:]+)/i)||[])[1]||'не найден';
+      var remote=(peerPC.remoteDescription.sdp.match(/a=fingerprint:sha-256 ([A-F0-9:]+)/i)||[])[1]||'не найден';
+      peerFingerprint.textContent='ОТПЕЧАТОК ЭТОГО УСТРОЙСТВА: '+local+'\\nОТПЕЧАТОК СОБЕСЕДНИКА: '+remote+'\\nСравните отпечаток собеседника с его экраном по независимому каналу. На другом устройстве роли отпечатков будут обратными.';
+    }
+    function peerRefreshSend(){
+      if(peerSend)peerSend.disabled=!(peerChannel&&peerChannel.readyState==='open'&&peerVerified&&peerVerified.checked);
+    }
+    function peerBindChannel(channel){
+      peerChannel=channel;channel.onopen=function(){peerSay('Прямой WebRTC DataChannel открыт. Передача зашифрована DTLS; проверьте отпечаток перед отправкой.');peerRefreshSend();};
+      channel.onclose=function(){peerSay('Прямой канал закрыт.');peerRefreshSend();};
+      channel.onerror=function(){peerSay('Ошибка прямого канала.');peerRefreshSend();};
+      channel.onmessage=function(event){
+        try{var packet=JSON.parse(event.data);if(packet&&packet.type==='sng-text'&&typeof packet.text==='string'){
+          output.textContent=packet.text;announce('Получено сообщение по прямому WebRTC-каналу.');output.focus();
+        }}catch(e){peerSay('Получен неизвестный формат сообщения; он не показан.');}
+      };
+      peerRefreshSend();
+    }
+    function newPeer(){
+      if(typeof root.RTCPeerConnection!=='function')throw new Error('WebRTC не поддерживается этим браузером.');
+      if(peerPC)peerPC.close();
+      peerVerified.checked=false;peerRefreshSend();
+      peerPC=new root.RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+      peerPC.onconnectionstatechange=function(){peerSay('WebRTC: '+peerPC.connectionState+'. '+(peerPC.connectionState==='connected'?'Сверьте отпечатки перед отправкой.':''));};
+      peerPC.ondatachannel=function(event){peerBindChannel(event.channel);};
+      return peerPC;
+    }
+    function waitIce(pc){
+      return new Promise(function(resolve){
+        if(pc.iceGatheringState==='complete'){resolve();return;}
+        var timer=setTimeout(done,18000);
+        function done(){clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',changed);resolve();}
+        function changed(){if(pc.iceGatheringState==='complete')done();}
+        pc.addEventListener('icegatheringstatechange',changed);
+      });
+    }
+    function peerOffer(){
+      try{
+        var pc=newPeer();peerBindChannel(pc.createDataChannel('sng-message-v1',{ordered:true}));
+        pc.createOffer().then(function(offer){return pc.setLocalDescription(offer);}).then(function(){return waitIce(pc);}).then(function(){
+          peerSdp.value=pc.localDescription.sdp;peerSay('Предложение готово. Передайте весь SDP собеседнику отдельным каналом.');
+        }).catch(function(e){peerSay('Не удалось создать предложение: '+e.message);});
+      }catch(e){peerSay(e.message);}
+    }
+    function peerAnswer(){
+      try{
+        var pc=newPeer(), offer=String(peerSdp.value||'').trim();
+        if(!offer)throw new Error('Сначала вставьте SDP-предложение собеседника.');
+        return pc.setRemoteDescription({type:'offer',sdp:offer}).then(function(){
+          peerFingerprints();return pc.createAnswer();
+        }).then(function(answer){return pc.setLocalDescription(answer);}).then(function(){return waitIce(pc);}).then(function(){
+          peerSdp.value=pc.localDescription.sdp;peerFingerprints();peerSay('Ответ готов. Передайте весь SDP-ответ инициатору.');
+        }).catch(function(e){peerSay('Не удалось принять предложение: '+e.message);});
+      }catch(e){peerSay(e.message);}
+    }
+    function peerApply(){
+      try{
+        var answer=String(peerSdp.value||'').trim();
+        if(!peerPC||!answer)throw new Error('Создайте предложение и вставьте SDP-ответ собеседника.');
+        peerPC.setRemoteDescription({type:'answer',sdp:answer}).then(function(){
+          peerFingerprints();peerSay('Ответ принят. Ожидаем прямое соединение…');
+        }).catch(function(e){peerSay('Не удалось применить ответ: '+e.message);});
+      }catch(e){peerSay(e.message);}
+    }
+    if($('sngPeerOffer'))$('sngPeerOffer').addEventListener('click',peerOffer);
+    if($('sngPeerAnswer'))$('sngPeerAnswer').addEventListener('click',peerAnswer);
+    if($('sngPeerApply'))$('sngPeerApply').addEventListener('click',peerApply);
+    if(peerVerified)peerVerified.addEventListener('change',peerRefreshSend);
+    if($('sngPeerClose'))$('sngPeerClose').addEventListener('click',function(){
+      if(peerPC)peerPC.close();peerPC=null;peerChannel=null;peerVerified.checked=false;peerRefreshSend();peerFingerprints.textContent='Соединение завершено.';peerSay('Не подключено.');
+    });
+    if($('sngPeerCopy'))$('sngPeerCopy').addEventListener('click',function(){
+      if(!peerSdp.value){peerSay('Нет SDP для копирования.');return;}
+      if(root.navigator.clipboard&&root.navigator.clipboard.writeText)root.navigator.clipboard.writeText(peerSdp.value).then(function(){peerSay('SDP скопирован. Передайте его собеседнику отдельным каналом.');}).catch(function(){peerSdp.select();peerSay('Автокопирование недоступно. Текст выделен — скопируйте вручную.');});
+      else{peerSdp.select();peerSay('Текст выделен — скопируйте SDP вручную.');}
+    });
+    if(peerSend)peerSend.addEventListener('click',function(){
+      var text=String(compose.value||'').trim();
+      if(!text){peerSay('Введите сообщение перед отправкой.');return;}
+      if(!peerVerified.checked||!peerChannel||peerChannel.readyState!=='open'){peerSay('Передача заблокирована: нет открытого канала или не подтверждён отпечаток.');peerRefreshSend();return;}
+      try{peerChannel.send(JSON.stringify({type:'sng-text',text:text,sentAt:new Date().toISOString()}));peerSay('Сообщение передано в открытый прямой канал. Это не подтверждение прочтения.');}
+      catch(e){peerSay('Ошибка передачи: '+e.message);}
+    });
+    if(!caps.peerTransport&&$('sngPeerPanel'))$('sngPeerPanel').setAttribute('aria-description','WebRTC не поддерживается этим браузером.');
     var available=[];
     if(caps.speechIn)available.push('голосовой ввод');
     if(caps.speechOut)available.push('голосовой вывод');
