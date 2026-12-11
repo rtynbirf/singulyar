@@ -311,7 +311,7 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
        signaling relay и новый ICE gathering, не изображая физический обрыв сети. */
     await Promise.all(окна.map((стр, i) => стр.evaluate(() => {
       const pc = window.__rtcCallPeers[0];
-      if (!pc || typeof pc.oniceconnectionstatechange !== 'function') throw new Error('окно ' + i + ': RTCPeerConnection не перехвачен');
+      if (!pc || typeof pc.oniceconnectionstatechange !== 'function') throw new Error('RTCPeerConnection звонка не перехвачен');
       Object.defineProperty(pc, 'iceConnectionState', { configurable: true, get: () => 'failed' });
       try { pc.oniceconnectionstatechange(); } finally { delete pc.iceConnectionState; }
       return true;
