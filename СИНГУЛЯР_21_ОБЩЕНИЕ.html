@@ -1077,4 +1077,64 @@ try{if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw15.js'
 <script src="assets/autoplay-fix.js" defer></script> <!-- ЛАТКА С181 «АВТОПЛЕЙ ВЕЗДЕ»: разблокировщик звука (политика автоплея браузера — не поломка дома) -->
 <script src="снг-спутник.js" defer></script><!--СНГ:СПУТНИК: сквозной пульт дома (СЦЕНА живёт отдельно, спутник слышит её)-->
 <script defer src="noo-kernel.js"></script>
+<script type="module">
+/* SNG-MSG/1: реальный путь между ·21 и ·22 поверх локального канала вкладок. */
+import { подключитьМостСообщений } from './БИБЛИОТЕКИ/ткань/мост-сообщений.mjs';
+try {
+  const мост = подключитьМостСообщений({
+    модуль: 's21',
+    приём(сообщение) {
+      const текст = сообщение.body.text;
+      const кому = window.personById(document.getElementById('msgTo').value) || window.db.people[0];
+      if (!кому || !текст) return;
+      const routes = window.S21.route(кому, текст);
+      const card = document.createElement('div');
+      card.className = 'msg';
+      const who = document.createElement('div');
+      who.className = 'who';
+      who.textContent = '·22 · ' + (сообщение.origin.personId || 'человек') + ' → представления для ' + кому.name;
+      const body = document.createElement('div');
+      body.className = 'txt';
+      body.textContent = текст;
+      card.append(who, body);
+      routes.forEach(r => {
+        const line = document.createElement('div');
+        line.className = 'route';
+        const label = document.createElement('span');
+        label.className = 'lbl';
+        label.textContent = r.label + ':';
+        line.append(label, document.createTextNode(r.view));
+        card.append(line);
+      });
+      const host = document.getElementById('mostLog');
+      host.prepend(card);
+      while (host.children.length > 6) host.removeChild(host.lastChild);
+      document.getElementById('mostStatus').textContent = 'Получено через SNG-MSG/1 · смысл проверен, представления построены.';
+      document.getElementById('aria').textContent = 'Сообщение из ·22. Представления построены.';
+    }
+  });
+  window.__SNG_MSG_BRIDGE__ = мост;
+  if (!мост) document.getElementById('mostStatus').textContent = 'SNG-MSG/1 недоступен: браузер не поддерживает BroadcastChannel.';
+  /* Перехватываем старую кнопку до обработчика legacy-моста: отправляется
+     канонический SNG-MSG/1, а не свободный объект {тип, текст}. */
+  document.addEventListener('click', function(e) {
+    const button = e.target && e.target.closest && e.target.closest('#btnToHall');
+    if (!button) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const текст = document.getElementById('msgText').value.trim();
+    const статус = document.getElementById('mostStatus');
+    if (!текст) { статус.textContent = 'Смысл не задан: введи текст сообщения.'; return; }
+    if (!мост) { статус.textContent = 'Локальный канал недоступен: сообщение не отправлено.'; return; }
+    try {
+      const personId = document.getElementById('msgFrom').value;
+      const id = мост.отправить({ текст, personId, conversationId: 's22-active-channel' });
+      статус.textContent = 'SNG-MSG/1 отправлен в ·22 · id ' + id.slice(0, 12) + '.';
+    } catch (ошибка) { статус.textContent = 'SNG-MSG/1: ' + ошибка.message; }
+  }, true);
+} catch (ошибка) {
+  console.error('SNG-MSG/1 ·21 bridge unavailable', ошибка);
+  document.getElementById('mostStatus').textContent = 'Мост SNG-MSG/1 не запущен: ' + ошибка.message;
+}
+</script>
 </body></html>
