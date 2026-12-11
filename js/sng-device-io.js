@@ -143,7 +143,8 @@
     if(aacProfileSelect)aacProfileSelect.addEventListener('change',function(){aacActiveProfile=aacProfileSelect.value;try{root.localStorage.setItem('singulyar.aac.active-profile.v1',aacActiveProfile);}catch(e){}renderCustomAac();loadAacSequence();});
     $('sngAacProfileCreate').addEventListener('click',function(){
       var label=String($('sngAacProfileName').value||'').trim();
-      var id=label.toLowerCase().replace(/[^a-z0-9а-яё_-]+/gi,'-').replace(/^-|-$/g,'').slice(0,40);
+      var translit={'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'yo','ж':'zh','з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya'};
+      var id=label.toLowerCase().split('').map(function(ch){return translit[ch]!==undefined?translit[ch]:ch;}).join('').replace(/[^a-z0-9_-]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
       if(!id){announce('Введите название профиля.');return;}
       var profiles=readProfiles();if(profiles.indexOf(id)!==-1){announce('Профиль с таким названием уже существует.');return;}
       if(profiles.length>=20){announce('Достигнут предел: 20 профилей.');return;}
