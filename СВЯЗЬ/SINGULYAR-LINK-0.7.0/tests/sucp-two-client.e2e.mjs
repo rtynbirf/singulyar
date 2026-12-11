@@ -3,12 +3,19 @@
 // Requires Playwright to be installed and its Chromium browser available.
 import { createRequire } from "node:module";
 import { createApp } from "../server/index.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 const require = createRequire(import.meta.url);
 const pw = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const engine = process.env.SG_ENGINE || "chromium";
 const identityWaitTimeout = engine === "webkit" ? 30000 : 15000;
 const browser = await pw[engine].launch({ headless: true });
-const app = createApp({ bridgesConfig: [], env: { STUN_URL: "stun:127.0.0.1:9" } });
+const mailboxDir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-link-durable-e2e-"));
+const mailboxPath = path.join(mailboxDir, "mailbox.json");
+const mailboxKey = Buffer.alloc(32, 41).toString("base64");
+const appOptions = { bridgesConfig: [], sucpStorePath: mailboxPath, env: { NODE_ENV: "production", SUCP_STORE_KEY: mailboxKey, STUN_URL: "stun:127.0.0.1:9" } };
+let app = createApp(appOptions);
 let port;
 const contexts = [];
 const check = (condition, message) => { if (!condition) throw new Error("FAIL: " + message); console.log("PASS: " + message); };
@@ -436,9 +443,29 @@ try {
   const relayIds = stored.map(item => item.envelope.event_id);
   check(new Set(relayIds).size === relayIds.length, "Relay event_id index contains no duplicate deliveries");
 
+  // Restart the actual LINK process with the same encrypted mailbox file.
+  // Both independent browser profiles must reconnect and the receiver must
+  // still be able to sync the event accepted before the process stopped.
+  const beforeRestart = app.sucp.sync(await alice.evaluate(() => window.__singulyarSUCP.conversationId), 0, 100);
+  check(beforeRestart.some(item => item.envelope.event_id === queuedEventId), "outage event exists in the encrypted durable mailbox before LINK restart");
+  await app.close();
+  app = createApp(appOptions);
+  await app.listen(port, "127.0.0.1");
+  await waitFor(alice, () => window.__singulyarSUCP.ws?.readyState === WebSocket.OPEN, "Alice reconnects after LINK process restart", 20000);
+  await waitFor(bob, () => window.__singulyarSUCP.ws?.readyState === WebSocket.OPEN, "Bob reconnects after LINK process restart", 20000);
+  const afterRestart = app.sucp.sync(await alice.evaluate(() => window.__singulyarSUCP.conversationId), 0, 100);
+  check(afterRestart.some(item => item.envelope.event_id === queuedEventId), "encrypted mailbox reloads the same message after LINK process restart");
+  await bob.evaluate(() => window.__singulyarSUCP.send({type:"sucp:sync",conversation_id:window.__singulyarSUCP.conversationId,after:0,limit:100}));
+  await bob.waitForFunction(id => window.__singulyarSUCP.vault.get("inbox:"+id).then(Boolean), queuedEventId, {timeout:15000});
+  const afterRestartCount = await bob.locator("#sucpMessages p").evaluateAll((nodes,value)=>nodes.filter(node=>node.textContent.includes(value)).length,queuedPayload);
+  check(afterRestartCount === 1, "recipient restores the message once from the restarted durable LINK mailbox");
+  const encryptedSnapshot = JSON.parse(fs.readFileSync(mailboxPath, "utf8"));
+  check(encryptedSnapshot.version === 2 && encryptedSnapshot.algorithm === "aes-256-gcm", "LINK mailbox snapshot remains AES-256-GCM encrypted at rest");
+
   console.log("SUCP TWO-CLIENT E2E: PASS");
 } finally {
   for (const context of contexts) await context.close();
   await browser.close();
   if (port !== undefined) await app.close();
+  fs.rmSync(mailboxDir, { recursive: true, force: true });
 }
