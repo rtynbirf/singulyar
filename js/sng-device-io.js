@@ -292,6 +292,9 @@
        DTLS шифрует транспорт; сверка SDP fingerprint пользователями — единственная
        аутентификация в этом пилоте, поэтому её нельзя пропускать. */
     var peerPC=null, peerChannel=null, peerRestartAttempts=0, peerRestartTimer=null;
+    var peerPending=new Map(), peerReceived=new Map(), PEER_ACK_TIMEOUT_MS=2000, PEER_MAX_RETRIES=3;
+    function peerClearPending(id){var item=peerPending.get(id);if(item){clearTimeout(item.timer);peerPending.delete(id);}return item;}
+    function peerRetry(id){var item=peerPending.get(id);if(!item)return;if(!peerChannel||peerChannel.readyState!=='open'){peerSay('Доставка '+id+' не подтверждена: канал недоступен.');return;}if(item.retries>=PEER_MAX_RETRIES){clearTimeout(item.timer);peerPending.delete(id);peerSay('Нет подтверждения доставки '+id+' после '+(PEER_MAX_RETRIES+1)+' попыток. Сообщение НЕ считается доставленным.');return;}item.retries++;try{peerChannel.send(item.serialized);item.timer=setTimeout(function(){peerRetry(id);},PEER_ACK_TIMEOUT_MS);peerSay('Повторная отправка '+id+' ('+item.retries+'/'+PEER_MAX_RETRIES+').');}catch(e){peerSay('Повторная отправка не удалась: '+e.message+'. Доставка не подтверждена.');}}
     var peerSdp=$('sngPeerSdp'), peerStatus=$('sngPeerStatus'), peerFingerprint=$('sngPeerFingerprint');
     var peerVerified=$('sngPeerVerified'), peerSend=$('sngPeerSend'), peerExpected=$('sngPeerExpectedFingerprint');
     if(peerFingerprint)peerFingerprint.style.whiteSpace='pre-wrap';
@@ -321,10 +324,10 @@
       channel.onmessage=function(event){
         try{var packet=JSON.parse(event.data);
           if(packet&&packet.type==='sng-text'&&typeof packet.text==='string'){
-            output.textContent=packet.text;announce('Получено сообщение по прямому WebRTC-каналу.');output.focus();
-            channel.send(JSON.stringify({type:'sng-ack',messageId:packet.messageId,receivedAt:new Date().toISOString()}));
+            var duplicate=peerReceived.has(packet.messageId);if(!duplicate){output.textContent=packet.text;announce('Получено сообщение по прямому WebRTC-каналу.');output.focus();peerReceived.set(packet.messageId,Date.now());if(peerReceived.size>500)peerReceived.delete(peerReceived.keys().next().value);}
+            channel.send(JSON.stringify({type:'sng-ack',messageId:packet.messageId,receivedAt:new Date().toISOString(),duplicate:duplicate}));
           }else if(packet&&packet.type==='sng-ack'&&typeof packet.messageId==='string'){
-            peerSay('Получено подтверждение приёма сообщения '+packet.messageId+'.');
+            var confirmed=peerClearPending(packet.messageId);peerSay(confirmed?'Получено подтверждение приёма сообщения '+packet.messageId+'. Доставка подтверждена.':'Получен ACK для '+packet.messageId+'.');
           }
         }catch(e){peerSay('Получен неизвестный формат сообщения; он не показан.');}
       };
@@ -415,8 +418,8 @@
       if(!text){peerSay('Введите сообщение перед отправкой.');return;}
       if(!peerVerified.checked||!peerChannel||peerChannel.readyState!=='open'||normalizeFingerprint(peerExpected&&peerExpected.value)!==normalizeFingerprint(remoteFingerprint())){peerSay('Передача заблокирована: нет открытого канала или введённый отпечаток собеседника не совпадает с DTLS-отпечатком.');peerRefreshSend();return;}
       try{var messageId=(root.crypto&&root.crypto.randomUUID)?root.crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2);
-        peerChannel.send(JSON.stringify({type:'sng-text',messageId:messageId,text:text,sentAt:new Date().toISOString()}));
-        peerSay('Сообщение '+messageId+' отправлено. Ожидается подтверждение приёма от устройства получателя.');}
+        var serialized=JSON.stringify({type:'sng-text',messageId:messageId,text:text,sentAt:new Date().toISOString()});peerPending.set(messageId,{serialized:serialized,retries:0,timer:null});peerChannel.send(serialized);peerPending.get(messageId).timer=setTimeout(function(){peerRetry(messageId);},PEER_ACK_TIMEOUT_MS);
+        peerSay('Сообщение '+messageId+' отправлено. Ожидается подтверждение получателя; при потере ACK будут повторы.');}
       catch(e){peerSay('Ошибка передачи: '+e.message);}
     });
     if(!caps.peerTransport&&$('sngPeerPanel'))$('sngPeerPanel').setAttribute('aria-description','WebRTC не поддерживается этим браузером.');
