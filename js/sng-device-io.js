@@ -183,7 +183,20 @@
       if(typeof root.RTCPeerConnection!=='function')throw new Error('WebRTC не поддерживается этим браузером.');
       if(peerPC)peerPC.close();
       peerVerified.checked=false;if(peerExpected)peerExpected.value='';peerRefreshSend();
-      peerPC=new root.RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+      var iceServers=[{urls:'stun:stun.l.google.com:19302'}];
+      /* TURN credentials are deployment-injected; never commit relay secrets into this public client. */
+      var turnConfig=root.SNG_TURN_CONFIG;
+      if(turnConfig&&Array.isArray(turnConfig.iceServers)){
+        turnConfig.iceServers.forEach(function(server){
+          if(!server||!server.urls)return;
+          var urls=Array.isArray(server.urls)?server.urls:[server.urls];
+          var safeUrls=urls.filter(function(url){return typeof url==='string'&&/^turns?:/i.test(url);});
+          if(!safeUrls.length)return;
+          if(typeof server.username!=='string'||typeof server.credential!=='string')return;
+          iceServers.push({urls:safeUrls,username:server.username,credential:server.credential});
+        });
+      }
+      peerPC=new root.RTCPeerConnection({iceServers:iceServers});
       peerPC.onconnectionstatechange=function(){peerSay('WebRTC: '+peerPC.connectionState+'. '+(peerPC.connectionState==='connected'?'Сверьте отпечатки перед отправкой.':''));};
       peerPC.ondatachannel=function(event){peerBindChannel(event.channel);};
       return peerPC;
