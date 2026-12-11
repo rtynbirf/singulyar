@@ -187,17 +187,22 @@ function патчСтраницы(факУрл, turnCfg) {
     window.__wsЛог = [];
     window.__rtcOfferOptions = [];
     window.__rtcPeers = [];
-    const NativeRTCPeerConnection = window.RTCPeerConnection;
-    window.RTCPeerConnection = new Proxy(NativeRTCPeerConnection, {
-      construct(target, args, newTarget) {
-        const pc = Reflect.construct(target, args, newTarget);
-        window.__rtcPeers.push(pc);
-        const nativeCreateOffer = pc.createOffer.bind(pc);
-        pc.createOffer = function (options) {
-          window.__rtcOfferOptions.push(options || {});
-          return nativeCreateOffer(options);
-        };
-        return pc;
+    const rtcPrototype = window.RTCPeerConnection.prototype;
+    const nativeCreateOffer = rtcPrototype.createOffer;
+    const nativeCreateAnswer = rtcPrototype.createAnswer;
+    Object.defineProperty(rtcPrototype, 'createOffer', {
+      configurable: true, writable: true,
+      value: function (options) {
+        if (!window.__rtcPeers.includes(this)) window.__rtcPeers.push(this);
+        window.__rtcOfferOptions.push(options || {});
+        return nativeCreateOffer.apply(this, arguments);
+      }
+    });
+    Object.defineProperty(rtcPrototype, 'createAnswer', {
+      configurable: true, writable: true,
+      value: function () {
+        if (!window.__rtcPeers.includes(this)) window.__rtcPeers.push(this);
+        return nativeCreateAnswer.apply(this, arguments);
       }
     });
     window.SG_TURN_CONFIG = ${JSON.stringify(turnCfg || null)};
@@ -301,7 +306,7 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
        signaling relay и новый ICE gathering, не изображая физический обрыв сети. */
     await Promise.all(окна.map((стр, i) => стр.evaluate(() => {
       const pc = window.__rtcPeers[0];
-      if (!pc || typeof pc.oniceconnectionstatechange !== 'function') throw new Error('окно: RTCPeerConnection не перехвачен');
+      if (!pc || typeof pc.oniceconnectionstatechange !== 'function') throw new Error('окно ' + i + ': RTCPeerConnection не перехвачен');
       Object.defineProperty(pc, 'iceConnectionState', { configurable: true, get: () => 'failed' });
       try { pc.oniceconnectionstatechange(); } finally { delete pc.iceConnectionState; }
       return true;
