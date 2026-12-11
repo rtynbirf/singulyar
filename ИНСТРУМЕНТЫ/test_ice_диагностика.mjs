@@ -485,10 +485,8 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
       assert.equal(appStats[i].local, 'relay', 'TURN app peer ' + i + ' должен остаться на relay после restart: ' + JSON.stringify(appStats[i]));
       assert.equal(appStats[i].connection, 'connected', 'TURN app peer ' + i + ' должен восстановить connected');
     }
-    await Promise.all(окнаПриложения.map(async стр => {
-      await стр.evaluate(() => document.querySelectorAll('details').forEach(д => { д.open = true; }));
-      await стр.locator('#btnEnd').click({ timeout: 30000 });
-    }));
+    await окнаПриложения[0].evaluate(() => document.querySelectorAll('details').forEach(д => { д.open = true; }));
+    await окнаПриложения[0].locator('#btnEnd').click({ timeout: 30000 });
   } finally {
     if (браузер) await браузер.close().catch(() => {});
     if (стенд) стенд.сервер.close();
