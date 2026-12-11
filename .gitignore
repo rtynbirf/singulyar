@@ -22,3 +22,6 @@ scripts/_*
 *.bak
 # такт v11.43 «МИНУС»: страховочная быстрая волна вне репы (вес дома у грани Pages 1 ГБ); живёт рядом с ZIP
 minus/быстрый-минус/
+
+# WP03: Rust build artifacts (Cargo.lock is committed; target/ never is)
+rust/target/

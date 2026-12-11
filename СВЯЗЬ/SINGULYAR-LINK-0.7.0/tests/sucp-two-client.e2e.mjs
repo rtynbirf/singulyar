@@ -326,6 +326,85 @@ try {
     console.log("PASS: P2P recovered and replay ledger prevented a second application");
   }
 
+  // WP03: ICE restart and network handover over REAL candidate pairs.
+  // The selected candidate pair is read from getStats() and the transport is
+  // labeled honestly (P2P host/srflx vs RELAY) — results are reported
+  // separately, never merged. Each helper resolves the page's own rtc state
+  // (the map is keyed by the PEER device, which differs per side).
+  const openState = page => page.evaluate(() => {
+    const state = [...window.__singulyarSUCP.rtc.values()].find(s => s.channel?.readyState === "open");
+    if (!state) return null;
+    return { device: state.peer.device, channelOpen: true };
+  });
+  const selectedPair = page => page.evaluate(async () => {
+    const state = [...window.__singulyarSUCP.rtc.values()].find(s => s.channel?.readyState === "open" || s.pc.connectionState !== "closed");
+    if (!state) return { mode: "NO-STATE", pair: null };
+    const entries = {};
+    (await state.pc.getStats()).forEach(report => { entries[report.id] = report; });
+    let pair = null;
+    for (const report of Object.values(entries)) {
+      if (report.type === "transport" && report.selectedCandidatePairId) pair = entries[report.selectedCandidatePairId];
+      if (report.type === "candidate-pair" && (report.selected || report.nominated) && report.state === "succeeded") pair = report;
+    }
+    if (!pair) return { mode: "UNKNOWN", pair: null };
+    const local = entries[pair.localCandidateId], remote = entries[pair.remoteCandidateId];
+    const relay = local?.candidateType === "relay" || remote?.candidateType === "relay";
+    return { mode: relay ? "RELAY" : "P2P", pair: `${local?.candidateType}/${remote?.candidateType}` };
+  });
+  const roundTripOverP2P = async (label) => {
+    const payload = `SUCP-ICERESTART-${label}-` + crypto.randomUUID();
+    await alice.fill("#sucpText", payload);
+    await alice.locator("#sucpForm button[type=submit]").click();
+    await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
+    const delivered = await bob.evaluate(id => [...window.__singulyarSUCP.__e2eReceived].includes(id), await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1)));
+    check(delivered, `message round-trip ${label} delivered with a stable event_id`);
+  };
+  const restartIce = page => page.evaluate(async () => {
+    const client = window.__singulyarSUCP;
+    const state = [...client.rtc.values()].find(s => s.channel?.readyState === "open");
+    if (!state) throw new Error("no open rtc channel to restart");
+    if (typeof state.pc.restartIce === "function") state.pc.restartIce();
+    else await state.pc.setLocalDescription(await state.pc.createOffer({ iceRestart: true }));
+    state.mediaNegotiationPending = true;
+    await client.negotiateMedia(state);
+    return true;
+  });
+  const waitIceSettled = async (page, label) => {
+    await waitFor(page, () => [...window.__singulyarSUCP.rtc.values()].some(s =>
+      s?.pc.iceConnectionState === "connected" || s?.pc.iceConnectionState === "completed"),
+      label, 20000);
+    await waitFor(page, () => [...window.__singulyarSUCP.rtc.values()].some(s => s.channel?.readyState === "open"),
+      label + " (DataChannel open)", 20000);
+  };
+  if (requireP2P && await openState(alice) && await openState(bob)) {
+    const before = await selectedPair(alice);
+    console.log(`RESULT TRANSPORT BEFORE-RESTART: ${before.mode} (pair=${before.pair})`);
+
+    // Phase A: explicit ICE restart on the same network. New local/remote
+    // credentials re-form real candidate pairs; the DataChannel survives.
+    await restartIce(alice);
+    await waitIceSettled(alice, "ICE restart re-connects the candidate pair (initiator)");
+    await waitIceSettled(bob, "ICE restart re-connects the candidate pair (responder)");
+    const afterRestart = await selectedPair(alice);
+    console.log(`RESULT ICE-RESTART: ${afterRestart.mode} (pair=${afterRestart.pair})`);
+    await roundTripOverP2P("after-ice-restart");
+
+    // Phase B: network handover — a real offline gap, then the same network
+    // returns. Signaling reconnects, ICE restarts, DataChannel restores.
+    await bob.context().setOffline(true);
+    await bob.waitForTimeout(800);
+    await bob.context().setOffline(false);
+    await bob.waitForFunction(() => window.__singulyarSUCP.ws?.readyState === 1, null, { timeout: 20000 });
+    await restartIce(alice);
+    await waitIceSettled(alice, "network handover restores the candidate pair (initiator)");
+    await waitIceSettled(bob, "network handover restores the candidate pair (responder)");
+    const afterHandover = await selectedPair(alice);
+    console.log(`RESULT NETWORK-HANDOVER: ${afterHandover.mode} (pair=${afterHandover.pair})`);
+    await roundTripOverP2P("after-network-handover");
+    check(before.mode === afterRestart.mode && before.mode === afterHandover.mode,
+      "candidate-pair transport mode is consistent across ICE restart and handover");
+  }
+
   // Simulate recipient network loss: sender queues ciphertext at Relay while Bob is offline.
   await bob.context().setOffline(true);
   // Browsers may keep an established WebSocket half-open after offline emulation.

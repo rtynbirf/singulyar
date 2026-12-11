@@ -1,4 +1,5 @@
 import http from "node:http";
+import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -7,6 +8,7 @@ import { WebSocketServer } from "ws";
 import { loadBridges } from "./bridges/index.mjs";
 import { listPlatforms, buildInvitesFromCatalog, catalogMeta } from "./catalog/index.mjs";
 import { createSUCPStore } from "./sucp/store.mjs";
+import { createTurnCredentialIssuer } from "./turn-credentials.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOM_RE = /^[A-Z0-9_-]{6,32}$/;
@@ -18,6 +20,21 @@ const MIME = {
   ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
   ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"
 };
+
+// WP03: live TLS/WSS endpoint. TLS may be provided inline ({ cert, key } as
+// PEM strings/buffers) or via TLS_CERT/TLS_KEY file paths in the environment.
+// When neither is present the historical plain HTTP server is created, so
+// existing deployments and reverse-proxy setups are untouched.
+function buildHttpServer(handler, { tls, env }) {
+  let options = null;
+  if (tls) {
+    if (!tls.cert || !tls.key) throw new Error("TLS mode requires both cert and key");
+    options = { cert: tls.cert, key: tls.key };
+  } else if (env.TLS_CERT && env.TLS_KEY) {
+    options = { cert: fs.readFileSync(env.TLS_CERT), key: fs.readFileSync(env.TLS_KEY) };
+  }
+  return options ? https.createServer(options, handler) : http.createServer(handler);
+}
 
 function acquireSUCPMailboxLock(storePath) {
   const directory = path.dirname(storePath);
@@ -71,7 +88,7 @@ function acquireSUCPMailboxLock(storePath) {
   };
 }
 
-export function createApp({ publicDir = path.join(HERE, "../public"), env = process.env, bridgesConfig, sucpStorePath = env.SUCP_STORE_PATH || null } = {}) {
+export function createApp({ publicDir = path.join(HERE, "../public"), env = process.env, bridgesConfig, sucpStorePath = env.SUCP_STORE_PATH || null, tls = null } = {}) {
   const MAX_ROOM = Number(env.MAX_ROOM_SIZE || 12);
   if (env.NODE_ENV === "production" && !sucpStorePath) {
     throw new Error("SUCP_STORE_PATH is required in production; refusing a memory-only SUCP mailbox");
@@ -102,8 +119,44 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   }
   const sucpRooms = new Map(); // conversation_id -> joined LINK room (routing scope only)
 
-  const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
-  if (env.TURN_URL) iceServers.push({ urls: env.TURN_URL.split(","), username: env.TURN_USER, credential: env.TURN_PASS });
+  // WP03: TURN credential lifecycle.
+  // - TURN_URL + TURN_SECRET: ephemeral coturn REST credentials issued per
+  //   credential window (TTL TURN_CREDENTIAL_TTL_MS, default 5 minutes) and
+  //   rotated automatically at the window boundary; /config always returns
+  //   fresh, valid credentials plus their expiry metadata.
+  // - TURN_URL + TURN_USER/TURN_PASS (legacy): static credentials, kept for
+  //   deployments without a shared auth secret.
+  let turnIssuer = null;
+  try {
+    if (env.TURN_URL && env.TURN_SECRET) {
+      turnIssuer = createTurnCredentialIssuer({
+        secret: env.TURN_SECRET,
+        ttlMs: Number(env.TURN_CREDENTIAL_TTL_MS || 300_000),
+      });
+    }
+  } catch (error) {
+    releaseSUCPMailboxLock();
+    throw new Error(`TURN credential configuration rejected: ${error.message}`);
+  }
+  const buildIceServers = () => {
+    const servers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
+    if (turnIssuer) {
+      const creds = turnIssuer.issue();
+      servers.push({
+        urls: env.TURN_URL.split(","),
+        username: creds.username,
+        credential: creds.credential,
+        credentialExpiresAtMs: creds.expiresAtMs,
+        credentialTtlMs: creds.ttlMs,
+      });
+      return { servers, turn: { scheme: "ephemeral", ttlMs: creds.ttlMs, expiresAtMs: creds.expiresAtMs } };
+    }
+    if (env.TURN_URL) {
+      servers.push({ urls: env.TURN_URL.split(","), username: env.TURN_USER, credential: env.TURN_PASS });
+      return { servers, turn: { scheme: "static" } };
+    }
+    return { servers, turn: null };
+  };
 
   const getRoom = id => {
     let r = rooms.get(id);
@@ -135,7 +188,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     }
   };
 
-  const server = http.createServer((req, res) => {
+  const server = buildHttpServer((req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -150,8 +203,9 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       return res.end(JSON.stringify({ status: "ok", rooms: rooms.size, clients: clients.size }));
     }
     if (url.pathname === "/config") {
+      const built = buildIceServers();
       res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
-      return res.end(JSON.stringify({ iceServers, bridges: bridges.map(b => b.type) }));
+      return res.end(JSON.stringify({ iceServers: built.servers, turn: built.turn, bridges: bridges.map(b => b.type) }));
     }
     if (url.pathname === "/api/platforms") {
       res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
@@ -178,7 +232,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       res.writeHead(200, { "content-type": MIME[path.extname(file)] || "application/octet-stream", "cache-control": "no-cache" });
       res.end(data);
     });
-  });
+  }, { tls, env });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
   server.on("upgrade", (req, socket, head) => {

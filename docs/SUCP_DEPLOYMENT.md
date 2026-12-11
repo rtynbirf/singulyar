@@ -25,7 +25,53 @@ docker run --detach --name singulyar-sucp \
   singulyar-sucp:candidate
 ```
 
-The application intentionally refuses to start in production mode when either `SUCP_STORE_PATH` or `SUCP_STORE_KEY` is absent. It also acquires an exclusive `<SUCP_STORE_PATH>.lock` file so two server processes cannot write the same mailbox concurrently. Graceful shutdown removes the lock. After SIGKILL or host failure, startup fails closed until an operator verifies that the old process is gone and removes the stale lock file. This is a single-host filesystem lock, not a distributed lock for multi-host shared storage. Generate a 32-byte key once (for example, `openssl rand -base64 32`), store it in the deployment secret manager, and inject it as `SUCP_STORE_KEY`; do not regenerate it on each deploy or existing snapshots become unreadable. The mailbox snapshot uses AES-256-GCM authenticated encryption and automatically migrates a legacy plaintext snapshot on first startup with the key configured. Keep an offline, access-controlled copy of the key and rehearse key recovery before accepting real data. The path must reside on a persistent volume, not the container writable layer. The default retention is 30 days (`SUCP_RETENTION_MS=2592000000`). The image exposes HTTP on port 8787; terminate HTTPS/WSS at a reverse proxy, keep the application port private to that proxy, and configure the proxy to forward WebSocket upgrades. The native Rust LINK peer can enforce encrypted transport by setting `SUCP_REQUIRE_WSS=1`; with this flag, `sucp-link-peer` rejects `ws://` URLs before opening a socket. Leave it unset only for isolated local development. This scheme guard does not replace live certificate-chain/hostname validation tests; those remain an acceptance gate.
+The application intentionally refuses to start in production mode when either `SUCP_STORE_PATH` or `SUCP_STORE_KEY` is absent. It also acquires an exclusive `<SUCP_STORE_PATH>.lock` file so two server processes cannot write the same mailbox concurrently. Graceful shutdown removes the lock. After SIGKILL or host failure, startup fails closed until an operator verifies that the old process is gone and removes the stale lock file. This is a single-host filesystem lock, not a distributed lock for multi-host shared storage. Generate a 32-byte key once (for example, `openssl rand -base64 32`), store it in the deployment secret manager, and inject it as `SUCP_STORE_KEY`; do not regenerate it on each deploy or existing snapshots become unreadable. The mailbox snapshot uses AES-256-GCM authenticated encryption and automatically migrates a legacy plaintext snapshot on first startup with the key configured. Keep an offline, access-controlled copy of the key and rehearse key recovery before accepting real data. The path must reside on a persistent volume, not the container writable layer. The default retention is 30 days (`SUCP_RETENTION_MS=2592000000`). The image exposes HTTP on port 8787; terminate HTTPS/WSS at a reverse proxy, keep the application port private to that proxy, and configure the proxy to forward WebSocket upgrades.
+
+## Live TLS/WSS termination (WP03)
+
+For direct TLS without a reverse proxy, provide a certificate and key as PEM file paths:
+
+```sh
+TLS_CERT=/etc/singulyar/tls/fullchain.pem \
+TLS_KEY=/etc/singulyar/tls/privkey.pem \
+node server/index.mjs
+```
+
+(or pass `{ tls: { cert, key } }` to `createApp` programmatically). The server then accepts HTTPS/WSS on the same port and the WebSocket upgrade path (`/ws`) works unchanged. Without these variables the historical plain HTTP server is created, so reverse-proxy deployments are untouched. This scheme does not replace validation tests: `tests/sucp-wss-tls.e2e.mjs` proves on live sockets that a valid certificate completes the handshake and that self-signed, expired and wrong-host certificates are refused — by the Node client and by the native peer alike.
+
+## TURN credential lifecycle (WP03)
+
+Configure TURN with a shared auth secret (coturn `use-auth-secret` REST scheme) instead of static credentials:
+
+```sh
+TURN_URL="turn:turn.example.test:3478?transport=udp" \
+TURN_SECRET="$TURN_STATIC_AUTH_SECRET" \
+TURN_CREDENTIAL_TTL_MS=300000 \
+node server/index.mjs
+```
+
+`/config` then issues short-lived credentials on every request: the username is the absolute expiry timestamp in seconds and the credential is `base64(HMAC-SHA1(secret, username))` — the exact scheme coturn validates. Credentials rotate automatically when the window boundary is crossed (half the TTL), and the response carries `credentialExpiresAtMs`/`credentialTtlMs` plus a `turn` metadata block. Static `TURN_USER`/`TURN_PASS` remain supported for deployments without a shared secret. The native Rust peer derives the same credentials from `SUCP_TURN_SECRET` (+ `SUCP_TURN_TTL_MS`, `SUCP_TURN_NOW_MS` for a controlled clock) and refuses to install expired or out-of-policy credentials. The issuance scheme is pinned byte-identically across JS and Rust by a shared vector (`tests/turn-credentials.test.mjs` ↔ `sucp-core/src/turn.rs`). A real coturn deployment must be configured with the same static auth secret; rotation against a live coturn instance remains an operator acceptance step.
+
+## Native peer transport gate (WP03)
+
+The native Rust peer (`sucp-link-peer`) opens signaling through the core transport gate — full rustls certificate chain and hostname validation, bounded timeouts, and no way to disable validation:
+
+- `SUCP_REQUIRE_WSS=1` — refuse `ws://` before any socket is opened;
+- `SUCP_TLS_CA` — path to a PEM trust anchor appended to the platform roots (private deployments; validation is never weakened, only the anchor set is extended);
+- `SUCP_CONNECT_TIMEOUT_MS` (default 10000) and `SUCP_HANDSHAKE_TIMEOUT_MS` (default 10000) — bounded TCP connect and TLS+WS handshake phases;
+- `SUCP_RECONNECT_MAX_ATTEMPTS` (default 5), `SUCP_RECONNECT_BASE_MS` (500), `SUCP_RECONNECT_MAX_MS` (30000) — full-jitter exponential backoff for a lost signaling socket; the SUCP session survives in the durable journal and resumes via `sucp:sync` after rejoining. Exhaustion of the budget is emitted honestly (`reconnect_failed`) and exits non-zero.
+
+The native peer still validates `validate_link_url` before connecting; the transport gate additionally proves, in unit tests (`sucp-core/src/signaling_transport.rs`), that a live handshake passes only with a valid, trusted, host-matching certificate.
+
+Verification commands (WP03):
+
+```sh
+cargo test --workspace                     # TLS gate: valid/self-signed/expired/wrong-host/timeout; backoff; TURN lifecycle
+npm test                                   # unit suite incl. tests/turn-credentials.test.mjs
+node tests/sucp-wss-tls.e2e.mjs            # live WSS gate: Node client + native peer, 3 negative TLS cases
+npm run test:e2e:sucp                      # two-browser P2P/relay, ICE restart, network handover
+npm run test:e2e:sucp:rust                 # mixed runtime: browser JS client + native Rust peer
+```
 
 Create an encrypted, verified local snapshot copy while the service is running:
 
@@ -101,7 +147,7 @@ Run that command from a scheduler (for example, hourly cron). The rotation tool 
 
 Restore validates the backup with the supplied key before atomically replacing the target and refuses to run while the target mailbox writer lock exists. Stop the LINK service first. This is a local filesystem backup/restore primitive, not offsite replication, scheduled backup, retention policy for backup generations, KMS key rotation or a rehearsed disaster-recovery service. Replicate the encrypted backup to an independent failure domain and test recovery before production use.
 
-Configure TURN through `TURN_URL`, `TURN_USER`, and `TURN_PASS`. Keep credentials in the deployment secret manager; do not bake them into the image. Native client secrets such as identity seed and journal key are separate from server configuration.
+Configure TURN through `TURN_URL` plus either `TURN_SECRET` (preferred; short-lived coturn REST credentials as described above) or `TURN_USER`/`TURN_PASS` (legacy static). Keep the secret in the deployment secret manager; do not bake it into the image. Native client secrets such as identity seed and journal key are separate from server configuration.
 
 The production dependency lock now pins `ws@8.23.2`, which is outside the affected range for CVE-2026-140009; CI runs `npm audit --omit=dev --audit-level=high` before building the production image. Keep the audit gate enabled on every dependency update. CI also generates and uploads a CycloneDX SBOM containing production dependencies as the `sucp-production-sbom` workflow artifact (30-day CI retention); archive the artifact with the corresponding release candidate.
 
@@ -111,4 +157,5 @@ The production dependency lock now pins `ws@8.23.2`, which is outside the affect
 - A persistent volume is required. Global conversation/event/ciphertext quotas and TTL pruning are implemented. Production uses an exclusive single-writer lock file; graceful SIGTERM/SIGINT removes it, while an unclean crash requires manual stale-lock verification/removal. Verified encrypted local backup/restore and timestamped rotation are implemented; offsite replication, scheduled-job monitoring, corruption recovery, distributed multi-host locking, filesystem durability and disaster-recovery drills remain unvalidated.
 - The production startup guard, WSS-only CSP, HSTS and SUCP publish/sync rate limits are in PR #175; exact-head CI must pass before these are treated as accepted.
 - The image health check verifies only `/health`; it does not prove TURN, DataChannel, media or store durability.
-- This packaging target is not a substitute for live TLS certificate tests, independent cryptographic audit, real-device tests, load tests or production operations review.
+- WP03 boundaries stated honestly: ICE restart and network handover are proven on the Chromium browser path (`test:e2e:sucp`) with real candidate pairs from `getStats()`; webrtc-rs 0.11 offers no `restart_ice`, so the native peer recovers transport loss by re-establishing the connection with backoff and resuming the session (session-layer reconnect is tested). TURN credential rotation is proven by the shared JS/Rust vector and the expiry/rotation unit tests; rotation against a live coturn instance with the same `use-auth-secret` remains an operator acceptance step. The committed TLS fixtures in `tests/fixtures/wp03-tls/` are non-secret localhost/other.host test identities, not deployment credentials.
+- This packaging target is not a substitute for live TLS certificate tests, independent cryptographic audit, real-device tests, load tests or production operations review. The live TLS certificate tests now exist (`tests/sucp-wss-tls.e2e.mjs`); independent audit, real-device and load tests remain outstanding.

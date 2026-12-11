@@ -13,10 +13,109 @@ use sucp_core::link::LinkSession;
 use sucp_core::durable::DurableLinkSession;
 use sucp_core::store::DeliveryStore;
 use sucp_core::session::{create_identity_key_package, TrustedIdentity};
+use sucp_core::signaling_backoff::BackoffPolicy;
+use sucp_core::signaling_transport::{connect_signaling, SignalingOptions};
 use sucp_core::TransportKind;
 use sucp_core::webrtc_transport::{WebRtcDataChannel, WebRtcEvent};
 use webrtc::{ice_transport::ice_candidate::RTCIceCandidateInit, peer_connection::sdp::{sdp_type::RTCSdpType, session_description::RTCSessionDescription}};
-use tungstenite::{connect, Message};
+use tungstenite::{Message};
+
+/// WP03: open the signaling socket through the core transport gate —
+/// certificate chain + hostname validation (rustls), bounded connect and
+/// handshake timeouts, optional private CA via SUCP_TLS_CA. Validation is
+/// never weakened: SUCP_TLS_CA only extends the trust anchor set.
+fn connect_link(
+    url: &str,
+) -> Result<
+    (
+        tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
+        tungstenite::handshake::client::Response,
+    ),
+    Box<dyn Error>,
+> {
+    let options = SignalingOptions {
+        connect_timeout: Duration::from_millis(env_u64("SUCP_CONNECT_TIMEOUT_MS", 10_000)),
+        handshake_timeout: Duration::from_millis(env_u64("SUCP_HANDSHAKE_TIMEOUT_MS", 10_000)),
+        require_wss: std::env::var("SUCP_REQUIRE_WSS")
+            .map(|value| matches!(value.as_str(), "1" | "true" | "TRUE"))
+            .unwrap_or(false),
+        extra_ca_pem: std::env::var("SUCP_TLS_CA")
+            .ok()
+            .map(|path| path.trim().to_owned())
+            .filter(|path| !path.is_empty())
+            .map(std::fs::read)
+            .transpose()?,
+    };
+    Ok(connect_signaling(url, &options)?)
+}
+
+fn env_u64(name: &str, default: u64) -> u64 {
+    std::env::var(name).ok().and_then(|value| value.trim().parse().ok()).unwrap_or(default)
+}
+
+/// WP03: re-establish a lost signaling socket with full-jitter exponential
+/// backoff. The attempt budget (SUCP_RECONNECT_MAX_ATTEMPTS, default 5) is
+/// spent per outage; every refused attempt is emitted honestly instead of
+/// swallowed. Caller must set `reconnecting = true` first so the "joined"
+/// handler drives the SUCP session recovery (reconnect + sync).
+fn reconnect_link_socket(
+    socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
+    url: &str,
+    room: &str,
+    name: &str,
+) -> Result<(), Box<dyn Error>> {
+    let max_attempts = env_u64("SUCP_RECONNECT_MAX_ATTEMPTS", 5) as u32;
+    let mut policy = BackoffPolicy::new(
+        env_u64("SUCP_RECONNECT_BASE_MS", 500),
+        env_u64("SUCP_RECONNECT_MAX_MS", 30_000),
+        max_attempts,
+        OsRng.next_u64(),
+    );
+    loop {
+        let Some(attempt) = policy.next_attempt() else {
+            emit(json!({"type":"reconnect_failed","attempts":max_attempts,
+                "reason":"signaling reconnect budget exhausted"}));
+            return Err("signaling reconnect budget exhausted".into());
+        };
+        emit(json!({"type":"reconnect_scheduled","attempt":attempt.index + 1,
+            "max_attempts":max_attempts,"delay_ms":attempt.delay_ms,
+            "ceiling_ms":attempt.ceiling_ms}));
+        if attempt.delay_ms > 0 {
+            std::thread::sleep(Duration::from_millis(attempt.delay_ms));
+        }
+        match connect_link(url) {
+            Ok((new_socket, _)) => {
+                *socket = new_socket;
+                set_read_timeout(socket)?;
+                send(socket, json!({"type":"join","room":room,"name":name,"needs":{}}))?;
+                emit(json!({"type":"reconnect_connected","attempt":attempt.index + 1}));
+                return Ok(());
+            }
+            Err(error) => {
+                emit(json!({"type":"reconnect_refused","attempt":attempt.index + 1,
+                    "error":error.to_string()}));
+            }
+        }
+    }
+}
+
+/// Transient tungstenite failures that justify a reconnect, not a fatal exit.
+fn is_transient_socket_error(error: &tungstenite::Error) -> bool {
+    match error {
+        tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed => true,
+        tungstenite::Error::Io(io) => is_transient_io(io),
+        _ => false,
+    }
+}
+
+/// Transient IO conditions that justify a reconnect, not a fatal exit.
+fn is_transient_io(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::*;
+    matches!(
+        error.kind(),
+        ConnectionReset | ConnectionAborted | BrokenPipe | UnexpectedEof | TimedOut | WouldBlock | ConnectionRefused
+    )
+}
 
 fn emit(value: Value) {
     println!("{}", value);
@@ -222,7 +321,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if configured_identity_seed.is_none() || configured_journal_key.is_none() {
         eprintln!("process-restart recovery requires stable SUCP_IDENTITY_SEED and SUCP_JOURNAL_KEY; ephemeral defaults are active");
     }
-    let (mut socket,_)=connect(url.as_str())?;
+    let (mut socket,_)=connect_link(url)?;
     // WebRTC ICE/DTLS/SCTP timers and callbacks must continue progressing
     // while the synchronous LINK socket loop is waiting for its next frame.
     // A current-thread runtime would stop polling those background tasks between
@@ -325,9 +424,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         let message=match socket.read() {
             Ok(message)=>message,
             Err(tungstenite::Error::Io(error)) if matches!(error.kind(),std::io::ErrorKind::WouldBlock|std::io::ErrorKind::TimedOut)=>continue,
+            Err(ref error) if is_transient_socket_error(error) => {
+                // WP03: transient signaling loss is a reconnect, not a death.
+                // The SUCP session survives in the durable journal; the
+                // "joined" handler below drives recovery (reconnect+sync).
+                emit(json!({"type":"link_socket_lost","error":format!("{error}")}));
+                if !reconnecting {
+                    reconnecting=true;
+                    if let Some(session)=link.as_mut() { session.transport_lost()?; }
+                }
+                reconnect_link_socket(&mut socket,url,room,name)?;
+                continue;
+            }
             Err(error)=>return Err(error.into()),
         };
-        let text=match message { Message::Text(s)=>s, Message::Close(_)=>return Err("LINK socket closed".into()), _=>continue };
+        let text=match message { Message::Text(s)=>s, Message::Close(_) => {
+            // WP03: server-initiated close is transient by policy: reconnect
+            // with backoff instead of dying, preserving the SUCP session.
+            emit(json!({"type":"link_socket_lost","error":"server closed the signaling socket"}));
+            if !reconnecting {
+                reconnecting=true;
+                if let Some(session)=link.as_mut() { session.transport_lost()?; }
+            }
+            reconnect_link_socket(&mut socket,url,room,name)?;
+            continue;
+        } _=>continue };
         let value: Value=serde_json::from_str(&text)?;
         match value["type"].as_str().unwrap_or("") {
             "welcome" => {},
@@ -507,7 +628,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     emit(json!({"type":"disconnected"}));
                     // Give the JS peer time to publish while this Rust socket is offline.
                     std::thread::sleep(Duration::from_millis(1500));
-                    let (new_socket,_)=connect(url.as_str())?;
+                    let (new_socket,_)=connect_link(url)?;
                     socket=new_socket;
                     set_read_timeout(&mut socket)?;
                     send(&mut socket,json!({"type":"join","room":room,"name":name,"needs":{}}))?;

@@ -23,6 +23,25 @@ the existing JavaScript `SUCP-SESSION-1` profile.
 - Native `sucp-link-peer` integration peer. It joins the real LINK WebSocket
   relay, publishes a signed Rust identity package, verifies a pinned JS peer,
   completes the handshake, and exchanges encrypted records.
+- WP03 live signaling gate (`signaling_transport.rs`): WSS with full rustls
+  certificate-chain and hostname validation (the ring crypto provider is
+  selected explicitly — tungstenite's rustls feature selects none), bounded
+  connect and handshake timeouts, an operator-supplied private CA
+  (`SUCP_TLS_CA`) that extends the trust anchor set without ever weakening
+  validation, and typed errors for TLS rejection vs timeout vs protocol
+  failure. Unit tests mint real certificates (rcgen) and prove on live
+  sockets that a valid certificate completes the handshake while self-signed,
+  expired and wrong-host certificates are refused.
+- WP03 reconnect/backoff (`signaling_backoff.rs`): deterministic full-jitter
+  exponential backoff with an attempt budget, wired into `sucp-link-peer` —
+  a lost signaling socket now reconnects with bounded retries instead of
+  dying, and the SUCP session resumes from the durable journal via `sucp:sync`.
+- WP03 TURN credential lifecycle (`turn.rs`): coturn `use-auth-secret` REST
+  credentials (expiry-username + HMAC-SHA1 signature), issuance, constant-time
+  verification, expiry and rotation windows, TTL policy bounds. The scheme is
+  pinned byte-identically with the JS server by a shared cross-language vector.
+  The peer derives ephemeral ICE credentials from `SUCP_TURN_SECRET` and
+  refuses to install expired or out-of-policy credentials.
 - Shared JavaScript/Rust golden vectors for canonical JSON, Ed25519, P-256
   ECDH, identity fingerprints, HKDF, confirmation HMACs and AES-GCM records.
 
@@ -33,6 +52,14 @@ vectors, and a Playwright integration test with one browser JS client and one
 native Rust process connected to the same in-process LINK server/Relay. The
 existing two-browser suite separately tests WebRTC DataChannel, Relay fallback
 and browser reconnect delivery.
+
+WP03 additions: the TLS gate tests (live handshakes against locally minted
+certificates), the reconnect/backoff policy tests, the TURN credential
+lifecycle tests, the LINK unit suite including `tests/turn-credentials.test.mjs`,
+the live WSS gate `tests/sucp-wss-tls.e2e.mjs` (Node client and native peer
+against a real TLS server: positive + three negative certificates), and the
+two-browser suite now also proves ICE restart and network handover with real
+candidate pairs labeled P2P/RELAY from `getStats()`.
 
 ## Explicit non-claims and remaining integration work
 
@@ -54,3 +81,11 @@ database; it does not implement key ratcheting or key rotation.
 The current JS session profile has epoch 0 and no forward secrecy; the Rust
 implementation preserves that v1 behavior rather than claiming stronger
 properties. An independent cryptographic audit remains outstanding.
+
+WP03 boundaries stated honestly: ICE restart and network handover are proven
+on the Chromium browser path; webrtc-rs 0.11 has no `restart_ice`, so the
+native peer recovers transport loss by reconnecting (session-layer reconnect
+is tested, not a literal ICE restart inside webrtc-rs). TURN rotation is
+proven by the shared vector and unit tests, not against a live coturn
+instance. The TLS gate validates certificate chains and host names; it is
+not a substitute for an independent TLS/transport audit.

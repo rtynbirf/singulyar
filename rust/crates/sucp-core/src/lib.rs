@@ -8,6 +8,11 @@ pub mod store;
 pub mod durable;
 pub mod epoch;
 pub mod webrtc_transport;
+// WP03: live WSS signaling gate, reconnect/backoff policy and TURN
+// credential lifecycle.
+pub mod signaling_transport;
+pub mod signaling_backoff;
+pub mod turn;
 
 use std::collections::{HashSet, VecDeque};
 use std::fmt;

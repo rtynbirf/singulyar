@@ -2,6 +2,7 @@
 //! Exchange SDP and trickled ICE JSON over authenticated LINK signaling;
 //! SUCP ciphertext bytes, not plaintext, are carried by this channel.
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::{mpsc, Mutex};
 use webrtc::{
     api::APIBuilder,
@@ -56,13 +57,45 @@ impl WebRtcDataChannel {
     }
 
     pub fn ice_servers_from_env() -> Vec<RTCIceServer> {
+        Self::ice_servers_from_env_at(SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0))
+    }
+
+    /// WP03: TURN credential lifecycle aware ICE configuration.
+    ///
+    /// When `SUCP_TURN_SECRET` is set, ephemeral coturn REST credentials are
+    /// derived for the configured TTL (`SUCP_TURN_TTL_MS`, default 5 minutes)
+    /// and verified against `SUCP_TURN_NOW_MS` (a test/deployment clock
+    /// override, default: wall clock). Expired or malformed credentials are
+    /// refused — the peer never assembles ICE servers from stale secrets.
+    /// Static `SUCP_TURN_USERNAME`/`SUCP_TURN_CREDENTIAL` remain supported
+    /// for deployments without a shared secret.
+    pub fn ice_servers_from_env_at(now_ms: u64) -> Vec<RTCIceServer> {
         let urls = std::env::var("SUCP_ICE_URLS")
             .ok()
             .map(|value| value.split(',').map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned).collect::<Vec<_>>())
             .filter(|urls| !urls.is_empty())
             .unwrap_or_else(|| vec!["stun:stun.l.google.com:19302".to_owned()]);
-        let username = std::env::var("SUCP_TURN_USERNAME").unwrap_or_default();
-        let credential = std::env::var("SUCP_TURN_CREDENTIAL").unwrap_or_default();
+        let now_override = std::env::var("SUCP_TURN_NOW_MS").ok()
+            .and_then(|value| value.trim().parse::<u64>().ok());
+        let now_ms = now_override.unwrap_or(now_ms);
+        let (username, credential) = match std::env::var("SUCP_TURN_SECRET") {
+            Ok(secret) if !secret.trim().is_empty() => {
+                let ttl_ms = std::env::var("SUCP_TURN_TTL_MS").ok()
+                    .and_then(|value| value.trim().parse::<u64>().ok())
+                    .unwrap_or(crate::turn::TURN_TTL_MIN_MS.max(300_000));
+                match crate::turn::issue_turn_credentials(secret.trim(), now_ms, ttl_ms) {
+                    Ok(creds) => (creds.username, creds.credential),
+                    Err(error) => {
+                        eprintln!("sucp: TURN credential issuance refused ({error}); no TURN credentials installed");
+                        (String::new(), String::new())
+                    }
+                }
+            }
+            _ => (
+                std::env::var("SUCP_TURN_USERNAME").unwrap_or_default(),
+                std::env::var("SUCP_TURN_CREDENTIAL").unwrap_or_default(),
+            ),
+        };
         Self::ice_servers_from_config(urls, &username, &credential)
     }
 
@@ -226,6 +259,98 @@ impl WebRtcDataChannel {
     pub fn peer_connection(&self) -> Arc<RTCPeerConnection> { self.peer.clone() }
 }
 
+
+#[cfg(test)]
+mod turn_lifecycle_tests {
+    use super::*;
+
+    // Env vars are process-global; serialize tests that touch them.
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn set_env(key: &str, value: Option<&str>) {
+        match value {
+            Some(v) => std::env::set_var(key, v),
+            None => std::env::remove_var(key),
+        }
+    }
+
+    fn snapshot_turn_env() -> Vec<(&'static str, Option<String>)> {
+        ["SUCP_ICE_URLS", "SUCP_TURN_SECRET", "SUCP_TURN_TTL_MS", "SUCP_TURN_NOW_MS", "SUCP_TURN_USERNAME", "SUCP_TURN_CREDENTIAL"]
+            .into_iter()
+            .map(|key| (key, std::env::var(key).ok()))
+            .collect()
+    }
+
+    fn restore_env(snapshot: Vec<(&'static str, Option<String>)>) {
+        for (key, value) in snapshot {
+            set_env(key, value.as_deref());
+        }
+    }
+
+    #[test]
+    fn turn_secret_derives_ephemeral_credentials() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let snapshot = snapshot_turn_env();
+        set_env("SUCP_ICE_URLS", Some("turn:127.0.0.1:3478?transport=udp"));
+        set_env("SUCP_TURN_SECRET", Some("unit-test-secret"));
+        set_env("SUCP_TURN_NOW_MS", Some("1765300000000"));
+        set_env("SUCP_TURN_TTL_MS", Some("300000"));
+        let servers = WebRtcDataChannel::ice_servers_from_env_at(0);
+        assert_eq!(servers.len(), 1);
+        assert_eq!(servers[0].username, "1765300300");
+        assert_eq!(
+            servers[0].credential,
+            crate::turn::issue_turn_credentials("unit-test-secret", 1_765_300_000_000, 300_000)
+                .unwrap()
+                .credential
+        );
+        restore_env(snapshot);
+    }
+
+    #[test]
+    fn turn_window_rotation_changes_credentials() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let snapshot = snapshot_turn_env();
+        set_env("SUCP_ICE_URLS", Some("turn:127.0.0.1:3478?transport=udp"));
+        set_env("SUCP_TURN_SECRET", Some("unit-test-secret"));
+        set_env("SUCP_TURN_TTL_MS", Some("60000"));
+        set_env("SUCP_TURN_NOW_MS", Some("1765300000000"));
+        let first = WebRtcDataChannel::ice_servers_from_env_at(0);
+        set_env("SUCP_TURN_NOW_MS", Some("1765300061000"));
+        let second = WebRtcDataChannel::ice_servers_from_env_at(0);
+        assert_ne!(first[0].username, second[0].username, "window advanced");
+        assert_ne!(first[0].credential, second[0].credential, "credential rotated");
+        restore_env(snapshot);
+    }
+
+    #[test]
+    fn static_turn_credentials_still_supported() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let snapshot = snapshot_turn_env();
+        set_env("SUCP_ICE_URLS", Some("turn:127.0.0.1:3478?transport=udp"));
+        set_env("SUCP_TURN_SECRET", None);
+        set_env("SUCP_TURN_USERNAME", Some("static-user"));
+        set_env("SUCP_TURN_CREDENTIAL", Some("static-pass"));
+        let servers = WebRtcDataChannel::ice_servers_from_env_at(0);
+        assert_eq!(servers[0].username, "static-user");
+        assert_eq!(servers[0].credential, "static-pass");
+        restore_env(snapshot);
+    }
+
+    #[test]
+    fn out_of_policy_ttl_refuses_to_install_credentials() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let snapshot = snapshot_turn_env();
+        set_env("SUCP_ICE_URLS", Some("turn:127.0.0.1:3478?transport=udp"));
+        set_env("SUCP_TURN_SECRET", Some("unit-test-secret"));
+        set_env("SUCP_TURN_TTL_MS", Some("10"));
+        set_env("SUCP_TURN_NOW_MS", None);
+        let servers = WebRtcDataChannel::ice_servers_from_env_at(1_765_300_000_000);
+        assert!(servers[0].username.is_empty(), "refused credentials leave nothing installed");
+        assert!(servers[0].credential.is_empty());
+        restore_env(snapshot);
+    }
+}
 
 #[cfg(test)]
 mod tests {
