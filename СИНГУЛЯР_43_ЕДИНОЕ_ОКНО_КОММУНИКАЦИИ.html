@@ -99,7 +99,10 @@ header{padding:12px 2px 10px}.eyebrow{font-size:10px;letter-spacing:.16em;color:
     <textarea id="sngPeerSdp" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
     <div class="device-actions"><button type="button" id="sngPeerCopy">Скопировать SDP</button><button type="button" id="sngPeerClose">Завершить соединение</button></div>
     <p id="sngPeerFingerprint" class="device-note" aria-live="polite">Отпечаток появится после обмена SDP.</p>
-    <label class="device-label"><input type="checkbox" id="sngPeerVerified"> Я лично сравнил отпечаток собеседника с отпечатком на его устройстве по независимому каналу.</label>
+    <label class="device-label" for="sngPeerExpectedFingerprint">Введите SHA-256 отпечаток, который собеседник сообщил вам по независимому каналу</label>
+    <input id="sngPeerExpectedFingerprint" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="AA:BB:… (32 пары шестнадцатеричных цифр)" aria-describedby="sngPeerFingerprintHelp">
+    <p id="sngPeerFingerprintHelp" class="device-note">Отправка разрешится только при точном совпадении введённого отпечатка с отпечатком удалённого DTLS-сертификата. После совпадения подтвердите ручную сверку.</p>
+    <label class="device-label"><input type="checkbox" id="sngPeerVerified"> Я лично сверил введённый отпечаток с собеседником по независимому каналу.</label>
     <label class="device-label" for="sngPeerStatus">Состояние соединения</label>
     <p id="sngPeerStatus" class="device-note" role="status" aria-live="polite">Не подключено. Для прямого соединения оба браузера должны поддерживать WebRTC.</p>
     <div class="device-actions"><button type="button" id="sngPeerSend" disabled>Отправить сообщение собеседнику</button></div>
