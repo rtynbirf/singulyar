@@ -122,6 +122,21 @@ const а2 = S22.адаптация19('{"haptic": false, "largeTargets": false, "
 ок('решения человека в ·19 уважаются', а2.вибрация === false && а2.крупныеЦели === false && а2.уведомления === true && а2.движениеМеньше === true);
 ок('невалидный JSON → умолчания', S22.адаптация19('не-json').крупныеЦели === true);
 
+/* ── ICE/TURN runtime config ── */
+раздел('ICE/TURN runtime config');
+{
+  const базовый = S22.rtcConfig(null, 1000);
+  ок('без TURN — только публичный STUN и обычная ICE-политика', базовый.iceServers.length === 1 && базовый.iceTransportPolicy === 'all');
+  const cfg = S22.rtcConfig({ expiresAt: 2000, iceTransportPolicy: 'relay', iceServers: [{ urls: ['turn:turn.example:3478?transport=udp', 'https://evil.example'], username: 'ephemeral', credential: 'short-lived' }] }, 1000);
+  ок('валидный временный TURN включён и relay-only соблюдается', cfg.iceServers.length === 2 && cfg.iceServers[1].urls.length === 1 && cfg.iceTransportPolicy === 'relay');
+  const expired = S22.rtcConfig({ expiresAt: 999, iceTransportPolicy: 'relay', iceServers: [{ urls: 'turn:turn.example:3478', username: 'u', credential: 'c' }] }, 1000);
+  ок('истёкшие TURN credentials не используются', expired.iceServers.length === 1 && expired.iceTransportPolicy === 'relay');
+  const bad = S22.rtcConfig({ expiresAt: 2000, iceServers: [{ urls: 'stun:evil.example', username: 'u', credential: 'c' }] }, 1000);
+  ок('не-TURN URL не принимается как TURN', bad.iceServers.length === 1);
+  ок('оба runtime транспорта используют общий rtcConfig22()', (html.match(/rtcConfig: rtcConfig22\(\)/g) || []).length === 1 && /new RTCPeerConnection\(rtcConfig22\(\)\)/.test(html));
+  ок('конфигурация TURN не вшита в HTML', !/turns?:[^'" ]+[^\n]*username\s*:\s*['"]/.test(html));
+}
+
 /* ── контракт ── */
 раздел('контракт');
 const правила = Object.values(S22.КОНТРАКТ);

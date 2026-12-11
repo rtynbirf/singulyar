@@ -199,7 +199,7 @@ function патчСтраницы(факУрл) {
 
 test('e2e ICE-диагностика: звонок двух окон → разговор → #stDiag показывает живой срез getStats у обоих', { timeout: 240000 }, async (t) => {
   const pw = await import('playwright').catch(() => null);
-  if (!pw || !pw.chromium) { t.skip('playwright не установлен в среде — его ставит воркфлоу «связь-e2e»'); return; }
+  assert.ok(pw && pw.chromium, 'Playwright обязателен для CI ICE e2e');
 
   const стенд = await поднятьСтенд();
   const ссылка = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html?зал=ТЕСТ1';
@@ -214,7 +214,7 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
       break;
     } catch (е) { последняя = е; }
   }
-  if (!браузер) { t.skip('нет ни chromium, ни предустановленного chrome/msedge: ' + String(последняя).slice(0, 140)); return; }
+  assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для ICE e2e: ' + String(последняя).slice(0, 140));
   const журналы = [];
   try {
     const окна = [];

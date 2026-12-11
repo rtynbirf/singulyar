@@ -696,6 +696,28 @@ const S22 = (function () {
     return { действовать: false, причина: 'дорога жива', живые: живые };
   }
 
+  /* ICE config ·22: STUN доступен по умолчанию; TURN credentials только
+     краткоживущие, внедряются runtime в window.SG_TURN_CONFIG.
+     Не хранить TURN secret в HTML, URL, localStorage или репозитории. */
+  function rtcConfig(ввод, сейчас) {
+    const cfg = ввод && typeof ввод === 'object' ? ввод : {};
+    const время = Number.isFinite(сейчас) ? сейчас : Date.now();
+    const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+    const срок = Number(cfg.expiresAt);
+    if (Array.isArray(cfg.iceServers) && Number.isFinite(срок) && срок > время) {
+      for (const сервер of cfg.iceServers.slice(0, 4)) {
+        if (!сервер || typeof сервер !== 'object') continue;
+        const urls = (Array.isArray(сервер.urls) ? сервер.urls : [сервер.urls])
+          .filter(u => typeof u === 'string' && /^(turn|turns):/i.test(u)).slice(0, 4);
+        if (!urls.length || typeof сервер.username !== 'string' || !сервер.username ||
+            typeof сервер.credential !== 'string' || !сервер.credential) continue;
+        iceServers.push({ urls, username: сервер.username, credential: сервер.credential,
+          credentialType: сервер.credentialType === 'oauth' ? 'oauth' : 'password' });
+      }
+    }
+    return { iceServers: iceServers, iceTransportPolicy: cfg.iceTransportPolicy === 'relay' ? 'relay' : 'all' };
+  }
+
   /* Контракт — слова, которые не расходятся с кодом. */
   const КОНТРАКТ = {
     зал: 'зал ≠ аккаунт',
@@ -710,7 +732,7 @@ const S22 = (function () {
     CHANNELS: CHANNELS, FALLBACK: FALLBACK, КОНТРАКТ: КОНТРАКТ,
     ЗВОНКИ: ЗВОНКИ, звонокНовый: звонокНовый, звонокСлед: звонокСлед, звонокЗанят: звонокЗанят,
     дедупПровод: дедупПровод, текстНаРеле: текстНаРеле,
-    разборICE: разборICE,
+    разборICE: разборICE, rtcConfig: rtcConfig,
     переходПровода: переходПровода,
     возможности: возможности, доступен: доступен, причина: причина,
     маршрут: маршрут, выборЧеловека: выборЧеловека,
@@ -968,6 +990,11 @@ const S22 = (function () {
      v1.25.1 (ревью): сигналинг шифруется ПАРОЛЕМ зала (SDP/ICE не читает
      оператор релея), onJoinError честно называет отказ входа, зал, закрытый
      во время загрузки транспорта, не оставляет комнату-сироту. */
+  function rtcConfig22() {
+    try { return S22.rtcConfig(globalThis.SG_TURN_CONFIG, Date.now()); }
+    catch (е) { return S22.rtcConfig(null, Date.now()); }
+  }
+
   function транспортРетранслятор22(кодЗала, пространство) {
     let комната = null, самId = null, почта = null, упала = '', закрываемся = false;
     const пиры = new Map();
@@ -1032,9 +1059,9 @@ const S22 = (function () {
                 return итог;
               } catch (е) { return ['wss://nostr.oxtr.dev', 'wss://nos.lol', 'wss://relay.damus.io', 'wss://nostr.sathoarder.com', 'wss://nostr.islandarea.net']; }
             })(), redundancy: 2 },
-              /* публичный STUN: адрес через NAT для прямого медиа; секретов нет;
-                 TURN (симметричный NAT) — надстройка ·18, честная граница */
-              rtcConfig: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }
+              /* STUN — базовый путь. TURN подключается краткоживущей runtime-конфигурацией
+                 SG_TURN_CONFIG; секреты не вшиваются в статическую страницу. */
+              rtcConfig: rtcConfig22()
             }, ПРОСТР + ':' + String(кодЗала).toUpperCase(), {
               /* v1.25.1: отказ входа — неверный пароль/код/сеть — больше не молчит */
               onJoinError: function (о) {
@@ -1506,11 +1533,10 @@ const S22 = (function () {
   async function звонокСтартМедиа() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('микрофон/камера недоступны в этом браузере');
     ЗВ.поток = await navigator.mediaDevices.getUserMedia({ audio: true, video: ЗВ.канал === 'video' });
-    /* Публичный STUN (v1.24): адрес через NAT — медиа звонка пробивает дорогу
-       между устройствами. Секретов в STUN нет; TURN (симметричный NAT) —
-       надстройка ·18, честная граница. Окна одного браузера соединяются
-       host-кандидатами, как и раньше. */
-    ЗВ.pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] });
+    /* STUN — базовый путь. Краткоживущие TURN credentials приходят только
+       через runtime SG_TURN_CONFIG; окна одного браузера могут соединиться
+       host-кандидатами. Отсутствие TURN не маскируется как relay-доступность. */
+    ЗВ.pc = new RTCPeerConnection(rtcConfig22());
     ЗВ.поток.getTracks().forEach(function (т) { try { ЗВ.pc.addTrack(т, ЗВ.поток); } catch (e) {} });
     ЗВ.pc.onicecandidate = function (е) {
       проводПослать({ v: S22.PROTO, t: Date.now(), тип: 'звонок-ice', зал: код, звонкаId: ЗВ.звонкаId, от: { id: МОЙ.ид, имя: имя }, кандидат: е.candidate ? е.candidate.toJSON() : null });

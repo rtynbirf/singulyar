@@ -151,7 +151,7 @@ function поднятьСтенд() {
 function патчСтраницы(порт1, порт2) {
   return `
     window.__wsЛог = [];
-    window.SG_ДИСЛОКАЦИЯ = { схема: 1, генерация: new Date().toISOString(), источник: 'стенд',
+    window.SG_ДИСЛОКАЦИЯ = JSON.parse(sessionStorage.getItem('s22-test-dislocation') || 'null') || { схема: 1, генерация: new Date().toISOString(), источник: 'стенд',
       релеи: [{ url: 'wss://жив1.дом', жив: true }, { url: 'wss://мёртв.дом', жив: false }] };
     const МИР = {};
     window.BroadcastChannel = class {
@@ -187,7 +187,7 @@ function патчСтраницы(порт1, порт2) {
 
 test('e2e reconnect: замер хоронит релей подъёма → зал тихо переезжает на живой, фаза видна, зал не закрывается', { timeout: 240000 }, async (t) => {
   const pw = await import('playwright').catch(() => null);
-  if (!pw || !pw.chromium) { t.skip('playwright не установлен в среде — его ставит воркфлоу «связь-e2e»'); return; }
+  assert.ok(pw && pw.chromium, 'Playwright обязателен для CI reconnect e2e');
 
   const стенд = await поднятьСтенд();
   const порт1 = стенд.порт, порт2 = стенд.порт2;
@@ -197,7 +197,7 @@ test('e2e reconnect: замер хоронит релей подъёма → з�
     try { браузер = await pw.chromium.launch({ headless: true, ...(канал ? { channel: канал } : {}) }); break; }
     catch (е) { последняя = е; }
   }
-  if (!браузер) { t.skip('нет ни chromium, ни предустановленного chrome/msedge: ' + String(последняя).slice(0, 140)); return; }
+  assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для reconnect e2e: ' + String(последняя).slice(0, 140));
   const журналы = [];
   try {
     const контекст = await браузер.newContext();
@@ -218,6 +218,7 @@ test('e2e reconnect: замер хоронит релей подъёма → з�
     const фаза = await стр.evaluate(() => {
       window.SG_ДИСЛОКАЦИЯ = { схема: 1, генерация: new Date().toISOString(), источник: 'стенд',
         релеи: [{ url: 'wss://жив1.дом', жив: false }, { url: 'wss://жив2.дом', жив: true }] };
+      sessionStorage.setItem('s22-test-dislocation', JSON.stringify(window.SG_ДИСЛОКАЦИЯ));
       window.dispatchEvent(new CustomEvent('sg-дислокация-готов', { detail: window.SG_ДИСЛОКАЦИЯ }));
       return document.getElementById('stRelay').textContent;
     });
@@ -252,6 +253,20 @@ test('e2e reconnect: замер хоронит релей подъёма → з�
     /* никто не ушёл во внешние релеи */
     const лог = await стр.evaluate(() => window.__wsЛог || []);
     assert.ok(лог.every((с) => с.includes('→ ws://127.0.0.1:')), 'все соединения остались на стенде');
+
+    /* аварийный сценарий вкладки: перезагрузка renderer без очистки session state.
+       Зал обязан подняться повторно на последнем живом реле, с тем же кодом. */
+    await стр.reload({ waitUntil: 'domcontentloaded', timeout: 45000 });
+    await стр.waitForFunction(() => document.getElementById('inCode')?.value === 'TEST1', { timeout: 30000 });
+    await стр.waitForFunction((п) => (window.__wsЛог || []).some(s => s.includes('→ ws://127.0.0.1:' + п + '/')), порт2, { timeout: 90000 });
+    const восстановление = await стр.evaluate(() => ({
+      код: document.getElementById('inCode')?.value,
+      состояние: document.getElementById('stZal')?.textContent || '',
+      подъём: (window.SG_РЕЛЕИ_ПОДЪЁМА || []).slice()
+    }));
+    assert.equal(восстановление.код, 'TEST1', 'после перезапуска вкладки код комнаты сохранён');
+    assert.ok(!/Канал закрыт|ошибка входа/i.test(восстановление.состояние), 'после resume канал не сообщает о закрытии/ошибке');
+    assert.ok(восстановление.подъём.includes('wss://жив2.дом'), 'после resume выбран последний живой relay');
   } finally {
     await браузер.close().catch(() => {});
     стенд.сервер.close();

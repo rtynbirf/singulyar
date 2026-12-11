@@ -15,6 +15,10 @@ on:
     paths:
       - 'СИНГУЛЯР_22_СВЯЗЬ.html'
       - 'ИНСТРУМЕНТЫ/test_приглашение_22.mjs'
+      - 'ИНСТРУМЕНТЫ/test_s22_logic.js'
+      - 'ИНСТРУМЕНТЫ/test_ice_диагностика.mjs'
+      - 'ИНСТРУМЕНТЫ/test_reconnect_22.mjs'
+      - 'ДОКУМЕНТЫ/АРХИТЕКТУРА_22_СВЯЗЬ.md'
       - '.github/workflows/связь-e2e.yml'
   push:
     branches: [rumu, work/s22-claims-alignment]
