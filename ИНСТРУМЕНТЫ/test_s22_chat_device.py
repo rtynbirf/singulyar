@@ -222,6 +222,38 @@ with с_playwright as p:
        '' if доставлено else 'B журнал хвост: ' + B.text_content('#journal')[-200:] +
        ' | A stRec: ' + A.text_content('#stRec'))
 
+    print('— V1.27: ЗАПЕЧАТАННЫЙ ГОЛОС МЕЖ «УСТРОЙСТВАМИ» ЧЕРЕЗ РЕЛЕЙ (куски печати)')
+    # A и B в зале с фразой (после возврата), C — Европа в том же зале без фразы.
+    # Голос целиком в AES-GCM печати зала; печать едет кусками по рельсу текста.
+    A.click('#btnRec'); time.sleep(1.1); A.click('#btnRecStop')
+    A.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice audio').length > 0)", timeout=8000)
+    ок('v1.27: голосовое записано и отправлено с A (запечатанный путь)', True)
+    try:
+        B.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice audio').length > 0)", timeout=45000)
+        src_voice = B.get_attribute('#journal .jmsg.voice audio >> nth=-1', 'src')
+        ок('v1.27: голосовое доехало меж устройств через релей и вскрылось у B', True)
+        ок('v1.27: у B голос — настоящий blob (играется)', bool(src_voice) and src_voice.startswith('blob:'))
+    except Exception:
+        ок('v1.27: голосовое доехало меж устройств через релей и вскрылось у B', False,
+           'B stRelay: ' + B.text_content('#stRelay') + ' | A stRec: ' + A.text_content('#stRec'))
+    try:
+        C.wait_for_function("() => (document.getElementById('journal').textContent.includes('голосовое сообщение — запечатано'))", timeout=45000)
+        ок('v1.27: Европа видит честную карточку «запечатано (нужна фраза зала)»', 'запечатано (нужна фраза зала)' in C.text_content('#journal'))
+        ок('v1.27: у Европы НЕТ аудио-элемента (звук не вскрылся)', C.locator('#journal .jmsg.voice audio').count() == 0)
+    except Exception:
+        ок('v1.27: Европа видит честную карточку «запечатано (нужна фраза зала)»', False, C.text_content('#journal')[-300:])
+    нагрузка2 = [п for (_м, _н, п) in ФРЕЙМЫ]
+    утечка_звука = [п[:80] for п in нагрузка2 if 'audio/webm' in п]
+    ок('сниф v1.27: mime звука «audio/webm» не ездит по релею открыто (печать несёт только шифровку)', not утечка_звука, утечка_звука[:2])
+    kid_наслед3 = hashlib.sha256(('singulyar-hall-v1:CH4T1:эпоха:1:' + ФРАЗА).encode()).hexdigest()[:16]
+    печV = C.evaluate("""async () => {
+      const все = await window.__КРИСТ22.события(); const р = [];
+      for (const с of все) for (const в of ((с.semantic && с.semantic.attachments) || []))
+        if (в && в.kind === 'sealed') р.push({ kid: в.kid });
+      return р;
+    }""")
+    ок('сниф v1.27: печать голоса в журнале кристалла Европы не светит фразой (kid из растяжки)', all(п['kid'] != kid_наслед3 for п in печV), [п['kid'] for п in печV][:4])
+
     print('— ДЕДУП И ЖУРНАЛ')
     ид_B = B.evaluate("async () => { const все = await window.__КРИСТ22.события(); return все.filter(e => e.conversation === 'зал-" + КОД + "').map(e => e.idempotencyKey); }")
     ок('дедуп кристалла: сообщения в журнале B без копий', len(ид_B) == len(set(ид_B)), ид_B[-6:])
