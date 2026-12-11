@@ -1,0 +1,27 @@
+# Real coturn relay for SINGULYAR LINK/SUCP.
+# Supply TURN_STATIC_AUTH_SECRET from a secret manager; never commit it.
+# Publish UDP/TCP 3478 and the configured relay UDP range on the host/firewall.
+services:
+  coturn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - -n
+      - --log-file=stdout
+      - --realm=${TURN_REALM:?set TURN_REALM to the public relay hostname}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_STATIC_AUTH_SECRET:?inject TURN_STATIC_AUTH_SECRET}
+      - --fingerprint
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --min-port=49160
+      - --max-port=49200
+      - --listening-port=3478
+      - --listening-ip=${TURN_LISTENING_IP:-0.0.0.0}
+      - --relay-ip=${TURN_RELAY_IP:?set TURN_RELAY_IP to the public routable relay IP}
+      - --external-ip=${TURN_EXTERNAL_IP:?set TURN_EXTERNAL_IP to the public routable relay IP}
+      - --no-multicast-peers
+      - --no-loopback-peers
+      - --no-tcp-relay
