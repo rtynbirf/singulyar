@@ -226,7 +226,7 @@ writeFileSync(outPath, JSON.stringify(verdict, null, 1));
 console.log("JS verdict:", outPath);
 const bad = [];
 for (const [n, c] of Object.entries(cases)) {
-  const expect = n.startsWith("valid/") || n === "synthetic/raw_braces_in_string" ? "accept" : "reject";
+  const expect = n.startsWith("valid/") || n === "synthetic/raw_json_braces_inside_string" ? "accept" : "reject";
   if (c.accept_decision !== expect) bad.push(n + " expect=" + expect + " got=" + c.accept_decision + " (" + c.accept_reason + ")");
 }
 for (const [n, c] of Object.entries(canonicalResults)) {

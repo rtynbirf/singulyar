@@ -320,7 +320,7 @@ def main():
     # self-checks python: ожидания векторов
     self_fail = []
     for k, r in cases.items():
-        expect = "accept" if k.startswith("valid/") or k == "synthetic/raw_braces_in_string" else "reject"
+        expect = "accept" if k.startswith("valid/") or k == "synthetic/raw_json_braces_inside_string" else "reject"
         if r["accept_decision"] != expect:
             self_fail.append(f"{k}: expect={expect} got={r['accept_decision']} ({r['accept_reason']})")
     for k, c in canonical.items():
