@@ -56,14 +56,19 @@ test('SNG-MSG/1: ·21 и ·22 обмениваются проверенными 
   }
 });
 
-test('SNG-MSG/1: мост не отправляет пустой текст и не принимает чужой конверт', () => {
+test('SNG-MSG/1: пустой текст и конверт с чужим протоколом отвергаются', async () => {
   const прежний = globalThis.BroadcastChannel;
   globalThis.BroadcastChannel = ШинаПроба;
   try {
-    const s21 = подключитьМостСообщений({ модуль: 's21', приём() { assert.fail('чужой пакет принят'); } });
+    let принято = false;
+    const s21 = подключитьМостСообщений({ модуль: 's21', приём() { принято = true; } });
     assert.throws(() => s21.отправить({ текст: '  ' }), /пустое сообщение/);
+    const постороннийУзел = new ШинаПроба(КАНАЛ_СООБЩЕНИЙ);
+    постороннийУзел.postMessage({ protocol: 'OTHER/1', serialized: '{}' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(принято, false);
+    постороннийУзел.close();
     s21.закрыть();
-    assert.equal(КАНАЛ_СООБЩЕНИЙ, 'singulyar-sng-msg-21-22-v1');
   } finally {
     if (прежний === undefined) delete globalThis.BroadcastChannel;
     else globalThis.BroadcastChannel = прежний;
