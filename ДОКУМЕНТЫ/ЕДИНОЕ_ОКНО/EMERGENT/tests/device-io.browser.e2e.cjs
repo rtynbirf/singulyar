@@ -34,6 +34,12 @@ const server=http.createServer((req,res)=>{
   assert.equal(capabilities.physicalBrailleDriver,false,'must not claim an unimplemented physical Braille driver');
   assert.equal(await page.locator('#sngAccessibleOutput').getAttribute('aria-live'),'polite');
   console.log('PASS actual ·55 page boots; semantic output is live and physical Braille capability is reported honestly');
+  assert.equal(typeof capabilities.speechOut,'boolean');
+  assert.equal(typeof capabilities.speechIn,'boolean');
+  await page.locator('#sngSpeak').click();
+  if(!capabilities.speechOut)assert.match(await page.locator('#sngDeviceStatus').innerText(),/не поддерживается|скринридер/i);
+  else assert.match(await page.locator('#sngDeviceStatus').innerText(),/озвучивание|голос/i);
+  console.log('PASS voice output capability is detected and its supported/unavailable path is user-visible');
   const firstAac=page.locator('[data-aac]').first();
   await firstAac.focus();
   await page.keyboard.press('Enter');
