@@ -1,6 +1,7 @@
 // SUCP experimental browser crypto adapter.
-// Uses WebCrypto only. Static ECDH is an interoperability prototype, NOT Signal,
-// does not provide forward secrecy, and requires out-of-band fingerprint verification.
+// The live client uses the signed ephemeral SUCP-SESSION-1 handshake. Legacy
+// static-ECDH helpers remain for compatibility tests only; no ratchet/resumption
+// is implemented, and the profile is not production-approved.
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -271,5 +272,5 @@ export const securityStatus = Object.freeze({
   sessionHandshake: "experimental-ephemeral-p256-ed25519-hmac-confirmation",
   directionalTrafficKeys: true,
   fingerprintVerificationRequired: true,
-  note: "Ed25519 signed identity packages plus experimental static ECDH. No forward secrecy or ratchet; not production-ready."
+  note: "Signed ephemeral P-256 session handshake; no ratchet, epoch update or PSK-DHE resumption. Browser key zeroization is not deterministic; not production-ready."
 });
