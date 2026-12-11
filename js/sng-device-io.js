@@ -123,7 +123,7 @@
        аутентификация в этом пилоте, поэтому её нельзя пропускать. */
     var peerPC=null, peerChannel=null;
     var peerSdp=$('sngPeerSdp'), peerStatus=$('sngPeerStatus'), peerFingerprint=$('sngPeerFingerprint');
-    var peerVerified=$('sngPeerVerified'), peerSend=$('sngPeerSend');
+    var peerVerified=$('sngPeerVerified'), peerSend=$('sngPeerSend'), peerExpected=$('sngPeerExpectedFingerprint');
     if(peerFingerprint)peerFingerprint.style.whiteSpace='pre-wrap';
     function peerSay(message){if(peerStatus)peerStatus.textContent=message;}
     function peerFingerprints(){
@@ -132,8 +132,17 @@
       var remote=(peerPC.remoteDescription.sdp.match(/a=fingerprint:sha-256 ([A-F0-9:]+)/i)||[])[1]||'не найден';
       peerFingerprint.textContent='ОТПЕЧАТОК ЭТОГО УСТРОЙСТВА: '+local+'\\nОТПЕЧАТОК СОБЕСЕДНИКА: '+remote+'\\nСравните отпечаток собеседника с его экраном по независимому каналу. На другом устройстве роли отпечатков будут обратными.';
     }
+    function normalizeFingerprint(value){return String(value||'').replace(/[^a-f0-9]/gi,'').toUpperCase();}
+    function remoteFingerprint(){
+      if(!peerPC||!peerPC.remoteDescription)return '';
+      return (peerPC.remoteDescription.sdp.match(/a=fingerprint:sha-256 ([A-F0-9:]+)/i)||[])[1]||'';
+    }
     function peerRefreshSend(){
-      if(peerSend)peerSend.disabled=!(peerChannel&&peerChannel.readyState==='open'&&peerVerified&&peerVerified.checked);
+      var expected=normalizeFingerprint(peerExpected&&peerExpected.value);
+      var actual=normalizeFingerprint(remoteFingerprint());
+      var fingerprintMatches=!!(expected&&actual&&expected.length===64&&expected===actual);
+      if(peerSend)peerSend.disabled=!(peerChannel&&peerChannel.readyState==='open'&&fingerprintMatches&&peerVerified&&peerVerified.checked);
+      if(peerExpected)peerExpected.setAttribute('aria-invalid',String(!!expected&&!fingerprintMatches));
     }
     function peerBindChannel(channel){
       peerChannel=channel;channel.onopen=function(){peerSay('Прямой WebRTC DataChannel открыт. Передача зашифрована DTLS; проверьте отпечаток перед отправкой.');peerRefreshSend();};
@@ -149,7 +158,7 @@
     function newPeer(){
       if(typeof root.RTCPeerConnection!=='function')throw new Error('WebRTC не поддерживается этим браузером.');
       if(peerPC)peerPC.close();
-      peerVerified.checked=false;peerRefreshSend();
+      peerVerified.checked=false;if(peerExpected)peerExpected.value='';peerRefreshSend();
       peerPC=new root.RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
       peerPC.onconnectionstatechange=function(){peerSay('WebRTC: '+peerPC.connectionState+'. '+(peerPC.connectionState==='connected'?'Сверьте отпечатки перед отправкой.':''));};
       peerPC.ondatachannel=function(event){peerBindChannel(event.channel);};
@@ -195,9 +204,9 @@
     if($('sngPeerOffer'))$('sngPeerOffer').addEventListener('click',peerOffer);
     if($('sngPeerAnswer'))$('sngPeerAnswer').addEventListener('click',peerAnswer);
     if($('sngPeerApply'))$('sngPeerApply').addEventListener('click',peerApply);
-    if(peerVerified)peerVerified.addEventListener('change',peerRefreshSend);
+    if(peerVerified)peerVerified.addEventListener('change',peerRefreshSend);\n    if(peerExpected)peerExpected.addEventListener('input',peerRefreshSend);
     if($('sngPeerClose'))$('sngPeerClose').addEventListener('click',function(){
-      if(peerPC)peerPC.close();peerPC=null;peerChannel=null;peerVerified.checked=false;peerRefreshSend();if(peerFingerprint)peerFingerprint.textContent='Соединение завершено.';peerSay('Не подключено.');
+      if(peerPC)peerPC.close();peerPC=null;peerChannel=null;peerVerified.checked=false;if(peerExpected)peerExpected.value='';peerRefreshSend();if(peerFingerprint)peerFingerprint.textContent='Соединение завершено.';peerSay('Не подключено.');
     });
     if($('sngPeerCopy'))$('sngPeerCopy').addEventListener('click',function(){
       if(!peerSdp.value){peerSay('Нет SDP для копирования.');return;}
@@ -207,7 +216,7 @@
     if(peerSend)peerSend.addEventListener('click',function(){
       var text=String(compose.value||'').trim();
       if(!text){peerSay('Введите сообщение перед отправкой.');return;}
-      if(!peerVerified.checked||!peerChannel||peerChannel.readyState!=='open'){peerSay('Передача заблокирована: нет открытого канала или не подтверждён отпечаток.');peerRefreshSend();return;}
+      if(!peerVerified.checked||!peerChannel||peerChannel.readyState!=='open'||normalizeFingerprint(peerExpected&&peerExpected.value)!==normalizeFingerprint(remoteFingerprint())){peerSay('Передача заблокирована: нет открытого канала или введённый отпечаток собеседника не совпадает с DTLS-отпечатком.');peerRefreshSend();return;}
       try{peerChannel.send(JSON.stringify({type:'sng-text',text:text,sentAt:new Date().toISOString()}));peerSay('Сообщение передано в открытый прямой канал. Это не подтверждение прочтения.');}
       catch(e){peerSay('Ошибка передачи: '+e.message);}
     });
