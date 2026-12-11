@@ -194,6 +194,8 @@ function патчСтраницы(факУрл, turnCfg) {
     const rtcPrototype = window.RTCPeerConnection.prototype;
     const nativeCreateOffer = rtcPrototype.createOffer;
     const nativeCreateAnswer = rtcPrototype.createAnswer;
+    const nativeSetRemoteDescription = rtcPrototype.setRemoteDescription;
+    window.__rtcRemoteTypes = [];
     const isS22CallPeer = (pc) => typeof pc.oniceconnectionstatechange === 'function' &&
       String(pc.oniceconnectionstatechange).includes('звонокICEПерезапускПлан');
     const rememberS22CallPeer = (pc) => {
@@ -212,6 +214,14 @@ function патчСтраницы(факУрл, turnCfg) {
       value: function () {
         rememberS22CallPeer(this);
         return nativeCreateAnswer.apply(this, arguments);
+      }
+    });
+    Object.defineProperty(rtcPrototype, 'setRemoteDescription', {
+      configurable: true, writable: true,
+      value: function (description) {
+        rememberS22CallPeer(this);
+        if (isS22CallPeer(this)) window.__rtcRemoteTypes.push(description && description.type);
+        return nativeSetRemoteDescription.apply(this, arguments);
       }
     });
     window.SG_TURN_CONFIG = ${JSON.stringify(turnCfg || null)};
@@ -328,6 +338,18 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
     )));
     assert.equal(restartOffers.reduce((сумма, число) => сумма + число, 0), 1,
       'ровно один peer должен инициировать restart offer, чтобы не возникло glare');
+    await Promise.all(окна.map((стр, i) => стр.waitForFunction(() => {
+      const pc = window.__rtcCallPeers[0];
+      return pc && pc.signalingState === 'stable' && window.__rtcRemoteTypes.length >= 2;
+    }, { timeout: 30000 }).catch(async () => {
+      const state = await стр.evaluate(() => ({ signalingState: window.__rtcCallPeers[0]?.signalingState, remoteTypes: window.__rtcRemoteTypes }));
+      throw new Error('окно ' + i + ': restart offer/answer не завершился — ' + JSON.stringify(state));
+    })));
+    const remoteTypes = await Promise.all(окна.map((стр) => стр.evaluate(() => window.__rtcRemoteTypes)));
+    assert.equal(remoteTypes.reduce((n, xs) => n + xs.filter(t => t === 'offer').length, 0), 2,
+      'оба peer получили начальный и restart offer');
+    assert.equal(remoteTypes.reduce((n, xs) => n + xs.filter(t => t === 'answer').length, 0), 2,
+      'оба peer завершили начальный и restart answer');
     await Promise.all(окна.map((стр, i) => стр.waitForFunction(() => {
       const pc = window.__rtcCallPeers[0];
       return pc && (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed');
