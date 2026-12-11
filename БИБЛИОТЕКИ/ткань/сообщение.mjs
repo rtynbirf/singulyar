@@ -52,6 +52,7 @@ function cloneJson(v, depth = 0) {
     return v.map(x => cloneJson(x, depth + 1));
   }
   if (!plainObject(v)) throw ошибка('message:json', 'допускаются только обычные JSON-объекты');
+  if (Object.getOwnPropertySymbols(v).length) throw ошибка('message:symbol', 'символьные ключи запрещены');
   const out = Object.create(null);
   for (const key of Object.keys(v)) {
     if (ЗАПРЕЩЁННЫЕ_КЛЮЧИ.has(key)) throw ошибка('message:key', 'запрещённый ключ: ' + key);
@@ -106,8 +107,6 @@ export function создатьСообщение(заявка = {}) {
   };
   const result = проверитьСообщениеСмысла(msg);
   if (!result.ok) throw ошибка('message:invalid', result.errors.join('; '));
-  const bytes = new TextEncoder().encode(canonical(msg));
-  if (bytes.byteLength > МАКС_БАЙТ) throw ошибка('message:size', 'сообщение превышает ' + МАКС_БАЙТ + ' байт');
   return freezeDeep(msg);
 }
 
@@ -115,6 +114,9 @@ export function проверитьСообщениеСмысла(msg) {
   const errors = [];
   if (!plainObject(msg)) return { ok: false, errors: ['сообщение должно быть обычным объектом'] };
   try { cloneJson(msg); } catch (e) { return { ok: false, errors: [e.message || 'содержимое не является безопасным JSON'] }; }
+  if ('representation' in msg) errors.push('representation не входит в SNG-MSG/1 — это ответственность ·21');
+  if ('transport' in msg) errors.push('transport не входит в SNG-MSG/1 — это ответственность ·22');
+  if ('security' in msg || 'encryption' in msg) errors.push('криптографические параметры не входят в SNG-MSG/1 — это ответственность ·22');
   if (msg.protocol !== ВЕРСИЯ_СООБЩЕНИЯ) errors.push('protocol должен быть ' + ВЕРСИЯ_СООБЩЕНИЯ);
   if (typeof msg.id !== 'string' || !msg.id.trim() || msg.id.length > 128) errors.push('id обязателен (1–128 символов)');
   for (const f of ['conversationId', 'eventId', 'parentId']) {
@@ -145,15 +147,14 @@ export function проверитьСообщениеСмысла(msg) {
     if (!АКТОРЫ.has(msg.provenance.actor)) errors.push('provenance.actor неизвестен');
     if (!Array.isArray(msg.provenance.derivedFrom) || msg.provenance.derivedFrom.some(x => typeof x !== 'string')) errors.push('provenance.derivedFrom должен быть массивом строк');
   }
+  if (!errors.length && new TextEncoder().encode(canonical(msg)).byteLength > МАКС_БАЙТ) errors.push('сообщение превышает ' + МАКС_БАЙТ + ' байт');
   return { ok: errors.length === 0, errors: errors };
 }
 
 export function сериализоватьСообщение(msg) {
   const check = проверитьСообщениеСмысла(msg);
   if (!check.ok) throw ошибка('message:invalid', check.errors.join('; '));
-  const text = canonical(msg);
-  if (new TextEncoder().encode(text).byteLength > МАКС_БАЙТ) throw ошибка('message:size', 'сообщение превышает ' + МАКС_БАЙТ + ' байт');
-  return text;
+  return canonical(msg);
 }
 
 export function разобратьСообщение(input) {
