@@ -70,7 +70,10 @@ jobs:
         run: node --test ИНСТРУМЕНТЫ/test_приглашение_22.mjs
 
       - name: Install coturn for ·22 relay-only media test
-        run: sudo apt-get update && sudo apt-get install -y coturn
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y coturn
+          sudo systemctl stop coturn || true
 
       - name: Run ·22 ICE diagnostics and real TURN relay-only two-client test
         env:

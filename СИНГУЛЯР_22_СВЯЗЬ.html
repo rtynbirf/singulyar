@@ -715,7 +715,9 @@ const S22 = (function () {
           credentialType: сервер.credentialType === 'oauth' ? 'oauth' : 'password' });
       }
     }
-    return { iceServers: iceServers, iceTransportPolicy: cfg.iceTransportPolicy === 'relay' ? 'relay' : 'all' };
+    const iceTransportPolicy = cfg.iceTransportPolicy === 'relay' ? 'relay' : 'all';
+    const servers = iceTransportPolicy === 'relay' ? iceServers.filter(s => (Array.isArray(s.urls) ? s.urls : [s.urls]).some(u => /^(turn|turns):/i.test(u))) : iceServers;
+    return { iceServers: servers, iceTransportPolicy: iceTransportPolicy };
   }
 
   /* Контракт — слова, которые не расходятся с кодом. */

@@ -296,7 +296,7 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
   const pw = await import('playwright').catch(() => null);
   assert.ok(pw && pw.chromium, 'Playwright Chromium обязателен для TURN integration');
   const turnHost = Object.values(networkInterfaces()).flat().filter(x => x && x.family === 'IPv4' && !x.internal).map(x => x.address)[0] || '127.0.0.1';
-  const turn = spawn('turnserver', ['-n', '--listening-ip=0.0.0.0', '--relay-ip=' + turnHost, '--listening-port=3478', '--min-port=49160', '--max-port=49200', '--lt-cred-mech', '--realm=singulyar.test', '--user=ci:ci-secret', '--no-cli', '--no-tls', '--no-dtls', '--log-file=stdout'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const turn = spawn('turnserver', ['-n', '--listening-ip=0.0.0.0', '--relay-ip=' + turnHost, '--listening-port=3478', '--min-port=49160', '--max-port=49200', '--lt-cred-mech', '--realm=singulyar.test', '--user=ci:ci-secret', '--fingerprint', '--verbose', '--no-cli', '--no-tls', '--no-dtls', '--log-file=stdout'], { stdio: ['ignore', 'pipe', 'pipe'] });
   let turnLog = '';
   turn.stdout.on('data', b => { turnLog += String(b).slice(-2000); });
   turn.stderr.on('data', b => { turnLog += String(b).slice(-2000); });
@@ -304,12 +304,13 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
   try {
     await new Promise(resolve => setTimeout(resolve, 1500));
     assert.equal(turn.exitCode, null, 'coturn должен стартовать: ' + turnLog.slice(-1000));
+    console.log('  coturn host=' + turnHost + ' log=' + turnLog.slice(-1200));
     стенд = await поднятьСтенд();
     for (const канал of [null, 'chrome', 'msedge']) {
       try { браузер = await pw.chromium.launch({ headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'], ...(канал ? { channel: канал } : {}) }); break; } catch (е) {}
     }
     assert.ok(браузер, 'нужен Chromium/Chrome/MS Edge для TURN e2e');
-    const cfg = ядроS22().rtcConfig({ expiresAt: Date.now() + 5 * 60 * 1000, iceTransportPolicy: 'relay', iceServers: [{ urls: ['turn:' + turnHost + ':3478?transport=udp'], username: 'ci', credential: 'ci-secret' }] }, Date.now());
+    const cfg = ядроS22().rtcConfig({ expiresAt: Date.now() + 5 * 60 * 1000, iceTransportPolicy: 'relay', iceServers: [{ urls: ['turn:' + turnHost + ':3478?transport=udp', 'turn:' + turnHost + ':3478?transport=tcp'], username: 'ci', credential: 'ci-secret' }] }, Date.now());
     const ссылка = 'http://127.0.0.1:' + стенд.порт + '/СИНГУЛЯР_22_СВЯЗЬ.html';
     const окна = [];
     for (let i = 0; i < 2; i++) {
