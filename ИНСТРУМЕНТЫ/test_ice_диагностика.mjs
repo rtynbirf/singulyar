@@ -188,12 +188,18 @@ function патчСтраницы(факУрл, turnCfg) {
     window.__rtcOfferOptions = [];
     window.__rtcPeers = [];
     const NativeRTCPeerConnection = window.RTCPeerConnection;
-    const nativeCreateOffer = NativeRTCPeerConnection.prototype.createOffer;
-    NativeRTCPeerConnection.prototype.createOffer = function (options) {
-      if (!window.__rtcPeers.includes(this)) window.__rtcPeers.push(this);
-      window.__rtcOfferOptions.push(options || {});
-      return nativeCreateOffer.apply(this, arguments);
-    };
+    window.RTCPeerConnection = new Proxy(NativeRTCPeerConnection, {
+      construct(target, args, newTarget) {
+        const pc = Reflect.construct(target, args, newTarget);
+        window.__rtcPeers.push(pc);
+        const nativeCreateOffer = pc.createOffer.bind(pc);
+        pc.createOffer = function (options) {
+          window.__rtcOfferOptions.push(options || {});
+          return nativeCreateOffer(options);
+        };
+        return pc;
+      }
+    });
     window.SG_TURN_CONFIG = ${JSON.stringify(turnCfg || null)};
     const МИР = {};
     window.BroadcastChannel = class {
@@ -341,7 +347,7 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
   const pw = await import('playwright').catch(() => null);
   assert.ok(pw && pw.chromium, 'Playwright Chromium обязателен для TURN integration');
   const turnHost = Object.values(networkInterfaces()).flat().filter(x => x && x.family === 'IPv4' && !x.internal).map(x => x.address)[0] || '127.0.0.1';
-  const turn = spawn('turnserver', ['-n', '--listening-ip=0.0.0.0', '--relay-ip=' + turnHost, '--listening-port=3478', '--min-port=49160', '--max-port=49200', '--lt-cred-mech', '--realm=singulyar.test', '--user=ci:ci-secret', '--fingerprint', '--verbose', '--no-cli', '--no-tls', '--no-dtls', '--log-file=stdout'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const turn = spawn('turnserver', ['-n', '--userdb=/tmp/s22-turn-ci.db', '--listening-ip=0.0.0.0', '--relay-ip=' + turnHost, '--listening-port=3478', '--min-port=49160', '--max-port=49200', '--lt-cred-mech', '--realm=singulyar.test', '--user=ci:ci-secret', '--fingerprint', '--verbose', '--no-cli', '--no-tls', '--no-dtls', '--log-file=stdout'], { stdio: ['ignore', 'pipe', 'pipe'] });
   let turnLog = '';
   turn.stdout.on('data', b => { turnLog += String(b).slice(-2000); });
   turn.stderr.on('data', b => { turnLog += String(b).slice(-2000); });
