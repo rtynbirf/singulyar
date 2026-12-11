@@ -70,6 +70,18 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-aac-symbol="💧"]').click();
   assert.match(await page.locator('#sngCompose').inputValue(),/💧/);
   console.log('PASS named AAC profiles are isolated and symbol quick actions append to the message');
+  await page.locator('#sngAacSymbolValue').fill('🌞');
+  await page.locator('#sngAacSymbolMeaning').fill('Мне хорошо');
+  await page.locator('#sngAacSymbolAdd').click();
+  assert.equal(await page.locator('#sngAacPersonalSymbols button').count(),1);
+  await page.locator('#sngAacPersonalSymbols button').click();
+  assert.match(await page.locator('#sngCompose').inputValue(),/Мне хорошо/);
+  await page.locator('#sngAacSpeakSelected').click();
+  assert.match(await page.locator('#sngDeviceStatus').innerText(),/озвучивание|голос|не поддерживается/i);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>!!window.SingulyarDeviceIO);
+  assert.equal(await page.locator('#sngAacPersonalSymbols button').count(),1,'personal symbol persists in its profile');
+  console.log('PASS personal AAC symbols persist and selected phrase has a speech action');
   await page.locator('#sngAacSequenceAdd').click();
   await page.locator('[data-aac]').nth(1).click();
   await page.locator('#sngAacSequenceAdd').click();
