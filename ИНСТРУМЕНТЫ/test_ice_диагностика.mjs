@@ -306,12 +306,14 @@ test('e2e ICE-диагностика: звонок двух окон → раз�
       try { pc.oniceconnectionstatechange(); } finally { delete pc.iceConnectionState; }
       return true;
     })));
-    await Promise.all(окна.map((стр, i) => стр.waitForFunction(() =>
+    await Promise.race(окна.map((стр) => стр.waitForFunction(() =>
       window.__rtcOfferOptions.some((опции) => опции.iceRestart === true), { timeout: 30000 }
-    ).catch(async () => {
-      const опции = await стр.evaluate(() => window.__rtcOfferOptions);
-      throw new Error('окно ' + i + ': ICE restart offer не создан; createOffer=' + JSON.stringify(опции));
-    })));
+    )));
+    const restartOffers = await Promise.all(окна.map((стр) => стр.evaluate(() =>
+      window.__rtcOfferOptions.filter((опции) => опции.iceRestart === true).length
+    )));
+    assert.equal(restartOffers.reduce((сумма, число) => сумма + число, 0), 1,
+      'ровно один peer должен инициировать restart offer, чтобы не возникло glare');
     await Promise.all(окна.map((стр, i) => стр.waitForFunction(() => {
       const pc = window.__rtcPeers[0];
       return pc && (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed');
