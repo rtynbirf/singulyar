@@ -473,7 +473,7 @@ impl Drop for Session {
         if let Some(key) = self.confirm_key.as_mut() { key.zeroize(); }
         self.transcript.zeroize();
         // p256::SecretKey owns the ephemeral scalar and zeroizes on drop.
-        self.ephemeral.take();
+        drop(self.ephemeral.take());
         self.rx_seen.clear();
     }
 }
