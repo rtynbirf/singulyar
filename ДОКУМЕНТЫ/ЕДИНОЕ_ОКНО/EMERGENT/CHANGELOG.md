@@ -16,3 +16,10 @@
 - Added explicit draft restoration and complete form reset.
 - Made capability availability visible; disconnected adapters remain non-delivering.
 - Expanded core tests to 14 assertions; recorded live/browser regression limits honestly.
+
+## SNG-INTENT-ENGINE/1
+
+- Added a unified intent/representation/routing engine over the existing core contract.
+- Added capability-confirmed modality selection, explicit transformation registry, adapter compatibility checks, explainable fallback trace, local-draft fallback and consent-gated execution.
+- Added regression tests and wired them into `verify.sh`.
+- No existing adapter definitions or legacy core APIs were replaced. No live UI integration or new transport is claimed.
