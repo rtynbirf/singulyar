@@ -80,6 +80,17 @@ header{padding:12px 2px 10px}.eyebrow{font-size:10px;letter-spacing:.16em;color:
     <button type="button" data-aac="Я вас понимаю. Дайте мне время ответить.">Дайте время ответить</button>
     <button type="button" data-aac="Мне нужно сделать перерыв.">Нужен перерыв</button>
   </div>
+  <div class="device-label" id="sngAacPersonalLabel">Мои фразы · сохраняются только в этом браузере</div>
+  <div class="device-actions" role="group" aria-labelledby="sngAacPersonalLabel">
+    <label class="device-label" for="sngAacCategory">Категория</label>
+    <select id="sngAacCategory" aria-label="Категория личных фраз">
+      <option value="all">Все категории</option><option value="daily">Повседневное</option><option value="needs">Потребности</option><option value="health">Самочувствие</option><option value="social">Общение</option><option value="custom">Другое</option>
+    </select>
+  </div>
+  <div class="aac-grid" id="sngAacPhrases" role="group" aria-label="Личные фразы"></div>
+  <label class="device-label" for="sngAacNewText">Добавить личную фразу</label>
+  <textarea id="sngAacNewText" rows="2" maxlength="500" placeholder="Например: Мне нужно немного тишины."></textarea>
+  <div class="device-actions"><button type="button" id="sngAacAdd">Сохранить фразу на устройстве</button></div>
   <div class="device-label" id="sngOutputLabel">Представление для меня</div>
   <div class="device-actions" role="group" aria-labelledby="sngOutputLabel">
     <button type="button" data-output="text" aria-pressed="true">Текст</button>
@@ -129,6 +140,10 @@ header{padding:12px 2px 10px}.eyebrow{font-size:10px;letter-spacing:.16em;color:
 .aac-grid button{flex:1 1 135px;min-height:52px}
 .device-output{margin:12px 0;padding:14px;min-height:66px;border:1px solid #36504f;border-radius:12px;background:#0d1d20;color:#f4fffc;font-size:18px;line-height:1.5;overflow-wrap:anywhere}
 .device-note{font-size:12px}
+#sngAacCategory,#sngAacNewText,#sngPeerSdp,#sngPeerExpectedFingerprint{max-width:100%;width:100%;min-height:44px;border:1px solid var(--line2);border-radius:10px;padding:10px;background:#0d1520;color:var(--text);font:inherit}
+#sngAacPhrases button{flex:1 1 135px;min-height:52px}
+@media(max-width:360px){.device-panel{padding:10px}.device-actions>*{flex:1 1 100%;min-width:0}.aac-grid button{flex:1 1 100%}.device-panel button{width:100%;overflow-wrap:anywhere}}
+@media(min-width:700px){.device-panel{padding:22px}.aac-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
 .device-peer{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .device-peer p{font-size:13px;color:var(--muted);margin:6px 0 10px}
 @media(prefers-reduced-motion:reduce){.device-panel *{scroll-behavior:auto;transition:none!important}}
