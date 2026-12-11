@@ -57,6 +57,13 @@ const server=http.createServer((req,res)=>{
   await page.locator('#sngAacCategory').selectOption('needs');
   assert.equal(await page.locator('#sngAacPhrases button').count(),1,'personal AAC phrase persists locally');
   console.log('PASS AAC keyboard use, category filtering, personal phrase save and local persistence');
+  await page.locator('#sngAacSequenceAdd').click();
+  await page.locator('[data-aac]').nth(1).click();
+  await page.locator('#sngAacSequenceAdd').click();
+  assert.equal(await page.locator('#sngAacSequence li').count(),2);
+  await page.locator('#sngAacSequenceUse').click();
+  assert.equal(await page.locator('#sngCompose').inputValue(),'Мне нужна вода. Нет, спасибо.');
+  console.log('PASS AAC phrase sequences can be composed and placed into the editable message');
   await page.locator('[data-output="braille"]').click();
   await page.locator('#sngCompose').fill('Проверка Брайль-совместимого текста');
   await page.locator('#sngShowMessage').click();
