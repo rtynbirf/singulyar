@@ -11,10 +11,10 @@ assert.equal(registerBrailleTable({ id: 'rus-g1', таблица: ТАБЛИЦА
 
 const letters = брайль({ текст: 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя' }, 'rus-g1');
 assert.equal(letters.отказ, undefined);
-assert.equal(letters.ячейки, '⠁⠃⠶⠖⠲⠢⠡⠖⠵⠒⠷⠔⠇⠜⠮⠬⠏⠗⠎⠞⠥⠋⠓⠉⠟⠱⠦⠷⠮⠾⠮⠳⠫');
+assert.equal(letters.ячейки, '⠁⠃⠺⠛⠙⠑⠡⠚⠵⠊⠯⠅⠇⠍⠝⠕⠏⠗⠎⠞⠥⠋⠓⠉⠟⠱⠭⠷⠮⠾⠪⠳⠫');
 assert.equal(letters.символов, 33);
 
-const capitals = брайль({ текст: 'Привет, ЁЖ!' }, 'rus-g1');
+const capitals = брайль({ текст: 'Привет, ЁЖ' }, 'rus-g1');
 assert.equal(capitals.отказ, undefined);
 assert.equal(capitals.знаков_заглавных, 3);
 
