@@ -477,8 +477,23 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
       const d = document.getElementById('stDiag');
       return d && !d.hidden && /задержка:/.test(d.textContent) && /путь:/.test(d.textContent);
     }, { timeout: 90000 }).catch(async () => {
-      const d = await стр.locator('#stDiag').textContent().catch(() => '(нет)');
-      throw new Error('TURN app окно ' + i + ': нет живых ICE метрик до restart: ' + d);
+      const state = await стр.evaluate(async () => {
+        const pc = window.__rtcCallPeers[0];
+        const cfg = pc?.getConfiguration?.();
+        const report = pc ? await pc.getStats().catch(() => null) : null;
+        const candidates = report ? [...report.values()].filter(x => x.type === 'local-candidate' || x.type === 'remote-candidate').map(x => ({type:x.candidateType,protocol:x.protocol,address:x.address,port:x.port})) : [];
+        return {
+          diag: document.getElementById('stDiag')?.textContent,
+          call: document.getElementById('stCall')?.textContent,
+          relay: document.getElementById('stRelay')?.textContent,
+          ice: pc?.iceConnectionState, connection: pc?.connectionState, gathering: pc?.iceGatheringState,
+          policy: cfg?.iceTransportPolicy, servers: cfg?.iceServers?.map(x => ({urls:x.urls,username:!!x.username,credential:!!x.credential})),
+          localSdpCandidates: (pc?.localDescription?.sdp?.match(/a=candidate:/g)||[]).length,
+          remoteSdpCandidates: (pc?.remoteDescription?.sdp?.match(/a=candidate:/g)||[]).length,
+          candidates
+        };
+      });
+      throw new Error('TURN app окно ' + i + ': ICE не сошёлся до restart: ' + JSON.stringify(state));
     })));
 
     await Promise.all(окнаПриложения.map(стр => стр.evaluate(() => {
