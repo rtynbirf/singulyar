@@ -1,4 +1,5 @@
 'use strict';
+// Executed in CI with real Chromium; two pages exercise the deployed page's actual WebRTC bridge.
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const http=require('node:http');
