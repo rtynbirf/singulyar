@@ -704,15 +704,15 @@ const S22 = (function () {
     const время = Number.isFinite(сейчас) ? сейчас : Date.now();
     const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
     const срок = Number(cfg.expiresAt);
-    if (Array.isArray(cfg.iceServers) && Number.isFinite(срок) && срок > время) {
+    if (Array.isArray(cfg.iceServers) && Number.isFinite(срок) && срок > время && срок <= время + 15 * 60 * 1000) {
       for (const сервер of cfg.iceServers.slice(0, 4)) {
         if (!сервер || typeof сервер !== 'object') continue;
         const urls = (Array.isArray(сервер.urls) ? сервер.urls : [сервер.urls])
-          .filter(u => typeof u === 'string' && /^(turn|turns):/i.test(u)).slice(0, 4);
+          .filter(u => typeof u === 'string' && /^(turn|turns):/i.test(u) && !/^turns?:[^/?#]*@/i.test(u) && !/[?&](username|credential)=/i.test(u)).slice(0, 4);
         if (!urls.length || typeof сервер.username !== 'string' || !сервер.username ||
             typeof сервер.credential !== 'string' || !сервер.credential) continue;
         iceServers.push({ urls, username: сервер.username, credential: сервер.credential,
-          credentialType: сервер.credentialType === 'oauth' ? 'oauth' : 'password' });
+          credentialType: 'password' });
       }
     }
     const iceTransportPolicy = cfg.iceTransportPolicy === 'relay' ? 'relay' : 'all';

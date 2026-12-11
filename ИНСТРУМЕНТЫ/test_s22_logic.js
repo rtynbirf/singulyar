@@ -133,6 +133,10 @@ const а2 = S22.адаптация19('{"haptic": false, "largeTargets": false, "
   ок('истёкшие TURN credentials не используются', expired.iceServers.length === 0 && expired.iceTransportPolicy === 'relay');
   const bad = S22.rtcConfig({ expiresAt: 2000, iceServers: [{ urls: 'stun:evil.example', username: 'u', credential: 'c' }] }, 1000);
   ок('не-TURN URL не принимается как TURN', bad.iceServers.length === 1);
+  const long = S22.rtcConfig({ expiresAt: 99999999, iceTransportPolicy: 'relay', iceServers: [{ urls: 'turn:turn.example:3478', username: 'u', credential: 'c' }] }, 1000);
+  ок('долгоживущие TURN credentials отклоняются (TTL максимум 15 минут)', long.iceServers.length === 0);
+  const embedded = S22.rtcConfig({ expiresAt: 2000, iceTransportPolicy: 'relay', iceServers: [{ urls: 'turn:user@turn.example:3478', username: 'u', credential: 'c' }] }, 1000);
+  ок('учётные данные не допускаются внутри TURN URL', embedded.iceServers.length === 0);
   ок('оба runtime транспорта используют общий rtcConfig22()', (html.match(/rtcConfig: rtcConfig22\(\)/g) || []).length === 1 && /new RTCPeerConnection\(rtcConfig22\(\)\)/.test(html));
   ок('конфигурация TURN не вшита в HTML', !/turns?:[^'" ]+[^\n]*username\s*:\s*['"]/.test(html));
 }
