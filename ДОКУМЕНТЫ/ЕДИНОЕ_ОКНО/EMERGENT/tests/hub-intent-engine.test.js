@@ -5,6 +5,11 @@ const vm=require('node:vm');
 const path=require('node:path');
 const Core=require('../src/core');
 const EngineApi=require('../src/intent-engine');
+const hubHtml=fs.readFileSync(path.join(__dirname,'../../../../СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html'),'utf8');
+assert.match(hubHtml,/id="намерениеФорма"|data-intent="сообщить"/);
+const scriptPaths=['EMERGENT/src/core.js','EMERGENT/src/adapters.js','EMERGENT/src/intent-engine.js','js/sng-intent-engine-v1.js','js/sg-registry.js'];
+let lastIndex=-1;
+scriptPaths.forEach(fragment=>{const index=hubHtml.indexOf(fragment);assert(index>lastIndex,'missing or out-of-order ·55 script: '+fragment);lastIndex=index;});
 
 function element(tag){
  const el={tagName:tag.toUpperCase(),childNodes:[],style:{},attributes:{},hidden:false,textContent:'',className:'',href:'',title:'',
