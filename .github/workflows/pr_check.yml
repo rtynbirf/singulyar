@@ -69,6 +69,17 @@ jobs:
       - name: Run ·22 two-client signaling and WebCrypto fail-closed tests
         run: node --test ИНСТРУМЕНТЫ/test_приглашение_22.mjs
 
+      - name: Install coturn for ·22 relay-only media test
+        run: sudo apt-get update && sudo apt-get install -y coturn
+
+      - name: Run ·22 ICE diagnostics and real TURN relay-only two-client test
+        env:
+          S22_REQUIRE_TURN: '1'
+        run: node --test ИНСТРУМЕНТЫ/test_ice_диагностика.mjs
+
+      - name: Run ·22 signaling relay failover and reload recovery
+        run: node --test ИНСТРУМЕНТЫ/test_reconnect_22.mjs
+
       - name: Run Emergent Intent Runtime and Agent Message Bridge tests
         run: |
           cd "БИБЛИОТЕКИ/рантайм-намерений"
