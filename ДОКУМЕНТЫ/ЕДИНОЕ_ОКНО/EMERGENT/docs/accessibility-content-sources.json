@@ -9,7 +9,13 @@
       "publisher": "W3C",
       "url": "https://www.w3.org/TR/WCAG22/",
       "kind": "normative-standard",
-      "use": ["perceivable", "operable", "understandable", "robust", "web-and-mobile-accessibility"],
+      "use": [
+        "perceivable",
+        "operable",
+        "understandable",
+        "robust",
+        "web-and-mobile-accessibility"
+      ],
       "implementationRule": "Use WCAG 2.2 Level AA as the web-interface conformance target; verify each applicable success criterion rather than claiming conformance from an automated scan."
     },
     {
@@ -18,7 +24,13 @@
       "publisher": "ETSI",
       "url": "https://www.etsi.org/deliver/etsi_en/301500_301599/301549/04.01.01_60/en_301549v040101p.pdf",
       "kind": "european-technical-standard",
-      "use": ["web", "software", "documents", "assistive-technology-interoperability", "functional-performance"],
+      "use": [
+        "web",
+        "software",
+        "documents",
+        "assistive-technology-interoperability",
+        "functional-performance"
+      ],
       "implementationRule": "Use the current technical edition as a product-design reference; check the currently harmonised edition and applicable law separately before making legal-conformity claims."
     },
     {
@@ -27,7 +39,12 @@
       "publisher": "ISO",
       "url": "https://www.iso.org/standard/77520.html",
       "kind": "human-centred-design-standard",
-      "use": ["context-of-use", "user-involvement", "iteration", "usability-evaluation"],
+      "use": [
+        "context-of-use",
+        "user-involvement",
+        "iteration",
+        "usability-evaluation"
+      ],
       "implementationRule": "Base product decisions on explicit context of use, user involvement, iterative design and evaluation; do not treat a design review as a substitute for user testing."
     },
     {
@@ -36,7 +53,12 @@
       "publisher": "W3C WAI",
       "url": "https://www.w3.org/WAI/ARIA/apg/",
       "kind": "implementation-guidance",
-      "use": ["keyboard-interaction", "roles-states-properties", "accessible-components", "screen-readers"],
+      "use": [
+        "keyboard-interaction",
+        "roles-states-properties",
+        "accessible-components",
+        "screen-readers"
+      ],
       "implementationRule": "Prefer native HTML semantics; when custom widgets are necessary, follow a documented APG pattern including keyboard behavior, names, roles and states."
     },
     {
@@ -45,8 +67,43 @@
       "publisher": "W3C WAI",
       "url": "https://www.w3.org/WAI/cognitive/",
       "kind": "supplemental-guidance",
-      "use": ["plain-language", "predictability", "orientation", "memory-support", "error-recovery"],
+      "use": [
+        "plain-language",
+        "predictability",
+        "orientation",
+        "memory-support",
+        "error-recovery"
+      ],
       "implementationRule": "Use consistent patterns, short critical paths, clear labels, visible next steps, and error prevention/recovery. Treat supplemental guidance as additional practice, not a WCAG conformance claim."
+    },
+    {
+      "id": "wai-adapt",
+      "title": "WAI-Adapt Overview — enabling users to adapt content presentation",
+      "publisher": "W3C WAI",
+      "url": "https://www.w3.org/WAI/adapt/",
+      "kind": "developing-accessibility-specifications",
+      "use": [
+        "user-controlled-personalization",
+        "AAC-symbols",
+        "simplification",
+        "familiar-language",
+        "adaptive-content"
+      ],
+      "implementationRule": "Use as a direction for preference-driven content adaptation. The overview includes developing specifications; do not treat every module as a final normative standard."
+    },
+    {
+      "id": "wai-adapt-editor-draft-2026",
+      "title": "WAI-Adapt Explainer — W3C Editor's Draft (17 November 2026)",
+      "publisher": "W3C WAI-Adapt Task Force",
+      "url": "https://w3c.github.io/adapt/",
+      "kind": "editor-draft-work-in-progress",
+      "use": [
+        "personalized-presentation",
+        "AAC-symbols",
+        "simplified-interface",
+        "user-preferences"
+      ],
+      "implementationRule": "Research input only: this is work in progress and may change. Never make product conformance claims from an Editor's Draft."
     },
     {
       "id": "wai-content-usable",
@@ -54,7 +111,12 @@
       "publisher": "W3C WAI COGA Task Force",
       "url": "https://www.w3.org/TR/coga-usable/",
       "kind": "working-group-note",
-      "use": ["content-design", "user-stories", "cognitive-accessibility", "co-design"],
+      "use": [
+        "content-design",
+        "user-stories",
+        "cognitive-accessibility",
+        "co-design"
+      ],
       "implementationRule": "Use the note to shape content and research scenarios; it is informative guidance, not a normative standard."
     },
     {
@@ -63,7 +125,14 @@
       "publisher": "W3C WAI",
       "url": "https://www.w3.org/WAI/fundamentals/accessibility-principles/",
       "kind": "foundational-guidance",
-      "use": ["alternative-presentations", "multimedia", "keyboard", "time-limits", "input-modalities", "readability"],
+      "use": [
+        "alternative-presentations",
+        "multimedia",
+        "keyboard",
+        "time-limits",
+        "input-modalities",
+        "readability"
+      ],
       "implementationRule": "Keep meaning and structure independent of presentation so content can be enlarged, read aloud, captioned, translated or otherwise adapted."
     }
   ]
