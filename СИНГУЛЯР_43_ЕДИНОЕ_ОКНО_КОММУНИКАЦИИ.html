@@ -81,6 +81,19 @@ header{padding:12px 2px 10px}.eyebrow{font-size:10px;letter-spacing:.16em;color:
     <button type="button" data-aac="Мне нужно сделать перерыв.">Нужен перерыв</button>
   </div>
   <div class="device-label" id="sngAacPersonalLabel">Мои фразы · сохраняются только в этом браузере</div>
+  <div class="device-actions" role="group" aria-label="Профили AAC">
+    <label class="device-label" for="sngAacProfile">Профиль общения</label>
+    <select id="sngAacProfile"><option value="default">Основной</option></select>
+    <input id="sngAacProfileName" maxlength="40" placeholder="Название нового профиля" aria-label="Название нового профиля">
+    <button type="button" id="sngAacProfileCreate">Создать профиль</button>
+  </div>
+  <div class="device-actions" role="group" aria-label="Символы AAC">
+    <button type="button" data-aac-symbol="❤️">❤️</button><button type="button" data-aac-symbol="💧">💧</button><button type="button" data-aac-symbol="🍽️">🍽️</button><button type="button" data-aac-symbol="🚻">🚻</button><button type="button" data-aac-symbol="🆘">🆘</button><button type="button" data-aac-symbol="👍">👍</button><button type="button" data-aac-symbol="👎">👎</button><button type="button" data-aac-symbol="⏸️">⏸️</button>
+  </div>
+  <div class="device-actions" role="group" aria-label="Резервная копия AAC">
+    <button type="button" id="sngAacExport">Экспортировать профиль</button>
+    <label class="device-label" for="sngAacImport">Импорт профиля JSON</label><input type="file" id="sngAacImport" accept="application/json,.json">
+  </div>
   <div class="device-actions" role="group" aria-labelledby="sngAacPersonalLabel">
     <label class="device-label" for="sngAacCategory">Категория</label>
     <select id="sngAacCategory" aria-label="Категория личных фраз">
