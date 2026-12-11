@@ -145,6 +145,7 @@ test('·22: ICE restart — один инициатор, grace для disconnect
   assert.match(HTML, /String\(МОЙ\.ид\) > String\(ЗВ\.пир\.id\)/, 'только один peer инициирует offer — glare предотвращён');
   assert.match(HTML, /restartRequest: true/, 'неинициирующий peer просит выбранного владельца перестроить ICE');
   assert.match(HTML, /if \(м\.restartRequest\) \{ звонокICEПерезапускПлан\(0\); return; \}/, 'запрос на restart доходит до инициатора по ICE signaling');
+  assert.match(HTML, /if \(!ЗВ\.пир \|\| идОт !== String\(ЗВ\.пир\.id \|\| ''\)\) return;/, 'SDP/ICE принимает только от участника активного звонка');
   assert.match(HTML, /с\.задержка !== null && с\.задержка <= задержка/, 'failed ускоряет отложенный disconnected restart');
   assert.match(HTML, /звонокICEПерезапускПлан\(ст === 'failed' \? 0 : 4000\)/, 'failed немедленный, disconnected получает grace 4 с');
   assert.match(HTML, /createOffer\(\{ iceRestart: true \}\)/, 'создаётся именно ICE restart offer');
