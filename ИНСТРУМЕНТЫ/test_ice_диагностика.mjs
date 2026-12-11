@@ -433,6 +433,23 @@ test('e2e TURN relay-only: два независимых Chromium peer соед�
       await стр.goto(ссылкаПриложения, { waitUntil: 'domcontentloaded', timeout: 45000 });
       окнаПриложения.push(стр);
     }
+    /* ?зал= только подставляет код. Вход в зал — отдельное явное действие
+       приложения; нажимаем штатную кнопку в обоих независимых окнах. */
+    await Promise.all(окнаПриложения.map(async (стр, i) => {
+      await стр.waitForFunction(() => {
+        const поле = document.getElementById('inCode');
+        const кнопка = document.getElementById('btnOpen');
+        return поле && поле.value === 'TURN-ICE' && кнопка && !кнопка.disabled;
+      }, { timeout: 30000 }).catch(async () => {
+        const состояние = await стр.evaluate(() => ({
+          code: document.getElementById('inCode')?.value,
+          button: document.getElementById('btnOpen')?.outerHTML,
+          relay: document.getElementById('stRelay')?.textContent
+        }));
+        throw new Error('TURN app окно ' + i + ': код приглашения не подготовлен: ' + JSON.stringify(состояние));
+      });
+      await стр.locator('#btnOpen').click();
+    }));
     await Promise.all(окнаПриложения.map((стр, i) => стр.waitForFunction(() => {
       const сетка = document.getElementById('callList');
       return сетка && сетка.querySelectorAll('button').length >= 2;
