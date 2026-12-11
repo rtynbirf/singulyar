@@ -69,7 +69,7 @@ fn main(){
   let corpus:Vec<Value>=serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
   let mut decisions=Vec::new();let mut crashed=0usize;
   for c in &corpus{
-   let result=if let Some(raw)=c.get("raw_json").and_then(Value::as_str){sucp_core::wire::validate_raw(raw)}else{sucp_core::wire::validate(&c["envelope"])};
+   let result=if let Some(raw)=c.get("raw_json").and_then(Value::as_str){sucp_core::wire::validate_raw(raw).map(|_| ())}else{sucp_core::wire::validate(&c["envelope"])};
    match result{Ok(())=>decisions.push("accept"),Err(_)=>decisions.push("reject")}
   }
   fuzz=json!({"total":corpus.len(),"rejected":decisions.iter().filter(|x|**x=="reject").count(),
