@@ -137,7 +137,7 @@ const а2 = S22.адаптация19('{"haptic": false, "largeTargets": false, "
   ок('долгоживущие TURN credentials отклоняются (TTL максимум 15 минут)', long.iceServers.length === 0);
   const embedded = S22.rtcConfig({ expiresAt: 2000, iceTransportPolicy: 'relay', iceServers: [{ urls: 'turn:user@turn.example:3478', username: 'u', credential: 'c' }] }, 1000);
   ок('учётные данные не допускаются внутри TURN URL', embedded.iceServers.length === 0);
-  ок('оба runtime транспорта используют общий rtcConfig22()', (html.match(/rtcConfig: rtcConfig22\(\)/g) || []).length === 1 && /new RTCPeerConnection\(rtcConfig22\(\)\)/.test(html));
+  ок('signal transport uses shared ICE config; media call accepts dedicated override', (html.match(/rtcConfig: rtcConfig22\(\)/g) || []).length === 1 && /new RTCPeerConnection\(rtcConfig22\(globalThis\.SG_CALL_TURN_CONFIG \|\| globalThis\.SG_TURN_CONFIG\)\)/.test(html));
   ок('конфигурация TURN не вшита в HTML', !/turns?:[^'" ]+[^\n]*username\s*:\s*['"]/.test(html));
 }
 
