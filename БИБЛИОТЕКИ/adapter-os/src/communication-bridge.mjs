@@ -35,10 +35,46 @@ function readStatus(adapter) {
   }
 }
 
-export function createCommunicationBridge({registry,verifyAdapterTrust}={}) {
+export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTrustProvider,resolveAdapterTrustEvidence,resolveAdapterPolicy,consentAuthority}={}) {
   if (!registry || typeof registry.get !== 'function') throw new TypeError('AdapterRegistry с методом get обязателен');
-  if (typeof verifyAdapterTrust !== 'function') throw new TypeError('verifyAdapterTrust обязателен: членство в реестре само по себе не доказывает доверие');
-  const trusted = (adapter,id) => { try { return !!adapter && verifyAdapterTrust(adapter,id) === true; } catch { return false; } };
+  if (typeof verifyAdapterTrust !== 'function' && !adapterTrustProvider) throw new TypeError('verifyAdapterTrust или adapterTrustProvider обязателен');
+  if (adapterTrustProvider && (typeof adapterTrustProvider.verify!=='function'||typeof resolveAdapterTrustEvidence!=='function'||typeof resolveAdapterPolicy!=='function'))
+    throw new TypeError('adapterTrustProvider требует resolveAdapterTrustEvidence и digest-bound resolveAdapterPolicy');
+  if (consentAuthority && (typeof consentAuthority.get!=='function'||typeof consentAuthority.authorizeAndRunMany!=='function'))
+    throw new TypeError('consentAuthority должен предоставлять get и authorizeAndRunMany');
+
+  const trustCache=new Map();
+  const trusted = (adapter,id) => {
+    const cached=trustCache.get(id);
+    if(adapterTrustProvider) {
+      if(!cached||cached.status!=='verified'||cached.trusted!==true) return false;
+      try {
+        const policy=resolveAdapterPolicy(adapter,id)||{};
+        return typeof policy.manifestDigest==='string' && policy.manifestDigest===cached.manifestDigest;
+      } catch { return false; }
+    }
+    try { return !!adapter && typeof verifyAdapterTrust==='function' && verifyAdapterTrust(adapter,id)===true; } catch { return false; }
+  };
+
+  async function refreshTrust() {
+    if(!adapterTrustProvider) return {checked:0,verified:0,failed:0};
+    let checked=0,verified=0,failed=0;
+    for(const id of Object.keys(COMM_ADAPTER_EDGES)) {
+      const adapter=registry.get(id);
+      if(!adapter){trustCache.set(id,{status:'unknown',trusted:false,reason:'adapter absent'});continue;}
+      checked++;
+      try {
+        const evidence=await resolveAdapterTrustEvidence(adapter,id);
+        const result=await adapterTrustProvider.verify({...evidence,adapterId:id});
+        trustCache.set(id,result);
+        if(result?.status==='verified'&&result.trusted===true) verified++; else failed++;
+      } catch(error) {
+        trustCache.set(id,{status:'unknown',trusted:false,reason:String(error?.message||error)});
+        failed++;
+      }
+    }
+    return {checked,verified,failed};
+  }
 
   function snapshot() {
     const edges = [];
@@ -48,20 +84,33 @@ export function createCommunicationBridge({registry,verifyAdapterTrust}={}) {
       const status = readStatus(adapter);
       const state = typeof status.state === 'string' ? status.state : 'UNKNOWN';
       const privacy = privacyClass(status.privacy);
-      const isTrusted = trusted(adapter,id);
+      const trustResult=trustCache.get(id);
+      let policy={};
+      try { policy=typeof resolveAdapterPolicy==='function'?(resolveAdapterPolicy(adapter,id)||{}):{}; } catch { policy={}; }
+      const policyBound=!adapterTrustProvider || (typeof policy.manifestDigest==='string' && policy.manifestDigest===trustResult?.manifestDigest);
+      const isTrusted=trusted(adapter,id)&&policyBound;
       const available = !!adapter && state !== 'UNAVAILABLE';
       const runtime = {
         status: state,
-        trustState: isTrusted ? 'bundled' : 'UNKNOWN',
+        trustState: isTrusted ? (trustResult?.status==='verified'?'verified':'bundled') : 'UNKNOWN',
         privacyClass: privacy,
         available,
-        capabilityConfirmed: state === 'BROWSER_DEPENDENT' && !!adapter
+        capabilityConfirmed: state === 'BROWSER_DEPENDENT' && !!adapter,
+        ...(trustResult?.manifestDigest?{manifestDigest:trustResult.manifestDigest}:{})
       };
       adapters[id] = runtime;
       edges.push({
         id, ...modality, adapterId:id, status:state,
         trustState:runtime.trustState, privacyClass:privacy,
-        available, languages:[], loses:[]
+        available,
+        languages:Array.isArray(policy.languages)?policy.languages:[],
+        loses:Array.isArray(policy.loses)?policy.loses:[],
+        ...(Array.isArray(policy.consent)?{consent:policy.consent}:{}),
+        ...(Number.isFinite(policy.latencyP50Ms)?{latencyP50Ms:policy.latencyP50Ms}:{}),
+        ...(Number.isFinite(policy.latencyP95Ms)?{latencyP95Ms:policy.latencyP95Ms}:{}),
+        ...(Number.isFinite(policy.cost)?{cost:policy.cost}:{}),
+        ...(Number.isFinite(policy.accuracyEstimate)?{accuracyEstimate:policy.accuracyEstimate}:{}),
+        ...(trustResult?.manifestDigest?{manifestDigest:trustResult.manifestDigest}:{})
       });
     }
     return Object.freeze({edges:Object.freeze(edges),runtime:Object.freeze({adapters:Object.freeze(adapters)})});
@@ -73,6 +122,7 @@ export function createCommunicationBridge({registry,verifyAdapterTrust}={}) {
   }
 
   async function planMessage(input={}) {
+    await refreshTrust();
     const current = snapshot();
     return планироватьСообщение({...input,edges:current.edges,runtime:current.runtime});
   }
@@ -81,28 +131,64 @@ export function createCommunicationBridge({registry,verifyAdapterTrust}={}) {
     const adapter = registry.get(id);
     const status = readStatus(adapter);
     const state = typeof status.state === 'string' ? status.state : 'UNKNOWN';
+    const trustResult=trustCache.get(id);
     return {
       status:state,
-      trustState:trusted(adapter,id) ? 'bundled' : 'UNKNOWN',
+      trustState:trusted(adapter,id) ? (trustResult?.status==='verified'?'verified':'bundled') : 'UNKNOWN',
       privacyClass:privacyClass(status.privacy),
       available:!!adapter && state !== 'UNAVAILABLE',
-      capabilityConfirmed:state === 'BROWSER_DEPENDENT' && !!adapter
+      capabilityConfirmed:state === 'BROWSER_DEPENDENT' && !!adapter,
+      ...(trustResult?.manifestDigest?{manifestDigest:trustResult.manifestDigest}:{})
+    };
+  }
+
+  function consentContext(context={}) {
+    if(!consentAuthority) return context;
+    return {
+      ...context,
+      consentStore:{
+        async hasActiveConsent(subject,scope,purpose,recipient,now) {
+          if(typeof context.consentResource!=='string'||!context.consentResource) return false;
+          const records=await consentAuthority.get(subject,recipient,purpose,context.consentResource,[scope]);
+          return records.length>0;
+        }
+      }
     };
   }
 
   async function authorize(route,context={}) {
+    await refreshTrust();
     return авторизоватьМаршрут(route,{
-      ...context,
+      ...consentContext(context),
       getAdapterState:async id=>getAdapterState(id)
     });
   }
 
   async function execute(route,context={},executor) {
-    return исполнитьМаршрут(route,{
-      ...context,
+    await refreshTrust();
+    const guardedContext={
+      ...consentContext(context),
       getAdapterState:async id=>getAdapterState(id)
-    },executor);
+    };
+    if(!consentAuthority || !Array.isArray(route?.requiredConsents) || route.requiredConsents.length===0)
+      return исполнитьМаршрут(route,guardedContext,executor);
+    if(typeof context.consentResource!=='string'||!context.consentResource)
+      return {status:'blocked',reason:'durable consentResource is required for EHC-120 execution guard'};
+    const grouped=new Map();
+    for(const r of route.requiredConsents) {
+      const subject=r.party==='self'?context.senderId:context.counterpartyId;
+      const recipient=r.party==='self'?context.recipientId:context.senderId;
+      if(!subject||!recipient) return {status:'blocked',reason:'consent subject/recipient missing'};
+      const key=subject+'\0'+recipient+'\0'+route.purpose;
+      if(!grouped.has(key)) grouped.set(key,{subjectId:subject,recipientId:recipient,purpose:route.purpose,resource:context.consentResource,scopes:[]});
+      grouped.get(key).scopes.push(r.scope);
+    }
+    const queries=[...grouped.values()].map(q=>({...q,scopes:[...new Set(q.scopes)].sort()}));
+    return consentAuthority.authorizeAndRunMany(queries,async evidence=>{
+      const result=await исполнитьМаршрут(route,guardedContext,executor);
+      return result;
+    }).catch(error=>({status:'blocked',reason:String(error?.message||error)}));
   }
 
-  return Object.freeze({snapshot,plan,planMessage,authorize,execute,getAdapterState});
+  return Object.freeze({snapshot,plan,planMessage,authorize,execute,getAdapterState,refreshTrust});
 }
