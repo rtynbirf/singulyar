@@ -49,5 +49,5 @@ test("EHC-160 browser binding digest is byte-identical to the canonical Node EHC
  const canonicalPlan=createEHCPlan(payload);
  assert.equal(canonicalPlan.planDigest,planDigest);
  assert.equal(verifyEHCPlan(canonicalPlan).valid,true);
- assert.equal((await verifyEHCPlanMessage(await createEHCPlanMessage(canonicalPlan,"cross-runtime","evt_cross"))).valid,true);
+ assert.equal((await verifyEHCPlanMessage(await createEHCPlanMessage(canonicalPlan,"cross-runtime","evt_cross"),"evt_cross")).valid,true);
 });
