@@ -60,18 +60,19 @@ test('production composition root loads signed adapter trust and wires IdentityP
   revocationPublicKeyPath:authority.revocationPublicKeyPath,revocationStatePath:join(dir,'runtime','revocations.json'),
   identityReplayDirectory:join(dir,'runtime','nonces'),consentJournalPath:join(dir,'runtime','consent.json'),
   clock:()=>Date.parse('2026-12-12T13:00:00.000Z'),
-  identityResolveCredential
+  identityResolveCredential,
+  identityVerifyHumanActionChallenge:async proof=>proof.challengeId==='challenge:runtime-1'||proof.challengeId==='challenge:runtime-2'
  });
  const trust=await runtime.adapterTrustProvider.verify({...await runtime.manifestStore.resolveTrustEvidence({id:'output.tts'},'output.tts'),adapterId:'output.tts'});
  assert.equal(trust.status,'verified');
- const payload={protocol:'EHC-HUMAN-ACTION/1.0',proofId:'runtime-proof-1',actorId:'person:bob',deviceId:'device:bob',
+ const payload={protocol:'EHC-HUMAN-ACTION/1.0',challengeId:'challenge:runtime-1',proofId:'runtime-proof-1',actorId:'person:bob',deviceId:'device:bob',
   action:'grant_own_consent',planDigest:'sha256:'+'b'.repeat(64),recipientId:'person:alice',purpose:'speech-output',
   scopes:['speech'],nonce:'runtime-human-nonce-123456789',issuedAt:'2026-12-12T12:59:00.000Z',
   expiresAt:'2026-12-12T13:04:00.000Z',verifier:'ehc-human-action-verifier/1.0',verificationRef:'identity-key:bob-key'};
  const humanActionProof={...payload,signature:{algorithm:'Ed25519',keyId:'bob-key',value:b64(sign(null,Buffer.from(canonical(payload)),keys.privateKey))}};
  const proofCheck=await runtime.identityProvider.verifyHumanAction(humanActionProof,{actorId:'person:bob',recipientId:'person:alice',purpose:'speech-output',action:'grant_own_consent',scopes:['speech']});
  assert.equal(proofCheck.status,'VALID',JSON.stringify(proofCheck));
- const grantPayload={...payload,proofId:'runtime-proof-2',nonce:'runtime-human-nonce-second-123456'};
+ const grantPayload={...payload,challengeId:'challenge:runtime-2',proofId:'runtime-proof-2',nonce:'runtime-human-nonce-second-123456'};
  const grantProof={...grantPayload,signature:{algorithm:'Ed25519',keyId:'bob-key',value:b64(sign(null,Buffer.from(canonical(grantPayload)),keys.privateKey))}};
  const granted=await runtime.consentAuthority.grant({subjectId:'person:bob',subjectDeviceId:'device:bob',recipientId:'person:alice',
   purpose:'speech-output',resource:'message:runtime',scopes:['speech'],humanActionProof:grantProof});
