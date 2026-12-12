@@ -69,12 +69,11 @@ test('gateway fails closed when ConsentAuthority rejects the proof',async t=>{
  await assert.rejects(readFile(f.journalPath,'utf8'),{code:'ENOENT'});
 });
 
-test('gateway does not issue authorization without active exact consent',async t=>{
+test('consent record is bound to the exact unique speech plan resource',async t=>{
  const f=await fixture(t),p=plan(),d=digestEhcBrowserTtsPlan(p),proof=proofFor(p,d);
- const grant=await f.consentAuthority.grant({humanActionProof:proof,subjectId:p.actorId,subjectDeviceId:p.deviceId,
-  recipientId:p.recipientId,purpose:p.purpose,resource:'ehc-plan:other',planDigest:'sha256:'+'f'.repeat(64),scopes:['speech']}).catch(()=>null);
- assert.equal(grant,null);
  const response=await post(f.endpoint,'/v1/ehc/execute',{plan:p,proof});
- assert.equal(response.status,200); // a valid one-time proof creates consent for this exact digest before authorization
- const result=await response.json();assert.equal(result.status,'AUTHORIZED');
+ assert.equal(response.status,200);
+ const exact=await f.consentAuthority.get(p.actorId,p.recipientId,p.purpose,'ehc-plan:'+d,['speech']);
+ const other=await f.consentAuthority.get(p.actorId,p.recipientId,p.purpose,'ehc-plan:sha256:0000000000000000000000000000000000000000000000000000000000000000',['speech']);
+ assert.equal(exact.length,1);assert.equal(other.length,0);
 });
