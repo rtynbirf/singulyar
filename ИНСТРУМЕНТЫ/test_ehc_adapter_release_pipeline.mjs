@@ -79,5 +79,5 @@ test('production bridge verifies the signed release against the actual Adapter O
  // Node CI has no browser SpeechSynthesis API: the real adapter must remain unavailable,
  // not be promoted to READY by its signed manifest.
  assert.equal(state.status,'UNAVAILABLE');
- assert.equal(state.available,true);
+ assert.equal(state.available,false);
 });
