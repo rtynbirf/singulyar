@@ -25,6 +25,9 @@ function signed(credential){return {credential,signature:{algorithm:'Ed25519',ke
 function bearer(req){return req.headers.authorization==='Bearer '+ENROLLMENT_TOKEN;}
 function validId(x){return typeof x==='string'&&/^[A-Za-z0-9._:@/-]{1,160}$/.test(x);}
 const server=createServer(async(req,res)=>{try{
+ const origin=req.headers.origin;
+ if(origin&&ALLOWED_ORIGINS.has(origin)){res.setHeader('access-control-allow-origin',origin);res.setHeader('vary','Origin');res.setHeader('access-control-allow-methods','GET, POST, OPTIONS');res.setHeader('access-control-allow-headers','content-type, authorization');}
+ if(req.method==='OPTIONS'){if(origin&&!ALLOWED_ORIGINS.has(origin)){send(res,403,{error:'ORIGIN_NOT_ALLOWED'});return;}res.writeHead(204);res.end();return;}
  const url=new URL(req.url,'http://localhost');
  if(req.method==='GET'&&url.pathname==='/health'){send(res,200,{status:'ok',protocol:'EHC-IDENTITY-AUTHORITY/1.0',issuerKeyId:ISSUER_ID,storage:'persistent-volume-required'});return;}
  if(req.method==='POST'&&url.pathname==='/v1/device-credentials/enroll'){
