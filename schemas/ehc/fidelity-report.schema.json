@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rtynbirf.github.io/singulyar/schemas/ehc/fidelity-report.schema.json",
+  "title": "EHC FidelityReport/1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "reportId",
+    "sourceMessageRef",
+    "derivedArtifactRefs",
+    "status",
+    "method",
+    "corpus",
+    "assessedAt",
+    "assessor",
+    "knownLosses",
+    "uncertainties",
+    "evidenceRef"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "EHC-FIDELITY/1.0"
+    },
+    "reportId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sourceMessageRef": {
+      "type": "string",
+      "minLength": 1
+    },
+    "derivedArtifactRefs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "status": {
+      "enum": [
+        "NOT_ASSESSED",
+        "PASS",
+        "FAIL",
+        "INCONCLUSIVE"
+      ]
+    },
+    "method": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "methodId",
+        "version",
+        "validationStatus"
+      ],
+      "properties": {
+        "methodId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "validationStatus": {
+          "enum": [
+            "not_validated",
+            "validated",
+            "withdrawn"
+          ]
+        }
+      }
+    },
+    "corpus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "corpusId",
+        "version",
+        "reviewStatus"
+      ],
+      "properties": {
+        "corpusId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviewStatus": {
+          "enum": [
+            "not_reviewed",
+            "human_reviewed",
+            "withdrawn"
+          ]
+        }
+      }
+    },
+    "assessedAt": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "assessor": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "knownLosses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "uncertainties": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "evidenceRef": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}
