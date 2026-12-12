@@ -31,6 +31,8 @@ on:
       - 'ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs'
       - 'tools/ehc-adapter-release.mjs'
       - 'БИБЛИОТЕКИ/ehc/providers/**'
+      - 'БИБЛИОТЕКИ/ehc/client/**'
+      - 'ИНСТРУМЕНТЫ/test_ehc_human_action_client_and_identity_resolver.mjs'
       - 'docs/EHC_SNG_INTEGRATION.md'
       - '.github/workflows/ehc-communication.yml'
   workflow_dispatch:
@@ -53,6 +55,9 @@ jobs:
           node --check БИБЛИОТЕКИ/adapter-os/prototype/app.mjs
           node --check БИБЛИОТЕКИ/ehc/providers/ehc-plan.mjs
           node --check БИБЛИОТЕКИ/ehc/providers/consent-authority.mjs
+          node --check БИБЛИОТЕКИ/ehc/providers/identity-provider.mjs
+          node --check БИБЛИОТЕКИ/ehc/providers/signed-http-identity-resolver.mjs
+          node --check БИБЛИОТЕКИ/ehc/client/human-action-proof-client.mjs
           node --check БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs
           node --check БИБЛИОТЕКИ/adapter-os/src/manifest-store.mjs
           node --check tools/ehc-adapter-release.mjs
