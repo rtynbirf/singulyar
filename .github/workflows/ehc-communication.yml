@@ -1,6 +1,18 @@
 name: EHC-SNG Communication Core
 
 on:
+  push:
+    branches:
+      - 'feat/ehc-150-*'
+    paths:
+      - 'БИБЛИОТЕКИ/ткань/**'
+      - 'БИБЛИОТЕКИ/adapter-os/**'
+      - 'БИБЛИОТЕКИ/ehc/providers/**'
+      - 'schemas/**'
+      - 'ИНСТРУМЕНТЫ/test_ehc_*.mjs'
+      - 'ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs'
+      - 'tools/ehc-adapter-release.mjs'
+      - 'docs/EHC_v3.2_EHC-150_ADAPTER_OS.md'
   pull_request:
     paths:
       - 'БИБЛИОТЕКИ/ткань/**'
