@@ -1193,5 +1193,29 @@ $('nowSection').textContent = СЕКЦИИ[0].n.toUpperCase();
   panel.addEventListener('keydown',function(e){if(e.key==='Escape'){e.preventDefault();hide();}});
 })();
 </script>
+<script>
+/* Нативная реализация «ДЕРЖИ НОТУ» — без зависимости от старого DOM. */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const dlg=$('neonMicDialog'),open=$('neonMicOpen'),close=$('neonMicClose'),start=$('neonMicStart'),stop=$('neonMicStop');
+const note=$('neonMicNote'),time=$('neonMicTime'),needle=$('neonMicNeedle'),status=$('neonMicStatus'),meter=$('neonMicMeter'),record=$('neonMicRecord');
+if(!dlg||!open||!start||!stop)return;
+const names=['до','до♯','ре','ре♯','ми','фа','фа♯','соль','соль♯','ля','ля♯','си'];
+let stream=null,ctx=null,analyser=null,buffer=null,raf=0,score=0,last=0,reference=0,active=false;
+function best(){try{return Number(localStorage.getItem('ladom.neon.micBest')||0)||0}catch(e){return 0}}
+function showBest(){const b=best();record.textContent='Рекорд: '+(b?b.toFixed(1)+' с':'—')}
+function say(s){status.textContent=s}
+function detect(a,sr){let sum=0,peak=0;for(let i=0;i<a.length;i++){const v=a[i];sum+=v*v;peak=Math.max(peak,Math.abs(v))}const rms=Math.sqrt(sum/a.length);if(rms<.012)return {f:0,rms,peak};let lagBest=-1,cBest=0,prev=1;const min=Math.floor(sr/900),max=Math.min(Math.floor(sr/70),a.length/2);for(let lag=min;lag<=max;lag++){let corr=0;for(let i=0;i<a.length-lag;i+=2)corr+=a[i]*a[i+lag];corr/=a.length-lag;if(corr>cBest&&corr>prev*1.015){cBest=corr;lagBest=lag}prev=corr}return {f:lagBest>0&&cBest>.0009?sr/lagBest:0,rms,peak}}
+function frame(){if(!active||!analyser)return;raf=requestAnimationFrame(frame);analyser.getFloatTimeDomainData(buffer);const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;const d=detect(buffer,ctx.sampleRate);if(d.peak>.985){say('Перегруз: отодвинься от микрофона');needle.style.width='0%';return}if(d.f>0){const midi=Math.round(69+12*Math.log2(d.f/440)),cents=1200*Math.log2(d.f/(440*Math.pow(2,(midi-69)/12)));note.textContent=names[(midi%12+12)%12]+' · '+(Math.floor(midi/12)-1)+' окт';if(!reference)reference=d.f;const delta=1200*Math.log2(d.f/reference);if(Math.abs(delta)<60)reference=reference*.97+d.f*.03;const stable=Math.abs(cents)<35&&Math.abs(delta)<45&&d.rms>.02;const pct=Math.max(0,Math.min(100,100-Math.abs(delta)/50*100));needle.style.width=pct+'%';meter.setAttribute('aria-valuenow',String(Math.round(pct)));if(stable){score+=dt;time.textContent=score.toFixed(1)+' с';say('Отлично! Держи высоту ровно.')}else say('Пой ровнее — удерживай одну высоту.')}else{note.textContent=d.rms>.004?'…':'—';needle.style.width='0%';meter.setAttribute('aria-valuenow','0')}}
+async function release(){active=false;if(raf)cancelAnimationFrame(raf);raf=0;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}if(ctx){try{await ctx.close()}catch(e){}ctx=null}analyser=null;buffer=null;start.disabled=false;stop.disabled=true}
+async function end(){await release();const b=best();if(score>b){try{localStorage.setItem('ladom.neon.micBest',String(score))}catch(e){}}showBest();say('Микрофон выключен. Твой результат: '+score.toFixed(1)+' с.')}
+async function begin(){if(active)return;if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('Этот браузер не предоставляет доступ к микрофону.');return}start.disabled=true;say('Запрашиваю разрешение на микрофон…');try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('AudioContext недоступен');ctx=new AC();await ctx.resume();analyser=ctx.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0;ctx.createMediaStreamSource(stream).connect(analyser);buffer=new Float32Array(analyser.fftSize);active=true;score=0;reference=0;last=performance.now();time.textContent='0.0 с';start.disabled=true;stop.disabled=false;say('Слушаю. Начинай тянуть любую ноту.');frame()}catch(e){say('Не удалось включить микрофон: '+(e&&e.message?e.message:'доступ отклонён'));await release()}}
+open.addEventListener('click',()=>{showBest();if(typeof dlg.showModal==='function')dlg.showModal();else dlg.setAttribute('open','')});
+close.addEventListener('click',()=>{end();dlg.close()});start.addEventListener('click',begin);stop.addEventListener('click',end);
+dlg.addEventListener('cancel',e=>{e.preventDefault();end();dlg.close()});dlg.addEventListener('close',end);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)end()});window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});showBest();
+})();
+</script>
 </body>
 </html>
