@@ -32,7 +32,7 @@ export function createHumanActionProofClient({
    nonce:challenge.nonce,issuedAt:new Date(now).toISOString(),expiresAt:challenge.expiresAt,
    verifier:providerId,verificationRef:'device-key:'+keyId
   };
-  const signature=await signer(Buffer.from(canonical(payload)));
+  const signature=await signer(new TextEncoder().encode(canonical(payload)));
   if(!signature||signature.algorithm!=='Ed25519'||signature.keyId!==keyId||typeof signature.value!=='string')throw new Error('EHC_DEVICE_SIGNER_RETURNED_INVALID_SIGNATURE');
   return Object.freeze({...payload,signature:{algorithm:'Ed25519',keyId,value:signature.value}});
  }
