@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {createEHCPlan,verifyEHCPlan} from '../БИБЛИОТЕКИ/ehc/providers/ehc-plan.mjs';
 import {создатьСообщение} from '../БИБЛИОТЕКИ/ткань/сообщение.mjs';
 import {планироватьСообщение, авторизоватьМаршрут, исполнитьМаршрут} from '../БИБЛИОТЕКИ/ткань/маршруты.mjs';
 import {создатьСвидетельствоКоммуникации, добавитьСобытиеСвидетельства} from '../БИБЛИОТЕКИ/ткань/свидетельство-коммуникации.mjs';
@@ -70,8 +71,10 @@ test('EHC executable vertical slice: SNG-MSG → route plan → human action + c
     policyDigest:sha256('ehc-test-policy-v1'),
     digestAlgorithm:'sha-256+jcs-rfc8785'
   };
-  const ehcPlan = {...planWithoutDigest,planDigest:sha256(canonical(planWithoutDigest))};
+  const ehcPlan = createEHCPlan(planWithoutDigest);
   assert.match(ehcPlan.planDigest,/^sha256:[0-9a-f]{64}$/);
+  assert.equal(verifyEHCPlan(ehcPlan).valid,true);
+  assert.equal(verifyEHCPlan({...ehcPlan,recipientId:'mallory'}).valid,false);
 
   const transportResult = await исполнитьМаршрут(route,{...providers,verifyDeliveryReceipt:async receipt=>receipt.planDigest===ehcPlan.planDigest},async selectedRoute=>({
     status:'delivered',
