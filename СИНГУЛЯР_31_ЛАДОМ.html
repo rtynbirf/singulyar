@@ -347,6 +347,22 @@ body.neon-access-large button,body.neon-access-large input{font-size:1.16em!impo
 .nav .nav-extra:hover,.nav .nav-extra:focus-visible{border-color:#72eaff;color:#fff;box-shadow:0 0 14px rgba(67,211,255,.2)}
 @media(max-width:760px){.nav{overflow-x:auto;flex-wrap:nowrap;max-width:100%;padding-bottom:5px}.nav .nav-extra{white-space:nowrap;flex:0 0 auto}}
 </style>
+<style>
+/* Полная карта навигации наследия ЛАДОМ ·31 */
+#neonFullNav{position:fixed;inset:0;z-index:10020;display:none;background:rgba(0,0,0,.72);backdrop-filter:blur(10px);padding:clamp(10px,3vw,28px);overflow:auto}
+#neonFullNav.open{display:block}
+#neonFullNav .nfn-shell{max-width:980px;margin:0 auto;border:1px solid rgba(176,141,87,.55);border-radius:20px;background:linear-gradient(145deg,#141414,#070707);box-shadow:0 20px 90px #000;padding:clamp(16px,3vw,28px);color:#eee}
+#neonFullNav .nfn-head{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;background:#101010ed;padding:4px 0 14px;z-index:1}
+#neonFullNav h2{margin:0;color:#f1e3ac;font-size:clamp(18px,3vw,26px);letter-spacing:.08em}
+#neonFullNav h3{margin:20px 0 9px;color:#b08d57;font-size:12px;letter-spacing:.14em}
+#neonFullNav .nfn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
+#neonFullNav a,#neonFullNav button{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;border:1px solid #ffffff20;border-radius:11px;background:#ffffff08;color:#eee;text-decoration:none;font:600 12px inherit;text-align:left}
+#neonFullNav a:hover,#neonFullNav a:focus-visible,#neonFullNav button:hover{border-color:#b08d57;background:#b08d5718;outline:none}
+#neonFullNav .nfn-close{background:#241c12;border-color:#987b4f;cursor:pointer}
+#neonFullNav .nfn-note{color:#999;font-size:11px;line-height:1.5;margin:12px 0}
+#neonFullNav .nfn-local{border-style:dashed}
+@media(max-width:600px){#neonFullNav{padding:8px}#neonFullNav .nfn-shell{padding:13px;border-radius:14px}}
+</style>
 </head>
 <body>
 <div class="viewport">
@@ -389,6 +405,7 @@ body.neon-access-large button,body.neon-access-large input{font-size:1.16em!impo
         <button class="nav-btn nav-extra" type="button" data-neon-jump="sync">СИНХРОН</button>
         <button class="nav-btn nav-extra" type="button" data-neon-jump="tones">ФАБРИКА ТОНОВ</button>
         <button class="nav-btn nav-extra" type="button" data-neon-jump="legacy">ВСЕ ФУНКЦИИ</button>
+        <button class="nav-btn nav-extra" type="button" id="neonFullNavOpen">КАРТА ЛАДОМ</button>
       </nav>
       <div class="topright">
         <button class="legacy-open" id="legacyOpen" type="button" aria-haspopup="dialog" aria-controls="legacyBridge" title="Открыть все прежние функции ЛАДОМ">ПОЛНЫЙ ЛАДОМ</button>
@@ -1448,6 +1465,69 @@ if(key==='legacy'){$('legacyOpen')?.click();return}
 const target=key==='controls'?'panelModes':key==='tones'?'neonToneLab':null;
 if(target){const el=$(target);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.setAttribute('tabindex','-1');el.focus({preventScroll:true})}}
 }));
+})();
+</script>
+<aside id="neonFullNav" aria-hidden="true" aria-label="Полная навигация ЛАДОМ">
+<div class="nfn-shell" role="dialog" aria-modal="true" aria-labelledby="nfnTitle">
+<div class="nfn-head"><h2 id="nfnTitle">КАРТА ЛАДОМ · ВСЕ РАЗДЕЛЫ</h2><button class="nfn-close" type="button" id="neonFullNavClose">ЗАКРЫТЬ ✕</button></div>
+<p class="nfn-note">Единая карта разделов проекта. Ссылки открывают соответствующие страницы репозитория; локальные переходы ведут к панелям текущей неоновой сцены.</p>
+<h3>ТЕКУЩАЯ НЕОНОВАЯ СЦЕНА</h3><div class="nfn-grid">
+<a class="nfn-local" href="#panelModes" data-nfn-local="panelModes">Пульт и управление</a>
+<a class="nfn-local" href="#neonLrcOpen" data-nfn-local="neonLrcOpen">Пульс-синхрон · редактор LRC</a>
+<a class="nfn-local" href="#neonToneLab" data-nfn-local="neonToneLab">Фабрика тонов</a>
+<a class="nfn-local" href="#neonAccessPanel" data-nfn-local="neonAccessPanel">Доступность и голос</a>
+<a class="nfn-local" href="#neonMicOpen" data-nfn-local="neonMicOpen">Игра «Держи ноту»</a>
+<a class="nfn-local" href="#legacyOpen" data-nfn-local="legacyOpen">Полный прежний ЛАДОМ</a>
+</div>
+<h3>ПУЛЬТ · РЕДАКТОРЫ · ИНСТРУМЕНТЫ</h3><div class="nfn-grid">
+<a href="ЛАДОМ_ПУЛЬТ_ТЕЛЕФОН.html">Пульт ЛАДОМ · телефон</a>
+<a href="СИНГУЛЯР_38_ПУЛЬС.html">Пульс и синхронизация</a>
+<a href="СИНГУЛЯР_16_СУФЛЁР.html">Суфлёр и голос</a>
+<a href="СИНГУЛЯР_20_ФОНЕТИКА.html">Фонетика</a>
+<a href="СИНГУЛЯР_36_СЛОВАРЬ.html">Словарь и языки</a>
+<a href="СИНГУЛЯР_32_СЦЕНА.html">Сцена и редактор сцены</a>
+<a href="СИНГУЛЯР_02_ФАБРИКА_эмерджентная_архитектура.html">Фабрика · инструменты</a>
+</div>
+<h3>ПЕСНИ · ФОНД · СОБЫТИЯ</h3><div class="nfn-grid">
+<a href="СИНГУЛЯР_33_ФОНД.html">Фонд песен</a>
+<a href="СИНГУЛЯР_34_ДОМ_ФОНДА.html">Дом фонда</a>
+<a href="СИНГУЛЯР_17_ЗАЛ.html">Зал</a>
+<a href="СИНГУЛЯР_18_СОБЫТИЕ.html">События и совместный зал</a>
+<a href="СИНГУЛЯР_15_ОРКЕСТРАТОР.html">Оркестратор</a>
+<a href="СИНГУЛЯР_39_КОЛОНКА.html">Колонка</a>
+</div>
+<h3>ЛЮДИ · КОММУНИКАЦИЯ · СЕРВИСЫ</h3><div class="nfn-grid">
+<a href="СИНГУЛЯР_19_ЧЕЛОВЕК.html">Человек и профиль</a>
+<a href="СИНГУЛЯР_21_ОБЩЕНИЕ.html">Общение</a>
+<a href="СИНГУЛЯР_22_СВЯЗЬ.html">Связь</a>
+<a href="СИНГУЛЯР_23_КРУГ.html">Круг</a>
+<a href="СИНГУЛЯР_24_ПОЧТА.html">Почта</a>
+<a href="СИНГУЛЯР_25_КОШЕЛЁК.html">Кошелёк</a>
+<a href="СИНГУЛЯР_26_ЛИНИЯ.html">Линия</a>
+<a href="СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html">Единое окно коммуникации</a>
+<a href="СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html">Связь человека</a>
+<a href="СИНГУЛЯР_54_ПИР.html">Пир</a>
+</div>
+<h3>ОСНОВА · СПРАВКА · ДОПОЛНИТЕЛЬНЫЕ РАЗДЕЛЫ</h3><div class="nfn-grid">
+<a href="СИНГУЛЯР_27_ФУНДАМЕНТ.html">Фундамент</a>
+<a href="СИНГУЛЯР_28_УЗЕЛ.html">Узел</a>
+<a href="СИНГУЛЯР_29_СВОБОДА.html">Свобода</a>
+<a href="СИНГУЛЯР_30_ТКАНЬ.html">Ткань</a>
+<a href="СИНГУЛЯР_35_ВОПРОСЫ.html">Вопросы и помощь</a>
+<a href="СИНГУЛЯР_37_О_ДОМЕ.html">О доме</a>
+</div>
+</div></aside>
+<script>
+/* Полная карта навигации: делегированные переходы и доступное закрытие. */
+(function(){
+const panel=document.getElementById('neonFullNav'),open=document.getElementById('neonFullNavOpen'),close=document.getElementById('neonFullNavClose');
+if(!panel||!open||!close)return;
+let previous=null;
+function show(){previous=document.activeElement;panel.classList.add('open');panel.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';close.focus()}
+function hide(){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');document.body.style.overflow='';if(previous&&previous.focus)previous.focus()}
+open.addEventListener('click',show);close.addEventListener('click',hide);
+panel.addEventListener('click',e=>{if(e.target===panel)hide();const a=e.target.closest('[data-nfn-local]');if(a){e.preventDefault();hide();const target=document.getElementById(a.dataset.nfnLocal);if(target){target.scrollIntoView({behavior:'smooth',block:'center'});target.focus?.({preventScroll:true})}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.contains('open'))hide()});
 })();
 </script>
 </body>
