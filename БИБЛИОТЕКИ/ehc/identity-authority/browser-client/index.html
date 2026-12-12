@@ -13,10 +13,8 @@
 <label>Device ID <input name="deviceId" required value="device:browser-1"></label>
 <label>Device key ID <input name="keyId" required placeholder="device-key-01"></label>
 </fieldset>
-<fieldset><legend>Действие, подтверждаемое человеком</legend>
-<label>Plan digest (sha256:… ) <input name="planDigest" required pattern="sha256:[0-9a-f]{64}" placeholder="sha256:…"></label>
+<fieldset><legend>Согласие и параметры TTS</legend>
 <label>Получатель <input name="recipientId" required></label>
-<label>Цель <input name="purpose" required value="speech-output"></label>
 <label>Язык TTS <input name="language" required value="ru-RU"></label>
 <label>Voice URI (необязательно) <input name="voiceURI" placeholder="URI голоса из браузера"></label>
 <label>Текст сообщения <textarea name="text" required maxlength="12000" rows="5" style="box-sizing:border-box;width:100%;padding:.65rem"></textarea></label>
