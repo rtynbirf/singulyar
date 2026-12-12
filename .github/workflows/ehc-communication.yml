@@ -117,6 +117,13 @@ jobs:
           export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
           echo "PULSE_SERVER=$PULSE_SERVER" >> "$GITHUB_ENV"
           speech-dispatcher --run-daemon
+          ldconfig -p | grep -q 'libspeechd.so.2'
+          SPD_MODULES="$(spd-say --list-output-modules)"
+          SPD_VOICES="$(spd-say --list-synthesis-voices)"
+          printf 'Speech Dispatcher output modules:\n%s\n' "$SPD_MODULES"
+          printf 'Speech Dispatcher synthesis voices:\n%s\n' "$SPD_VOICES"
+          test -n "$SPD_MODULES"
+          test -n "$SPD_VOICES"
           timeout 10s spd-say --wait "EHC browser speech acceptance test" || echo "speech-dispatcher audio probe unavailable or timed out; browser test remains authoritative"
           diagnose_ehc_stack() {
             status=$?
