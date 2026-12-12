@@ -92,15 +92,31 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
       state.events.push(event); await persist(path,state); return record;
     });
   }
-  async function authorizeAndRun(query, sideEffect) {
+  async function authorizeAndRunMany(queries, sideEffect) {
+    if(!Array.isArray(queries)||!queries.length) throw new TypeError('at least one exact consent query required');
     if(typeof sideEffect!=='function') throw new TypeError('sideEffect callback required');
     return withLock(path,async()=>{
-      const active=await get(query.subjectId,query.recipientId,query.purpose,query.resource,query.scopes);
-      if(!active.length) throw new Error('EHC_CONSENT_REQUIRED');
-      // Keep the same inter-process lock through the side effect: revoke() cannot
-      // commit between the final consent read and this protected operation.
-      return sideEffect(Object.freeze({consentIds:active.map(x=>x.consentId),versions:active.map(x=>x.version)}));
+      const state=await readState(path), latest=new Map();
+      for(const event of state.events) if(event.type==='consent_record') {
+        const old=latest.get(event.record.consentId);
+        if(!old||event.record.version>old.version) latest.set(event.record.consentId,event.record);
+      }
+      const evidence=[];
+      for(const query of queries) {
+        if(![query.subjectId,query.recipientId,query.purpose,query.resource].every(x=>typeof x==='string'&&x)||
+           !Array.isArray(query.scopes)||!query.scopes.length) throw new TypeError('exact consent query required');
+        const active=[...latest.values()].filter(r=>r.subjectId===query.subjectId&&r.recipientId===query.recipientId&&
+          r.purpose===query.purpose&&r.resource===query.resource&&query.scopes.every(s=>r.scopes.includes(s))&&
+          r.decision==='granted'&&(!r.expiresAt||Date.parse(r.expiresAt)>clock()));
+        if(!active.length) throw new Error('EHC_CONSENT_REQUIRED');
+        evidence.push(...active.map(x=>({consentId:x.consentId,version:x.version,subjectId:x.subjectId,recipientId:x.recipientId,purpose:x.purpose,resource:x.resource,scopes:[...x.scopes]})));
+      }
+      // One lock covers every party/scope and the protected side effect.
+      return sideEffect(Object.freeze({records:Object.freeze(evidence),consentIds:Object.freeze(evidence.map(x=>x.consentId)),versions:Object.freeze(evidence.map(x=>x.version))}));
     });
+  }
+  async function authorizeAndRun(query, sideEffect) {
+    return authorizeAndRunMany([query],sideEffect);
   }
   async function revoke(consentId,expectedVersion,humanActionProof) {
     const proof=await verifyHumanAction(humanActionProof,{purpose:'consent-revoke',consentId});
@@ -119,5 +135,5 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
       state.events.push(event); await persist(path,state); return record;
     });
   }
-  return Object.freeze({get,grant,revoke,authorizeAndRun,verifyJournal:()=>readState(path)});
+  return Object.freeze({get,grant,revoke,authorizeAndRun,authorizeAndRunMany,verifyJournal:()=>readState(path)});
 }
