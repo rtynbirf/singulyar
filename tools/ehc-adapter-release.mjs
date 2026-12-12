@@ -1,7 +1,7 @@
 import {
-  createHash, generateKeyPairSync, sign as signBytes
+  createHash, generateKeyPairSync, randomUUID, sign as signBytes
 } from 'node:crypto';
-import {mkdir,open,readFile,rename,chmod,lstat} from 'node:fs/promises';
+import {mkdir,open,readFile,rename,chmod,lstat,rm} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 
 const canonical=value=>{
@@ -35,6 +35,12 @@ function signCanonical(payload,privateKey){
  */
 export async function initializeEhcReleaseAuthority({directory,rootKeyId='ehc-adapter-root-1',revocationKeyId='ehc-revocation-root-1'}={}){
   if(typeof directory!=='string'||!directory||!safeId(rootKeyId)||!safeId(revocationKeyId))throw new TypeError('directory and safe authority key IDs required');
+  await mkdir(directory,{recursive:true,mode:0o700});
+  await chmod(directory,0o700);
+  for(const name of ['root-private.pem','revocation-private.pem','trust-anchors.json','revocation-public.pem','revocation-authority.json']){
+    try{await lstat(join(directory,name));throw new Error('EHC_RELEASE_AUTHORITY_ALREADY_INITIALIZED');}
+    catch(error){if(error.code!=='ENOENT')throw error;}
+  }
   const root=generateKeyPairSync('ed25519'),revocation=generateKeyPairSync('ed25519');
   const rootPrivate=root.privateKey.export({type:'pkcs8',format:'pem'});
   const rootPublic=root.publicKey.export({type:'spki',format:'pem'});
@@ -83,14 +89,18 @@ export async function issueAdapterRelease({
   const manifestBytes=Buffer.from(JSON.stringify(manifestObject,null,2)+'\n');
   const signature={keyId,algorithm:'Ed25519',value:b64(signBytes(null,manifestBytes,leafPrivate))};
   const target=join(outputDirectory,manifest.adapterId);
+  const staging=target+'.staging-'+randomUUID();
   await mkdir(outputDirectory,{recursive:true,mode:0o755});
   try { await lstat(target); throw new Error('EHC_RELEASE_IMMUTABLE_TARGET_EXISTS'); }
   catch(error) { if(error.code!=='ENOENT') throw error; }
-  await mkdir(target,{recursive:false,mode:0o755});
-  await writeAtomic(join(target,'manifest.json'),manifestBytes,0o644);
-  await writeAtomic(join(target,'manifest.signature.json'),JSON.stringify(signature,null,2)+'\n',0o644);
-  await writeAtomic(join(target,'certificate-chain.json'),JSON.stringify([certificate],null,2)+'\n',0o644);
-  await writeAtomic(join(target,'revocation-snapshot.json'),JSON.stringify(revocationSnapshot,null,2)+'\n',0o644);
+  await mkdir(staging,{recursive:false,mode:0o755});
+  try {
+    await writeAtomic(join(staging,'manifest.json'),manifestBytes,0o644);
+    await writeAtomic(join(staging,'manifest.signature.json'),JSON.stringify(signature,null,2)+'\\n',0o644);
+    await writeAtomic(join(staging,'certificate-chain.json'),JSON.stringify([certificate],null,2)+'\\n',0o644);
+    await writeAtomic(join(staging,'revocation-snapshot.json'),JSON.stringify(revocationSnapshot,null,2)+'\\n',0o644);
+    await rename(staging,target);
+  } catch(error) { await rm(staging,{recursive:true,force:true}); throw error; }
   // The ephemeral adapter signing private key is deliberately not written to disk.
   return {adapterId:manifest.adapterId,adapterVersion:manifest.adapterVersion,publisherId:manifest.publisherId,
     manifestDigest:sha256(manifestBytes),keyId,certificateExpiresAt:notAfter,revocationEpoch,
