@@ -1243,7 +1243,7 @@ const PREF_KEY='ladom.neon.access.v1';
 let prefs={contrast:false,large:false,speak:false,vibe:false};
 try{const saved=JSON.parse(localStorage.getItem(PREF_KEY)||'{}');if(saved&&typeof saved==='object')prefs=Object.assign(prefs,saved)}catch(e){}
 function savePrefs(){try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs))}catch(e){}}
-function toggle(id,fn,key){const b=$(id);if(!b)return;const initial=!!prefs[key];b.setAttribute('aria-pressed',String(initial));fn(initial);b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));prefs[key]=on;savePrefs();fn(on)})}
+function toggle(id,fn,key){const b=$(id);if(!b)return;const initial=!!prefs[key];b.setAttribute('aria-pressed',String(initial));fn(initial);b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));if(key){prefs[key]=on;savePrefs()}fn(on)})}
 toggle('neonContrastToggle',on=>document.body.classList.toggle('neon-access-high',on),'contrast');
 toggle('neonLargeToggle',on=>document.body.classList.toggle('neon-access-large',on),'large');
 let speak=false,lastText='';
