@@ -729,7 +729,7 @@ class SUCPClient {
   }
   receiptLabel(state,mine){
     const labels={
-      SENT:"SENT · отправлено с устройства; ожидается подтверждение получателя",
+      SENT:"SENT · зафиксировано в исходящей очереди; ожидается подтверждение устройства получателя",
       RECEIVED:"RECEIVED · зашифровано, проверено и сохранено на устройстве получателя",
       UNDERSTOOD:mine?"UNDERSTOOD · получатель явно подтвердил понимание":"UNDERSTOOD · вы явно подтвердили понимание",
       PENDING_SEND:"Ожидает отправки",
@@ -764,12 +764,11 @@ class SUCPClient {
     const message={text,from:"Вы",toDevice:peer.device,toName:peer.name,at:meta.created_at,id:envelope.event_id,state:"PENDING_SEND"};
     await this.vault.put("message:"+envelope.event_id,message);
     await this.vault.put("outbox:"+envelope.event_id,{envelope,queuedAt:Date.now(),kind:"message"});
-    this.renderMessage("Вы",text,true,envelope.event_id,"PENDING_SEND",peer);
-    const via=this.transmitEnvelope(envelope,peer);
     message.state="SENT";
     await this.vault.put("message:"+envelope.event_id,message);
-    this.updateMessageStatus(envelope.event_id,"SENT",peer);
-    if(via==="relay")this.status("SENT · сообщение передано Relay; ожидается RECEIVED от устройства");else this.status("SENT · сообщение передано P2P и Relay; ожидается RECEIVED от устройства");
+    this.renderMessage("Вы",text,true,envelope.event_id,"SENT",peer);
+    const via=this.transmitEnvelope(envelope,peer);
+    if(via==="relay")this.status("SENT · зафиксировано в исходящей очереди и передано Relay; ожидается RECEIVED");else this.status("SENT · зафиксировано в исходящей очереди, передано P2P и Relay; ожидается RECEIVED");
     $("sucpText").value="";
   }
   async restore(){
