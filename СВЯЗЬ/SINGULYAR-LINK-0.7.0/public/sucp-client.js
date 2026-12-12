@@ -272,10 +272,10 @@ class SUCPClient {
         else if(payload.state==="UNDERSTOOD"&&current==="RECEIVED")original.state="UNDERSTOOD";
         else if(payload.state===current||(payload.state==="RECEIVED"&&current==="UNDERSTOOD")){/* idempotent duplicate; never downgrade */}
         else throw new Error("Нарушен порядок SENT → RECEIVED → UNDERSTOOD");
-        this.outgoingStateCache.set(payload.messageId,original.state);
-        await this.vault.put("message:"+payload.messageId,original);
         if(witnessEvent)await this.vault.put("sng-receipt-event:"+payload.messageId+":"+payload.state,witnessEvent);
         else await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
+        this.outgoingStateCache.set(payload.messageId,original.state);
+        await this.vault.put("message:"+payload.messageId,original);
         const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
         if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
         this.seenEvents.add(envelope.event_id);
