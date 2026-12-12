@@ -36,7 +36,7 @@ export function createEhcBrowserExecutionGateway({identityProvider,consentAuthor
     const input=await readBody(req,Math.max(maxTextLength*3,32768));
     const {plan,proof}=input;
     if(!plan||plan.protocol!=='EHC-BROWSER-TTS-PLAN/1.0'||!validString(plan.actorId,160)||!validString(plan.deviceId,160)||
-       !validString(plan.recipientId,160)||!validString(plan.text,maxTextLength)||!validString(plan.language,64)||
+       !validString(plan.recipientId,160)||!validString(plan.requestId,160)||!validString(plan.text,maxTextLength)||!validString(plan.language,64)||
        !validString(plan.purpose,128)||plan.purpose!=='speech-output'||!Array.isArray(plan.scopes)||
        plan.scopes.length!==1||plan.scopes[0]!=='speech'||plan.rate!==1||plan.pitch!==1||plan.volume!==1||
        (plan.voiceURI!==null&&!validString(plan.voiceURI,512))){send(res,400,{error:'EHC_TTS_PLAN_INVALID'});return;}
@@ -46,16 +46,16 @@ export function createEhcBrowserExecutionGateway({identityProvider,consentAuthor
        !Array.isArray(proof.scopes)||proof.scopes.length!==1||proof.scopes[0]!=='speech'){
       send(res,403,{error:'EHC_HUMAN_ACTION_PLAN_BINDING_MISMATCH'});return;
     }
-    const resource='ehc-plan:'+planDigest,expiresAt=new Date(clock()+permitTtlMs).toISOString();
+    const resource='ehc-plan:'+planDigest,permitExpiresAt=new Date(clock()+permitTtlMs).toISOString();
     const consent=await consentAuthority.grant({humanActionProof:proof,subjectId:plan.actorId,subjectDeviceId:plan.deviceId,
-      recipientId:plan.recipientId,purpose:plan.purpose,resource,planDigest,scopes:plan.scopes,expiresAt});
+      recipientId:plan.recipientId,purpose:plan.purpose,resource,planDigest,scopes:plan.scopes,expiresAt:null});
     const query={subjectId:plan.actorId,recipientId:plan.recipientId,purpose:plan.purpose,resource,scopes:plan.scopes};
     const authorization=await consentAuthority.authorizeAndRun(query,async evidence=>{
       const executionId='ehc-exec:'+randomUUID(),permit=randomBytes(32).toString('base64url'),issuedAt=new Date(clock()).toISOString();
       await append(journalPath,{type:'browser_tts_authorized',executionId,permitHash:createHash('sha256').update(permit).digest('hex'),
         planDigest,actorId:plan.actorId,deviceId:plan.deviceId,recipientId:plan.recipientId,purpose:plan.purpose,
-        consentIds:evidence.consentIds,consentVersions:evidence.versions,issuedAt,expiresAt});
-      return {executionId,permit,planDigest,issuedAt,expiresAt,consentEvidence:evidence.records};
+        consentIds:evidence.consentIds,consentVersions:evidence.versions,issuedAt,expiresAt:permitExpiresAt});
+      return {executionId,permit,planDigest,issuedAt,expiresAt:permitExpiresAt,consentEvidence:evidence.records};
     });
     send(res,200,{protocol:'EHC-BROWSER-TTS-AUTHORIZATION/1.0',status:'AUTHORIZED',authorization,
       consent:{consentId:consent.consentId,version:consent.version,decision:consent.decision},
