@@ -46,8 +46,9 @@ class LocalVault {
   async acceptInbox(envelope, message) {
     if (!this.db) throw new Error("Persistent SUCP inbox requires IndexedDB");
     const replayKey="replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence].join(":");
-    const inboxKey="inbox:"+envelope.event_id;
-    const messageKey="message:"+envelope.event_id;
+    const logicalId=envelope.logical_message_id||envelope.event_id;
+    const inboxKey="inbox:"+logicalId;
+    const messageKey="message:"+logicalId;
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
       const inboxReq=store.get(inboxKey),replayReq=store.get(replayKey);
@@ -203,20 +204,21 @@ class SUCPClient {
   }
   async receive(envelope,cursor){
     if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return false;
-    const messageKey="message:"+envelope.event_id;
+    const logicalId=envelope.logical_message_id||envelope.event_id;
+    const messageKey="message:"+logicalId;
     if(envelope.event_type==="message"){
       const prior=await this.vault.get(messageKey);
       if(prior){
         const peer=this.peers.get(envelope.sender_device);
         if(peer?.verified){
-          await this.queueReceipt(peer,envelope.event_id,"RECEIVED");
+          await this.queueReceipt(peer,logicalId,"RECEIVED");
           await this.flushPendingReceipts(peer).catch(error=>this.status("Квитанция ожидает соединения: "+error.message));
         }
         this.cursor=Math.max(this.cursor,cursor||0);
         await this.vault.put("cursor:"+this.conversationId,this.cursor);
         return true;
       }
-    }else if(this.seenEvents.has(envelope.event_id)||await this.vault.get("inbox:"+envelope.event_id)){
+    }else if(this.seenEvents.has(envelope.event_id)||await this.vault.get("inbox:"+(envelope.logical_message_id||envelope.event_id))){
       return true;
     }
     if(envelope.event_type==="key-package"){
@@ -282,8 +284,12 @@ class SUCPClient {
           // A verified peer receipt proves durable inbox acceptance or the
           // later explicit understanding action; retire the logical message.
           if(payload.state==="RECEIVED"||payload.state==="UNDERSTOOD"){
-            const queued=await this.vault.get("outbox:"+payload.messageId);
-            if(queued?.kind==="message")await this.vault.delete("outbox:"+payload.messageId);
+            const queued=await this.vault.getAll("outbox:");
+            for(const item of queued){
+              if(item.kind==="message"&&item.logical?.logicalId===payload.messageId){
+                await this.vault.delete("outbox:"+(item.outboxId||item.envelope?.event_id));
+              }
+            }
           }
           const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
           if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
@@ -305,7 +311,7 @@ class SUCPClient {
       }else{
         throw new Error("Статический ECDH envelope запрещён: требуется SUCP session");
       }
-      const message={text,from:peer.name,fromDevice:peer.device,at:envelope.created_at||Date.now(),id:envelope.event_id,state:"RECEIVED"};
+      const message={text,from:peer.name,fromDevice:peer.device,at:envelope.created_at||Date.now(),id:logicalId,state:"RECEIVED"};
       const accepted=await this.vault.acceptInbox(envelope,message);
       if(accepted==="replay")throw new Error("Persistent SUCP replay rejected");
       this.seenEvents.add(envelope.event_id);
@@ -313,10 +319,10 @@ class SUCPClient {
       try{await this.vault.put("cursor:"+this.conversationId,this.cursor);}
       catch(error){this.status("Inbox durable; cursor checkpoint deferred: "+error.message);}
       if(accepted==="accepted"){
-        try{this.renderMessage(peer.name,text,false,envelope.event_id,"RECEIVED",peer);}
+        try{this.renderMessage(peer.name,text,false,logicalId,"RECEIVED",peer);}
         catch(error){this.status("Inbox durable; message render deferred: "+error.message);}
       }
-      await this.queueReceipt(peer,envelope.event_id,"RECEIVED");
+      await this.queueReceipt(peer,logicalId,"RECEIVED");
       await this.flushPendingReceipts(peer).catch(error=>this.status("Сообщение сохранено; квитанция ожидает соединения: "+error.message));
       return accepted==="accepted"||accepted==="duplicate";
     }catch(error){this.status("Не удалось расшифровать или сохранить: "+error.message);return false;}
@@ -377,16 +383,21 @@ class SUCPClient {
           this.status("Исходящая запись "+(envelope?.event_id||"без ID")+" требует ручного восстановления: логическое содержимое не сохранено");
           continue;
         }
+        const previousEventId=envelope?.event_id||item.outboxId;
+        const metadata={...item.logical.metadata,event_id:"evt_"+randomId(20)};
         if(item.kind==="message"&&typeof item.logical.text==="string"){
-          envelope=await encryptSessionRecord(session,item.logical.metadata,item.logical.text);
+          metadata.logical_message_id=item.logical.logicalId||metadata.logical_message_id||previousEventId;
+          envelope=await encryptSessionRecord(session,metadata,item.logical.text);
         }else if(item.kind==="receipt"&&item.logical.receipt){
-          envelope=await encryptSessionRecord(session,item.logical.metadata,JSON.stringify(item.logical.receipt));
+          envelope=await encryptSessionRecord(session,metadata,JSON.stringify(item.logical.receipt));
         }else{
           this.status("Неизвестный формат логической записи исходящей очереди");
           continue;
         }
         item.envelope=envelope;
+        item.outboxId=envelope.event_id;
         item.reencryptedAt=Date.now();
+        if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete("outbox:"+previousEventId);
         await this.vault.put("outbox:"+envelope.event_id,item);
       }
       if(item.lastSentSessionId===session.sessionId)continue;
@@ -701,11 +712,11 @@ class SUCPClient {
           const accepted=await this.receive(packet.envelope,0);
           // The ACK boundary is the durable inbox record, not cursor/UI work
           // after commit. Verify the committed envelope identity before ACK.
-          const committed=accepted ? null : await this.vault.get("inbox:"+packet.envelope.event_id);
+          const logicalId=packet.envelope.logical_message_id||packet.envelope.event_id;
+          const committed=accepted ? null : await this.vault.get("inbox:"+logicalId);
           const durable=accepted || (
-            committed?.envelope?.event_id===packet.envelope.event_id &&
-            committed?.envelope?.session_id===packet.envelope.session_id &&
-            committed?.envelope?.sender_device===packet.envelope.sender_device
+            committed?.envelope?.sender_device===packet.envelope.sender_device &&
+            (committed?.envelope?.event_id===packet.envelope.event_id || committed?.envelope?.logical_message_id===logicalId)
           );
           if(durable && dc.readyState==="open"){
             this.sendP2PAck(dc,packet.envelope);
@@ -835,23 +846,25 @@ class SUCPClient {
     const peer=[...this.peers.values()].find(p=>p.verified);if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
     const meta={...this.baseMeta("message"),content_type:"text/plain; charset=utf-8",created_at:Date.now()};
     const session=this.sessions.get(peer.device);if(!session)throw new Error("Защищённая сессия ещё не установлена");
+    const logicalId=meta.event_id;
+    meta.logical_message_id=logicalId;
     const envelope=await encryptSessionRecord(session,meta,text);
-    const message={text,from:"Вы",toDevice:peer.device,toName:peer.name,at:meta.created_at,id:envelope.event_id,state:"PENDING_SEND"};
-    await this.vault.put("message:"+envelope.event_id,message);
+    const message={text,from:"Вы",toDevice:peer.device,toName:peer.name,at:meta.created_at,id:logicalId,state:"PENDING_SEND"};
+    await this.vault.put("message:"+logicalId,message);
     await this.vault.put("outbox:"+envelope.event_id,{
-      envelope,queuedAt:Date.now(),kind:"message",peerDevice:peer.device,
-      logical:{text,metadata:meta}
+      envelope,outboxId:envelope.event_id,queuedAt:Date.now(),kind:"message",peerDevice:peer.device,
+      logical:{text,metadata:meta,logicalId}
     });
-    this.renderMessage("Вы",text,true,envelope.event_id,"PENDING_SEND",peer);
-    this.outgoingStateCache.set(envelope.event_id,"SENT");
+    this.renderMessage("Вы",text,true,logicalId,"PENDING_SEND",peer);
+    this.outgoingStateCache.set(logicalId,"SENT");
     let via;
     try{via=this.transmitEnvelope(envelope,peer);}
-    catch(error){this.outgoingStateCache.delete(envelope.event_id);throw error;}
-    if(this.outgoingStateCache.get(envelope.event_id)==="SENT"){
+    catch(error){this.outgoingStateCache.delete(logicalId);throw error;}
+    if(this.outgoingStateCache.get(logicalId)==="SENT"){
       message.state="SENT";
-      await this.vault.put("message:"+envelope.event_id,message);
+      await this.vault.put("message:"+logicalId,message);
     }
-    this.updateMessageStatus(envelope.event_id,this.outgoingStateCache.get(envelope.event_id)||"SENT",peer);
+    this.updateMessageStatus(logicalId,this.outgoingStateCache.get(logicalId)||"SENT",peer);
     if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
     $("sucpText").value="";
   }
