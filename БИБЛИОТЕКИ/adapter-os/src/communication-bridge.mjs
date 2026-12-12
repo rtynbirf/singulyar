@@ -35,11 +35,17 @@ function readStatus(adapter) {
   }
 }
 
-export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTrustProvider,resolveAdapterTrustEvidence,resolveAdapterPolicy,consentAuthority}={}) {
+export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTrustProvider,adapterManifestStore,resolveAdapterTrustEvidence,resolveAdapterPolicy,consentAuthority}={}) {
   if (!registry || typeof registry.get !== 'function') throw new TypeError('AdapterRegistry с методом get обязателен');
   if (typeof verifyAdapterTrust !== 'function' && !adapterTrustProvider) throw new TypeError('verifyAdapterTrust или adapterTrustProvider обязателен');
+  if(adapterManifestStore){
+    if(typeof adapterManifestStore.resolveTrustEvidence!=='function'||typeof adapterManifestStore.resolvePolicy!=='function')
+      throw new TypeError('adapterManifestStore must expose resolveTrustEvidence and resolvePolicy');
+    resolveAdapterTrustEvidence ||= adapterManifestStore.resolveTrustEvidence;
+    resolveAdapterPolicy ||= adapterManifestStore.resolvePolicy;
+  }
   if (adapterTrustProvider && (typeof adapterTrustProvider.verify!=='function'||typeof resolveAdapterTrustEvidence!=='function'||typeof resolveAdapterPolicy!=='function'))
-    throw new TypeError('adapterTrustProvider требует resolveAdapterTrustEvidence и digest-bound resolveAdapterPolicy');
+    throw new TypeError('adapterTrustProvider requires a manifest store or explicit evidence/policy resolvers');
   if (consentAuthority && (typeof consentAuthority.get!=='function'||typeof consentAuthority.authorizeAndRunMany!=='function'))
     throw new TypeError('consentAuthority должен предоставлять get и authorizeAndRunMany');
 
