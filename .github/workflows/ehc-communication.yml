@@ -8,7 +8,8 @@ on:
       - 'schemas/**'
       - 'ИНСТРУМЕНТЫ/test_s31_маршруты.mjs'
       - 'ИНСТРУМЕНТЫ/test_s31_schemas.mjs'
-      - 'ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs'
+      - 'ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs'
+      - 'ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs'
       - 'docs/EHC_SNG_INTEGRATION.md'
       - '.github/workflows/ehc-communication.yml'
   workflow_dispatch:
