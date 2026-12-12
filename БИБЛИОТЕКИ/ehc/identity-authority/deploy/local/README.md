@@ -28,7 +28,7 @@ Edit `.env`: paste the complete PEM contents into the corresponding variables, p
 docker compose up --build -d
 ```
 
-Caddy creates a local internal CA and certificates for `*.ehc.localhost`. Install/trust Caddy's local root CA in the test machine/browser using the official Caddy local-CA instructions, then open `https://client.ehc.localhost`. Do not disable browser certificate verification. The local CA private key is in the `caddy-data` volume.
+Caddy creates a local internal CA and certificates for `*.ehc.localhost`. Export its public root certificate from the container with `docker compose cp edge:/data/caddy/pki/authorities/local/root.crt ./caddy-local-root.crt`, then install/trust that certificate in the test machine/browser using the operating system's certificate trust UI. Do not disable browser certificate verification. The root private key remains inside the `caddy-data` volume; do not export it. Open `https://client.ehc.localhost`.
 
 Health checks:
 
@@ -38,7 +38,7 @@ curl --cacert /path/to/caddy-local-root.crt https://identity.ehc.localhost/healt
 
 ## 3. Enroll a physical test device
 
-Provision a fresh Ed25519 device key on the test device. Keep its private key non-extractable in the browser's IndexedDB key vault; export only its public SPKI PEM. From the host, use the local enrollment token to call the Identity Authority enrollment endpoint. The exact JSON schema and browser vault record are documented in the browser-client README. Never copy the enrollment token into browser storage or client assets.
+Provision a fresh Ed25519 device key on the test device. Keep its private key non-extractable in the browser's IndexedDB key vault; export only its public SPKI PEM. From the host, use the local enrollment token to call the Identity Authority enrollment endpoint. The browser form's Identity endpoint is `https://identity.ehc.localhost`; its Gateway endpoint is `https://gateway.ehc.localhost`. Use the exact actor ID, device ID, key ID and recipient ID used during enrollment. The browser vault record is the non-extractable Ed25519 `CryptoKey` stored in IndexedDB database `ehc-device-key-vault`, object store `keys`, under the key ID. The operator enrollment request is `POST /v1/device-credentials/enroll` with JSON `{actorId,deviceId,keyId,publicKeyPem}` and `Authorization: Bearer <EHC_ENROLLMENT_TOKEN>`. Never copy the enrollment token into browser storage or client assets.
 
 ## 4. Acceptance and persistence checks
 
