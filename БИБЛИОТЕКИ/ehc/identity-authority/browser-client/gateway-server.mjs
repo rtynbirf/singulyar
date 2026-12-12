@@ -31,5 +31,12 @@ const gateway=createEhcBrowserExecutionGateway({
  identityProvider,consentAuthority,journalPath:process.env.EHC_EXECUTION_JOURNAL_PATH,allowedOrigins
 });
 const port=Number(process.env.PORT||8081);
-const server=createServer((req,res)=>gateway.handle(req,res));
+const server=createServer((req,res)=>{
+ if(req.method==='GET'&&new URL(req.url,'http://localhost').pathname==='/health'){
+  res.writeHead(200,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
+  res.end(JSON.stringify({status:'ok',protocol:'EHC-EXECUTION-GATEWAY/1.0',storage:'persistent-journals-required'}));
+  return;
+ }
+ gateway.handle(req,res);
+});
 server.listen(port,'0.0.0.0',()=>process.stdout.write('EHC browser execution gateway listening on '+port+'\n'));
