@@ -9,11 +9,6 @@ import {создатьСвидетельствоКоммуникации, доб
 const now = '2026-12-12T09:00:00.000Z';
 const later = '2026-12-12T09:05:00.000Z';
 const sha256 = value => 'sha256:' + createHash('sha256').update(value, 'utf8').digest('hex');
-const canonical = value => {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
-};
 
 test('EHC executable vertical slice: SNG-MSG → route plan → human action + consent → verified delivery receipt', async () => {
   // Deterministic fixtures only. These providers are explicit test doubles, not production authorities.
