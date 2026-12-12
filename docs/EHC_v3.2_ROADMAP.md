@@ -2,6 +2,8 @@
 
 **Статус:** рабочая декомпозиция; ни одна волна не считается завершённой только по наличию документа или PR.  
 **Связанное ТЗ:** [EHC_v3.2_TZ.md](./EHC_v3.2_TZ.md).  
+**Фактическая ревизия:** [EHC-000 audit](./EHC_v3.2_AUDIT_000.md).  
+**Архитектурные решения:** [ADR-001](./adr/ADR-EHC-001-canonical-boundaries.md), [ADR-002](./adr/ADR-EHC-002-consent-identity-trust.md), [ADR-003](./adr/ADR-EHC-003-branch-integration-evidence.md).  
 **Стартовая реализация:** [PR #221](https://github.com/rtynbirf/singulyar/pull/221), ветка `feat/ehc-sng-orchestration-v0.1` — ограниченный слой планирования/свидетельств и мост Adapter OS, не полная система.
 
 ## 0. Принцип исполнения
@@ -181,17 +183,17 @@ migration_rollback:
 | Компонент | Статус | Что доказано / чего не хватает |
 |---|---|---|
 | SNG-MSG/1 | IMPLEMENTED (существующий канон) | Есть смысловой конверт; интеграционные тесты EHC должны проверить границы |
-| EHC planner/route authorization | IMPLEMENTED в PR #221, не считать слитым | Локальные тесты и schema; проверить актуальный CI/head |
-| Adapter OS communication bridge | IMPLEMENTED в PR #221, не считать слитым | Снимок реестра и локальный ·51; не криптографический trust-chain |
-| Receipt state machine | IMPLEMENTED в PR #221, не считать сквозным | Эфемерная runtime-проверка; нет durable verifier/re-hydration |
-| Consent durable provider | BLOCKED / не реализован в этом срезе | Нужен ·53 provider, durable audit, revoke race |
-| Identity/human-action verifier | BLOCKED / внешний контракт | Нужен связанный с ·19/Gate 2 proof |
+| EHC planner/route authorization | IMPLEMENTED в PR #221, не в main | 24/24 contract tests; exact-head protocol-verify, zizmor, летопись-страж и CodeQL — PASS; PR Draft, не E2E |
+| Adapter OS communication bridge | IMPLEMENTED в PR #221, не в main | Использует существующий AdapterRegistry из `src/core.mjs`; локальный prototype only, trust callback внешний |
+| Receipt state machine | IMPLEMENTED в PR #221, не в main | Runtime model; не подключена к реальному SUCP delivery evidence и не durable |
+| Consent durable provider | BLOCKED / provider не найден в проверенном main | Нужны owner/API/schema, durable audit и revoke-vs-execute; ·53 не считать consent store |
+| Identity/human-action verifier | PR-ONLY / BLOCKED для EHC execute | Gate 2 PR #174 не слит; нужен отдельный plan-bound human-action proof; browser gesture не identity |
 | Signed adapter manifests + chain | BLOCKED / внешний trust provider | Нужны подписи, root, expiry, rollback и revocation |
-| E2EE/key lifecycle | BLOCKED / SUCP workstream | Не реализовывать параллельно; интегрировать подтверждённый SUCP |
+| E2EE/key lifecycle | EXPERIMENTAL на main; расширения PR-ONLY | Main SUCP implementation status перечисляет forward-secrecy/ratchet/revocation/recovery gaps; PR #175/#202 не слиты |
 | Real two-client delivery | BLOCKED | Локальные TTS/vibration не являются доставкой |
 | Durable mailbox/replay | BLOCKED / SUCP workstream | Проверить #219 и интегрировать существующий mailbox |
-| Fidelity evaluator | BLOCKED | Пока только NOT_ASSESSED и declared losses |
-| stop-and-delete-derived | BLOCKED | Нужны provenance graph и deletion coordinator |
+| Fidelity evaluator | BLOCKED / comparator PR-only | PR #119 compares supplied annotations; no automatic proposition extraction or validated human-reviewed corpus |
+| stop-and-delete-derived | BLOCKED | Нужны provenance graph и deletion coordinator; implementation не найден в проверенном срезе |
 | Independent security audit | BLOCKED | Не заявлять production-ready |
 
 Статусы этой таблицы нужно обновлять по фактическому main/PR состоянию. Если другой PR уже реализовал пункт, укажи его SHA, тесты и границы вместо повторной разработки.
@@ -219,3 +221,26 @@ migration_rollback:
 - [ ] Все заявления о стандартах/соответствии подтверждены конкретным аудитом/сертификацией.
 
 **Никакой процент готовности не рассчитывается по числу закрытых карточек.** Релиз определяется прохождением контрольных ворот, а не суммой галочек.
+
+
+## 9. Результат EHC-000 и уточнение зависимостей (2026-12-12)
+
+Актуальная ревизия и архитектурные решения записаны отдельно:
+- [EHC-000 source audit](./EHC_v3.2_AUDIT_000.md)
+- [ADR-001 canonical boundaries](./adr/ADR-EHC-001-canonical-boundaries.md)
+- [ADR-002 consent/identity/trust](./adr/ADR-EHC-002-consent-identity-trust.md)
+- [ADR-003 branch integration/evidence](./adr/ADR-EHC-003-branch-integration-evidence.md)
+
+**Проверенный baseline main:** `fd5c110b768761b0353b04c84451d3ea19fb1f7a`.
+
+**Ключевые корректировки:**
+- SNG-P2P transport in ТКАНЬ — локальный BroadcastChannel; межустройственная передача относится к LINK/SUCP.
+- AdapterRegistry уже находится в `БИБЛИОТЕКИ/adapter-os/src/core.mjs`; отдельный registry запрещён.
+- ·53 не является подтверждённым consent provider.
+- Identity proof, human-action proof и consent record — разные доказательства.
+- PR #221 exact-head checks: 24/24 EHC tests + protocol-verify + zizmor + летопись-страж + CodeQL — PASS; Draft, not merged.
+- PR #222: documentation PR based on #221; CodeQL ещё был in progress на snapshot, остальные наблюдаемые checks — PASS.
+- Существенные SUCP/identity/semantic branches diverged от main; сначала reconciliation/rebase, затем exact-head CI.
+
+**Открытие независимых потоков:** задачи EHC-110/120 (adapter trust/capability), EHC-140 (identity Gate 2 reconciliation), EHC-160/170 (consent authority design/race semantics), EHC-310/320/330 (SUCP executor/mailbox/replay reconciliation) могут исследоваться параллельно, но изменять общие контракты можно только после EHC-004. Любая реализация обязана работать на отдельной ветке от актуального main и иметь свой exact-head CI.
+
