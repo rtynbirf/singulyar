@@ -62,6 +62,7 @@ jobs:
           node --check БИБЛИОТЕКИ/ehc/providers/signed-http-identity-resolver.mjs
           node --check БИБЛИОТЕКИ/ehc/providers/signed-http-human-action-challenge-verifier.mjs
           node --check БИБЛИОТЕКИ/ehc/identity-authority/server.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/app.mjs
           node --check БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs
           node --check БИБЛИОТЕКИ/ehc/client/human-action-proof-client.mjs
           node --check БИБЛИОТЕКИ/ehc/client/webcrypto-device-signer.mjs
