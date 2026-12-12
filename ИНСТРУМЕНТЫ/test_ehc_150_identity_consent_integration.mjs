@@ -8,6 +8,7 @@ import {createIdentityProvider} from '../БИБЛИОТЕКИ/ehc/providers/iden
 import {createConsentAuthority} from '../БИБЛИОТЕКИ/ehc/providers/consent-authority.mjs';
 import {initializeEhcReleaseAuthority,issueAdapterRelease} from '../tools/ehc-adapter-release.mjs';
 import {createEhcProductionSecurityRuntime} from '../БИБЛИОТЕКИ/ehc/providers/production-runtime.mjs';
+import {createSignedHttpIdentityCredentialResolver} from '../БИБЛИОТЕКИ/ehc/providers/signed-http-identity-resolver.mjs';
 
 const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
 const b64=b=>Buffer.from(b).toString('base64');
@@ -50,13 +51,16 @@ test('production composition root loads signed adapter trust and wires IdentityP
  const authority=await initializeEhcReleaseAuthority({directory:authorityDirectory});
  await issueAdapterRelease({manifest:{adapterId:'output.tts',adapterVersion:'1.0.0',publisherId:'singulyar-adapter-publisher',languages:['en','ru'],loses:[],consent:[]},authorityDirectory,outputDirectory:storeDirectory});
  const keys=generateKeyPairSync('ed25519'),publicKeyPem=keys.publicKey.export({type:'spki',format:'pem'});
+ const identityIssuer=generateKeyPairSync('ed25519');
+ const deviceCredential={protocol:'EHC-DEVICE-CREDENTIAL/1.0',credentialId:'credential:bob:device-1',actorId:'person:bob',deviceId:'device:bob',keyId:'bob-key',publicKeyPem,status:'active',issuedAt:'2026-12-12T12:00:00.000Z',expiresAt:'2026-12-12T14:00:00.000Z'};
+ const credentialEnvelope={credential:deviceCredential,signature:{algorithm:'Ed25519',keyId:'identity-root-test',value:b64(sign(null,Buffer.from(canonical(deviceCredential)),identityIssuer.privateKey))}};
+ const identityResolveCredential=createSignedHttpIdentityCredentialResolver({endpoint:'https://identity.test/credentials/resolve',issuerKeyId:'identity-root-test',issuerPublicKeyPem:identityIssuer.publicKey.export({type:'spki',format:'pem'}),clock:()=>Date.parse('2026-12-12T13:00:00.000Z'),fetchImpl:async()=>new Response(JSON.stringify(credentialEnvelope),{status:200,headers:{'content-type':'application/json'}})});
  const runtime=await createEhcProductionSecurityRuntime({
   manifestDirectory:storeDirectory,trustAnchorsPath:authority.trustAnchorsPath,
   revocationPublicKeyPath:authority.revocationPublicKeyPath,revocationStatePath:join(dir,'runtime','revocations.json'),
   identityReplayDirectory:join(dir,'runtime','nonces'),consentJournalPath:join(dir,'runtime','consent.json'),
   clock:()=>Date.parse('2026-12-12T13:00:00.000Z'),
-  identityResolveCredential:async({actorId,deviceId})=>actorId==='person:bob'&&deviceId==='device:bob'
-   ?{actorId,deviceId,keyId:'bob-key',publicKeyPem,status:'active',issuerVerified:true}:null
+  identityResolveCredential
  });
  const trust=await runtime.adapterTrustProvider.verify({...await runtime.manifestStore.resolveTrustEvidence({id:'output.tts'},'output.tts'),adapterId:'output.tts'});
  assert.equal(trust.status,'verified');
