@@ -21,4 +21,4 @@ jobs:
       - name: Run EHC ↔ SNG contract tests
         run: |
           node --version
-          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs
+          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs
