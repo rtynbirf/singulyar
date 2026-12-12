@@ -74,8 +74,9 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
       scopes.every(s=>r.scopes.includes(s))&&r.decision==='granted'&&(!r.expiresAt||Date.parse(r.expiresAt)>clock()));
   }
   async function grant(input) {
-    const proof=await verifyHumanAction(input.humanActionProof,{actorId:input.subjectId,recipientId:input.recipientId,purpose:input.purpose,scopes:input.scopes});
+    const proof=await verifyHumanAction(input.humanActionProof,{actorId:input.subjectId,recipientId:input.recipientId,purpose:input.purpose,action:'grant_own_consent',scopes:input.scopes});
     if(!proof||proof.status!=='VALID') throw new Error('EHC_ACTION_INVALID');
+    if(input.subjectDeviceId&&proof.deviceId!==input.subjectDeviceId) throw new Error('EHC_ACTION_DEVICE_MISMATCH');
     return withLock(path,async()=>{
       const state=await readState(path), records=new Map();
       for(const e of state.events) if(e.type==='consent_record') records.set(e.record.consentId,e.record);
