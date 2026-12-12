@@ -1,6 +1,5 @@
 'use strict';
 const { chromium } = require('playwright');
-const { generateKeyPairSync } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
 const origin='https://client.ehc.localhost';
@@ -15,9 +14,6 @@ const check=(condition,label)=>{if(!condition)throw new Error('FAIL '+label);con
 if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
 
 (async()=>{
- const pair=generateKeyPairSync('ed25519');
- const privateDer=pair.privateKey.export({type:'pkcs8',format:'der'});
- const publicPem=pair.publicKey.export({type:'spki',format:'pem'});
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  try{
   const context=await browser.newContext();
@@ -25,17 +21,25 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
   const errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
   await page.goto(origin,{waitUntil:'networkidle'});
-  const enrollment=await page.evaluate(async({identity,actorId,deviceId,keyId,publicPem,token,privateDer})=>{
+  const enrollment=await page.evaluate(async({identity,actorId,deviceId,keyId,token})=>{
+   // Generate the device key inside Chromium. The private key is never exported
+   // or handed to the Node.js runner; IndexedDB stores the non-extractable CryptoKey.
+   const pair=await crypto.subtle.generateKey({name:'Ed25519'},false,['sign','verify']);
+   if(pair.privateKey.extractable!==false)throw new Error('DEVICE_PRIVATE_KEY_MUST_BE_NON_EXTRACTABLE');
+   const publicDer=new Uint8Array(await crypto.subtle.exportKey('spki',pair.publicKey));
+   let binary='';for(const byte of publicDer)binary+=String.fromCharCode(byte);
+   const publicPem='-----BEGIN PUBLIC KEY-----\n'+btoa(binary)+'\n-----END PUBLIC KEY-----';
    const response=await fetch(identity+'/v1/device-credentials/enroll',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({actorId,deviceId,keyId,publicKeyPem:publicPem})});
    const body=await response.json();
    if(!response.ok)throw new Error('ENROLL_'+response.status+': '+JSON.stringify(body));
-   const key=await crypto.subtle.importKey('pkcs8',new Uint8Array(privateDer),{name:'Ed25519'},false,['sign']);
    const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('ehc-device-key-vault',1);req.onupgradeneeded=()=>req.result.createObjectStore('keys');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
-   await new Promise((resolve,reject)=>{const tx=db.transaction('keys','readwrite');tx.objectStore('keys').put(key,keyId);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+   await new Promise((resolve,reject)=>{const tx=db.transaction('keys','readwrite');tx.objectStore('keys').put(pair.privateKey,keyId);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
    db.close();
-   return body;
-  },{identity,actorId,deviceId,keyId,publicPem,token:enrollmentToken,privateDer:Array.from(privateDer)});
-  check(enrollment.credential.status==='active','real Identity Authority device enrollment and issuer-signed credential');
+   return {envelope:body,privateKeyExtractable:pair.privateKey.extractable,privateKeyType:pair.privateKey.type};
+  },{identity,actorId,deviceId,keyId,token:enrollmentToken});
+  check(enrollment.privateKeyExtractable===false&&enrollment.privateKeyType==='private','device Ed25519 private key generated inside Chromium and never exported');
+  const enrollmentEnvelope=enrollment.envelope;
+  check(enrollmentEnvelope.credential.status==='active','real Identity Authority device enrollment and issuer-signed credential');
   await page.locator('[name=identityEndpoint]').fill(identity);
   await page.locator('[name=gatewayEndpoint]').fill(gateway);
   await page.locator('[name=actorId]').fill(actorId);
