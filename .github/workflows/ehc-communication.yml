@@ -171,7 +171,7 @@ jobs:
             case "$MODULE_TYPE" in application/javascript*) ;; *) echo "Unexpected MIME type for $module: $MODULE_TYPE"; exit 1 ;; esac
           done
           npm install --prefix /tmp/ehc-playwright playwright@1.58.2
-          /tmp/ehc-playwright/node_modules/.bin/playwright install chromium --with-deps --no-shell
+          /tmp/ehc-playwright/node_modules/.bin/playwright install chrome --with-deps
           NODE_PATH=/tmp/ehc-playwright/node_modules node "БИБЛИОТЕКИ/ehc/identity-authority/acceptance/browser-acceptance.cjs"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" down -v
           trap - EXIT
