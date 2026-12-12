@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign,verify} from 'node:crypto';
 import {createSignedHttpIdentityCredentialResolver} from '../БИБЛИОТЕКИ/ehc/providers/signed-http-identity-resolver.mjs';
-import {createHumanActionProofClient,createEd25519TestSigner} from '../БИБЛИОТЕКИ/ehc/client/human-action-proof-client.mjs';
+import {createHumanActionProofClient} from '../БИБЛИОТЕКИ/ehc/client/human-action-proof-client.mjs';
+import {createWebCryptoEd25519Signer} from '../БИБЛИОТЕКИ/ehc/client/webcrypto-device-signer.mjs';
+const createTestSigner=({privateKey,keyId})=>async bytes=>({algorithm:'Ed25519',keyId,value:b64(sign(null,bytes,privateKey))});
 
 const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
 const b64=v=>Buffer.from(v).toString('base64');
@@ -40,7 +42,7 @@ test('client HumanActionProof requires explicit user confirmation and signs exac
  const context={action:'grant_own_consent',planDigest:'sha256:'+'c'.repeat(64),recipientId:'person:alice',purpose:'speech-output',scopes:['speech'],consentId:'consent:123'};
  let confirmed=0;
  const client=createHumanActionProofClient({actorId:'person:bob',deviceId:'device:bob',keyId:'bob-key',
-  signer:createEd25519TestSigner({privateKey,keyId:'bob-key'}),
+  signer:createTestSigner({privateKey,keyId:'bob-key'}),
   requestChallenge:async request=>({protocol:'EHC-HUMAN-ACTION-CHALLENGE/1.0',challengeId:'challenge:1',...request,
    nonce:'server-issued-one-time-nonce-123456',issuedAt:'2026-12-12T12:59:00.000Z',expiresAt:'2026-12-12T13:04:00.000Z'}),
   confirmAction:async presented=>{confirmed++;assert.equal(presented.purpose,'speech-output');return true;},
@@ -54,9 +56,17 @@ test('client HumanActionProof requires explicit user confirmation and signs exac
 test('client HumanActionProof emits no proof when the human declines',async()=>{
  const keys=generateKeyPairSync('ed25519');
  const client=createHumanActionProofClient({actorId:'person:bob',deviceId:'device:bob',keyId:'bob-key',
-  signer:createEd25519TestSigner({privateKey:keys.privateKey,keyId:'bob-key'}),
+  signer:createTestSigner({privateKey:keys.privateKey,keyId:'bob-key'}),
   requestChallenge:async request=>({protocol:'EHC-HUMAN-ACTION-CHALLENGE/1.0',challengeId:'challenge:2',...request,
    nonce:'server-issued-nonce-for-decline-123',issuedAt:'2026-12-12T12:59:00.000Z',expiresAt:'2026-12-12T13:04:00.000Z'}),
   confirmAction:async()=>false,clock:()=>Date.parse('2026-12-12T13:00:00.000Z')});
  await assert.rejects(()=>client.createProof({action:'grant_own_consent',planDigest:'sha256:'+'d'.repeat(64),recipientId:'person:alice',purpose:'speech-output',scopes:['speech']}),/EHC_HUMAN_ACTION_NOT_CONFIRMED/);
+});
+
+test('WebCrypto signer refuses extractable keys and signs with non-extractable Ed25519 CryptoKey',async()=>{
+ assert.throws(()=>createWebCryptoEd25519Signer({privateKey:{type:'private',algorithm:{name:'Ed25519'},extractable:true},keyId:'k1',subtle:{sign:async()=>new Uint8Array([1])},encode:x=>Buffer.from(x,'binary').toString('base64')}),/non-extractable/);
+ const signer=createWebCryptoEd25519Signer({privateKey:{type:'private',algorithm:{name:'Ed25519'},extractable:false},keyId:'k1',
+  subtle:{sign:async(algorithm,key,data)=>{assert.equal(algorithm.name,'Ed25519');assert.equal(key.extractable,false);assert.equal(Buffer.from(data).toString(),'payload');return new Uint8Array([1,2,3]);}},
+  encode:x=>Buffer.from(x,'binary').toString('base64')});
+ assert.deepEqual(await signer(Buffer.from('payload')),{algorithm:'Ed25519',keyId:'k1',value:'AQID'});
 });
