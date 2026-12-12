@@ -143,3 +143,13 @@ test('согласие нельзя перепривязать к другому
   assert.equal(result.authorized,false);
   assert.match(result.reason,/контекст не совпадает/);
 });
+
+
+test('авторизация отвергает поддельный и десериализованный маршрут', async () => {
+  const route = перечислитьМаршруты({...common,source:'text',target:'braille',edges:[edge('auth','text','braille')]}).routes[0];
+  const forged = {...route, requiresExplicitChoice:false, requiredConsents:[], adapterRequirements:[]};
+  const cloned = JSON.parse(JSON.stringify(route));
+  assert.equal((await авторизоватьМаршрут(forged,{...common,getAdapterState:state})).authorized,false);
+  assert.equal((await авторизоватьМаршрут(cloned,{...common,getAdapterState:state})).authorized,false);
+  assert.equal((await авторизоватьМаршрут(route,{...common,getAdapterState:state})).authorized,true);
+});
