@@ -174,6 +174,7 @@ export async function исполнитьМаршрут(route,ctx,execute) {
   if(typeof execute!=='function')return {status:'blocked',reason:'исполнитель не подключён'};
   let result;try{result=await execute(route);}catch(e){return {status:'unknown',reason:String(e?.message||e)};}
   if(result?.status==='delivered'&&result.receipt&&typeof ctx.verifyDeliveryReceipt==='function'){let valid=false;try{valid=await ctx.verifyDeliveryReceipt(result.receipt,route)===true;}catch{valid=false;}if(valid)return {status:'delivered',receipt:result.receipt,authorization:permit};}
+  if(result?.status==='executed')return {status:'executed',result,authorization:permit};
   if(['accepted','queued','sent-to-provider'].includes(result?.status))return {status:'sent-to-provider',providerResult:result,authorization:permit};
   return {status:'unknown',providerResult:result??null,authorization:permit};
 }
