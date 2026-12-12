@@ -26,7 +26,7 @@ export async function createEhcProductionSecurityRuntime({
     throw new TypeError('trust anchor file must contain a non-empty key-id → public-key map');
   const manifestStore=createAdapterManifestStore({directory:manifestDirectory});
   const adapterTrustProvider=createAdapterTrustProvider({trustAnchors,revocationPublicKey,revocationStatePath,clock});
-  const identityProvider=createIdentityProvider({resolveCredential:identityResolveCredential,replayDirectory:identityReplayDirectory,clock});
+  const identityProvider=createIdentityProvider({resolveCredential:identityResolveCredential,replayDirectory:identityReplayDirectory,clock,requireIssuerVerified:true});
   const consentAuthority=createConsentAuthority({path:consentJournalPath,verifyHumanAction:identityProvider.verifyHumanAction,clock});
   return Object.freeze({manifestStore,adapterTrustProvider,identityProvider,consentAuthority});
 }
