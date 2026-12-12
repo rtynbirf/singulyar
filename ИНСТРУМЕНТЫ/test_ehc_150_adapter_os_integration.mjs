@@ -21,7 +21,7 @@ function makeBridge({consentAuthority,trustStatus='verified'}={}){
  const bridge=createCommunicationBridge({
   registry,adapterTrustProvider:trustProvider,
   resolveAdapterTrustEvidence:async(adapter,id)=>({manifestBytes:Buffer.from(id),manifestDigest,signature:{},certificateChain:[],revocationSnapshot:{},adapterVersion:'1.0.0',publisherId:'publisher:test'}),
-  resolveAdapterPolicy:(adapter,id)=>({languages:['ru'],loses:[],consent:[{party:'counterparty',scope:'speech-processing'}]}),
+  resolveAdapterPolicy:(adapter,id)=>({manifestDigest,languages:['ru'],loses:[],consent:[{party:'counterparty',scope:'speech-processing'}]}),
   consentAuthority
  });
  return {bridge,registry};
