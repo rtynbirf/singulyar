@@ -93,11 +93,11 @@ jobs:
           echo "EHC_ENROLLMENT_TOKEN=$TOKEN" >> "$GITHUB_ENV"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" up --build -d
           for i in $(seq 1 60); do
-            if curl -ksf https://identity.ehc.localhost/health >/dev/null && curl -ksf https://gateway.ehc.localhost/health >/dev/null; then break; fi
+            if curl --resolve identity.ehc.localhost:443:127.0.0.1 -ksf https://identity.ehc.localhost/health >/dev/null && curl --resolve gateway.ehc.localhost:443:127.0.0.1 -ksf https://gateway.ehc.localhost/health >/dev/null; then break; fi
             sleep 2
           done
-          curl -ksf https://identity.ehc.localhost/health
-          curl -ksf https://gateway.ehc.localhost/health
+          curl --resolve identity.ehc.localhost:443:127.0.0.1 -ksf https://identity.ehc.localhost/health
+          curl --resolve gateway.ehc.localhost:443:127.0.0.1 -ksf https://gateway.ehc.localhost/health
           npm install --prefix /tmp/ehc-playwright playwright@1.58.2
           /tmp/ehc-playwright/node_modules/.bin/playwright install chromium --with-deps
           NODE_PATH=/tmp/ehc-playwright/node_modules node "БИБЛИОТЕКИ/ehc/identity-authority/acceptance/browser-acceptance.cjs"
