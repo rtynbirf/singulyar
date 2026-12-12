@@ -1,0 +1,30 @@
+name: EHC v3.2 contracts and integration
+
+on:
+  pull_request:
+    paths:
+      - 'schemas/ehc-v3.2-contracts-0.1.schema.json'
+      - 'docs/EHC_v3.2_CONTRACTS_004.md'
+      - 'ИНСТРУМЕНТЫ/test_ehc004_*.mjs'
+      - 'БИБЛИОТЕКИ/ткань/ткань.mjs'
+      - 'БИБЛИОТЕКИ/ткань/сообщение.mjs'
+      - 'БИБЛИОТЕКИ/ткань/маршруты.mjs'
+      - 'БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs'
+      - '.github/workflows/ehc-v3-contracts.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts-and-local-flow:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify runtime
+        run: node --version
+      - name: Run EHC-004 contract and integration tests
+        run: node --test ИНСТРУМЕНТЫ/test_ehc004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc004_flow.mjs

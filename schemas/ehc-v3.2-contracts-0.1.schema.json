@@ -1,0 +1,940 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rtynbirf.github.io/singulyar/schemas/ehc-v3.2-contracts-0.1.schema.json",
+  "title": "EHC v3.2 shared contracts / 0.1",
+  "description": "Contract definitions only; presence does not imply a deployed authority or provider.",
+  "$defs": {
+    "AdapterTrustEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "evidenceId",
+        "adapterId",
+        "adapterVersion",
+        "publisherId",
+        "manifestDigest",
+        "status",
+        "trustRootId",
+        "revocationEpoch",
+        "verifiedAt",
+        "expiresAt",
+        "evidenceRef"
+      ],
+      "properties": {
+        "protocol": {
+          "const": "EHC-ADAPTER-TRUST/0.1"
+        },
+        "evidenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "adapterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "adapterVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "publisherId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "manifestDigest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "status": {
+          "enum": [
+            "VALID",
+            "INVALID",
+            "UNKNOWN",
+            "EXPIRED",
+            "REVOKED"
+          ]
+        },
+        "trustRootId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "revocationEpoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "signatureRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "evidenceRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "CapabilitySnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "snapshotId",
+        "registryRevision",
+        "capturedAt",
+        "expiresAt",
+        "capabilities"
+      ],
+      "properties": {
+        "protocol": {
+          "const": "EHC-CAPABILITY-SNAPSHOT/0.1"
+        },
+        "snapshotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "registryRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "capturedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "adapterId",
+              "capabilityId",
+              "state",
+              "privacyClass"
+            ],
+            "properties": {
+              "adapterId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "capabilityId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "state": {
+                "enum": [
+                  "READY",
+                  "EXPERIMENTAL",
+                  "PERMISSION_REQUIRED",
+                  "BROWSER_DEPENDENT",
+                  "UNAVAILABLE",
+                  "UNKNOWN"
+                ]
+              },
+              "privacyClass": {
+                "enum": [
+                  "local",
+                  "trusted-edge",
+                  "cloud",
+                  "UNKNOWN"
+                ]
+              },
+              "manifestDigest": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "evidenceRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            }
+          }
+        }
+      }
+    },
+    "ConsentRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "consentId",
+        "version",
+        "status",
+        "subject",
+        "recipientId",
+        "purpose",
+        "resource",
+        "scopes",
+        "grantedAt",
+        "expiresAt",
+        "policyVersion",
+        "issuer",
+        "auditEventRef"
+      ],
+      "properties": {
+        "protocol": {
+          "const": "EHC-CONSENT/0.1"
+        },
+        "consentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "GRANTED",
+            "DENIED",
+            "REVOKED",
+            "EXPIRED"
+          ]
+        },
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "personId",
+            "deviceId"
+          ],
+          "properties": {
+            "personId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "deviceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        },
+        "recipientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "scopes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "revokedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "policyVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "humanActionProofRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "issuer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "auditEventRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "HumanActionProof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "proofId",
+        "actor",
+        "planDigest",
+        "recipientId",
+        "purpose",
+        "scopes",
+        "nonce",
+        "issuedAt",
+        "expiresAt",
+        "method",
+        "evidenceRef"
+      ],
+      "properties": {
+        "protocol": {
+          "const": "EHC-HUMAN-ACTION/0.1"
+        },
+        "proofId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "actor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "personId",
+            "deviceId"
+          ],
+          "properties": {
+            "personId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "deviceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        },
+        "planDigest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "recipientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "scopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "nonce": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 256
+        },
+        "issuedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "method": {
+          "enum": [
+            "webauthn",
+            "signed-action",
+            "platform-authenticator",
+            "test-only"
+          ]
+        },
+        "evidenceRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "consumedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "EHCPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "planId",
+        "status",
+        "createdAt",
+        "expiresAt",
+        "senderId",
+        "recipientId",
+        "purpose",
+        "messageRef",
+        "capabilitySnapshotRef",
+        "adapterTrustEvidenceRefs",
+        "consentRecordRefs",
+        "route",
+        "digests"
+      ],
+      "properties": {
+        "protocol": {
+          "const": "EHC-PLAN/0.1"
+        },
+        "planId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "status": {
+          "enum": [
+            "PROPOSED",
+            "AUTHORIZED",
+            "BLOCKED",
+            "EXPIRED",
+            "INVALIDATED"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "recipientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "messageRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "protocol",
+            "id"
+          ],
+          "properties": {
+            "protocol": {
+              "const": "SNG-MSG/1"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        },
+        "capabilitySnapshotRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "adapterTrustEvidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "consentRecordRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "humanActionProofRef": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "route": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "routeId",
+            "adapterIds"
+          ],
+          "properties": {
+            "routeId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "adapterIds": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            }
+          }
+        },
+        "digests": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "policy",
+            "capabilitySnapshot",
+            "adapterManifests",
+            "recipient",
+            "message"
+          ],
+          "properties": {
+            "policy": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "capabilitySnapshot": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "adapterManifests": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "recipient": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "message": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    },
+    "TransportReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "receiptId",
+        "status",
+        "messageRef",
+        "planDigest",
+        "senderDeviceId",
+        "recipientDeviceId",
+        "transport",
+        "eventId",
+        "idempotencyKey",
+        "sequence",
+        "occurredAt",
+        "evidenceRef"
+      ],
+      "properties": {
+        "protocol": {
+          "const": "EHC-TRANSPORT-RECEIPT/0.1"
+        },
+        "receiptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "status": {
+          "enum": [
+            "QUEUED",
+            "ACCEPTED",
+            "DELIVERED",
+            "FAILED",
+            "UNKNOWN"
+          ]
+        },
+        "messageRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "protocol",
+            "id"
+          ],
+          "properties": {
+            "protocol": {
+              "const": "SNG-MSG/1"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        },
+        "planDigest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "senderDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "recipientDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "transport": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "verifiedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidenceRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "FidelityReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "reportId",
+        "status",
+        "messageRef",
+        "sourceRepresentation",
+        "targetRepresentation",
+        "transformations",
+        "knownLosses",
+        "ambiguities",
+        "evaluator",
+        "createdAt"
+      ],
+      "properties": {
+        "protocol": {
+          "const": "EHC-FIDELITY/0.1"
+        },
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "status": {
+          "enum": [
+            "NOT_ASSESSED",
+            "ASSESSED",
+            "HUMAN_REVIEW_REQUIRED",
+            "REJECTED"
+          ]
+        },
+        "messageRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "protocol",
+            "id"
+          ],
+          "properties": {
+            "protocol": {
+              "const": "SNG-MSG/1"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          }
+        },
+        "sourceRepresentation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "targetRepresentation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "transformations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "knownLosses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "ambiguities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evaluator": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "corpusRef": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "humanReviewRef": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "DeletionReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "receiptId",
+        "requestId",
+        "status",
+        "subjectId",
+        "scope",
+        "requestedAt",
+        "completedAt",
+        "stoppedProcessing",
+        "targets",
+        "evidenceRefs"
+      ],
+      "properties": {
+        "protocol": {
+          "const": "EHC-DELETION-RECEIPT/0.1"
+        },
+        "receiptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "status": {
+          "enum": [
+            "COMPLETED",
+            "PARTIAL",
+            "PENDING",
+            "UNREACHABLE",
+            "RETAINED_BY_POLICY",
+            "FAILED"
+          ]
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "requestedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stoppedProcessing": {
+          "type": "boolean"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "targetId",
+              "status"
+            ],
+            "properties": {
+              "targetId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "status": {
+                "enum": [
+                  "DELETED",
+                  "CRYPTO_ERASED",
+                  "PENDING",
+                  "UNREACHABLE",
+                  "RETAINED_BY_POLICY",
+                  "FAILED"
+                ]
+              },
+              "evidenceRef": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      }
+    }
+  }
+}

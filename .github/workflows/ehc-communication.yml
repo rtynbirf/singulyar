@@ -8,6 +8,8 @@ on:
       - 'schemas/**'
       - 'ИНСТРУМЕНТЫ/test_s31_маршруты.mjs'
       - 'ИНСТРУМЕНТЫ/test_s31_schemas.mjs'
+      - 'ИНСТРУМЕНТЫ/test_ehc004_*.mjs'
+      - 'docs/EHC_v3.2_CONTRACTS_004.md'
       - 'docs/EHC_SNG_INTEGRATION.md'
       - '.github/workflows/ehc-communication.yml'
   workflow_dispatch:
@@ -29,3 +31,4 @@ jobs:
           node --check БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs
           node --check БИБЛИОТЕКИ/adapter-os/prototype/app.mjs
           node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs
+          node --test ИНСТРУМЕНТЫ/test_ehc004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc004_flow.mjs
