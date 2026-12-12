@@ -8,6 +8,9 @@ on:
       - 'БИБЛИОТЕКИ/ткань/**'
       - 'БИБЛИОТЕКИ/adapter-os/**'
       - 'БИБЛИОТЕКИ/ehc/providers/**'
+      - 'БИБЛИОТЕКИ/ehc/client/**'
+      - 'БИБЛИОТЕКИ/ehc/identity-authority/**'
+      - 'БИБЛИОТЕКИ/ehc/identity-authority/**'
       - 'schemas/**'
       - 'ИНСТРУМЕНТЫ/test_ehc_*.mjs'
       - 'ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs'
@@ -57,9 +60,11 @@ jobs:
           node --check БИБЛИОТЕКИ/ehc/providers/consent-authority.mjs
           node --check БИБЛИОТЕКИ/ehc/providers/identity-provider.mjs
           node --check БИБЛИОТЕКИ/ehc/providers/signed-http-identity-resolver.mjs
+          node --check БИБЛИОТЕКИ/ehc/providers/signed-http-human-action-challenge-verifier.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/server.mjs
           node --check БИБЛИОТЕКИ/ehc/client/human-action-proof-client.mjs
           node --check БИБЛИОТЕКИ/ehc/client/webcrypto-device-signer.mjs
           node --check БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs
           node --check БИБЛИОТЕКИ/adapter-os/src/manifest-store.mjs
           node --check tools/ehc-adapter-release.mjs
-          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs
+          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs
