@@ -40,6 +40,7 @@ test('gateway verifies plan-bound human proof, durably grants consent, and issue
  assert.equal(response.status,200);const result=await response.json();
  assert.equal(result.status,'AUTHORIZED');assert.equal(result.protocol,'EHC-BROWSER-TTS-AUTHORIZATION/1.0');
  assert.equal(result.consent.decision,'granted');assert.equal(result.assurance.humanPresence,'NOT_ATTESTED');
+ const proofReplay=await post(f.endpoint,'/v1/ehc/execute',{plan:p,proof});assert.equal(proofReplay.status,403);
  assert.ok(result.authorization.permit);assert.ok(result.authorization.expiresAt);
  const state=JSON.parse(await readFile(f.consentPath,'utf8'));assert.equal(state.events.length,1);
  assert.equal(state.events[0].record.resource,'ehc-plan:'+d);
