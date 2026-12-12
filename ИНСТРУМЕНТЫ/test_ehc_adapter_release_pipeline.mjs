@@ -15,6 +15,8 @@ test('offline release → installed manifest store → production trust verifier
  t.after(()=>rm(root,{recursive:true,force:true}));
  const authorityDirectory=join(root,'authority'),storeDirectory=join(root,'manifest-store');
  const authority=await initializeEhcReleaseAuthority({directory:authorityDirectory});
+ const revocationAuthority=JSON.parse(await readFile(join(authorityDirectory,'revocation-authority.json'),'utf8'));
+ assert.equal(revocationAuthority.protocol,'EHC-REVOCATION-AUTHORITY/1.0');
  const manifest={
   adapterId:'output.braille',adapterVersion:'11.0.0',publisherId:'singulyar-adapter-publisher',
   languages:['en','ru'],loses:[],consent:[],latencyP50Ms:1,latencyP95Ms:2,
@@ -39,6 +41,7 @@ test('offline release → installed manifest store → production trust verifier
  const policy=await store.resolvePolicy({id:'output.braille'},'output.braille');
  assert.equal(policy.manifestDigest,result.manifestDigest);
  assert.deepEqual(policy.languages,['en','ru']);
+ await assert.rejects(()=>issueAdapterRelease({manifest,authorityDirectory,outputDirectory:storeDirectory}),/EHC_RELEASE_IMMUTABLE_TARGET_EXISTS/);
 });
 
 test('tampering with installed manifest after release fails cryptographic verification',async t=>{
