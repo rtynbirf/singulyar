@@ -127,7 +127,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();this.receiveLocks=new Map();
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -203,6 +203,20 @@ class SUCPClient {
     this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});
   }
   async receive(envelope,cursor){
+    if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return false;
+    const eventId=envelope.event_id;
+    if(!eventId)return false;
+    const previous=this.receiveLocks.get(eventId)||Promise.resolve();
+    const current=previous.catch(()=>{}).then(async()=>{
+      const logicalId=envelope.logical_message_id||eventId;
+      if(this.seenEvents.has(eventId)||await this.vault.get("inbox:"+logicalId))return true;
+      return this.receiveOnce(envelope,cursor);
+    });
+    this.receiveLocks.set(eventId,current);
+    try{return await current;}
+    finally{if(this.receiveLocks.get(eventId)===current)this.receiveLocks.delete(eventId);}
+  }
+  async receiveOnce(envelope,cursor){
     if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return false;
     const logicalId=envelope.logical_message_id||envelope.event_id;
     const messageKey="message:"+logicalId;
