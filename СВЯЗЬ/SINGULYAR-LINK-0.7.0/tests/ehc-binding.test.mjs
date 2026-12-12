@@ -51,3 +51,11 @@ test("EHC-160 browser binding digest is byte-identical to the canonical Node EHC
  assert.equal(verifyEHCPlan(canonicalPlan).valid,true);
  assert.equal((await verifyEHCPlanMessage(await createEHCPlanMessage(canonicalPlan,"cross-runtime","evt_cross"),"evt_cross")).valid,true);
 });
+
+test("EHC-160 binds plan sender and recipient to authenticated SUCP identities",async()=>{
+ const plan=await basePlan();
+ const serialized=await createEHCPlanMessage(plan,"identity-bound","evt_identity");
+ assert.equal((await verifyEHCPlanMessage(serialized,"evt_identity",{senderId:"alice",recipientId:"bob"})).valid,true);
+ assert.equal((await verifyEHCPlanMessage(serialized,"evt_identity",{senderId:"mallory",recipientId:"bob"})).reason,"EHC_PLAN_SENDER_MISMATCH");
+ assert.equal((await verifyEHCPlanMessage(serialized,"evt_identity",{senderId:"alice",recipientId:"mallory"})).reason,"EHC_PLAN_RECIPIENT_MISMATCH");
+});
