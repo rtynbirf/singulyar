@@ -3,6 +3,7 @@ import {
 } from 'node:crypto';
 import {mkdir,open,readFile,rename,chmod,lstat,rm} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
+import {readdir} from 'node:fs/promises';
 
 const canonical=value=>{
   if(value===null||typeof value!=='object')return JSON.stringify(value);
@@ -107,12 +108,40 @@ export async function issueAdapterRelease({
     installedDirectory:target,ephemeralSigningKeyDiscarded:true};
 }
 
+/** Publish one monotonic signed revocation snapshot for the whole manifest store. */
+export async function publishRevocationSnapshot({authorityDirectory,manifestStoreDirectory,epoch,revokedKeyIds=[],validityDays=30,clock=()=>Date.now()}={}){
+  if(typeof authorityDirectory!=='string'||typeof manifestStoreDirectory!=='string')throw new TypeError('authorityDirectory and manifestStoreDirectory required');
+  if(!Number.isSafeInteger(epoch)||epoch<1||!Number.isSafeInteger(validityDays)||validityDays<1)throw new TypeError('invalid revocation epoch or validity');
+  const privateKey=await readPrivateKey(join(authorityDirectory,'revocation-private.pem'));
+  let previousEpoch=0;
+  const globalPath=join(manifestStoreDirectory,'revocation-snapshot.json');
+  try{previousEpoch=JSON.parse(await readFile(globalPath,'utf8')).epoch||0;}catch(error){if(error.code!=='ENOENT')throw error;}
+  if(previousEpoch===0){
+    const entries=await readdir(manifestStoreDirectory,{withFileTypes:true});
+    for(const entry of entries)if(entry.isDirectory()&&safeId(entry.name)){
+      try{const item=JSON.parse(await readFile(join(manifestStoreDirectory,entry.name,'revocation-snapshot.json'),'utf8'));previousEpoch=Math.max(previousEpoch,item.epoch||0);}
+      catch(error){if(error.code!=='ENOENT')throw error;}
+    }
+  }
+  if(epoch<=previousEpoch)throw new Error('EHC_REVOCATION_EPOCH_MUST_INCREASE');
+  const issuedAt=new Date(clock()).toISOString();
+  const payload={protocol:'EHC-REVOCATION/1.0',epoch,revokedKeyIds:[...new Set(revokedKeyIds)].sort(),issuedAt,expiresAt:new Date(clock()+validityDays*86400000).toISOString()};
+  const snapshot={...payload,signature:signCanonical(payload,privateKey)};
+  await writeAtomic(globalPath,JSON.stringify(snapshot,null,2)+'\\n',0o644);
+  return {path:globalPath,epoch,revokedKeyCount:snapshot.revokedKeyIds.length,expiresAt:snapshot.expiresAt};
+}
+
 if(import.meta.url===`file://${process.argv[1]}`){
   const [command,...args]=process.argv.slice(2);
   if(command==='init'){
     const [directory,rootKeyId,revocationKeyId]=args;
     const result=await initializeEhcReleaseAuthority({directory,rootKeyId,revocationKeyId});
     process.stdout.write(JSON.stringify(result,null,2)+'\n');
+  }else if(command==='publish-revocations'){
+    const [authorityDirectory,manifestStoreDirectory,epochText,revokedKeys='']=args;
+    if(!authorityDirectory||!manifestStoreDirectory||!epochText)throw new Error('usage: publish-revocations <authority-dir> <manifest-store-dir> <epoch> [comma-separated-revoked-key-ids]');
+    const result=await publishRevocationSnapshot({authorityDirectory,manifestStoreDirectory,epoch:Number(epochText),revokedKeyIds:revokedKeys?revokedKeys.split(',').filter(Boolean):[]});
+    process.stdout.write(JSON.stringify(result,null,2)+'\\n');
   }else if(command==='issue'){
     const [manifestPath,authorityDirectory,outputDirectory,rootKeyId]=args;
     if(!manifestPath||!authorityDirectory||!outputDirectory)throw new Error('usage: issue <manifest.json> <authority-dir> <manifest-store-dir> [root-key-id]');
@@ -120,6 +149,6 @@ if(import.meta.url===`file://${process.argv[1]}`){
     const result=await issueAdapterRelease({manifest,authorityDirectory,outputDirectory,rootKeyId});
     process.stdout.write(JSON.stringify(result,null,2)+'\n');
   }else{
-    throw new Error('usage: node tools/ehc-adapter-release.mjs init <authority-dir> [root-key-id] [revocation-key-id] | issue <manifest.json> <authority-dir> <manifest-store-dir> [root-key-id]');
+    throw new Error('usage: node tools/ehc-adapter-release.mjs init <authority-dir> [root-key-id] [revocation-key-id] | publish-revocations <authority-dir> <manifest-store-dir> <epoch> [comma-separated-revoked-key-ids] | issue <manifest.json> <authority-dir> <manifest-store-dir> [root-key-id]');
   }
 }
