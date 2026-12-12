@@ -101,8 +101,8 @@ class PlainTextAdapter(Adapter):
 # ---------------------------------------------------------------------------
 _ASR_TABLE = {
     "w_greet":   ("other", "привет", 0.9, []),
-    "w_ne":      ("negation", "не", 0.55, [("но", 0.30)]),
-    "w_15":      ("number", "пятнадцать", 0.55, [("пятьдесят", 0.30)]),
+    "w_ne":      ("negation", "не", 0.45, [("но", 0.35)]),
+    "w_15":      ("number", "пятнадцать", 0.45, [("пятьдесят", 0.30)]),
     "w_50":      ("number", "пятьдесят", 0.60, [("пятнадцать", 0.25)]),
     "w_ya":      ("person", "я", 0.92, [("мы", 0.06)]),
     "w_kto":     ("person", "кто", 0.90, []),
@@ -110,7 +110,7 @@ _ASR_TABLE = {
     "w_time18":  ("time", "18:00", 0.85, []),
     "w_tomorrow": ("time", "завтра", 0.80, []),
 }
-ASR_LOSSES = ("prosody", "negation_risk", "emotion")
+ASR_LOSSES = ("prosody", "emotion")   # negation_risk не заявляем маршрутом: он в интерпретации
 
 
 class LossyASRAdapter(Adapter):

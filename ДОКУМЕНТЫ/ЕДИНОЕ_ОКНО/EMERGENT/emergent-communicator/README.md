@@ -1,4 +1,4 @@
-# Emergent Human Communicator — стартовый пакет v3.4
+# Emergent Human Communicator — стартовый пакет v3.5
 
 Состав:
 - `docs/` — принципы (в т. ч. Communication Fidelity), CHANGELOG, ROADMAP, матрица стандартов, формальная модель Fidelity Engine, контракт Adapter SDK.
@@ -6,6 +6,7 @@
 - `examples/` — пример сообщения, манифеста адаптера, оценки Fidelity и отчёта конформации.
 - `planner/route_planner.py` + `test_planner.py` — референсный планировщик маршрутов по графу модальностей; демонстрация эмерджентности (новый адаптер → новые сквозные маршруты без правки ядра); независимые измерения маршрута (ADR-002) и расширяемая таксономия приватности (ADR-010).
 - `adapters/` — SDK адаптеров: fail-closed шлюз согласий, проверки честности ядра, конформационный набор (сертификация по поведению), референсные детерминированные адаптеры.
+- `runtime/` + `communicate.py` — работающий механизм: устройство соединяет подпись, replay-защиту, маршруты, согласия, SDK и движок верности в живой конвейер с уточняющим диалогом; пульт: `python3 communicate.py --demo`.
 
 Полное ТЗ v3.0 — в документе Claude (экспорт: меню ⋯ → Word / PDF / Markdown). Положите экспорт рядом, в `docs/`.
 
@@ -15,9 +16,10 @@
 - `docs/MASTER_SPEC_v3.1.md` — единое ТЗ и архитектурная спецификация.
 - `docs/IMPLEMENTATION_STATUS.md` — статусы реализации и замечания по фактическому коду/схемам.
 - `docs/ROADMAP_ACCEPTANCE.md` — этапы 3.1–4.0 и проверяемые критерии приёмки.
-- `docs/TECHNICAL_DECISIONS.md` — архитектурные решения (ADR-001…016) и открытые вопросы.
+- `docs/TECHNICAL_DECISIONS.md` — архитектурные решения (ADR-001…018) и открытые вопросы.
 - `docs/STANDARDS_MATRIX.md` — обновлённая матрица стандартов без заявления соответствия.
 - `docs/FIDELITY_ENGINE.md` — формальная модель Semantic Fidelity Engine v3.3, методика, ограничения.
+- `docs/DEVICE.md` — устройство v3.5: конвейер, permission broker, честные границы.
 - `docs/ADAPTER_SDK.md` — контракт Adapter SDK v3.4, конформационный набор, сборка, ограничения.
 
 ## Запуск проверок
@@ -27,10 +29,18 @@ python3 planner/test_planner.py      # v3.1: маршруты, согласия,
 python3 tests/test_v32.py            # v3.2: trust, registry, consent, replay
 python3 tests/test_v33.py            # v3.3: fidelity engine, калибровка, ADR-002/010
 python3 tests/test_v34.py            # v3.4: adapter sdk, конформация, ловля жуликов, сборка
+python3 tests/test_v35.py            # v3.5: устройство, брокер, replay, уточняющий диалог
+python3 communicate.py --demo        # работающий механизм глазами владельца
 python3 tests/check_schemas.py       # release gate: JSON-синтаксис и разрешение $ref
 ```
 
-Модули `core/`: trust (подпись и отзыв адаптеров), registry, consent, replay, fidelity (Semantic Fidelity Engine), calibration (ECE/бины/реестр/групповые метрики). Модули `adapters/`: sdk (контракт и шлюзы), conformance (сертификация), reference (детерминированные симуляции). Это референсная реализация без независимого аудита; см. `docs/IMPLEMENTATION_STATUS.md`.
+Модули `core/`: trust, registry, consent, replay, fidelity, calibration. Модули `adapters/`: sdk, conformance, reference. Модули `runtime/`: device (конвейер), broker (возможности), harness. Пульт: `communicate.py`. Это референсная реализация без независимого аудита; см. `docs/IMPLEMENTATION_STATUS.md`.
+
+## Что появилось в v3.5
+- Устройство (ADR-017): полный конвейер «от подписанного человеком сигнала до понимания, подтверждённого человеком» — с остановкой доставки неоднозначного и уточняющим диалогом.
+- Permission broker (ADR-018): возможности выдаются владельцем явно и на цель; невыданное = адаптер не устанавливается; использование — в аудит с хеш-цепочкой.
+- Replay-защита в конвейере: дубликат — идемпотентный отказ; подделка вскрывается подписью.
+- Честная коррекция модели рисков: negation_risk перенесён с маршрута на интерпретацию (маршрут-приор делал сообщение неисправимо неуточнимым — найдено при сборке устройства).
 
 ## Что появилось в v3.4
 - Adapter SDK: единый контракт адаптеров (decode/encode), fail-closed шлюз согласий, проверка честности ядра и provenance у каждого результата, фиксированные коды ошибок.

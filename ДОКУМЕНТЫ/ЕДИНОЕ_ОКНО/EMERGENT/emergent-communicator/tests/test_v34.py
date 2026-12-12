@@ -149,9 +149,9 @@ assert store.audit_ok()
 r = a_asr.interpret({"audio_tokens": ["w_ya", "w_ne", "w_15", "w_come"]},
                     ctx(grants=("self", "counterparty"), mid="m-asr"))
 by_cat = {it.category: it for it in r.core.items}
-assert by_cat["number"].value == "пятнадцать" and by_cat["number"].certainty == 0.55
+assert by_cat["number"].value == "пятнадцать" and by_cat["number"].certainty == 0.45
 assert ("пятьдесят", 0.30) in by_cat["number"].alternatives
-assert by_cat["negation"].value == "не" and ("но", 0.30) in by_cat["negation"].alternatives
+assert by_cat["negation"].value == "не" and ("но", 0.35) in by_cat["negation"].alternatives
 assert r.uncertainty_flagged is True
 r2 = a_asr.interpret({"audio_tokens": ["zzq_unknown_probe"]}, ctx(grants=("self", "counterparty")))
 assert r2.core.items[0].certainty == 0.2 and r2.core.items[0].value == "<zzq_unknown_probe>"
@@ -283,7 +283,8 @@ routes = graph.routes("audio", "user", Preferences())
 route = routes[0]
 assert route.path == ["audio", "text", "user"] and route.available
 assert route.consent_required and set(route.consent_needed) == {"counterparty", "self"}
-assert "prosody" in route.loses and "negation_risk" in route.loses
+assert "prosody" in route.loses and "emotion" in route.loses
+assert "negation_risk" not in route.loses, "риск отрицания несёт интерпретация, не маршрут (v3.5)"
 fails(lambda: authorize_v2(route, empty, "vasya", "masha", "convey", NOW), ConsentDenied)
 authorize_v2(route, consents, "vasya", "masha", "convey", NOW)      # шлюз пройден
 
@@ -293,12 +294,12 @@ dec = asr.interpret({"audio_tokens": ["w_ya", "w_ne", "w_15", "w_come"]},
 a = assess(core=dec.core, route=route, policy=FidelityPolicy())
 assert a.decision == "require_clarification", (a.decision, a.decision_reasons)
 neg = next(c for c in a.categories if c.category == "negation")
-assert neg.risk >= 0.5 and neg.basis == "declared_loses"
+assert neg.risk >= 0.5 and neg.basis == "interpretation_uncertainty"
 assert a.alternatives_shown, "альтернативы должны быть показаны человеку"
 qs = build_clarification(dec.core, a)
 assert qs["questions"] and any(q["category"] == "negation" for q in qs["questions"])
-assert not any(q["category"] == "number" for q in qs["questions"]), \
-    "число (0.45) ниже порога уточнения — его неопределённость видна в безопасной форме, не в вопросе"
+q_num = next(q for q in qs["questions"] if q["category"] == "number")
+assert "пятьдесят" in q_num["options"] and "пятнадцать" in q_num["options"]
 safe = build_safe_form(dec.core, a)
 assert any(u["category"] == "number" for u in safe["uncertain"])   # число не показано как установленное
 
