@@ -287,9 +287,12 @@ try {
     (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
     firstEventId, { timeout: 15000 });
   const witness = await alice.evaluate(async id => ({
+    message: await window.__singulyarSUCP.vault.get("message:" + id),
     delivered: await window.__singulyarSUCP.vault.get("sng-receipt-event:" + id + ":RECEIVED"),
-    pendingUnderstood: await window.__singulyarSUCP.vault.get("sng-pending-understanding:" + id)
+    pendingUnderstood: await window.__singulyarSUCP.vault.get("sng-pending-understanding:" + id),
+    pendingKeys: await window.__singulyarSUCP.vault.getAll("sng-pending-understanding:")
   }), firstEventId);
+  console.log("RECEIPT WITNESS DIAGNOSTICS", JSON.stringify(witness));
   check(witness.delivered?.type === "delivered" && witness.delivered?.evidence?.kind === "device-receipt",
     "RECEIVED becomes the existing EHC delivered witness event");
   check(witness.pendingUnderstood?.payload?.state === "UNDERSTOOD",
