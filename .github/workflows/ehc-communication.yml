@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'БИБЛИОТЕКИ/ткань/**'
+      - 'БИБЛИОТЕКИ/adapter-os/**'
       - 'schemas/**'
       - 'ИНСТРУМЕНТЫ/test_s31_маршруты.mjs'
       - 'ИНСТРУМЕНТЫ/test_s31_schemas.mjs'
@@ -25,4 +26,6 @@ jobs:
       - name: Run EHC ↔ SNG contract tests
         run: |
           node --version
+          node --check БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs
+          node --check БИБЛИОТЕКИ/adapter-os/prototype/app.mjs
           node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs
