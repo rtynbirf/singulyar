@@ -138,7 +138,7 @@ jobs:
           curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve gateway.ehc.localhost:443:127.0.0.1 -sf https://gateway.ehc.localhost/health
           CLIENT_HTML="$(curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf https://client.ehc.localhost/)"
           printf '%s' "$CLIENT_HTML" | grep -q '<form id="acceptance">'
-          for module in app.mjs client/human-action-proof-client.mjs client/webcrypto-device-signer.mjs; do
+          for module in app.mjs modules/human-action-proof-client.mjs modules/webcrypto-device-signer.mjs; do
             MODULE_TYPE="$(curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf -o /dev/null -w '%{content_type}' "https://client.ehc.localhost/$module")"
             case "$MODULE_TYPE" in application/javascript*) ;; *) echo "Unexpected MIME type for $module: $MODULE_TYPE"; exit 1 ;; esac
           done
