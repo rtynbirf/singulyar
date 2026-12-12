@@ -35,6 +35,18 @@ test("receipt is signed by the pinned receiving device and bound to the exact me
     localDevice: "device_sender", conversationId: "conv_test_01",
     messageId: "evt_message_01", expectedState: "RECEIVED"
   }), false);
+  assert.equal(await verifyReceipt({
+    ...signed, payload: { ...signed.payload, extraMeaning: "not in protocol" }
+  }, {
+    peer, localDevice: "device_sender", conversationId: "conv_test_01",
+    messageId: "evt_message_01", expectedState: "RECEIVED"
+  }), false);
+  assert.equal(await verifyReceipt({
+    ...signed, payload: { ...signed.payload, protocol: "other-protocol" }
+  }, {
+    peer, localDevice: "device_sender", conversationId: "conv_test_01",
+    messageId: "evt_message_01", expectedState: "RECEIVED"
+  }), false);
 });
 
 test("receipt rejects unsupported states, self-receipts and non-canonical times", () => {
