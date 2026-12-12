@@ -81,3 +81,10 @@ EHC не переносится в СИНГУЛЯР как второй месс
 ```sh
 node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs
 ```
+
+
+## EHC-004 contracts (draft)
+
+See [EHC-004 versioned contracts and API boundaries](../docs/EHC_v3.2_EHC-004_CONTRACTS.md). Eight contracts are published under `schemas/ehc/`. The existing `SNG-COMM-PLAN/0.1` and `SNG-COMM-RECEIPT/0.1` schemas remain unchanged; EHCPlan composes the existing route plan. The new contracts describe provider boundaries only and do not claim that production trust, consent, identity, transport receipt, Fidelity or deletion providers already exist.
+
+Contract invariants are exercised by `ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs` in the EHC communication workflow. This test checks contract structure/invariants; it is not a full independent JSON Schema conformance validator or cryptographic provider test.
