@@ -106,15 +106,48 @@ try {
     const client = window.__singulyarSUCP;
     client.__e2eSent = [];
     client.__e2eReceived = [];
+    client.__receiptTrace = [];
+    const trace = (stage, detail = {}) => client.__receiptTrace.push({ at: performance.now(), stage, ...detail });
     const transmit = client.transmitEnvelope.bind(client);
     client.transmitEnvelope = (envelope, peer) => {
       client.__e2eSent.push(envelope.event_id);
+      trace("transport:transmit-call", { eventType: envelope.event_type, eventId: envelope.event_id, sessionId: envelope.session_id });
       return transmit(envelope, peer);
     };
     const receive = client.receive.bind(client);
     client.receive = async (envelope, cursor) => {
       if (envelope?.event_type === "message") client.__e2eReceived.push(envelope.event_id);
-      return receive(envelope, cursor);
+      if (envelope?.event_type === "receipt") trace("receive:receipt-start", { eventId: envelope.event_id, cursor });
+      const result = await receive(envelope, cursor);
+      if (envelope?.event_type === "receipt") trace("receive:receipt-result", { eventId: envelope.event_id, result });
+      return result;
+    };
+    const queueReceipt = client.queueReceipt.bind(client);
+    client.queueReceipt = async (peer, messageId, state) => {
+      trace("receipt:sign-start", { messageId, state, peerDevice: peer?.device });
+      const key = await queueReceipt(peer, messageId, state);
+      trace("receipt:signed-and-durable", { messageId, state, key, exists: !!(await client.vault.get(key)) });
+      return key;
+    };
+    const flushPendingReceipts = client.flushPendingReceipts.bind(client);
+    client.flushPendingReceipts = async peer => {
+      const before = await client.vault.getAll("pending-receipt:" + peer.device + ":");
+      trace("receipt:flush-start", { peerDevice: peer.device, pending: before.map(x => ({ state: x.state, messageId: x.messageId })) });
+      const result = await flushPendingReceipts(peer);
+      const outbox = await client.vault.getAll("outbox:");
+      trace("receipt:flush-finished", { peerDevice: peer.device, result, outbox: outbox.filter(x => x.peerDevice === peer.device).map(x => ({ kind: x.kind, outboxId: x.outboxId, lastSentSessionId: x.lastSentSessionId, logicalState: x.logical?.receipt?.payload?.state })) });
+      return result;
+    };
+    const put = client.vault.put.bind(client.vault);
+    client.vault.put = async (key, value) => {
+      const witnessWrite = key.startsWith("sng-pending-understanding:");
+      const understoodMessageWrite = key.startsWith("message:") && value?.state === "UNDERSTOOD";
+      if (witnessWrite) trace("witness:write-start", { key, messageId: value?.payload?.messageId, state: value?.payload?.state });
+      if (understoodMessageWrite) trace("message:understood-write-start", { key, messageId: value?.id });
+      const result = await put(key, value);
+      if (witnessWrite) trace("witness:write-committed", { key, exists: !!(await client.vault.get(key)) });
+      if (understoodMessageWrite) trace("message:understood-write-committed", { key, storedState: (await client.vault.get(key))?.state });
+      return result;
     };
   });
 
@@ -332,6 +365,11 @@ try {
     console.error("UNDERSTOOD RECEIPT PATH DIAGNOSTICS",JSON.stringify(diagnostics));
     throw error;
   }
+  const receiptTrace = await Promise.all([alice,bob].map(async (page,index)=>({
+    peer:index?"Bob":"Alice",
+    trace:await page.evaluate(()=>window.__singulyarSUCP.__receiptTrace)
+  })));
+  console.log("HUMAN RECEIPT STAGE TRACE", JSON.stringify(receiptTrace));
   const witness = await alice.evaluate(async id => ({
     message: await window.__singulyarSUCP.vault.get("message:" + id),
     delivered: await window.__singulyarSUCP.vault.get("sng-receipt-event:" + id + ":RECEIVED"),
