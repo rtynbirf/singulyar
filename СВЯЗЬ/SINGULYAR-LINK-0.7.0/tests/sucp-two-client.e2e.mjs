@@ -271,12 +271,17 @@ try {
 
   let receivedSnapshot;
   try {
-    const receivedHandle = await alice.waitForFunction(async id => {
+    await alice.waitForFunction(async id => {
       const message = await window.__singulyarSUCP.vault.get("message:" + id);
-      return message?.state === "RECEIVED" ? message : false;
+      return message?.state === "RECEIVED";
     }, firstEventId, { timeout: 15000 });
-    receivedSnapshot = await receivedHandle.jsonValue();
-    await receivedHandle.dispose();
+    // Read the committed state in a fresh page evaluation. WebKit's
+    // JSHandle serialization of IndexedDB-returned records is not the
+    // assertion target; the durable vault value is.
+    receivedSnapshot = await alice.evaluate(
+      async id => window.__singulyarSUCP.vault.get("message:" + id),
+      firstEventId
+    );
   } catch (error) {
     const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
       peer:index?"Bob":"Alice",
