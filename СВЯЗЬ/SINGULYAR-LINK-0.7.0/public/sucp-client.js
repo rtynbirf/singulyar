@@ -1,3 +1,5 @@
+import { createEHCPlanMessage, verifyEHCPlanMessage } from "./ehc-binding.js";
+import { createEHCDeliveredReceipt, verifyEHCTransportReceipt } from "./ehc-receipt.js";
 import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, securityStatus } from "./sucp-crypto.js";
 
 const $ = id => document.getElementById(id);
@@ -85,7 +87,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.sessionStarting=new Set();this.pendingHandshakeSignals=new Map();
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -97,7 +99,7 @@ class SUCPClient {
     if(!this.identity?.signingPrivateKey) { this.identity=await createIdentity(); await this.vault.put("identity:local",this.identity); }
     this.fingerprint=await fingerprint(this.identity.publicKey,this.identity.signingPublicKey);
     $("sucpFingerprint").textContent=this.fingerprint;
-    $("sucpVerify").onclick=async()=>{const v=$("sucpCompare").value.toLowerCase().replace(/\s+/g,"");const peer=[...this.peers.values()].find(p=>p.fingerprint.toLowerCase().replace(/\s+/g,"")===v);if(!peer){$("sucpVerifyResult").textContent="Совпадений нет. Вставь полный отпечаток обнаруженного собеседника, сверенный по независимому каналу.";return;}peer.verified=true;await this.vault.put("peer:"+peer.device,peer);$("sucpVerifyResult").textContent="Отпечаток совпал с ключом "+peer.name+". Устройство отмечено проверенным.";this.renderPeers();this.startSession(peer).catch(e=>this.status("SUCP handshake: "+e.message));this.startRtc(peer).catch(e=>this.status("P2P: "+e.message));};
+    $("sucpVerify").onclick=async()=>{const v=$("sucpCompare").value.toLowerCase().replace(/\s+/g,"");const peer=[...this.peers.values()].find(p=>p.fingerprint.toLowerCase().replace(/\s+/g,"")===v);if(!peer){$("sucpVerifyResult").textContent="Совпадений нет. Вставь полный отпечаток обнаруженного собеседника, сверенный по независимому каналу.";return;}peer.verified=true;await this.vault.put("peer:"+peer.device,peer);$("sucpVerifyResult").textContent="Отпечаток совпал с ключом "+peer.name+". Устройство отмечено проверенным.";this.renderPeers();this.drainPendingHandshakeSignals(peer).catch(e=>this.status("SUCP handshake: "+e.message));this.startSession(peer).catch(e=>this.status("SUCP handshake: "+e.message));this.startRtc(peer).catch(e=>this.status("P2P: "+e.message));};
     $("sucpForm").onsubmit=e=>{e.preventDefault();this.sendText($("sucpText").value.trim()).catch(err=>this.status("Ошибка: "+err.message));};
     await this.restore();
     await this.loadRtcConfig();
@@ -154,42 +156,93 @@ class SUCPClient {
         const samePinnedKey=!!prior && prior.fingerprint===raw.fingerprint;
         this.peers.set(raw.device,{...raw,verified:samePinnedKey && !!prior.verified});
         await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderPeers();
-        if(this.peers.get(raw.device).verified){this.startSession(this.peers.get(raw.device)).catch(e=>this.status("SUCP handshake: "+e.message));this.startRtc(this.peers.get(raw.device)).catch(e=>this.status("P2P: "+e.message));}
+        if(this.peers.get(raw.device).verified){this.drainPendingHandshakeSignals(this.peers.get(raw.device)).catch(e=>this.status("SUCP handshake: "+e.message));this.startSession(this.peers.get(raw.device)).catch(e=>this.status("SUCP handshake: "+e.message));this.startRtc(this.peers.get(raw.device)).catch(e=>this.status("P2P: "+e.message));}
       }catch{}
       return;
     }
-    if(envelope.event_type!=="message")return;
+    if(envelope.event_type!=="message"&&envelope.event_type!=="receipt")return;
     const peer=this.peers.get(envelope.sender_device);
     if(!peer || !peer.verified)return this.status("Получено сообщение от неизвестного или непроверенного ключа — отклонено");
     try{
       if(await this.vault.get("message:"+envelope.event_id))return;
       let text;
-      if(envelope.protocol==="sucp-session"){
-        const session=this.sessions.get(peer.device);if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для record");
-        text=await decryptSessionRecord(session,envelope);
-        const claimed=await this.vault.claimReplay(envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence);
+      let session;
+      if(envelope.crypto?.suite==="sucp-session-record-v1"){
+        // LINK Relay accepts only the canonical SUCP v1 outer envelope. The
+        // authenticated session record remains opaque inside its ciphertext.
+        const record=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
+        session=this.sessions.get(peer.device);
+        if(!session||session.sessionId!==record.session_id)throw new Error("Нет активной сессии для record");
+        text=await decryptSessionRecord(session,record);
+        const claimed=await this.vault.claimReplay(record.session_id,record.epoch,record.sender_device,record.sequence);
         if(!claimed)throw new Error("Persistent SUCP replay rejected");
       }else{
         // Legacy static-ECDH envelopes are deliberately rejected after session rollout.
-        throw new Error("Статический ECDH envelope запрещён: требуется SUCP session");
+        throw new Error("Отклонён неизвестный SUCP crypto suite");
       }
-      await this.vault.put("message:"+envelope.event_id,{text,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id});
-      this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderMessage(peer.name,text,false);
-    }catch{this.status("Не удалось расшифровать: ключ/метаданные не совпадают");}
+      if(envelope.event_type==="receipt"){
+        const packet=JSON.parse(text);
+        const original=await this.vault.get("ehc-provenance:"+packet.receipt.eventId);
+        const expectedSession=this.sessions.get(peer.device);
+        if(!original||!expectedSession)throw new Error("EHC receipt has no matching outbound plan/session");
+        const verifiedReceipt=await verifyEHCTransportReceipt(packet.receipt,packet.proof,peer.signingPublicKey,{
+          eventId:original.eventId,messageId:original.messageId,planDigest:original.planDigest,
+          recipientId:original.recipientId,sessionRef:original.sessionRef,issuerId:peer.account,issuerDevice:peer.device
+        });
+        if(!verifiedReceipt.valid)throw new Error("EHC receipt rejected: "+verifiedReceipt.reason);
+        await this.vault.put("ehc-receipt:"+packet.receipt.receiptId,{...packet.receipt,verificationResult:verifiedReceipt});
+        this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);
+        this.status("Подтверждение получателя проверено: "+packet.receipt.messageId);
+        return;
+      }
+      let displayText=text;
+      if(envelope.content_type==="application/ehc+json"){
+        const bound=await verifyEHCPlanMessage(text,envelope.event_id,{senderId:peer.account,recipientId:this.account});
+        if(!bound.valid)throw new Error("EHC binding rejected: "+bound.reason);
+        displayText=bound.message.text;
+        await this.vault.put("ehc-provenance:"+envelope.event_id,{protocol:"EHC-SUCP-PROVENANCE/1.0",eventId:envelope.event_id,messageId:bound.message.messageId,planDigest:bound.planDigest,verifiedAt:new Date().toISOString(),senderDevice:envelope.sender_device});
+        const receiptPacket=await createEHCDeliveredReceipt(this.identity,{eventId:envelope.event_id,messageId:bound.message.messageId,planDigest:bound.planDigest,recipientId:bound.message.plan.recipientId,sessionRef:session.sessionId,issuerId:this.account,deviceId:this.device});
+        const receiptMeta={...this.baseMeta("receipt"),content_type:"application/ehc-receipt+json",created_at:Date.now()};
+        const receiptEnvelope=await encryptSessionRecord(session,receiptMeta,JSON.stringify(receiptPacket));
+        this.transmitEnvelope(receiptEnvelope,peer);
+        await this.vault.put("ehc-receipt:"+receiptPacket.receipt.receiptId,receiptPacket.receipt);
+      }
+      await this.vault.put("message:"+envelope.event_id,{text:displayText,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id});
+      this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderMessage(peer.name,displayText,false);
+    }catch(error){this.status("Отклонено SUCP/EHC: "+(error?.message||"ошибка проверки"));}
   }
 
   signalPeer(peer,payload){if(!peer?.linkId)throw new Error("LINK peer route unavailable");this.send({type:"signal",to:peer.linkId,payload:{sucpHandshake:payload}});}
   async startSession(peer){
-    if(!peer?.verified||this.sessions.has(peer.device)||this.sessionOffers.has(peer.device))return;
+    if(!peer?.verified||this.sessions.has(peer.device)||this.sessionOffers.has(peer.device)||this.sessionPending.has(peer.device)||this.sessionStarting.has(peer.device))return;
     if(this.device.localeCompare(peer.device)>0)return;
-    const local=await createSessionOffer(this.identity,{conversationId:this.conversationId,initiatorDevice:this.device,responderDevice:peer.device});
-    this.sessionOffers.set(peer.device,local);
-    this.signalPeer(peer,{kind:"hello",signedOffer:{offer:local.offer,signature:local.signature}});
-    this.status("SUCP: ожидается аутентифицированный ответ собеседника");
+    this.sessionStarting.add(peer.device);
+    try{
+      if(!peer.verified||this.sessions.has(peer.device)||this.sessionOffers.has(peer.device)||this.sessionPending.has(peer.device))return;
+      const local=await createSessionOffer(this.identity,{conversationId:this.conversationId,initiatorDevice:this.device,responderDevice:peer.device});
+      this.sessionOffers.set(peer.device,local);
+      this.signalPeer(peer,{kind:"hello",signedOffer:{offer:local.offer,signature:local.signature}});
+      this.status("SUCP: ожидается аутентифицированный ответ собеседника");
+    }finally{this.sessionStarting.delete(peer.device);}
+  }
+  async drainPendingHandshakeSignals(peer){
+    if(!peer?.verified||!peer.linkId)return;
+    const queued=this.pendingHandshakeSignals.get(peer.linkId);
+    if(!queued?.length)return;
+    this.pendingHandshakeSignals.delete(peer.linkId);
+    for(const payload of queued)await this.onHandshakeSignal(peer.linkId,payload);
   }
   async onHandshakeSignal(from,payload){
+    if(!payload||!["hello","answer","finish","finish-ack"].includes(payload.kind))throw new Error("Неизвестный тип SUCP handshake");
     const peer=[...this.peers.values()].find(p=>p.linkId===from);
-    if(!peer||!peer.verified)throw new Error("Handshake от непроверенного участника отклонён");
+    if(!peer||!peer.verified){
+      const queued=this.pendingHandshakeSignals.get(from)||[];
+      if(queued.length>=8)throw new Error("Переполнена очередь handshake до проверки ключа");
+      if(!queued.some(item=>JSON.stringify(item)===JSON.stringify(payload)))queued.push(payload);
+      this.pendingHandshakeSignals.set(from,queued);
+      this.status("SUCP: handshake сохранён до независимой проверки отпечатка");
+      return;
+    }
     if(payload.kind==="hello"){
       const accepted=await acceptSessionOffer(this.identity,peer.signingPublicKey,payload.signedOffer);
       this.sessionPending.set(peer.device,{session:accepted.session,phase:"await-finish"});
@@ -245,9 +298,24 @@ class SUCPClient {
     }else if(payload.kind==="answer"&&state){await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;for(const candidate of state.iceQueue.splice(0))await state.pc.addIceCandidate(candidate).catch(()=>{});}
     else if(payload.kind==="ice"&&state){if(state.remoteReady){try{await state.pc.addIceCandidate(payload.candidate);}catch{}}else state.iceQueue.push(payload.candidate);}
   }
-  transmitEnvelope(envelope,peer){const state=this.rtc.get(peer.device);let p2p=false;if(state?.channel?.readyState==="open"){try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));p2p=true;}catch{state.channel=null;}}
-    // Always enqueue the same event at Relay: it is the offline mailbox and the deduplication authority.
-    this.send({type:"sucp:publish",envelope});return p2p?"p2p+relay":"relay";}
+  transmitEnvelope(record,peer){
+    // Adapt the encrypted session record to the repository's canonical SUCP
+    // v1 mailbox contract. Relay validates/routes this outer envelope only;
+    // the inner session record and its ciphertext remain end-to-end opaque.
+    const envelope={
+      protocol:"sucp",version:1,
+      conversation_id:record.conversation_id,event_id:record.event_id,
+      sender_account:record.sender_account,sender_device:record.sender_device,
+      scope:record.scope,event_type:record.event_type,
+      created_at:record.created_at,content_type:record.content_type,
+      crypto:{suite:"sucp-session-record-v1",nonce:"session-record-v1"},
+      ciphertext:b64(enc.encode(JSON.stringify(record)))
+    };
+    const state=this.rtc.get(peer.device);let p2p=false;
+    if(state?.channel?.readyState==="open"){try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));p2p=true;}catch{state.channel=null;}}
+    // Always enqueue the same canonical envelope at Relay for offline delivery.
+    this.send({type:"sucp:publish",envelope});return p2p?"p2p+relay":"relay";
+  }
   renderPeers(){
     const el=$("sucpPeers");if(!el)return;
     el.textContent="Участники SUCP: "+[...this.peers.values()].map(p=>p.name+" · "+p.fingerprint+(p.verified?" ✓ проверен":" · НЕ ПРОВЕРЕН")).join(" | ");
@@ -266,6 +334,25 @@ class SUCPClient {
     if(via==="relay")this.status("Сообщение поставлено в Relay · ожидание подтверждения");else this.status("Сообщение отправлено по P2P и поставлено в Relay для гарантии доставки");
     await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
     this.renderMessage("Вы",text,true);$("sucpText").value="";
+  }
+  async sendEHCPlan(plan,text){
+    const peer=[...this.peers.values()].find(p=>p.verified);
+    if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
+    const session=this.sessions.get(peer.device);
+    if(!session)throw new Error("Защищённая сессия ещё не установлена");
+    if(plan.senderId!==this.account||plan.recipientId!==peer.account)throw new Error("EHCPlan sender/recipient do not match the authenticated SUCP peers");
+    const meta={...this.baseMeta("message"),content_type:"application/ehc+json",created_at:Date.now()};
+    const serialized=await createEHCPlanMessage(plan,text,meta.event_id);
+    const envelope=await encryptSessionRecord(session,meta,serialized);
+    const local={protocol:"EHC-SUCP-PROVENANCE/1.0",eventId:envelope.event_id,messageId:plan.messageRef.id,planDigest:plan.planDigest,recipientId:plan.recipientId,sessionRef:session.sessionId,verifiedAt:new Date().toISOString(),senderDevice:this.device,recipientDevice:peer.device};
+    // Persist the receipt-verification anchor before publishing: Relay may deliver
+    // the plan and the recipient ACK back before transmitEnvelope() returns.
+    await this.vault.put("ehc-provenance:"+envelope.event_id,local);
+    await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
+    const via=this.transmitEnvelope(envelope,peer);
+    this.renderMessage("Вы",text,true);
+    this.status(via==="relay"?"EHCPlan привязан к SUCP-сообщению и поставлен в Relay":"EHCPlan привязан к SUCP-сообщению; отправлено P2P и продублировано в Relay");
+    return {eventId:envelope.event_id,messageId:plan.messageRef.id,planDigest:plan.planDigest,transport:via};
   }
   async restore(){
     this.cursor=await this.vault.get("cursor:"+this.conversationId)||0;

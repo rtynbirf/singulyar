@@ -29,7 +29,7 @@ async function fixture(fn){
    const base={protocol:'EHC-HUMAN-ACTION/1.0',proofId:'proof:'+Math.random(),actorId:'actor:1',deviceId:'device:1',
     action:'grant_own_consent',planDigest:digest,recipientId:'actor:2',purpose:'speech-output',scopes:['speech'],
     nonce:Buffer.from(cryptoRandom()).toString('hex'),issuedAt:'2026-12-12T11:59:00.000Z',expiresAt:'2026-12-12T12:02:00.000Z',
-    verifier:'ehc-human-action-verifier/1.0',verificationRef:'identity-key:key:1',...overrides};
+    verifier:'ehc-human-action-verifier/1.0',verificationRef:'device-key:key:1',...overrides};
    const signature={algorithm:'Ed25519',keyId:'key:1',value:b64(sign(null,Buffer.from(canonical(base)),keys.privateKey))};
    return {...base,signature};
   };

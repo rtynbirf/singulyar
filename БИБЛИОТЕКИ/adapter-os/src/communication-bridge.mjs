@@ -35,23 +35,28 @@ function readStatus(adapter) {
   }
 }
 
-export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTrustProvider,resolveAdapterTrustEvidence,resolveAdapterPolicy,consentAuthority}={}) {
+export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTrustProvider,adapterManifestStore,resolveAdapterTrustEvidence,resolveAdapterPolicy,consentAuthority}={}) {
   if (!registry || typeof registry.get !== 'function') throw new TypeError('AdapterRegistry с методом get обязателен');
   if (typeof verifyAdapterTrust !== 'function' && !adapterTrustProvider) throw new TypeError('verifyAdapterTrust или adapterTrustProvider обязателен');
+  if(adapterManifestStore){
+    if(typeof adapterManifestStore.resolveTrustEvidence!=='function'||typeof adapterManifestStore.resolvePolicy!=='function')
+      throw new TypeError('adapterManifestStore must expose resolveTrustEvidence and resolvePolicy');
+    resolveAdapterTrustEvidence ||= adapterManifestStore.resolveTrustEvidence;
+    resolveAdapterPolicy ||= adapterManifestStore.resolvePolicy;
+  }
   if (adapterTrustProvider && (typeof adapterTrustProvider.verify!=='function'||typeof resolveAdapterTrustEvidence!=='function'||typeof resolveAdapterPolicy!=='function'))
-    throw new TypeError('adapterTrustProvider требует resolveAdapterTrustEvidence и digest-bound resolveAdapterPolicy');
+    throw new TypeError('adapterTrustProvider requires a manifest store or explicit evidence/policy resolvers');
   if (consentAuthority && (typeof consentAuthority.get!=='function'||typeof consentAuthority.authorizeAndRunMany!=='function'))
     throw new TypeError('consentAuthority должен предоставлять get и authorizeAndRunMany');
 
   const trustCache=new Map();
+  const policyCache=new Map();
   const trusted = (adapter,id) => {
     const cached=trustCache.get(id);
     if(adapterTrustProvider) {
       if(!cached||cached.status!=='verified'||cached.trusted!==true) return false;
-      try {
-        const policy=resolveAdapterPolicy(adapter,id)||{};
-        return typeof policy.manifestDigest==='string' && policy.manifestDigest===cached.manifestDigest;
-      } catch { return false; }
+      const policy=policyCache.get(id);
+      return !!policy && typeof policy.manifestDigest==='string' && policy.manifestDigest===cached.manifestDigest;
     }
     try { return !!adapter && typeof verifyAdapterTrust==='function' && verifyAdapterTrust(adapter,id)===true; } catch { return false; }
   };
@@ -66,11 +71,14 @@ export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTr
       try {
         const evidence=await resolveAdapterTrustEvidence(adapter,id);
         const result=await adapterTrustProvider.verify({...evidence,adapterId:id});
-        trustCache.set(id,result);
-        if(result?.status==='verified'&&result.trusted===true) verified++; else failed++;
+        if(result?.status==='verified'&&result.trusted===true&&result.manifestDigest===evidence.manifestDigest){
+          const policy=await resolveAdapterPolicy(adapter,id);
+          if(!policy||policy.manifestDigest!==result.manifestDigest) throw new Error('EHC_ADAPTER_POLICY_DIGEST_MISMATCH');
+          trustCache.set(id,result); policyCache.set(id,Object.freeze({...policy})); verified++;
+        }else{trustCache.set(id,result||{status:'unknown',trusted:false});policyCache.delete(id);failed++;}
       } catch(error) {
         trustCache.set(id,{status:'unknown',trusted:false,reason:String(error?.message||error)});
-        failed++;
+        policyCache.delete(id); failed++;
       }
     }
     return {checked,verified,failed};
@@ -86,7 +94,8 @@ export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTr
       const privacy = privacyClass(status.privacy);
       const trustResult=trustCache.get(id);
       let policy={};
-      try { policy=typeof resolveAdapterPolicy==='function'?(resolveAdapterPolicy(adapter,id)||{}):{}; } catch { policy={}; }
+      if(adapterTrustProvider) policy=policyCache.get(id)||{};
+      else { try { policy=typeof resolveAdapterPolicy==='function'?(resolveAdapterPolicy(adapter,id)||{}):{}; } catch { policy={}; } }
       const policyBound=!adapterTrustProvider || (typeof policy.manifestDigest==='string' && policy.manifestDigest===trustResult?.manifestDigest);
       const isTrusted=trusted(adapter,id)&&policyBound;
       const available = !!adapter && state !== 'UNAVAILABLE';

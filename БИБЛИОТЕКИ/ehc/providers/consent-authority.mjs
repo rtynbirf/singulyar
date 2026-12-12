@@ -74,8 +74,12 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
       scopes.every(s=>r.scopes.includes(s))&&r.decision==='granted'&&(!r.expiresAt||Date.parse(r.expiresAt)>clock()));
   }
   async function grant(input) {
-    const proof=await verifyHumanAction(input.humanActionProof,{actorId:input.subjectId,recipientId:input.recipientId,purpose:input.purpose,scopes:input.scopes});
+    if(input.planDigest!==undefined&&!/^sha256:[0-9a-f]{64}$/.test(input.planDigest)) throw new TypeError('valid planDigest required');
+    if(typeof input.resource!=='string'||!input.resource) throw new TypeError('exact consent resource required');
+    if(input.planDigest!==undefined&&input.resource!=='ehc-plan:'+input.planDigest) throw new Error('CONSENT_RESOURCE_PLAN_BINDING_MISMATCH');
+    const proof=await verifyHumanAction(input.humanActionProof,{actorId:input.subjectId,deviceId:input.subjectDeviceId,recipientId:input.recipientId,purpose:input.purpose,action:'grant_own_consent',planDigest:input.planDigest,scopes:input.scopes});
     if(!proof||proof.status!=='VALID') throw new Error('EHC_ACTION_INVALID');
+    if(input.subjectDeviceId&&proof.deviceId!==input.subjectDeviceId) throw new Error('EHC_ACTION_DEVICE_MISMATCH');
     return withLock(path,async()=>{
       const state=await readState(path), records=new Map();
       for(const e of state.events) if(e.type==='consent_record') records.set(e.record.consentId,e.record);
@@ -119,7 +123,20 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
     return authorizeAndRunMany([query],sideEffect);
   }
   async function revoke(consentId,expectedVersion,humanActionProof) {
-    const proof=await verifyHumanAction(humanActionProof,{purpose:'consent-revoke',consentId});
+    // Resolve the current subject/recipient binding before checking the human proof.
+    // The version is checked again under the write lock to close the TOCTOU window.
+    const initial=await readState(path), initialLatest=new Map();
+    for(const event of initial.events) if(event.type==='consent_record') {
+      const old=initialLatest.get(event.record.consentId);
+      if(!old||event.record.version>old.version) initialLatest.set(event.record.consentId,event.record);
+    }
+    const initialRecord=initialLatest.get(consentId);
+    if(!initialRecord) throw new Error('CONSENT_NOT_FOUND');
+    if(initialRecord.version!==expectedVersion) throw new Error('CONSENT_VERSION_CONFLICT');
+    const proof=await verifyHumanAction(humanActionProof,{
+      actorId:initialRecord.subjectId,recipientId:initialRecord.recipientId,
+      purpose:'consent-revoke',action:'revoke_own_consent',consentId
+    });
     if(!proof||proof.status!=='VALID') throw new Error('EHC_ACTION_INVALID');
     return withLock(path,async()=>{
       const state=await readState(path), records=new Map();
@@ -127,6 +144,8 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
       const old=records.get(consentId);
       if(!old) throw new Error('CONSENT_NOT_FOUND');
       if(old.version!==expectedVersion) throw new Error('CONSENT_VERSION_CONFLICT');
+      if(old.subjectId!==initialRecord.subjectId||old.recipientId!==initialRecord.recipientId)
+        throw new Error('CONSENT_SUBJECT_BINDING_CHANGED');
       if(old.decision==='revoked') return old;
       const record={...old,version:old.version+1,decision:'revoked',revokedAt:now(),humanActionProofRef:proof.proofRef||null,auditEventRef:'pending'};
       record.auditEventRef='consent-event:'+randomUUID();

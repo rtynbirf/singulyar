@@ -1,6 +1,21 @@
 name: EHC-SNG Communication Core
 
 on:
+  push:
+    branches:
+      - 'feat/ehc-150-*'
+    paths:
+      - 'БИБЛИОТЕКИ/ткань/**'
+      - 'БИБЛИОТЕКИ/adapter-os/**'
+      - 'БИБЛИОТЕКИ/ehc/providers/**'
+      - 'БИБЛИОТЕКИ/ehc/client/**'
+      - 'БИБЛИОТЕКИ/ehc/identity-authority/**'
+      - '.github/workflows/ehc-communication.yml'
+      - 'schemas/**'
+      - 'ИНСТРУМЕНТЫ/test_ehc_*.mjs'
+      - 'ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs'
+      - 'tools/ehc-adapter-release.mjs'
+      - 'docs/EHC_v3.2_EHC-150_ADAPTER_OS.md'
   pull_request:
     paths:
       - 'БИБЛИОТЕКИ/ткань/**'
@@ -14,7 +29,14 @@ on:
       - 'ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs'
       - 'ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs'
       - 'ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs'
+      - 'ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs'
+      - 'ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs'
+      - 'ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs'
+      - 'tools/ehc-adapter-release.mjs'
       - 'БИБЛИОТЕКИ/ehc/providers/**'
+      - 'БИБЛИОТЕКИ/ehc/client/**'
+      - 'БИБЛИОТЕКИ/ehc/identity-authority/**'
+      - 'ИНСТРУМЕНТЫ/test_ehc_human_action_client_and_identity_resolver.mjs'
       - 'docs/EHC_SNG_INTEGRATION.md'
       - '.github/workflows/ehc-communication.yml'
   workflow_dispatch:
@@ -24,7 +46,8 @@ permissions:
 
 jobs:
   route-and-receipt-tests:
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 does not ship a Chromium build for Ubuntu 26.04 yet.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -37,5 +60,120 @@ jobs:
           node --check БИБЛИОТЕКИ/adapter-os/prototype/app.mjs
           node --check БИБЛИОТЕКИ/ehc/providers/ehc-plan.mjs
           node --check БИБЛИОТЕКИ/ehc/providers/consent-authority.mjs
+          node --check БИБЛИОТЕКИ/ehc/providers/identity-provider.mjs
+          node --check БИБЛИОТЕКИ/ehc/providers/signed-http-identity-resolver.mjs
+          node --check БИБЛИОТЕКИ/ehc/providers/signed-http-human-action-challenge-verifier.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/server.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/app.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway-server.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.test.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs
+          node --check БИБЛИОТЕКИ/ehc/client/human-action-proof-client.mjs
+          node --check БИБЛИОТЕКИ/ehc/client/webcrypto-device-signer.mjs
           node --check БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs
-          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs
+          node --check БИБЛИОТЕКИ/adapter-os/src/manifest-store.mjs
+          node --check tools/ehc-adapter-release.mjs
+          docker build -f БИБЛИОТЕКИ/ehc/identity-authority/identity-authority.Dockerfile -t ehc-identity-authority:test .
+          docker build -f БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway.Dockerfile -t ehc-execution-gateway:test .
+          cp БИБЛИОТЕКИ/ehc/identity-authority/deploy/local/.env.example БИБЛИОТЕКИ/ehc/identity-authority/deploy/local/.env
+          docker compose -f БИБЛИОТЕКИ/ehc/identity-authority/deploy/local/docker-compose.yml config --quiet
+          set -euo pipefail
+          LOCAL_DIR="БИБЛИОТЕКИ/ehc/identity-authority/deploy/local"
+          openssl genpkey -algorithm Ed25519 -out /tmp/ehc-issuer-private.pem
+          openssl pkey -in /tmp/ehc-issuer-private.pem -pubout -out /tmp/ehc-issuer-public.pem
+          PRIVATE_ESCAPED="$(awk '{printf "%s\\n", $0}' /tmp/ehc-issuer-private.pem)"
+          PUBLIC_ESCAPED="$(awk '{printf "%s\\n", $0}' /tmp/ehc-issuer-public.pem)"
+          TOKEN="$(openssl rand -hex 32)"
+          {
+            printf 'EHC_IDENTITY_ISSUER_KEY_ID=ehc-ci-issuer\n'
+            printf 'EHC_IDENTITY_ISSUER_PRIVATE_KEY_PEM="%s"\n' "$PRIVATE_ESCAPED"
+            printf 'EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM="%s"\n' "$PUBLIC_ESCAPED"
+            printf 'EHC_ENROLLMENT_TOKEN=%s\n' "$TOKEN"
+          } > "$LOCAL_DIR/.env"
+          export EHC_ENROLLMENT_TOKEN="$TOKEN"
+          echo "EHC_ENROLLMENT_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" up --build -d
+          for i in $(seq 1 60); do
+            if docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T edge test -s /data/caddy/pki/authorities/local/root.crt; then break; fi
+            sleep 1
+          done
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T edge test -s /data/caddy/pki/authorities/local/root.crt
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" cp edge:/data/caddy/pki/authorities/local/root.crt /tmp/ehc-local-root.crt
+          sudo install -D -m 0644 /tmp/ehc-local-root.crt /usr/local/share/ca-certificates/ehc-local.crt
+          sudo update-ca-certificates
+          sudo apt-get update
+          sudo apt-get install -y libnss3-tools speech-dispatcher espeak-ng pulseaudio
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -N --empty-password -d sql:"$HOME/.pki/nssdb" 2>/dev/null || true
+          certutil -D -d sql:"$HOME/.pki/nssdb" -n EHC-Local-CA 2>/dev/null || true
+          certutil -A -d sql:"$HOME/.pki/nssdb" -t "C,," -n EHC-Local-CA -i /tmp/ehc-local-root.crt
+          mkdir -p "$RUNNER_TEMP/xdg-runtime"
+          chmod 700 "$RUNNER_TEMP/xdg-runtime"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-runtime"
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=ehc_null"
+          pulseaudio --check
+          export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+          echo "PULSE_SERVER=$PULSE_SERVER" >> "$GITHUB_ENV"
+          speech-dispatcher --run-daemon
+          for i in $(seq 1 20); do
+            if test -S "$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock"; then break; fi
+            sleep 0.25
+          done
+          test -S "$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock"
+          export SPEECHD_ADDRESS="unix_socket:$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock"
+          echo "SPEECHD_ADDRESS=$SPEECHD_ADDRESS" >> "$GITHUB_ENV"
+          ldconfig -p | grep -q 'libspeechd.so.2'
+          SPD_MODULES="$(timeout 10s spd-say --list-output-modules)"
+          SPD_VOICES="$(timeout 10s spd-say --list-synthesis-voices)"
+          printf 'Speech Dispatcher output modules:\n%s\n' "$SPD_MODULES"
+          printf 'Speech Dispatcher synthesis voices:\n%s\n' "$SPD_VOICES"
+          test -n "$SPD_MODULES"
+          test -n "$SPD_VOICES"
+          timeout 10s spd-say --wait "EHC browser speech acceptance test" || echo "speech-dispatcher audio probe unavailable or timed out; browser test remains authoritative"
+          diagnose_ehc_stack() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "::group::EHC local stack diagnostics"
+              docker compose -f "$LOCAL_DIR/docker-compose.yml" ps -a || true
+              docker compose -f "$LOCAL_DIR/docker-compose.yml" logs --no-color --tail=160 || true
+            echo "::group::Linux speech backend diagnostics"
+            find "$HOME/.speech-dispatcher" "$RUNNER_TEMP/xdg-runtime" -maxdepth 4 -type f -print -exec tail -n 100 {} \; 2>/dev/null || true
+            pulseaudio --check && echo "PulseAudio daemon is running" || true
+            echo "::endgroup::"
+              echo "::endgroup::"
+            fi
+            docker compose -f "$LOCAL_DIR/docker-compose.yml" down -v || true
+            return "$status"
+          }
+          trap diagnose_ehc_stack EXIT
+          for i in $(seq 1 60); do
+            if docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T identity node -e "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1 && docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T gateway node -e "fetch('http://127.0.0.1:8081/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T identity node -e "fetch('http://127.0.0.1:8080/health').then(async r=>{if(!r.ok)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))"
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T gateway node -e "fetch('http://127.0.0.1:8081/health').then(async r=>{if(!r.ok)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))"
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T gateway node -e "fetch('https://identity.ehc.internal/health').then(async r=>{if(!r.ok)process.exit(1);process.stdout.write('Gateway-to-Identity HTTPS trust PASS: '+await r.text())}).catch(e=>{console.error(e);process.exit(1)})"
+          EDGE_PORT="$(docker compose -f "$LOCAL_DIR/docker-compose.yml" port edge 443)"
+          printf 'Published EHC HTTPS ingress: %s\n' "$EDGE_PORT"
+          test "$EDGE_PORT" = "127.0.0.1:443"
+          for i in $(seq 1 60); do
+            if curl --connect-timeout 2 --cacert /tmp/ehc-local-root.crt --resolve identity.ehc.localhost:443:127.0.0.1 -sf https://identity.ehc.localhost/health >/dev/null && curl --connect-timeout 2 --cacert /tmp/ehc-local-root.crt --resolve gateway.ehc.localhost:443:127.0.0.1 -sf https://gateway.ehc.localhost/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve identity.ehc.localhost:443:127.0.0.1 -sf https://identity.ehc.localhost/health
+          curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve gateway.ehc.localhost:443:127.0.0.1 -sf https://gateway.ehc.localhost/health
+          CLIENT_HTML="$(curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf https://client.ehc.localhost/)"
+          printf '%s' "$CLIENT_HTML" | grep -q '<form id="acceptance">'
+          curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf https://client.ehc.localhost/favicon.svg >/dev/null
+          for module in app.mjs modules/human-action-proof-client.mjs modules/webcrypto-device-signer.mjs; do
+            MODULE_TYPE="$(curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf -o /dev/null -w '%{content_type}' "https://client.ehc.localhost/$module")"
+            case "$MODULE_TYPE" in application/javascript*) ;; *) echo "Unexpected MIME type for $module: $MODULE_TYPE"; exit 1 ;; esac
+          done
+          npm install --prefix /tmp/ehc-playwright playwright@1.58.2
+          /tmp/ehc-playwright/node_modules/.bin/playwright install chrome --with-deps
+          NODE_PATH=/tmp/ehc-playwright/node_modules node "БИБЛИОТЕКИ/ehc/identity-authority/acceptance/browser-acceptance.cjs"
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" down -v
+          trap - EXIT
+          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.test.mjs
