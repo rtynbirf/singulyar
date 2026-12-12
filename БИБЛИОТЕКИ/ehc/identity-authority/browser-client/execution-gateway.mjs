@@ -87,7 +87,7 @@ export function createEhcBrowserExecutionGateway({identityProvider,consentAuthor
     send(res,result.status==='REJECTED'?409:200,result);return;
    }
    send(res,404,{error:'NOT_FOUND'});
-  }catch(e){send(res,e.status||500,{error:e.message||'INTERNAL_ERROR'});}
+  }catch(e){const denied=new Set(['EHC_ACTION_INVALID','EHC_ACTION_DEVICE_MISMATCH','CONSENT_RESOURCE_PLAN_BINDING_MISMATCH','EHC_CONSENT_REQUIRED']);send(res,e.status||(denied.has(e.message)?403:500),{error:e.message||'INTERNAL_ERROR'});}
  }
  return Object.freeze({handle});
 }
