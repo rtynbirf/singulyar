@@ -1,0 +1,17 @@
+{
+  admin off
+  auto_https disable_redirects
+}
+https://identity.ehc.localhost {
+  tls internal
+  reverse_proxy identity:8080
+}
+https://gateway.ehc.localhost {
+  tls internal
+  reverse_proxy gateway:8081
+}
+https://client.ehc.localhost {
+  tls internal
+  root * /srv
+  file_server
+}
