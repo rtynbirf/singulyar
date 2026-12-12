@@ -26,13 +26,15 @@ This first browser slice does **not** call ConsentAuthority, does not execute TT
 The browser acceptance flow now uses two HTTPS services:
 
 - Identity Authority: issues the one-time challenge and resolves the issuer-signed device credential.
-- Execution Gateway: verifies the submitted HumanActionProof through the production IdentityProvider, records a durable ConsentAuthority grant bound to the exact speech-plan digest, checks that exact consent, and returns a short-lived one-use execution permit.
+- Execution Gateway: verifies the submitted HumanActionProof through the production IdentityProvider, records a durable ConsentAuthority grant bound to the exact speech-plan digest, checks that exact consent, and returns a short-lived per-execution permit.
 
 Run the gateway with Node.js 22 or later:
 
 ```sh
 node БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway-server.mjs
 ```
+
+A non-root container image is also provided. Build from the repository root with `docker build -f БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway.Dockerfile -t ehc-execution-gateway .`; mount a persistent volume at `/data` and provide the required identity issuer/origin environment variables.
 
 Required environment:
 - `EHC_IDENTITY_AUTHORITY_URL`: HTTPS base URL of Identity Authority.
