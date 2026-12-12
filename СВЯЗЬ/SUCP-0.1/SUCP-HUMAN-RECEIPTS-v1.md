@@ -14,9 +14,9 @@ This slice connects the existing SUCP encrypted session to three distinct messag
 
 No state is inferred from a timer, relay acceptance, opening a chat, a P2P ACK, or machine analysis. `UNDERSTOOD` does not mean agreement, consent, correctness, or approval.
 
-## Receipt binding
+## Receipt binding and EHC mapping
 
-`SNG-COMM-RECEIPT/0.1` payload binds:
+`SUCP-RECEIPT/1` payload binds:
 
 - conversation ID;
 - original message event ID;
@@ -26,6 +26,8 @@ No state is inferred from a timer, relay acceptance, opening a chat, a P2P ACK, 
 - canonical ISO-8601 event time.
 
 The recipient signs the canonical payload with its existing Ed25519 identity key. The sender verifies the signature against the independently pinned peer signing key, verifies device direction and conversation/message binding, and rejects state skips. A duplicate receipt is idempotent; a stale `RECEIVED` cannot downgrade `UNDERSTOOD`.
+
+The adapter maps `RECEIVED` to the existing EHC witness event `delivered` with `device-receipt` evidence, and `UNDERSTOOD` to `understood` with `human-understanding` evidence. The existing `SNG-COMM-RECEIPT/0.1` state machine remains authoritative for the broader communication genealogy; the SUCP wire payload is not a second schema for that object.
 
 ## Persistence and retry
 
