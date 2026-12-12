@@ -108,6 +108,7 @@ function evaluate(path, ctx, prefs, runtime, records, calibrateRoute) {
 export function перечислитьМаршруты(input={}) {
   const {source,target}=input;
   if (typeof source!=='string'||!source||typeof target!=='string'||!target||source===target) throw new TypeError('source/target должны быть разными непустыми модальностями');
+  if (input.message && (input.message.protocol !== 'SNG-MSG/1' || typeof input.message.id !== 'string' || !input.message.id)) throw new TypeError('messageRef допускает только валидный идентификатор SNG-MSG/1');
   const prefs=input.preferences||{}, maxHops=Number.isInteger(prefs.maxHops)&&prefs.maxHops>0?prefs.maxHops:6, maxRoutes=Number.isInteger(prefs.maxRoutes)&&prefs.maxRoutes>0?prefs.maxRoutes:512;
   const diagnostics=[], edges=[];
   (Array.isArray(input.edges)?input.edges:[]).forEach((raw,i)=>{const n=edgeOf(raw,i); if(n.error) diagnostics.push({index:i,status:'unavailable',reason:n.error}); else edges.push(n.edge);});
