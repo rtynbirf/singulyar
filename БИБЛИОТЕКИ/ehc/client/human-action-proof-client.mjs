@@ -25,7 +25,7 @@ export function createHumanActionProofClient({
   const accepted=await confirmAction(Object.freeze({...actionContext,actorId,deviceId,challengeId:challenge.challengeId}));
   if(accepted!==true)throw new Error('EHC_HUMAN_ACTION_NOT_CONFIRMED');
   const payload={
-   protocol:'EHC-HUMAN-ACTION/1.0',proofId:'ehc-proof:'+globalThis.crypto.randomUUID(),actorId,deviceId,
+   protocol:'EHC-HUMAN-ACTION/1.0',challengeId:challenge.challengeId,proofId:'ehc-proof:'+globalThis.crypto.randomUUID(),actorId,deviceId,
    action:actionContext.action,planDigest:actionContext.planDigest,recipientId:actionContext.recipientId,
    purpose:actionContext.purpose,scopes:[...new Set(actionContext.scopes)].sort(),
    ...(actionContext.consentId?{consentId:actionContext.consentId}:{}),
