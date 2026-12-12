@@ -65,6 +65,8 @@ test('production composition root loads signed adapter trust and wires IdentityP
   scopes:['speech'],nonce:'runtime-human-nonce-123456789',issuedAt:'2026-12-12T12:59:00.000Z',
   expiresAt:'2026-12-12T13:04:00.000Z',verifier:'ehc-human-action-verifier/1.0',verificationRef:'identity-key:bob-key'};
  const humanActionProof={...payload,signature:{algorithm:'Ed25519',keyId:'bob-key',value:b64(sign(null,Buffer.from(canonical(payload)),keys.privateKey))}};
+ const proofCheck=await runtime.identityProvider.verifyHumanAction(humanActionProof,{actorId:'person:bob',recipientId:'person:alice',purpose:'speech-output',action:'grant_own_consent',scopes:['speech']});
+ assert.equal(proofCheck.status,'VALID',JSON.stringify(proofCheck));
  const granted=await runtime.consentAuthority.grant({subjectId:'person:bob',subjectDeviceId:'device:bob',recipientId:'person:alice',
   purpose:'speech-output',resource:'message:runtime',scopes:['speech'],humanActionProof});
  assert.equal(granted.decision,'granted');
