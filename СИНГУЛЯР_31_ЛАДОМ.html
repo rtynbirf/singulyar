@@ -215,6 +215,9 @@ body{
 .viewport .song-row:hover{background:rgba(255,255,255,.07)}
 .viewport .song-row svg{width:15px;height:15px;fill:var(--cyan2);flex:none}
 .viewport .song-t{flex:1;font-size:14.5px;font-weight:600;color:#eaf2ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viewport .song-l{flex:none;font-size:10px;font-weight:700;letter-spacing:.3px;color:#9fdcff;background:rgba(70,170,255,.13);border:1px solid rgba(90,180,255,.3);border-radius:999px;padding:2.5px 7px;line-height:1;text-align:center;cursor:default} /* такт v2.2.1 «ЯЗЫКИ»: переводной столбец к осям фонда — сколько языков у перевода оси */
+.viewport .song-l:empty{display:none} /* честная клетка: у песни без перевода оси бейджа нет вовсе */
+.viewport .song-row.active .song-l{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.42);color:#fff}
 .viewport .song-d{font-size:12.5px;color:rgba(215,232,255,.62);flex:none;letter-spacing:.3px}
 .viewport .song-row.active{background:linear-gradient(90deg,#f2b23a,#dd931f);border-color:rgba(255,226,150,.9);
   box-shadow:0 0 22px rgba(240,180,60,.5)}
@@ -19968,7 +19971,7 @@ window.__НАСЛЕД={вер:'v11.56',такт:'НАСЛЕДСТВО',ТЭП:Т
           <button class="ftab" id="fundTabSecs" role="tab" aria-selected="false" aria-label="Секции песни">СЕКЦИИ</button>
         </div>
       </div>
-      <div class="sub" id="fundSub">64 песни фонда · RUVSON · оси и минуса</div>
+      <div class="sub" id="fundSub">71 песня фонда · RUVSON · оси и минуса</div>
       <div class="search" id="fundSearchBox">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
         <input id="fundSearch" type="text" placeholder="Поиск..." aria-label="Поиск песни в фонде">
@@ -20113,6 +20116,7 @@ function время(с) {
 var играли = false, тихийРежим = false, симТ = 0, длит = ОСЬ.дур;
 var громкость = 0.7, безЗвука = false, громБыла = 0.7;
 var двери = [], дверьИндекс = -1, аудиоГотово = false;
+var сбЧасть = 1; /* такт v2.2.1 «СБОРНИК»: текущая часть полного мастера 1..7 (глобальные часы — ось 4169,45 с) */
 var nГолосов = 3, режимПения = 'all', сцена = 'party';
 var хлоПов = 0, буст = 0;
 var контекст = null, анализатор = null, частоты = null;
@@ -20134,12 +20138,12 @@ function ensureGraph() {
 }
 
 /* ── двери фонограммы: дверь-0 (same-origin) → сборник → raw → jsDelivr ── */
-function двериПесни(фондИд) {
+function двериПесни(фондИд, частьСборника) { /* такт v2.2.1 «СБОРНИК»: параметр части цепи 1..7 */
   var все = function (путь, список) { список.push('./minus/' + enc(путь), RAW + enc(путь), ЗЕРКАЛО + enc(путь)); };
   var список = [];
   if (фондИд && фондИд !== '9ys_TVEtda8') { /* такт v2.2.0-неон «ФОНД»: лестница фонда — голос автора → трек → чистый-минус (как у ·32 СЦЕНА и у транспорта дома); фондИд — от выбранной песни, ось грузится позже */
     var фид = фондИд;
-    if (фид === 'Qb8xb0vUYDg') все('сборник/сборник-01.mp3', список); /* Сборник — мастер сам безголосый: его часть-1 */
+    if (фид === 'Qb8xb0vUYDg') все('сборник/сборник-0' + Math.min(7, Math.max(1, частьСборника || 1)) + '.mp3', список); /* такт v2.2.1 «СБОРНИК»: приказ владельца «сейчас в неоне играет часть-1 — наведи порядок» — дверь открывается с выбранной части цепи */
     else { все('голос/' + фид + '.mp3', список); все(фид + '.mp3', список); }
     все('чистый-минус/' + фид + '.mp3', список);
     return список;
@@ -20164,13 +20168,15 @@ function попыткаДвери() {
   аудио.onloadedmetadata = function () {
     if (попытка !== дверьИндекс) return;
     аудиоГотово = true;
-    if (isFinite(аудио.duration) && аудио.duration > 0) длит = аудио.duration;
+    if (ОСЬ.ид === 'Qb8xb0vUYDg') { /* такт v2.2.1 «СБОРНИК»: часы — глобальные (ось 4169,45 с), длительность части честную длительность ряда не переписывает */
+      длит = ОСЬ.дур || 4169.45;
+    } else if (isFinite(аудио.duration) && аудио.duration > 0) длит = аудио.duration;
     /* такт v2.2.0-неон «ФОНД»: честная длительность — ряд фонда запоминает реальную (как у СЦЕНЫ) */
-    if (!ОСЬ.дом && аудио.duration > 0) {
+    if (!ОСЬ.дом && ОСЬ.ид !== 'Qb8xb0vUYDg' && аудио.duration > 0) {
       try { localStorage.setItem('kv31.dur.' + ОСЬ.ид, String(аудио.duration)); } catch (е) {}
       if (window.__ФОНД_ДЛИТ) try { window.__ФОНД_ДЛИТ(ОСЬ.ид, аудио.duration); } catch (е) {}
     }
-    try { if (симТ > 0) аудио.currentTime = Math.min(симТ, длит - 0.4); } catch (e) {}
+    try { if (симТ > 0) аудио.currentTime = Math.max(0, Math.min(симТ - сборникСмещ(), (аудио.duration || 1) - 0.4)); } catch (e) {} /* такт v2.2.1 «СБОРНИК»: глоб → лок */
     аудио.volume = безЗвука ? 0 : громкость;
     var об = аудио.play();
     if (об && об.catch) об.catch(function () { встатьВТихий(); });
@@ -20185,6 +20191,50 @@ function встатьВТихий() {
   тост('Тихий режим: фонограмма не открылась — текст ведёт вечер');
 }
 
+/* ── такт v2.2.1 «СБОРНИК»: полный мастер «плейлист на 1 час» живёт в minus/сборник/ семью частями ──
+   Приказ владельца: «сейчас в неоне играет часть-1 — наведи порядок». Часы караоке и ползунок ходят
+   по ГЛОБАЛЬНОМУ времени оси (4169,45 с); seek раскладывает глоб → часть+место; «ended» части
+   сам ставит следующую; манифест частей — в оси КАРАОКЕ/Qb8xb0vUYDg.js (как у транспорта дома С140). */
+function частиСборника() {
+  var о = window.КАРАОКЕ_КОРПУС && window.КАРАОКЕ_КОРПУС['Qb8xb0vUYDg'];
+  return (о && о.части && о.части.length) ? о.части : null;
+}
+function сборникСмещ() {
+  var ч = частиСборника();
+  if (!ч) return 0;
+  for (var i = 0; i < ч.length; i++) if (ч[i].n === сбЧасть) return ч[i].a || 0;
+  return 0;
+}
+function сборникПускЧасти(n, лок) {
+  var ч = частиСборника(); if (!ч) return false;
+  var к = null;
+  for (var i = 0; i < ч.length; i++) if (ч[i].n === n) к = ч[i];
+  if (!к) return false;
+  сбЧасть = n;
+  симТ = (к.a || 0) + Math.max(0, лок || 0); /* симТ — глобальное время */
+  аудиоГотово = false; двери = двериПесни('Qb8xb0vUYDg', n); дверьИндекс = 0;
+  if (играли) попыткаДвери(); /* на паузе — дверь построена, пуск в продолжить() */
+  тост('Сборник: часть ' + n + ' из ' + ч.length);
+  return true;
+}
+function сборникСледущая() {
+  var ч = частиСборника();
+  return !!(ч && сборникПускЧасти(сбЧасть + 1, 0));
+}
+function сборникКМесту(глоб) {
+  var ч = частиСборника();
+  if (!ч) { /* ось ещё едет — честное локальное приближение */
+    симТ = Math.max(0, глоб);
+    if (аудиоГотово && !тихийРежим) { try { аудио.currentTime = симТ; } catch (e) {} }
+    return;
+  }
+  var к = ч[ч.length - 1];
+  for (var i = 0; i < ч.length; i++) if (глоб >= ч[i].a && глоб < ч[i].b) { к = ч[i]; break; }
+  if (к.n !== сбЧасть) { сборникПускЧасти(к.n, глоб - к.a); return; }
+  симТ = Math.max(0, глоб);
+  if (аудиоГотово && !тихийРежим) { try { аудио.currentTime = Math.max(0, глоб - к.a); } catch (e) {} }
+}
+
 /* ── управление ───────────────────────────────────────────────────── */
 function играть() {
   двери = двериПесни(null); дверьИндекс = 0;
@@ -20195,7 +20245,7 @@ function пауза() { играли = false; аудио.pause(); кнопкаП
 function продолжить() {
   ensureGraph(); играли = true; кнопкаПлей();
   if (тихийРежим) return;
-  if (!аудиоГотово) { if (!двери.length) { двери = двериПесни(ОСЬ.дом ? null : ОСЬ.ид); дверьИндекс = 0; } попыткаДвери(); return; }
+  if (!аудиоГотово) { if (!двери.length) { двери = двериПесни(ОСЬ.дом ? null : ОСЬ.ид, сбЧасть); дверьИндекс = 0; } попыткаДвери(); return; }
   var об = аудио.play();
   if (об && об.catch) об.catch(function () { встатьВТихий(); });
 }
@@ -20205,12 +20255,14 @@ function стоп() {
   кнопкаПлей(); $('bravo').classList.remove('open');
 }
 function перемотать(с) {
-  симТ = Math.max(0, Math.min(с, (длит || ОСЬ.дур) - 0.3));
+  var глоб = Math.max(0, Math.min(с, (длит || ОСЬ.дур) - 0.3));
+  if (ОСЬ.ид === 'Qb8xb0vUYDg') { сборникКМесту(глоб); return; } /* такт v2.2.1 «СБОРНИК»: глобальная перемотка раскладывается на часть+место */
+  симТ = глоб;
   if (аудиоГотово && !тихийРежим) { try { аудио.currentTime = симТ; } catch (e) {} }
 }
 function сейчас() {
   if (тихийРежим || !аудиоГотово) return симТ;
-  return аудио.currentTime || симТ;
+  return (аудио.currentTime || 0) + сборникСмещ() || симТ; /* такт v2.2.1 «СБОРНИК»: часы глобальные */
 }
 
 /* ── экран: слова, секции, кто поёт ───────────────────────────────── */
@@ -20277,7 +20329,9 @@ function кадрЭкрана() {
   var с = индексСекции(т);
   var имя = ОСЬ.секции[с].n.toUpperCase();
   var след = ОСЬ.секции[с + 1] ? ОСЬ.секции[с + 1].n.toUpperCase() : null;
-  $('nowSection').textContent = !ОСЬ.дом ? ОСЬ.титул : имя + (след && т >= ОСЬ.секции[с + 1].a - 6 ? '  ·  далее: ' + след : '');
+  $('nowSection').textContent = !ОСЬ.дом
+    ? (ОСЬ.ид === 'Qb8xb0vUYDg' ? 'СБОРНИК · ЧАСТЬ ' + сбЧасть + '/' + (частиСборника() ? частиСборника().length : 7) : ОСЬ.титул) /* такт v2.2.1 «СБОРНИК»: в окне видно, какая часть цепи играет */
+    : имя + (след && т >= ОСЬ.секции[с + 1].a - 6 ? '  ·  далее: ' + след : '');
   активнаяСекция(с);
   /* полоса и время */
   $('tcur').textContent = время(т);
@@ -20570,7 +20624,7 @@ function цикл(тс) {
     симТ += dt;
     if (симТ >= (длит || ОСЬ.дур) - 0.4) { пауза(); браво(); }
   } else if (аудиоГотово && !тихийРежим) {
-    симТ = аудио.currentTime;
+    симТ = сейчас(); /* такт v2.2.1 «СБОРНИК»: глобальные часы — часть+место */
   }
   кадрЭкрана();
   if (!ПОКОЙ) кадрЭквалайзера(тс);
@@ -20578,33 +20632,38 @@ function цикл(тс) {
 }
 requestAnimationFrame(цикл);
 аудио.addEventListener('ended', function () { /* такт v2.2.0-неон «ФОНД»: повтор — как у лучших плееров */
-  if (фПовтор === 'one') { перемотать(0); продолжить(); return; }
+  if (ОСЬ.ид === 'Qb8xb0vUYDg' && сборникСледущая()) return; /* такт v2.2.1 «СБОРНИК»: часть кончилась — сама играет следующая (Сборник — одна песня из семи частей) */
+  if (фПовтор === 'one') { перемотать(0); if (!(ОСЬ.ид === 'Qb8xb0vUYDg' && частиСборника())) продолжить(); return; }
   if (фПовтор === 'all') { фДальше(false); return; }
   браво();
 });
 аудио.addEventListener('error', function () { /* обрабатывается в попыткаДвери */ });
 
 /* ── навигация ────────────────────────────────────────────────────── */
+/* такт v2.2.1 «ПРИВЯЗКА»: приказ владельца «к кнопкам ничего не привязано — беспорядок надо устранить»:
+   каждая кнопка ведёт к своей панели — активный огонь, живой пульс с прокруткой и честный тост;
+   ВЕЧЕР возвращает огонь себе (раньше после ЛЮДИ/НАСТРОЙКИ навигация оставалась вовсе без активной кнопки). */
 (function () {
   var кн = document.querySelectorAll('[data-nav]');
+  var огонь = function (кнопка) {
+    for (var j = 0; j < кн.length; j++) кн[j].classList.toggle('active', кн[j] === кнопка);
+  };
   for (var i = 0; i < кн.length; i++) {
     кн[i].addEventListener('click', function () {
       var к = this.dataset.nav;
-      if (к !== 'stage') {
-        for (var j = 0; j < кн.length; j++) кн[j].classList.toggle('active', false);
-        this.classList.add('active');
-      }
-      if (к === 'people') пульс('panelPeople');
-      if (к === 'settings') пульс('panelScene');
+      огонь(к === 'stage' ? кн[0] : this);
+      if (к === 'people') { пульс('panelPeople'); тост('ЛЮДИ — вечер · сколько нас, кто поёт, плей и порядок песен'); }
+      if (к === 'settings') { пульс('panelScene'); тост('НАСТРОЙКИ — сцена вечера: текст, стиль, эффекты, фон'); }
       if (к === 'help') открытьМодал();
       if (к === 'stage') { тост('Ты в ЛАДОМ ·31 — вечер своих'); }
     });
   }
 })();
 $('avatarBtn').addEventListener('click', function () { тост('Зал дома: 33 модуля · ты в ЛАДОМ ·31'); if (window.__ЛАДОМ_НАСЛЕДИЕ && window.__ЛАДОМ_НАСЛЕДИЕ.включить) window.__ЛАДОМ_НАСЛЕДИЕ.включить(); });
-function пульс(id) {
+function пульс(id) { /* такт v2.2.1 «ПРИВЯЗКА»: как у ·32 СЦЕНА — панель пульсирует и честно прокатывается в зону видимости */
   var эл = $(id);
   эл.classList.remove('pulse'); void эл.offsetWidth; эл.classList.add('pulse');
+  try { эл.scrollIntoView({ behavior: ПОКОЙ ? 'auto' : 'smooth', block: 'nearest' }); } catch (е) {}
 }
 function открытьМодал() { $('modal').classList.add('open'); }
 function закрытьМодал() { $('modal').classList.remove('open'); }
@@ -20763,8 +20822,17 @@ var ФОНД = [
     ["yK2aPehxmK8", "Пленники прошлого", 191.13],
     ["z3RcsfHajP8", "Я сам себе враг", 201.67],
     ["ZXimyVwjmts", "Два голоса", 177.41],
-    ["0er7tqdMrqU", "Куда летят года", 182.18]
-  ]; /* 64 песни фонда дома: [id, титул, длительность оси КАРАОКЕ, с] — вшито офлайн */
+    ["0er7tqdMrqU", "Куда летят года", 182.18],
+    /* такт v2.2.1-неон «71»: приказ владельца «ТАМ НЕ 64 А 71 ПЕСНЯ ПОМОЕМУ» — фонд дома = все 71 ось КАРАОКЕ;
+      длительности — по корпусу СЦЕНА ·32 (последняя строка оси), минуса — ветка minus-fond (голос/чистый-минус) */
+    ["4j1GG_X7zHw", "Это не секрет", 177.76],
+    ["AVDC4KuNT7A", "То о чём молчим", 160.92],
+    ["CO_BTO585O8", "Не играй в любовь (Remix)", 230.08],
+    ["hHeTk_CwmYc", "Не тех мы ценим (feat OutShadow)", 194.45],
+    ["chuzhie-sovety", "Чужие советы", 224.15],
+    ["drugaya-zhizn-remix-2026", "Другая жизнь (Remix 2026)", 346.4],
+    ["osenniy-dozhd", "Осенний дождь", 222.92]
+  ]; /* 71 песня фонда дома: [id, титул, длительность оси КАРАОКЕ, с] — вшито офлайн, сверено с осями КАРАОКЕ/ (71 js) */
 var фИндекс = 0, фПовтор = 'off', фСлучайно = false;
 try { var фр0 = localStorage.getItem('kv31.rep'); if (фр0 === 'all' || фр0 === 'one') фПовтор = фр0; } catch (е) {}
 try { фСлучайно = localStorage.getItem('kv31.shf') === '1'; } catch (е) {}
@@ -20807,18 +20875,18 @@ function стартОверлей() {
     : '«' + ОСЬ.титул + '» · RUVSON · ' + м + ':' + (сс < 10 ? '0' : '') + сс + ' — караоке-ось ' + ОСЬ.куи.length + ' строк.';
 }
 function краскаФонда() {
-  if (window.__ФОНД_КРАСКА) try { window.__ФОНД_КРАСКА(фИндекс); } catch (е) {}
+  if (window.__ФОНД_КРАСКА) try { window.__ФОНД_КРАСКА(фИндекс, true); } catch (е) {} /* такт v2.2.1 «ВИДНО»: при смене песни ряд прокатывается в окно фонда */
 }
 function петьИзФонда(i, автопуск) {
   фИндекс = ((i % ФОНД.length) + ФОНД.length) % ФОНД.length;
   var ид = ФОНД[фИндекс][0], титул = ФОНД[фИндекс][1];
   стоп();
-  тихийРежим = false; аудиоГотово = false; двери = []; дверьИндекс = -1;
+  тихийРежим = false; аудиоГотово = false; двери = []; дверьИндекс = -1; сбЧасть = 1; /* такт v2.2.1 «СБОРНИК»: цепь всегда с части-1 */
   if (ид === '9ys_TVEtda8') осьДомой(); else осьЗагрузи(ид, титул);
   краскаФонда();
   document.title = титул + ' — ЛАДОМ ·31';
   try { localStorage.setItem('kv31.trk', String(фИндекс)); } catch (е) {}
-  if (автопуск) { играли = true; кнопкаПлей(); ensureGraph(); двери = двериПесни(ид); дверьИндекс = 0; попыткаДвери(); }
+  if (автопуск) { играли = true; кнопкаПлей(); ensureGraph(); двери = двериПесни(ид, сбЧасть); дверьИндекс = 0; попыткаДвери(); }
   else тост('Выбрано: ' + титул + (ид === '9ys_TVEtda8' ? ' — песня дома' : ' — пуск кнопкой ▶'));
 }
 function фДальше(ручной) {
@@ -20874,12 +20942,16 @@ $('nowSection').textContent = ОСЬ.секции[0].n.toUpperCase();
 var Н = window.__ЛАДОМ_НЕОН;
 if (!Н || !Н.фонд) return;
 var $ = function (id) { return document.getElementById(id); };
+var ПОКОЙ = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 var ФОНД = Н.фонд();
 var список = $('fundList'), поиск = $('fundSearch'), боксПоиска = $('fundSearchBox');
 var табПесни = $('fundTabSongs'), табСекции = $('fundTabSecs'), саб = $('fundSub'), секЛист = $('secList');
 var пусто = null;
 var ИКОН_НОТА = '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
 var ИКОН_ПЛЕЙ = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+/* такт v2.2.1 «ЯЗЫКИ»: переводной столбец к осям фонда — сколько языков у перевода оси (шапки КАРАОКЕ/*.js и МАНИФЕСТ,
+   виток v11.50); песня дома — 4 языка строк (рус/транслит/eng/esp); у семи песен витка «71» переводы честно ещё не собраны — клетка пуста */
+var ЯЗЫКИ_ОСЕЙ = { '0er7tqdMrqU':12, '1BZs_wUPn1s':12, '2g5n6B0bc2Q':12, '6woWDYcu1QY':12, '8RRRYysSIHg':12, '8zG2LBAn1AI':12, '9ys_TVEtda8':4, 'EFaMUciH3Do':12, 'G7L2d0Z5xfY':12, 'GB31hcDi3lo':12, 'HupAWAt7CmQ':12, 'JRTUNak53nU':12, 'KFnJwNv008s':12, 'KfKHWdiX3S4':12, 'KvzORszfsg8':12, 'LCADfnI8F-s':12, 'LqMrrKqK3AE':12, 'M9o3ZIlhHrU':12, 'MSqK5ig-alE':12, 'OHaRQj9PLUY':12, 'PIyWwF0t4wQ':12, 'POiQQ21I5n0':12, 'Qb8xb0vUYDg':14, 'QpeYJU83XiQ':12, 'R0SOJreGbhM':12, 'TRcxZ7jfPsA':12, 'TkmSZp1dfBE':12, 'TobJGYOPlnw':12, 'V-IaCbDUKao':12, 'VfnGUIhaK2Y':12, 'VwoK5U0qOys':12, 'WIrhIrDQvwY':12, 'WMU46n--Z-s':12, 'X90mDPOhvKc':12, 'X_-M_cjCFVg':12, 'Y7Wy_JBkz7A':12, 'YaY-ZJVXFjI':12, '_E91VEQ-8lM':12, '_KwlGQNmC1Q':12, '_PCJ6fMfeRM':12, '_gNbMCINv1Y':12, 'ahmGGM-P0CA':12, 'b_36rlzEIKk':12, 'cFHsQ-LP3ns':12, 'd2b72nYLiT8':12, 'eA-fyeSkavI':12, 'eOMrrezWEZM':12, 'fJwb931iJVg':12, 'gMASVVNFr_A':12, 'kziwaat2nu4':12, 'lkXLeITEtGA':12, 'n5IFJ-g1Rtc':12, 'pP3Kk2_FHbE':12, 'pervLR9m-vk':12, 'pv3GAlLG9Lk':12, 'q57MLk0Uf9c':12, 'rWpYxmFjm9g':150, 'shs0TiOwx-M':12, 't9h3cCPCKoo':12, 'ugjp6iaNplo':12, 'vUb40twffCI':12, 'yK2aPehxmK8':12, 'z3RcsfHajP8':12, 'ZXimyVwjmts':12 };
 var ряды = [];
 function время(с) {
   if (!с || !isFinite(с) || с <= 0) return '–:––';
@@ -20887,6 +20959,7 @@ function время(с) {
   return м + ':' + (сс < 10 ? '0' : '') + сс;
 }
 function длитПесни(i) { /* кэш реальной длительности честнее вшитой оси */
+  if (ФОНД[i][0] === 'Qb8xb0vUYDg') return ФОНД[i][2] || 0; /* такт v2.2.1 «СБОРНИК»: глобальные часы оси 69:29 — длительность части (586 с) в кэш не попадает и старый кэш части-1 не переписывает ряд */
   var к = 0;
   try { к = parseFloat(localStorage.getItem('kv31.dur.' + ФОНД[i][0])) || 0; } catch (е) {}
   return к || ФОНД[i][2] || 0;
@@ -20895,6 +20968,7 @@ window.__ФОНД_ДЛИТ = function (ид, д) {
   for (var i = 0; i < ФОНД.length; i++) if (ФОНД[i][0] === ид) { ФОНД[i][2] = д; краска(Н.фТекущая()); return; }
 };
 function песнСлово(н) { var д = н % 10; if (н % 100 >= 11 && н % 100 <= 14) return 'песен'; if (д === 1) return 'песня'; if (д >= 2 && д <= 4) return 'песни'; return 'песен'; }
+function рядЯзык(i) { return ЯЗЫКИ_ОСЕЙ[ФОНД[i][0]] || 0; }
 (function собрать() {
   var фраг = document.createDocumentFragment();
   for (var i = 0; i < ФОНД.length; i++) {
@@ -20904,8 +20978,9 @@ function песнСлово(н) { var д = н % 10; if (н % 100 >= 11 && н % 1
       ряд.className = 'song-row'; ряд.type = 'button';
       ряд.setAttribute('aria-label', 'Спеть: ' + п[1]);
       ряд.dataset.title = (п[1] || '').toLowerCase();
-      ряд.innerHTML = ИКОН_НОТА + '<span class="song-t"></span><span class="song-d"></span>';
+      ряд.innerHTML = ИКОН_НОТА + '<span class="song-t"></span><span class="song-l"></span><span class="song-d"></span>';
       ряд.querySelector('.song-t').textContent = п[1];
+      var я = рядЯзык(i); if (я) ряд.querySelector('.song-l').textContent = я + ' яз.';
       ряд.querySelector('.song-d').textContent = время(длитПесни(i));
       ряд.addEventListener('click', function () { Н.петь(i, true); });
       фраг.appendChild(ряд); ряды.push(ряд);
@@ -20913,14 +20988,17 @@ function песнСлово(н) { var д = н % 10; if (н % 100 >= 11 && н % 1
   }
   список.appendChild(фраг);
 })();
-function краска(инд) {
+function краска(инд, скролл) { /* такт v2.2.1 «ВИДНО»: играющая песня — золотом и видна в этом окне (прокатка к ряду) */
   for (var i = 0; i < ряды.length; i++) {
     var активен = i === инд;
     ряды[i].classList.toggle('active', активен);
-    ряды[i].innerHTML = (активен ? ИКОН_ПЛЕЙ : ИКОН_НОТА) + '<span class="song-t"></span><span class="song-d"></span>';
+    ряды[i].innerHTML = (активен ? ИКОН_ПЛЕЙ : ИКОН_НОТА) + '<span class="song-t"></span><span class="song-l"></span><span class="song-d"></span>';
     ряды[i].querySelector('.song-t').textContent = ФОНД[i][1];
+    var я = рядЯзык(i);
+    if (я) { ряды[i].querySelector('.song-l').textContent = я + ' яз.'; ряды[i].querySelector('.song-l').title = 'Перевод оси: ' + я + ' языков'; }
     ряды[i].querySelector('.song-d').textContent = время(длитПесни(i));
   }
+  if (скролл && вкладка === 'фонд' && ряды[инд]) { try { ряды[инд].scrollIntoView({ behavior: ПОКОЙ ? 'auto' : 'smooth', block: 'nearest' }); } catch (е) {} }
 }
 window.__ФОНД_КРАСКА = краска;
 краска(Н.фТекущая());
@@ -20945,7 +21023,7 @@ function показать(какая) {
   табПесни.classList.toggle('on', фонд); табПесни.setAttribute('aria-selected', фонд ? 'true' : 'false');
   табСекции.classList.toggle('on', !фонд); табСекции.setAttribute('aria-selected', фонд ? 'false' : 'true');
   var ст = Н.состояние();
-  if (фонд) саб.textContent = СУБ_ФОНД;
+  if (фонд) { саб.textContent = СУБ_ФОНД; краска(Н.фТекущая(), true); } /* такт v2.2.1 «ВИДНО»: вернулись во ФОНД — играющая песня видна */
   else саб.textContent = ст.дом ? '«Просто люби» · RUVSON · 3:54 · семь секций' : '«' + ст.титул + '» · RUVSON · секция одна';
 }
 табПесни.addEventListener('click', function () { показать('фонд'); });
