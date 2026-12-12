@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createAdapterManifestStore} from '../БИБЛИОТЕКИ/adapter-os/src/manifest-store.mjs';
 import {createAdapterTrustProvider} from '../БИБЛИОТЕКИ/ehc/providers/adapter-trust-provider.mjs';
-import {initializeEhcReleaseAuthority,issueAdapterRelease} from '../tools/ehc-adapter-release.mjs';
+import {initializeEhcReleaseAuthority,issueAdapterRelease,publishRevocationSnapshot} from '../tools/ehc-adapter-release.mjs';
 import {AdapterRegistry} from '../БИБЛИОТЕКИ/adapter-os/src/core.mjs';
 import {ttsOutput} from '../БИБЛИОТЕКИ/adapter-os/adapters/basic.mjs';
 import {createEhcProductionCommunicationBridge} from '../БИБЛИОТЕКИ/ehc/providers/production-runtime.mjs';
@@ -83,4 +83,30 @@ test('production bridge verifies the signed release against the actual Adapter O
  // not be promoted to READY by its signed manifest.
  assert.equal(state.status,'UNAVAILABLE');
  assert.equal(state.available,false);
+});
+
+test('global revocation publisher advances monotonically and store prefers the new signed snapshot',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'ehc-global-revocation-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const authorityDirectory=join(root,'authority'),storeDirectory=join(root,'store');
+ const authority=await initializeEhcReleaseAuthority({directory:authorityDirectory});
+ await issueAdapterRelease({manifest:{adapterId:'output.braille',adapterVersion:'1.0.0',publisherId:'singulyar-adapter-publisher',languages:['en'],loses:[],consent:[]},authorityDirectory,outputDirectory:storeDirectory});
+ const published=await publishRevocationSnapshot({authorityDirectory,manifestStoreDirectory:storeDirectory,epoch:2,revokedKeyIds:['revoked-key'],validityDays:10});
+ assert.equal(published.epoch,2);
+ const store=createAdapterManifestStore({directory:storeDirectory});
+ const record=await store.resolve('output.braille');
+ assert.equal(record.revocationSnapshot.epoch,2);
+ assert.deepEqual(record.revocationSnapshot.revokedKeyIds,['revoked-key']);
+ await assert.rejects(()=>publishRevocationSnapshot({authorityDirectory,manifestStoreDirectory:storeDirectory,epoch:2}),/EHC_REVOCATION_EPOCH_MUST_INCREASE/);
+ const anchors=JSON.parse(await readFile(authority.trustAnchorsPath,'utf8'));
+ const trust=createAdapterTrustProvider({trustAnchors:anchors,revocationPublicKey:await readFile(authority.revocationPublicKeyPath,'utf8'),revocationStatePath:join(root,'state.json')});
+ const verified=await trust.verify({...await store.resolveTrustEvidence({id:'output.braille'},'output.braille'),adapterId:'output.braille'});
+ assert.equal(verified.status,'verified');
+ assert.equal(verified.revocationEpoch,2);
+});
+
+test('release authority initialization refuses to overwrite an existing root of trust',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'ehc-authority-one-shot-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const directory=join(root,'authority');
+ await initializeEhcReleaseAuthority({directory});
+ await assert.rejects(()=>initializeEhcReleaseAuthority({directory}),/EHC_RELEASE_AUTHORITY_ALREADY_INITIALIZED/);
 });
