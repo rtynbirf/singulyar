@@ -33,10 +33,11 @@ export function createEhcBrowserExecutionGateway({identityProvider,consentAuthor
    if(req.method==='GET'&&url.pathname==='/health'){send(res,200,{status:'ok',protocol:'EHC-BROWSER-EXECUTION-GATEWAY/1.0'});return;}
    if(req.method==='POST'&&url.pathname==='/v1/ehc/execute'){
     if(origin&&!origins.has(origin)){send(res,403,{error:'EHC_ORIGIN_NOT_ALLOWED'});return;}
-    const input=await readBody(req,Math.max(maxTextLength*3,32768));
+    const input=await readBody(req,Math.max(maxTextLength*4+16384,32768));
+    if(!input||typeof input!=='object'||Array.isArray(input)){send(res,400,{error:'EHC_EXECUTION_INPUT_INVALID'});return;}
     const {plan,proof}=input;
     const planKeys=['protocol','requestId','actorId','deviceId','recipientId','purpose','text','language','voiceURI','scopes','rate','pitch','volume'];
-    if(!plan||Object.keys(plan).some(k=>!planKeys.includes(k))||planKeys.some(k=>!(k in plan))||plan.protocol!=='EHC-BROWSER-TTS-PLAN/1.0'||!validString(plan.actorId,160)||!validString(plan.deviceId,160)||
+    if(!plan||typeof plan!=='object'||Array.isArray(plan)||Object.keys(plan).some(k=>!planKeys.includes(k))||planKeys.some(k=>!(k in plan))||plan.protocol!=='EHC-BROWSER-TTS-PLAN/1.0'||!validString(plan.actorId,160)||!validString(plan.deviceId,160)||
        !validString(plan.recipientId,160)||!validString(plan.requestId,160)||!validString(plan.text,maxTextLength)||!validString(plan.language,64)||
        !validString(plan.purpose,128)||plan.purpose!=='speech-output'||!Array.isArray(plan.scopes)||
        plan.scopes.length!==1||plan.scopes[0]!=='speech'||plan.rate!==1||plan.pitch!==1||plan.volume!==1||
@@ -66,7 +67,7 @@ export function createEhcBrowserExecutionGateway({identityProvider,consentAuthor
    if(req.method==='POST'&&url.pathname==='/v1/ehc/receipt'){
     if(origin&&!origins.has(origin)){send(res,403,{error:'EHC_ORIGIN_NOT_ALLOWED'});return;}
     const input=await readBody(req,8192);
-    if(!validString(input.executionId,200)||!validString(input.permit,256)||!['started','completed','cancelled','error'].includes(input.event)){
+    if(!input||typeof input!=='object'||Array.isArray(input)||!validString(input.executionId,200)||!validString(input.permit,256)||!['started','completed','cancelled','error'].includes(input.event)){
       send(res,400,{error:'EHC_TTS_RECEIPT_INVALID'});return;
     }
     const result=await withLock(journalPath,async()=>{
