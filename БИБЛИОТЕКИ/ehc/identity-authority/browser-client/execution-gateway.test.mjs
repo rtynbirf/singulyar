@@ -15,7 +15,7 @@ async function fixture(t){
  const dir=await mkdtemp(join(tmpdir(),'ehc-browser-gateway-')),journalPath=join(dir,'execution.json'),consentPath=join(dir,'consent.json');
  const used=new Set();
  const identityProvider={async verifyHumanAction(proof,expected){
-  if(!proof||used.has(proof.proofId)||proof.actorId!==expected.actorId||proof.deviceId!==expected.deviceId||
+  if(!proof||proof.nonce==='revoked'||used.has(proof.proofId)||proof.actorId!==expected.actorId||proof.deviceId!==expected.deviceId||
    proof.recipientId!==expected.recipientId||proof.purpose!==expected.purpose||proof.action!==expected.action||
    proof.planDigest!==expected.planDigest||expected.scopes.some(s=>!proof.scopes.includes(s)))return {status:'INVALID'};
   used.add(proof.proofId);return {status:'VALID',proofRef:'ehc-action:'+proof.proofId,deviceId:proof.deviceId};
@@ -63,7 +63,7 @@ test('gateway fails closed on a proof whose digest does not bind the exact speec
 
 test('gateway fails closed when ConsentAuthority rejects the proof',async t=>{
  const f=await fixture(t),p=plan(),d=digestEhcBrowserTtsPlan(p),proof=proofFor(p,d);
- proof.recipientId='person:mallory';
+ proof.nonce='revoked';
  const response=await post(f.endpoint,'/v1/ehc/execute',{plan:p,proof});
  assert.equal(response.status,403);
  await assert.rejects(readFile(f.journalPath,'utf8'),{code:'ENOENT'});
