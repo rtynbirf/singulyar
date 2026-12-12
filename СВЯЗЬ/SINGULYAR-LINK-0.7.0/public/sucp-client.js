@@ -279,6 +279,12 @@ class SUCPClient {
           else await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
           this.outgoingStateCache.set(payload.messageId,original.state);
           await this.vault.put("message:"+payload.messageId,original);
+          // A verified peer receipt proves durable inbox acceptance or the
+          // later explicit understanding action; retire the logical message.
+          if(payload.state==="RECEIVED"||payload.state==="UNDERSTOOD"){
+            const queued=await this.vault.get("outbox:"+payload.messageId);
+            if(queued?.kind==="message")await this.vault.delete("outbox:"+payload.messageId);
+          }
           const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
           if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
           this.seenEvents.add(envelope.event_id);
@@ -338,19 +344,55 @@ class SUCPClient {
   }
 
   async flushPendingReceipts(peer){
-    const session=this.sessions.get(peer?.device);
-    if(!peer?.verified||!session)return 0;
+    if(!peer?.verified||!this.sessions.has(peer.device))return 0;
     const pending=await this.vault.getAll("pending-receipt:"+peer.device+":");
     pending.sort((a,b)=>(a.state==="RECEIVED"?0:1)-(b.state==="RECEIVED"?0:1)||a.createdAt-b.createdAt);
-    let sent=0;
+    let queued=0;
     for(const item of pending){
       const meta={...this.baseMeta("receipt"),content_type:"application/json; charset=utf-8",created_at:Date.now()};
-      const envelope=await encryptSessionRecord(session,meta,JSON.stringify(item.receipt));
-      await this.vault.put("outbox:"+envelope.event_id,{envelope,queuedAt:Date.now(),kind:"receipt"});
-      this.transmitEnvelope(envelope,peer);
+      // Persist the signed logical receipt as well as its envelope. A process
+      // restart creates a fresh session; ciphertext from the previous session
+      // must never be replayed under the replacement session.
+      await this.vault.put("outbox:"+meta.event_id,{
+        envelope:null,queuedAt:Date.now(),kind:"receipt",peerDevice:peer.device,
+        logical:{receipt:item.receipt,metadata:meta}
+      });
       await this.vault.delete(item.key);
+      queued++;
+    }
+    await this.flushPendingOutbox(peer);
+    return queued;
+  }
+
+  async flushPendingOutbox(peer){
+    const session=this.sessions.get(peer?.device);
+    if(!peer?.verified||!session)return 0;
+    const records=await this.vault.getAll("outbox:");
+    let sent=0;
+    for(const item of records){
+      if(item.peerDevice!==peer.device)continue;
+      let envelope=item.envelope;
+      if(!envelope||envelope.session_id!==session.sessionId){
+        if(!item.logical?.metadata){
+          this.status("Исходящая запись "+(envelope?.event_id||"без ID")+" требует ручного восстановления: логическое содержимое не сохранено");
+          continue;
+        }
+        if(item.kind==="message"&&typeof item.logical.text==="string"){
+          envelope=await encryptSessionRecord(session,item.logical.metadata,item.logical.text);
+        }else if(item.kind==="receipt"&&item.logical.receipt){
+          envelope=await encryptSessionRecord(session,item.logical.metadata,JSON.stringify(item.logical.receipt));
+        }else{
+          this.status("Неизвестный формат логической записи исходящей очереди");
+          continue;
+        }
+        item.envelope=envelope;
+        item.reencryptedAt=Date.now();
+        await this.vault.put("outbox:"+envelope.event_id,item);
+      }
+      this.transmitEnvelope(envelope,peer);
       sent++;
     }
+    if(sent)this.status("Исходящая очередь восстановлена · передано записей: "+sent);
     return sent;
   }
 
@@ -426,7 +468,8 @@ class SUCPClient {
       const acknowledgement=await createSessionFinishAck(pending.session);
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
       this.signalPeer(peer,{kind:"finish-ack",acknowledgement});
-      this.flushPendingReceipts(peer).catch(error=>this.status("Квитанции ожидают соединения: "+error.message));
+      this.flushPendingReceipts(peer).then(()=>this.flushPendingOutbox(peer))
+        .catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
       return;
     }
@@ -434,7 +477,8 @@ class SUCPClient {
       const pending=this.sessionPending.get(peer.device);if(!pending||pending.phase!=="await-finish-ack")throw new Error("Неожиданный FINISH_ACK");
       if(!(await verifySessionFinishAck(pending.session,payload.acknowledgement)))throw new Error("Неверный FINISH_ACK");
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
-      this.flushPendingReceipts(peer).catch(error=>this.status("Квитанции ожидают соединения: "+error.message));
+      this.flushPendingReceipts(peer).then(()=>this.flushPendingOutbox(peer))
+        .catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
     }
   }
@@ -793,7 +837,10 @@ class SUCPClient {
     const envelope=await encryptSessionRecord(session,meta,text);
     const message={text,from:"Вы",toDevice:peer.device,toName:peer.name,at:meta.created_at,id:envelope.event_id,state:"PENDING_SEND"};
     await this.vault.put("message:"+envelope.event_id,message);
-    await this.vault.put("outbox:"+envelope.event_id,{envelope,queuedAt:Date.now(),kind:"message"});
+    await this.vault.put("outbox:"+envelope.event_id,{
+      envelope,queuedAt:Date.now(),kind:"message",peerDevice:peer.device,
+      logical:{text,metadata:meta}
+    });
     this.renderMessage("Вы",text,true,envelope.event_id,"PENDING_SEND",peer);
     this.outgoingStateCache.set(envelope.event_id,"SENT");
     let via;
