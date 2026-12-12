@@ -1,6 +1,6 @@
 import { canonicalize, signIdentity, verifyIdentitySignature } from "./sucp-crypto.js";
 
-export const RECEIPT_PROTOCOL = "SNG-COMM-RECEIPT/0.1";
+export const RECEIPT_PROTOCOL = "SUCP-RECEIPT/1";
 export const RECEIPT_STATES = Object.freeze(["RECEIVED", "UNDERSTOOD"]);
 
 function required(value, field) {
@@ -34,6 +34,26 @@ export function createReceiptPayload({
 export async function signReceipt(identity, payload) {
   const checked = createReceiptPayload(payload);
   return Object.freeze({ payload: checked, proof: await signIdentity(identity, checked) });
+}
+
+
+export function toSngCommReceiptEvent(receipt) {
+  if (!receipt || typeof receipt !== "object" || !receipt.payload || !receipt.proof?.signature) {
+    throw new TypeError("verified SUCP receipt required");
+  }
+  const p = receipt.payload;
+  if (p.protocol !== RECEIPT_PROTOCOL || !RECEIPT_STATES.includes(p.state)) {
+    throw new TypeError("unsupported SUCP receipt");
+  }
+  return Object.freeze({
+    type: p.state === "RECEIVED" ? "delivered" : "understood",
+    at: p.at,
+    actorId: p.fromDevice,
+    evidence: Object.freeze({
+      kind: p.state === "RECEIVED" ? "device-receipt" : "human-understanding",
+      ref: "ed25519:" + receipt.proof.signature
+    })
+  });
 }
 
 export async function verifyReceipt(receipt, {
