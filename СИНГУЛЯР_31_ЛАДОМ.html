@@ -322,6 +322,21 @@ body{
 .viewport .panel .sub{font-size:11.5px;color:var(--ink-faint);margin:-6px 0 10px;letter-spacing:.3px}
 .viewport .sec-dur{margin-left:auto;font-size:12px;color:var(--ink-faint);font-weight:600}
 .viewport .song-row.active .sec-dur{color:#ffe4a8}
+/* ── такт v2.2.0-неон «ФОНД»: панель фонда (как у ·32 СЦЕНА) и компактный транспорт ── */
+.ph-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ph-head h3{margin:0;white-space:nowrap;flex:none}
+.ftab{white-space:nowrap}
+.panel-right .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ftabs{display:flex;gap:4px;flex:none}
+.ftab{height:26px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.06);color:rgba(215,232,255,.82);font-size:11px;font-weight:700;
+  letter-spacing:.6px;cursor:pointer;transition:.15s}
+.ftab:hover{background:rgba(255,255,255,.1)}
+.ftab.on{background:linear-gradient(90deg,#f2b23a,#dd931f);color:#fff;border-color:rgba(255,226,150,.9);
+  box-shadow:0 0 14px rgba(240,180,60,.4)}
+.ctl-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.ctl-grid .ctl{margin-top:0;height:44px;padding:0 10px;font-size:13.5px;gap:0;justify-content:center}
+.ctl.on{border-color:rgba(255,200,110,.85);background:rgba(120,80,20,.32);box-shadow:0 0 16px rgba(240,180,60,.28);color:#ffdf9e}
 .viewport .who{position:absolute;top:92px;left:50%;transform:translateX(-50%);z-index:6;
   padding:6px 16px;border-radius:999px;font-size:12.5px;font-weight:800;letter-spacing:1.4px;
   color:#0b0f28;background:linear-gradient(90deg,#ffd766,#f6b93f);
@@ -3448,7 +3463,7 @@ window.__КАЗНА = (function(){
     ["оберег·щит",         /^__ЩИТ$|^__ТИХО$|^__КАЛМТОЧКА$|^__РУЧКИ$/],   /* С34; С41: ручки Малыша — руки калм-точки */
     ["адаптер·ос (С46)",   /^SingulyarOS$/],   /* v10.68 ПРОВОДКА: мост adapter-os — присутствие МОЗГА в зале без дублирования весов */
     ["гармония·событие (С52)", /^__ГАРМ$/],   /* v10.76 «СВЯЗКА»: вкатка .harm в зал (Г1) — отчёт честный */
-    ["караоке·оси (С49)",   /^__КАРАОКЕ/],   /* v10.76: оси караоке коллег (10.73 «КАРАОКЕ ДЛЯ ВСЕХ») встали в учёт */
+    ["караоке·оси (С49)",   /^__КАРАОКЕ|^__ФОНД_/],   /* v10.76: оси караоке коллег (10.73); v2.2.0-неон «ФОНД»: краска и длительность фонда вечера */
     ["контур·учёба (С51)",  /^__КОНТУР$/],   /* v10.76: учебный слой «Живой Контур» (Этап 1 — 10.75, Этап 2 — 10.76) встал в учёт */
     ["слово·профиль",      /^__ХАРМ$|^__ПРОФИЛЬ$|^__ВИБРОСЛОВА$/],   /* С36; v10.78: сенсор слова (Ж3) в учёте */
     ["ЛАБ·виз·движение",   /^__LAB|^__WIZ$|^__JOKER$|^__CONFETTI|^__VIB_K$|^__РЕЛАКС$/],
@@ -19920,12 +19935,18 @@ window.__НАСЛЕД={вер:'v11.56',такт:'НАСЛЕДСТВО',ТЭП:Т
           <svg id="icoPause" viewBox="0 0 24 24"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg>
           <span id="lblPlay">Плей</span>
         </button>
-        <button class="ctl" id="btnRestart">
-          <svg viewBox="0 0 24 24"><path d="M17 4l3 3-3 3M7 20l-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 7H9a5 5 0 0 0-5 5v1h2.2v-1A2.8 2.8 0 0 1 9 9.2h11M4 17h11a5 5 0 0 0 5-5v-1h-2.2v1a2.8 2.8 0 0 1-2.8 2.8H4" /></svg>
-          С начала</button>
-        <button class="ctl" id="btnStop">
-          <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-          Стоп</button>
+        <div class="ctl-grid" role="group" aria-label="Песни фонда: назад и далее"> <!-- такт v2.2.0-неон «ФОНД»: транспорт фонда — как у лучших плееров -->
+          <button class="ctl" id="neon-btnPrev" aria-label="Предыдущая песня (P)">Назад</button>
+          <button class="ctl" id="neon-btnNext" aria-label="Следующая песня (N)">Далее</button>
+        </div>
+        <div class="ctl-grid" role="group" aria-label="Порядок песен">
+          <button class="ctl" id="neon-btnRepeat" aria-pressed="false" aria-label="Повтор: выключен (B)">Повтор</button>
+          <button class="ctl" id="neon-btnShuffle" aria-pressed="false" aria-label="Случайный порядок (S)">Случайно</button>
+        </div>
+        <div class="ctl-grid" role="group" aria-label="Пуск и тишина">
+          <button class="ctl" id="btnRestart">С начала</button>
+          <button class="ctl" id="btnStop">Стоп</button>
+        </div>
       </div>
       <div class="panel vol">
         <h3 style="font-size:15px">Громкость</h3>
@@ -19939,10 +19960,21 @@ window.__НАСЛЕД={вер:'v11.56',такт:'НАСЛЕДСТВО',ТЭП:Т
     </aside>
 
     <!-- секции вечера -->
-    <aside class="panel panel-right" id="panelSections">
-      <h3>Секции вечера</h3>
-      <div class="sub">«Просто люби» · RUVSON · 3:54 — одна песня, семь секций</div>
-      <div class="song-list" id="secList"></div>
+    <aside class="panel panel-right" id="panelSections"> <!-- такт v2.2.0-неон «ФОНД»: организация фонда как у ·32 СЦЕНА -->
+      <div class="ph-head">
+        <h3>Песни фонда</h3>
+        <div class="ftabs" role="tablist" aria-label="Песни фонда и секции вечера">
+          <button class="ftab on" id="fundTabSongs" role="tab" aria-selected="true" aria-label="Песни фонда">ФОНД</button>
+          <button class="ftab" id="fundTabSecs" role="tab" aria-selected="false" aria-label="Секции песни">СЕКЦИИ</button>
+        </div>
+      </div>
+      <div class="sub" id="fundSub">64 песни фонда · RUVSON · оси и минуса</div>
+      <div class="search" id="fundSearchBox">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        <input id="fundSearch" type="text" placeholder="Поиск..." aria-label="Поиск песни в фонде">
+      </div>
+      <div class="song-list" id="fundList"></div>
+      <div class="song-list" id="secList" hidden></div>
     </aside>
 
     <!-- эквалайзер -->
@@ -20046,20 +20078,23 @@ window.LADOM = {"song":{"i":"01","t":"Просто люби","sub":"Песня �
 'use strict';
 var ДАННЫЕ = window.LADOM;
 var ПЕСНЯ = ДАННЫЕ.song, СЦЕНЫ = ДАННЫЕ.scenes;
-var ДУР = ПЕСНЯ.dur || 234.141;
-var КУИ = ПЕСНЯ.cues.map(function (c) {
-  /* слова распределяются по строке пропорционально длине */
-  var ток = c.t.split(' '), длина = 0, преф = [], i;
-  for (i = 0; i < ток.length; i++) { преф.push(длина); длина += ток[i].length + 1; }
-  var слова = [];
-  for (i = 0; i < ток.length; i++) {
-    слова.push({ w: ток[i],
-      s: c.a + (c.b - c.a) * (преф[i] / Math.max(1, длина)),
-      e: c.a + (c.b - c.a) * ((преф[i] + ток[i].length + 1) / Math.max(1, длина)) });
-  }
-  return { a: c.a, b: c.b, t: c.t, слова: слова };
-});
-var СЕКЦИИ = ПЕСНЯ.sections;
+var ОСЬ = { ид: '9ys_TVEtda8', титул: 'Просто люби', дом: true, дур: ПЕСНЯ.dur || 234.141, куи: [], секции: null }; /* такт v2.2.0-неон «ФОНД»: ось вечера стала живой — песни фонда переодевают вечер осями ./КАРАОКЕ/{id}.js (как ·32 СЦЕНА) */
+function куиСобери(cues) {
+  return (cues || []).map(function (c) {
+    /* слова распределяются по строке пропорционально длине */
+    var ток = c.t.split(' '), длина = 0, преф = [], i;
+    for (i = 0; i < ток.length; i++) { преф.push(длина); длина += ток[i].length + 1; }
+    var слова = [];
+    for (i = 0; i < ток.length; i++) {
+      слова.push({ w: ток[i],
+        s: c.a + (c.b - c.a) * (преф[i] / Math.max(1, длина)),
+        e: c.a + (c.b - c.a) * ((преф[i] + ток[i].length + 1) / Math.max(1, длина)) });
+    }
+    return { a: c.a, b: c.b, t: c.t, слова: слова };
+  });
+}
+ОСЬ.куи = куиСобери(ПЕСНЯ.cues);
+ОСЬ.секции = ПЕСНЯ.sections;
 
 var RAW     = 'https://raw.githubusercontent.com/rtynbirf/singulyar/minus-fond/minus/';
 var ЗЕРКАЛО = 'https://cdn.jsdelivr.net/gh/rtynbirf/singulyar@minus-fond/minus/';
@@ -20075,7 +20110,7 @@ function время(с) {
 }
 
 /* ── состояние вечера ─────────────────────────────────────────────── */
-var играли = false, тихийРежим = false, симТ = 0, длит = ДУР;
+var играли = false, тихийРежим = false, симТ = 0, длит = ОСЬ.дур;
 var громкость = 0.7, безЗвука = false, громБыла = 0.7;
 var двери = [], дверьИндекс = -1, аудиоГотово = false;
 var nГолосов = 3, режимПения = 'all', сцена = 'party';
@@ -20099,9 +20134,16 @@ function ensureGraph() {
 }
 
 /* ── двери фонограммы: дверь-0 (same-origin) → сборник → raw → jsDelivr ── */
-function двериПесни() {
+function двериПесни(фондИд) {
   var все = function (путь, список) { список.push('./minus/' + enc(путь), RAW + enc(путь), ЗЕРКАЛО + enc(путь)); };
   var список = [];
+  if (фондИд && фондИд !== '9ys_TVEtda8') { /* такт v2.2.0-неон «ФОНД»: лестница фонда — голос автора → трек → чистый-минус (как у ·32 СЦЕНА и у транспорта дома); фондИд — от выбранной песни, ось грузится позже */
+    var фид = фондИд;
+    if (фид === 'Qb8xb0vUYDg') все('сборник/сборник-01.mp3', список); /* Сборник — мастер сам безголосый: его часть-1 */
+    else { все('голос/' + фид + '.mp3', список); все(фид + '.mp3', список); }
+    все('чистый-минус/' + фид + '.mp3', список);
+    return список;
+  }
   все('prosto-lubi.mp3', список);
   все('чистый-минус/prosto-lubi.mp3', список);
   все('сборник/сборник-01.mp3', список);
@@ -20123,6 +20165,11 @@ function попыткаДвери() {
     if (попытка !== дверьИндекс) return;
     аудиоГотово = true;
     if (isFinite(аудио.duration) && аудио.duration > 0) длит = аудио.duration;
+    /* такт v2.2.0-неон «ФОНД»: честная длительность — ряд фонда запоминает реальную (как у СЦЕНЫ) */
+    if (!ОСЬ.дом && аудио.duration > 0) {
+      try { localStorage.setItem('kv31.dur.' + ОСЬ.ид, String(аудио.duration)); } catch (е) {}
+      if (window.__ФОНД_ДЛИТ) try { window.__ФОНД_ДЛИТ(ОСЬ.ид, аудио.duration); } catch (е) {}
+    }
     try { if (симТ > 0) аудио.currentTime = Math.min(симТ, длит - 0.4); } catch (e) {}
     аудио.volume = безЗвука ? 0 : громкость;
     var об = аудио.play();
@@ -20140,7 +20187,7 @@ function встатьВТихий() {
 
 /* ── управление ───────────────────────────────────────────────────── */
 function играть() {
-  двери = двериПесни(); дверьИндекс = 0;
+  двери = двериПесни(null); дверьИндекс = 0;
   играли = true; кнопкаПлей(); ensureGraph();
   попыткаДвери();
 }
@@ -20148,7 +20195,7 @@ function пауза() { играли = false; аудио.pause(); кнопкаП
 function продолжить() {
   ensureGraph(); играли = true; кнопкаПлей();
   if (тихийРежим) return;
-  if (!аудиоГотово) { if (!двери.length) { двери = двериПесни(); дверьИндекс = 0; } попыткаДвери(); return; }
+  if (!аудиоГотово) { if (!двери.length) { двери = двериПесни(ОСЬ.дом ? null : ОСЬ.ид); дверьИндекс = 0; } попыткаДвери(); return; }
   var об = аудио.play();
   if (об && об.catch) об.catch(function () { встатьВТихий(); });
 }
@@ -20158,7 +20205,7 @@ function стоп() {
   кнопкаПлей(); $('bravo').classList.remove('open');
 }
 function перемотать(с) {
-  симТ = Math.max(0, Math.min(с, (длит || ДУР) - 0.3));
+  симТ = Math.max(0, Math.min(с, (длит || ОСЬ.дур) - 0.3));
   if (аудиоГотово && !тихийРежим) { try { аудио.currentTime = симТ; } catch (e) {} }
 }
 function сейчас() {
@@ -20171,15 +20218,15 @@ var лА = $('lineA'), лБ = $('lineB');
 var текущКлюч = null, состоянияА = null, состоянияБ = null;
 
 function строкаПо(т) {
-  var ло = 0, вы = КУИ.length - 1, ответ = -1;
+  var ло = 0, вы = ОСЬ.куи.length - 1, ответ = -1;
   while (ло <= вы) {
     var с = (ло + вы) >> 1;
-    if (КУИ[с].a <= т) { ответ = с; ло = с + 1; } else вы = с - 1;
+    if (ОСЬ.куи[с].a <= т) { ответ = с; ло = с + 1; } else вы = с - 1;
   }
   return ответ;
 }
 function секцияПо(т) {
-  for (var i = СЕКЦИИ.length - 1; i >= 0; i--) if (т >= СЕКЦИИ[i].a) return i;
+  for (var i = ОСЬ.секции.length - 1; i >= 0; i--) if (т >= ОСЬ.секции[i].a) return i;
   return 0;
 }
 function собратьСтроку(эл, куи) {
@@ -20213,8 +20260,8 @@ function голосСтроки(i) {
 function кадрЭкрана() {
   var т = сейчас();
   var i = строкаПо(т);
-  var куиА = i >= 0 ? КУИ[i] : null;
-  var куиБ = i >= 0 ? (КУИ[i + 1] || КУИ[0]) : КУИ[0];
+  var куиА = i >= 0 ? ОСЬ.куи[i] : null;
+  var куиБ = i >= 0 ? (ОСЬ.куи[i + 1] || ОСЬ.куи[0]) : ОСЬ.куи[0];
   var ключ = (i >= 0 ? i : -1) + '|' + индексСекции(т);
   if (ключ !== текущКлюч) {
     текущКлюч = ключ;
@@ -20228,20 +20275,20 @@ function кадрЭкрана() {
   крась(состоянияА, т); крась(состоянияБ, т);
   /* секция */
   var с = индексСекции(т);
-  var имя = СЕКЦИИ[с].n.toUpperCase();
-  var след = СЕКЦИИ[с + 1] ? СЕКЦИИ[с + 1].n.toUpperCase() : null;
-  $('nowSection').textContent = имя + (след && т >= СЕКЦИИ[с + 1].a - 6 ? '  ·  далее: ' + след : '');
+  var имя = ОСЬ.секции[с].n.toUpperCase();
+  var след = ОСЬ.секции[с + 1] ? ОСЬ.секции[с + 1].n.toUpperCase() : null;
+  $('nowSection').textContent = !ОСЬ.дом ? ОСЬ.титул : имя + (след && т >= ОСЬ.секции[с + 1].a - 6 ? '  ·  далее: ' + след : '');
   активнаяСекция(с);
   /* полоса и время */
   $('tcur').textContent = время(т);
-  $('tdur').textContent = время(длит || ДУР);
-  var фр = Math.max(0, Math.min(1, т / (длит || ДУР)));
+  $('tdur').textContent = время(длит || ОСЬ.дур);
+  var фр = Math.max(0, Math.min(1, т / (длит || ОСЬ.дур)));
   $('fill').style.width = (фр * 100).toFixed(2) + '%';
   $('dot').style.left = (фр * 100).toFixed(2) + '%';
   /* тосты сцены */
   тостыСцены(т);
   /* браво */
-  if (т >= (длит || ДУР) - 0.45 && играли && !$('bravo').classList.contains('open')) браво();
+  if (т >= (длит || ОСЬ.дур) - 0.45 && играли && !$('bravo').classList.contains('open')) браво();
 }
 var индСекции = -1;
 function индексСекции(т) {
@@ -20260,11 +20307,13 @@ function летитСлово(текст) {
 
 /* ── список секций ────────────────────────────────────────────────── */
 var секРяды = [];
-(function () {
-  var конт = $('secList'), фраг = document.createDocumentFragment();
-  for (var i = 0; i < СЕКЦИИ.length; i++) {
+function секСписокСобери() { /* такт v2.2.0-неон «ФОНД»: секции пересобираются под ось песни */
+  var конт = $('secList'); if (!конт) return;
+  конт.innerHTML = ''; секРяды.length = 0;
+  var фраг = document.createDocumentFragment();
+  for (var i = 0; i < ОСЬ.секции.length; i++) {
     (function (i) {
-      var s = СЕКЦИИ[i];
+      var s = ОСЬ.секции[i];
       var ряд = document.createElement('button');
       ряд.className = 'song-row'; ряд.type = 'button';
       ряд.setAttribute('aria-label', 'Секция: ' + s.n);
@@ -20276,7 +20325,8 @@ var секРяды = [];
     })(i);
   }
   конт.appendChild(фраг);
-})();
+}
+секСписокСобери();
 function активнаяСекция(i) {
   for (var j = 0; j < секРяды.length; j++) секРяды[j].classList.toggle('active', j === i);
 }
@@ -20359,7 +20409,7 @@ var тостИндекс = -1;
 function тостыСцены(т) {
   var сц = null;
   for (var i = 0; i < СЦЕНЫ.length; i++) if (СЦЕНЫ[i].k === сцена) сц = СЦЕНЫ[i];
-  if (!сц || !играли) return;
+  if (!сц || !играли || !ОСЬ.дом) return; /* такт v2.2.0-неон «ФОНД»: шутки сцены — только у песни дома */
   var список = сц.toasts || [];
   for (var j = 0; j < список.length; j++) {
     if (т >= список[j].t && тостИндекс < j) {
@@ -20433,7 +20483,7 @@ $('btnMic').addEventListener('click', function () {
   if (играли) { пауза(); тост('Вечер на паузе'); }
   else {
     $('bravo').classList.remove('open'); тостИндекс = -1;
-    if (симТ >= (длит || ДУР) - 0.5) перемотать(0);
+    if (симТ >= (длит || ОСЬ.дур) - 0.5) перемотать(0);
     продолжить(); тост('Вечер начался — «Просто люби» · RUVSON');
   }
 });
@@ -20467,7 +20517,7 @@ $('btnMute').addEventListener('click', function () {
   function кМесту(e) {
     var р = трек.getBoundingClientRect();
     var ф = Math.max(0, Math.min(1, (e.clientX - р.left) / р.width));
-    перемотать(ф * (длит || ДУР));
+    перемотать(ф * (длит || ОСЬ.дур));
   }
   трек.addEventListener('pointerdown', function (e) { тащим = true; трек.setPointerCapture(e.pointerId); кМесту(e); });
   трек.addEventListener('pointermove', function (e) { if (тащим) кМесту(e); });
@@ -20518,7 +20568,7 @@ function цикл(тс) {
   последКадр = тс;
   if (тихийРежим && играли) {
     симТ += dt;
-    if (симТ >= (длит || ДУР) - 0.4) { пауза(); браво(); }
+    if (симТ >= (длит || ОСЬ.дур) - 0.4) { пауза(); браво(); }
   } else if (аудиоГотово && !тихийРежим) {
     симТ = аудио.currentTime;
   }
@@ -20527,7 +20577,11 @@ function цикл(тс) {
   requestAnimationFrame(цикл);
 }
 requestAnimationFrame(цикл);
-аудио.addEventListener('ended', function () { браво(); });
+аудио.addEventListener('ended', function () { /* такт v2.2.0-неон «ФОНД»: повтор — как у лучших плееров */
+  if (фПовтор === 'one') { перемотать(0); продолжить(); return; }
+  if (фПовтор === 'all') { фДальше(false); return; }
+  браво();
+});
 аудио.addEventListener('error', function () { /* обрабатывается в попыткаДвери */ });
 
 /* ── навигация ────────────────────────────────────────────────────── */
@@ -20642,11 +20696,289 @@ window.addEventListener('resize', вписать);
 вписать();
 
 /* экспорт мира неона (СНГ:НАСЛЕДИЕ): старый дом умеет ставить вечер на паузу */
-window.__ЛАДОМ_НЕОН = { пауза: function () { if (играли) пауза(); }, жив: 'v2.1.0-неон' };
+/* ═══ такт v2.2.0-неон «ФОНД»: песни фонда играют в вечер — организация как у ·32 СЦЕНА ═══
+   Список фонда дома вшит офлайн: [id, титул, длительность оси КАРАОКЕ]; ось лениво поднимается
+   с ./КАРАОКЕ/{id}.js — караоке-текст, переводы и полоса ведут любую песню фонда. */
+var ФОНД = [
+    ["9ys_TVEtda8", "Просто люби", 234.141],
+    ["1BZs_wUPn1s", "Я сам себе судья", 167.77],
+    ["2g5n6B0bc2Q", "Не вам жить мою жизнь", 167.7],
+    ["6woWDYcu1QY", "Разгадка в небесах", 208.43],
+    ["8RRRYysSIHg", "Суть проста", 201.05],
+    ["8zG2LBAn1AI", "Не играй в любовь", 223.71],
+    ["EFaMUciH3Do", "Цени моменты", 173.67],
+    ["G7L2d0Z5xfY", "Вера остаётся", 175.32],
+    ["GB31hcDi3lo", "Гордость нас убивает", 190.62],
+    ["HupAWAt7CmQ", "А время капает", 172.07],
+    ["JRTUNak53nU", "Компас на Дом", 202.9],
+    ["KFnJwNv008s", "Свет в темноте", 186.63],
+    ["KfKHWdiX3S4", "Смысл жизни прост", 163.66],
+    ["KvzORszfsg8", "Крик в тишине", 221.99],
+    ["LCADfnI8F-s", "Действуй сейчас", 153.44],
+    ["LqMrrKqK3AE", "Одиночество среди людей", 244.0],
+    ["M9o3ZIlhHrU", "Люди в Масках", 157.44],
+    ["MSqK5ig-alE", "Не Угасай", 144.64],
+    ["OHaRQj9PLUY", "Дорога мой Учитель", 160.02],
+    ["PIyWwF0t4wQ", "Остаться человеком", 177.39],
+    ["POiQQ21I5n0", "Оставайся молодым", 255.82],
+    ["Qb8xb0vUYDg", "Сборник Музыки со Смыслом", 4169.45],
+    ["QpeYJU83XiQ", "Жизнь не прощает", 191.57],
+    ["R0SOJreGbhM", "Цени моменты", 151.03],
+    ["TRcxZ7jfPsA", "Когда Теряем", 250.13],
+    ["TkmSZp1dfBE", "Меня не сломать", 259.65],
+    ["TobJGYOPlnw", "Остаться человеком", 199.98],
+    ["V-IaCbDUKao", "Твоё плавание не вечно", 237.62],
+    ["VfnGUIhaK2Y", "А что если да", 177.71],
+    ["VwoK5U0qOys", "Сердце в Огне", 123.07],
+    ["WIrhIrDQvwY", "Страх не слабость", 257.4],
+    ["WMU46n--Z-s", "Не теряй шанс", 149.99],
+    ["X90mDPOhvKc", "Когда погаснут огни", 186.42],
+    ["X_-M_cjCFVg", "Когда ты удобен", 265.11],
+    ["Y7Wy_JBkz7A", "Живи как умеешь", 234.71],
+    ["YaY-ZJVXFjI", "Время как вода", 147.69],
+    ["_E91VEQ-8lM", "Тишина спасает", 219.81],
+    ["_KwlGQNmC1Q", "Ты одна дала", 190.11],
+    ["_PCJ6fMfeRM", "Всё начинается с тебя", 219.55],
+    ["_gNbMCINv1Y", "О чём мечтаешь ты", 319.7],
+    ["ahmGGM-P0CA", "Начать сначала", 160.69],
+    ["b_36rlzEIKk", "Ты Главный игрок", 290.98],
+    ["cFHsQ-LP3ns", "Не тех мы ценим", 181.61],
+    ["d2b72nYLiT8", "Не жди завтра", 196.08],
+    ["eA-fyeSkavI", "Вне зоны доступа", 207.08],
+    ["eOMrrezWEZM", "Код перемен", 188.74],
+    ["fJwb931iJVg", "Живи сейчас", 266.57],
+    ["gMASVVNFr_A", "Время покажет", 190.02],
+    ["kziwaat2nu4", "Ангел без крыльев", 246.14],
+    ["lkXLeITEtGA", "Тень ушедших", 231.51],
+    ["n5IFJ-g1Rtc", "В чём смысл", 279.53],
+    ["pP3Kk2_FHbE", "Цени время", 267.34],
+    ["pervLR9m-vk", "Не спеши осуждать", 224.01],
+    ["pv3GAlLG9Lk", "Нас учат потери", 253.08],
+    ["q57MLk0Uf9c", "Неудача — не конец", 211.01],
+    ["rWpYxmFjm9g", "Когда теряем (флагман ★)", 229.81],
+    ["shs0TiOwx-M", "Где настоящее", 264.58],
+    ["t9h3cCPCKoo", "А что если ДА", 234.92],
+    ["ugjp6iaNplo", "Бой с собой", 151.61],
+    ["vUb40twffCI", "Там где ты", 182.12],
+    ["yK2aPehxmK8", "Пленники прошлого", 191.13],
+    ["z3RcsfHajP8", "Я сам себе враг", 201.67],
+    ["ZXimyVwjmts", "Два голоса", 177.41],
+    ["0er7tqdMrqU", "Куда летят года", 182.18]
+  ]; /* 64 песни фонда дома: [id, титул, длительность оси КАРАОКЕ, с] — вшито офлайн */
+var фИндекс = 0, фПовтор = 'off', фСлучайно = false;
+try { var фр0 = localStorage.getItem('kv31.rep'); if (фр0 === 'all' || фр0 === 'one') фПовтор = фр0; } catch (е) {}
+try { фСлучайно = localStorage.getItem('kv31.shf') === '1'; } catch (е) {}
+function осьПрименить(ид, данные, титул) {
+  var куи = [], дур = 0;
+  if (данные && Array.isArray(данные.cues) && данные.cues.length) {
+    куи = куиСобери(данные.cues);
+    дур = данные.dur || данные.cues[данные.cues.length - 1].b || 0;
+  }
+  if (!дур) for (var i = 0; i < ФОНД.length; i++) if (ФОНД[i][0] === ид) { дур = ФОНД[i][2] || 0; break; }
+  if (!дур) дур = 234.141;
+  ОСЬ.куи = куи; ОСЬ.секции = [{ n: 'Песня', a: 0, b: дур }]; ОСЬ.дур = дур;
+  ОСЬ.ид = ид; ОСЬ.титул = (данные && данные.t) || титул; ОСЬ.дом = (ид === '9ys_TVEtda8');
+  длит = дур; симТ = 0; текущКлюч = null;
+  секСписокСобери();
+  стартОверлей();
+}
+function осьЗагрузи(ид, титул) {
+  window.КАРАОКЕ_КОРПУС = window.КАРАОКЕ_КОРПУС || {};
+  var данные = window.КАРАОКЕ_КОРПУС[ид];
+  if (данные) { осьПрименить(ид, данные, титул); return; }
+  var сц = document.createElement('script');
+  сц.onload = function () { осьПрименить(ид, window.КАРАОКЕ_КОРПУС[ид], титул); };
+  сц.onerror = function () { осьПрименить(ид, null, титул); тост('Оси караоке нет рядом (КАРАОКЕ/' + ид + '.js) — поём без текста'); };
+  сц.src = './КАРАОКЕ/' + encodeURIComponent(ид) + '.js';
+  document.head.appendChild(сц);
+}
+function осьДомой() {
+  ОСЬ.куи = куиСобери(ПЕСНЯ.cues); ОСЬ.секции = ПЕСНЯ.sections; ОСЬ.дур = ПЕСНЯ.dur || 234.141;
+  ОСЬ.ид = '9ys_TVEtda8'; ОСЬ.титул = 'Просто люби'; ОСЬ.дом = true;
+  длит = ОСЬ.дур; симТ = 0; текущКлюч = null;
+  секСписокСобери();
+  стартОверлей();
+}
+function стартОверлей() {
+  var эл = document.getElementById('startSubSong'); if (!эл) return;
+  var м = Math.floor(ОСЬ.дур / 60), сс = Math.round(ОСЬ.дур % 60);
+  эл.textContent = ОСЬ.дом
+    ? '«Просто люби» · RUVSON · ' + м + ':' + (сс < 10 ? '0' : '') + сс + ' — одна песня, семь секций.'
+    : '«' + ОСЬ.титул + '» · RUVSON · ' + м + ':' + (сс < 10 ? '0' : '') + сс + ' — караоке-ось ' + ОСЬ.куи.length + ' строк.';
+}
+function краскаФонда() {
+  if (window.__ФОНД_КРАСКА) try { window.__ФОНД_КРАСКА(фИндекс); } catch (е) {}
+}
+function петьИзФонда(i, автопуск) {
+  фИндекс = ((i % ФОНД.length) + ФОНД.length) % ФОНД.length;
+  var ид = ФОНД[фИндекс][0], титул = ФОНД[фИндекс][1];
+  стоп();
+  тихийРежим = false; аудиоГотово = false; двери = []; дверьИндекс = -1;
+  if (ид === '9ys_TVEtda8') осьДомой(); else осьЗагрузи(ид, титул);
+  краскаФонда();
+  document.title = титул + ' — ЛАДОМ ·31';
+  try { localStorage.setItem('kv31.trk', String(фИндекс)); } catch (е) {}
+  if (автопуск) { играли = true; кнопкаПлей(); ensureGraph(); двери = двериПесни(ид); дверьИндекс = 0; попыткаДвери(); }
+  else тост('Выбрано: ' + титул + (ид === '9ys_TVEtda8' ? ' — песня дома' : ' — пуск кнопкой ▶'));
+}
+function фДальше(ручной) {
+  var н;
+  if (фСлучайно && ФОНД.length > 1) { do { н = Math.floor(Math.random() * ФОНД.length); } while (н === фИндекс); }
+  else { н = фИндекс + 1; if (н >= ФОНД.length) н = 0; }
+  петьИзФонда(н, true);
+  return фИндекс;
+}
+function фНазад() {
+  if (сейчас() > 3) { перемотать(0); return фИндекс; }
+  return петьИзФонда(фИндекс - 1, true);
+}
+function фЦиклПовтора() {
+  фПовтор = фПовтор === 'off' ? 'all' : (фПовтор === 'all' ? 'one' : 'off');
+  try { localStorage.setItem('kv31.rep', фПовтор); } catch (е) {}
+  тост('Повтор: ' + (фПовтор === 'off' ? 'выключен' : (фПовтор === 'all' ? 'весь список' : 'одна песня')));
+  return фПовтор;
+}
+function фМахнутьСлучайно() {
+  фСлучайно = !фСлучайно;
+  try { localStorage.setItem('kv31.shf', фСлучайно ? '1' : '0'); } catch (е) {}
+  тост('Случайный порядок: ' + (фСлучайно ? 'включён' : 'выключен'));
+  return фСлучайно;
+}
+window.__ЛАДОМ_НЕОН = {
+  пауза: function () { if (играли) пауза(); },
+  жив: 'v2.2.0-неон',
+  /* ФОНД: организация песен фонда как у ·32 СЦЕНА — список с поиском, повтор, случайно */
+  фонд: function () { return ФОНД.slice(); },
+  фТекущая: function () { return фИндекс; },
+  петь: function (i, автопуск) { петьИзФонда(i, автопуск !== false); },
+  next: function () { return фДальше(true); },
+  prev: function () { return фНазад(); },
+  cycleRepeat: function () { return фЦиклПовтора(); },
+  toggleShuffle: function () { return фМахнутьСлучайно(); },
+  играть: function () { if (играли) пауза(); else if (аудиоГотово || тихийРежим) продолжить(); else играть(); },
+  состояние: function () { return { повтор: фПовтор, случайно: фСлучайно, индекс: фИндекс, ид: ОСЬ.ид, дом: ОСЬ.дом, титул: ОСЬ.титул }; }
+};
 
 /* ── старт ────────────────────────────────────────────────────────── */
 кнопкаПлей();
-$('nowSection').textContent = СЕКЦИИ[0].n.toUpperCase();
+$('nowSection').textContent = ОСЬ.секции[0].n.toUpperCase();
+})();
+</script>
+
+<script>
+/* ═══ такт v2.2.0-неон «ФОНД»: панель «Песни фонда» — организация фонда как у ·32 СЦЕНА ═══
+   Поиск, ряды с длительностями, активная песня золотом; вкладки ФОНД/СЕКЦИИ;
+   клавиши N/P/B/S; ?song= из ссылки — выбрать песню фонда (пуск — кнопкой ▶, честно перед автоплеем). */
+(function () {
+'use strict';
+var Н = window.__ЛАДОМ_НЕОН;
+if (!Н || !Н.фонд) return;
+var $ = function (id) { return document.getElementById(id); };
+var ФОНД = Н.фонд();
+var список = $('fundList'), поиск = $('fundSearch'), боксПоиска = $('fundSearchBox');
+var табПесни = $('fundTabSongs'), табСекции = $('fundTabSecs'), саб = $('fundSub'), секЛист = $('secList');
+var пусто = null;
+var ИКОН_НОТА = '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+var ИКОН_ПЛЕЙ = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+var ряды = [];
+function время(с) {
+  if (!с || !isFinite(с) || с <= 0) return '–:––';
+  var м = Math.floor(с / 60), сс = Math.floor(с % 60);
+  return м + ':' + (сс < 10 ? '0' : '') + сс;
+}
+function длитПесни(i) { /* кэш реальной длительности честнее вшитой оси */
+  var к = 0;
+  try { к = parseFloat(localStorage.getItem('kv31.dur.' + ФОНД[i][0])) || 0; } catch (е) {}
+  return к || ФОНД[i][2] || 0;
+}
+window.__ФОНД_ДЛИТ = function (ид, д) {
+  for (var i = 0; i < ФОНД.length; i++) if (ФОНД[i][0] === ид) { ФОНД[i][2] = д; краска(Н.фТекущая()); return; }
+};
+function песнСлово(н) { var д = н % 10; if (н % 100 >= 11 && н % 100 <= 14) return 'песен'; if (д === 1) return 'песня'; if (д >= 2 && д <= 4) return 'песни'; return 'песен'; }
+(function собрать() {
+  var фраг = document.createDocumentFragment();
+  for (var i = 0; i < ФОНД.length; i++) {
+    (function (i) {
+      var п = ФОНД[i];
+      var ряд = document.createElement('button');
+      ряд.className = 'song-row'; ряд.type = 'button';
+      ряд.setAttribute('aria-label', 'Спеть: ' + п[1]);
+      ряд.dataset.title = (п[1] || '').toLowerCase();
+      ряд.innerHTML = ИКОН_НОТА + '<span class="song-t"></span><span class="song-d"></span>';
+      ряд.querySelector('.song-t').textContent = п[1];
+      ряд.querySelector('.song-d').textContent = время(длитПесни(i));
+      ряд.addEventListener('click', function () { Н.петь(i, true); });
+      фраг.appendChild(ряд); ряды.push(ряд);
+    })(i);
+  }
+  список.appendChild(фраг);
+})();
+function краска(инд) {
+  for (var i = 0; i < ряды.length; i++) {
+    var активен = i === инд;
+    ряды[i].classList.toggle('active', активен);
+    ряды[i].innerHTML = (активен ? ИКОН_ПЛЕЙ : ИКОН_НОТА) + '<span class="song-t"></span><span class="song-d"></span>';
+    ряды[i].querySelector('.song-t').textContent = ФОНД[i][1];
+    ряды[i].querySelector('.song-d').textContent = время(длитПесни(i));
+  }
+}
+window.__ФОНД_КРАСКА = краска;
+краска(Н.фТекущая());
+/* поиск — как у СЦЕНЫ */
+поиск.addEventListener('input', function () {
+  var q = this.value.trim().toLowerCase(), видно = 0;
+  for (var i = 0; i < ряды.length; i++) {
+    var п = ряды[i].dataset.title.indexOf(q) > -1;
+    ряды[i].style.display = п ? '' : 'none';
+    if (п) видно++;
+  }
+  if (!пусто) { пусто = document.createElement('div'); пусто.className = 'empty'; пусто.textContent = 'Такой песни в фонде нет — но она будет.'; список.appendChild(пусто); }
+  пусто.style.display = видно ? 'none' : '';
+});
+/* вкладки: ФОНД ↔ СЕКЦИИ */
+var СУБ_ФОНД = ФОНД.length + ' ' + песнСлово(ФОНД.length) + ' фонда · RUVSON · оси и минуса';
+var вкладка = 'фонд';
+function показать(какая) {
+  вкладка = какая;
+  var фонд = какая === 'фонд';
+  список.hidden = !фонд; боксПоиска.style.display = фонд ? '' : 'none'; секЛист.hidden = фонд;
+  табПесни.classList.toggle('on', фонд); табПесни.setAttribute('aria-selected', фонд ? 'true' : 'false');
+  табСекции.classList.toggle('on', !фонд); табСекции.setAttribute('aria-selected', фонд ? 'false' : 'true');
+  var ст = Н.состояние();
+  if (фонд) саб.textContent = СУБ_ФОНД;
+  else саб.textContent = ст.дом ? '«Просто люби» · RUVSON · 3:54 · семь секций' : '«' + ст.титул + '» · RUVSON · секция одна';
+}
+табПесни.addEventListener('click', function () { показать('фонд'); });
+табСекции.addEventListener('click', function () { показать('секции'); });
+/* транспорт фонда: назад/далее/повтор/случайно */
+function краскаКнопок() {
+  var ст = Н.состояние();
+  var п = $('neon-btnRepeat'), ш = $('neon-btnShuffle');
+  if (п) { п.setAttribute('aria-pressed', ст.повтор !== 'off' ? 'true' : 'false'); п.classList.toggle('on', ст.повтор !== 'off'); }
+  if (ш) { ш.setAttribute('aria-pressed', ст.случайно ? 'true' : 'false'); ш.classList.toggle('on', ст.случайно); }
+}
+$('neon-btnPrev').addEventListener('click', function () { Н.prev(); });
+$('neon-btnNext').addEventListener('click', function () { Н.next(); });
+$('neon-btnRepeat').addEventListener('click', function () { Н.cycleRepeat(); краскаКнопок(); });
+$('neon-btnShuffle').addEventListener('click', function () { Н.toggleShuffle(); краскаКнопок(); });
+краскаКнопок();
+/* клавиши фонда — как у лучших плееров (N/P — след/назад, B — повтор, S — случайно) */
+document.addEventListener('keydown', function (e) {
+  if ((document.documentElement.getAttribute('data-мир') || 'неон') !== 'неон') return;
+  if (e.target && (e.target.tagName === 'INPUT')) return;
+  var к = (e.key || '').toLowerCase();
+  if (к === 'n' || к === 'т') { e.preventDefault(); Н.next(); }
+  else if (к === 'p' || к === 'з') { e.preventDefault(); Н.prev(); }
+  else if (к === 'b' || к === 'и') { Н.cycleRepeat(); краскаКнопок(); }
+  else if (к === 's' || к === 'ы') { Н.toggleShuffle(); краскаКнопок(); }
+});
+/* ?song= из ссылки */
+try {
+  var изСсылки = new URLSearchParams(location.search).get('song');
+  if (изСсылки) {
+    for (var i = 0; i < ФОНД.length; i++) if (ФОНД[i][0] === изСсылки) { Н.петь(i, false); break; }
+  }
+} catch (е) {}
 })();
 </script>
 <script>
