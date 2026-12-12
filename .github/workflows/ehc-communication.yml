@@ -10,6 +10,8 @@ on:
       - 'ИНСТРУМЕНТЫ/test_s31_schemas.mjs'
       - 'ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs'
       - 'ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs'
+      - 'ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs'
+      - 'БИБЛИОТЕКИ/ehc/providers/**'
       - 'docs/EHC_SNG_INTEGRATION.md'
       - '.github/workflows/ehc-communication.yml'
   workflow_dispatch:
@@ -30,4 +32,4 @@ jobs:
           node --version
           node --check БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs
           node --check БИБЛИОТЕКИ/adapter-os/prototype/app.mjs
-          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs
+          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs
