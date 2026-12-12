@@ -67,6 +67,7 @@ services:
       ehc:
         aliases:
           - identity.ehc.internal
+      ingress: {}
     depends_on: [identity, client]
     restart: unless-stopped
 volumes:
@@ -77,3 +78,4 @@ volumes:
 networks:
   ehc:
     internal: true
+  ingress: {}
