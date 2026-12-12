@@ -54,7 +54,8 @@ test('identity authority enrolls, signs, resolves, issues and consumes human act
    value:Buffer.from(sign(null,Buffer.from(canonical(proofPayload)),device.privateKey)).toString('base64')}};
   const verified=await call('/v1/human-action/verify',proof,false);
   assert.equal(verified.status,200);const receipt=await verified.json();
-  assert.equal(receipt.credential.protocol,'EHC-HUMAN-ACTION-VERIFICATION/1.0');\n  assert.equal(receipt.credential.verificationMethod,'device-key-possession');assert.equal(receipt.credential.humanPresence,'NOT_ATTESTED');
+  assert.equal(receipt.credential.protocol,'EHC-HUMAN-ACTION-VERIFICATION/1.0');
+  assert.equal(receipt.credential.verificationMethod,'device-key-possession');assert.equal(receipt.credential.humanPresence,'NOT_ATTESTED');
   assert.equal(receipt.signature.keyId,'test-root');
   assert.equal(verify(null,Buffer.from(canonical(receipt.credential)),issuer.publicKey,Buffer.from(receipt.signature.value,'base64')),true);
   const replayProof=await call('/v1/human-action/verify',proof,false);
