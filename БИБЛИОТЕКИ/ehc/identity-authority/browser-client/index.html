@@ -7,7 +7,8 @@
 <p class="warning"><strong>Не production enrollment.</strong> Страница не содержит enrollment token и не создаёт/экспортирует ключи. Ключ устройства должен быть заранее provisioned как non-extractable Ed25519 CryptoKey в IndexedDB с alias, совпадающим с keyId. Оператор отдельно регистрирует соответствующий публичный ключ.</p>
 <form id="acceptance">
 <fieldset><legend>Identity Authority</legend>
-<label>HTTPS endpoint <input name="endpoint" type="url" required placeholder="https://identity.example.org"></label>
+<label>Identity Authority HTTPS endpoint <input name="identityEndpoint" type="url" required placeholder="https://identity.example.org"></label>
+<label>Execution Gateway HTTPS endpoint <input name="gatewayEndpoint" type="url" required placeholder="https://ehc-gateway.example.org"></label>
 <label>Actor ID <input name="actorId" required value="person:alice"></label>
 <label>Device ID <input name="deviceId" required value="device:browser-1"></label>
 <label>Device key ID <input name="keyId" required placeholder="device-key-01"></label>
@@ -16,10 +17,12 @@
 <label>Plan digest (sha256:… ) <input name="planDigest" required pattern="sha256:[0-9a-f]{64}" placeholder="sha256:…"></label>
 <label>Получатель <input name="recipientId" required></label>
 <label>Цель <input name="purpose" required value="speech-output"></label>
-<label>Действие <input name="action" required value="grant_own_consent"></label>
-<label>Scopes (через запятую) <input name="scopes" required value="speech"></label>
+<label>Язык TTS <input name="language" required value="ru-RU"></label>
+<label>Voice URI (необязательно) <input name="voiceURI" placeholder="URI голоса из браузера"></label>
+<label>Текст сообщения <textarea name="text" required maxlength="12000" rows="5" style="box-sizing:border-box;width:100%;padding:.65rem"></textarea></label>
+<input type="hidden" name="scopes" value="speech">
 </fieldset>
-<button id="run" type="submit">Запросить challenge и подтвердить действие</button>
+<button id="run" type="submit">Дать согласие и выполнить TTS</button>
 </form>
 <h2>Проверяемый результат</h2><pre id="result" aria-live="polite">Ожидание запуска. Ничего не исполнено.</pre>
 <script type="module" src="./app.mjs"></script>
