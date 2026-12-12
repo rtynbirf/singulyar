@@ -293,6 +293,18 @@ try {
     console.error("RECEIVED RECEIPT DIAGNOSTICS",JSON.stringify(diagnostics));
     throw error;
   }
+  if (receivedSnapshot !== "RECEIVED") {
+    const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
+      peer:index?"Bob":"Alice",
+      status:await page.locator("#sucpStatus").textContent().catch(()=>null),
+      message:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
+      pending:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
+      outbox:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("outbox:")),
+      transport:await page.evaluate(()=>window.__singulyarSUCP.transport),
+      sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()])
+    })));
+    console.error("RECEIVED SNAPSHOT RACE DIAGNOSTICS",JSON.stringify({receivedSnapshot,diagnostics}));
+  }
   check(receivedSnapshot === "RECEIVED",
     "Alice accepts Bob's pinned-key-signed RECEIVED receipt only after Bob's durable inbox commit");
 
@@ -302,9 +314,24 @@ try {
   await bob.waitForFunction(async id =>
     (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
     firstEventId, { timeout: 10000 });
-  await alice.waitForFunction(async id =>
-    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
-    firstEventId, { timeout: 15000 });
+  try {
+    await alice.waitForFunction(async id =>
+      (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
+      firstEventId, { timeout: 15000 });
+  } catch (error) {
+    const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
+      peer:index?"Bob":"Alice",
+      status:await page.locator("#sucpStatus").textContent().catch(()=>null),
+      message:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
+      pending:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
+      outbox:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("outbox:")),
+      witness:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("sng-pending-understanding:"+id),firstEventId),
+      transport:await page.evaluate(()=>window.__singulyarSUCP.transport),
+      sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()])
+    })));
+    console.error("UNDERSTOOD RECEIPT PATH DIAGNOSTICS",JSON.stringify(diagnostics));
+    throw error;
+  }
   const witness = await alice.evaluate(async id => ({
     message: await window.__singulyarSUCP.vault.get("message:" + id),
     delivered: await window.__singulyarSUCP.vault.get("sng-receipt-event:" + id + ":RECEIVED"),
