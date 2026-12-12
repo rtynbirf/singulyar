@@ -389,7 +389,10 @@ class SUCPClient {
         item.reencryptedAt=Date.now();
         await this.vault.put("outbox:"+envelope.event_id,item);
       }
+      if(item.lastSentSessionId===session.sessionId)continue;
       this.transmitEnvelope(envelope,peer);
+      item.lastSentSessionId=session.sessionId;
+      await this.vault.put("outbox:"+envelope.event_id,item);
       sent++;
     }
     if(sent)this.status("Исходящая очередь восстановлена · передано записей: "+sent);
@@ -468,8 +471,7 @@ class SUCPClient {
       const acknowledgement=await createSessionFinishAck(pending.session);
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
       this.signalPeer(peer,{kind:"finish-ack",acknowledgement});
-      this.flushPendingReceipts(peer).then(()=>this.flushPendingOutbox(peer))
-        .catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
+      this.flushPendingReceipts(peer).catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
       return;
     }
@@ -477,8 +479,7 @@ class SUCPClient {
       const pending=this.sessionPending.get(peer.device);if(!pending||pending.phase!=="await-finish-ack")throw new Error("Неожиданный FINISH_ACK");
       if(!(await verifySessionFinishAck(pending.session,payload.acknowledgement)))throw new Error("Неверный FINISH_ACK");
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
-      this.flushPendingReceipts(peer).then(()=>this.flushPendingOutbox(peer))
-        .catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
+      this.flushPendingReceipts(peer).catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
     }
   }
