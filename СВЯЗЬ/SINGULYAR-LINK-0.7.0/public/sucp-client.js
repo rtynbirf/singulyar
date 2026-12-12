@@ -193,7 +193,7 @@ class SUCPClient {
       }
       let displayText=text;
       if(envelope.content_type==="application/ehc+json"){
-        const bound=await verifyEHCPlanMessage(text,envelope.event_id);
+        const bound=await verifyEHCPlanMessage(text,envelope.event_id,{senderId:peer.account,recipientId:this.account});
         if(!bound.valid)throw new Error("EHC binding rejected: "+bound.reason);
         displayText=bound.message.text;
         await this.vault.put("ehc-provenance:"+envelope.event_id,{protocol:"EHC-SUCP-PROVENANCE/1.0",eventId:envelope.event_id,messageId:bound.message.messageId,planDigest:bound.planDigest,verifiedAt:new Date().toISOString(),senderDevice:envelope.sender_device});
@@ -302,6 +302,7 @@ class SUCPClient {
     if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
     const session=this.sessions.get(peer.device);
     if(!session)throw new Error("Защищённая сессия ещё не установлена");
+    if(plan.senderId!==this.account||plan.recipientId!==peer.account)throw new Error("EHCPlan sender/recipient do not match the authenticated SUCP peers");
     const meta={...this.baseMeta("message"),content_type:"application/ehc+json",created_at:Date.now()};
     const serialized=await createEHCPlanMessage(plan,text,meta.event_id);
     const envelope=await encryptSessionRecord(session,meta,serialized);
