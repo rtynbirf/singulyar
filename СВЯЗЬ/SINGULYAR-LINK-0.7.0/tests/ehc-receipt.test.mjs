@@ -13,6 +13,7 @@ test("EHC-160 recipient receipt is signed and bound to the exact message and pla
  assert.equal(verified.valid,true);
  assert.equal(verified.eventType,"delivered");
  assert.equal((await verifyEHCTransportReceipt(packet.receipt,packet.proof,recipient.signingPublicKey,{eventId:"evt_other"})).reason,"EHC_RECEIPT_BINDING_MISMATCH:eventId");
+ assert.equal((await verifyEHCTransportReceipt(packet.receipt,packet.proof,recipient.signingPublicKey,{issuerDevice:"attacker-device"})).reason,"EHC_RECEIPT_ISSUER_DEVICE_MISMATCH");
 });
 
 test("EHC-160 receipt verifier rejects forged signature and signer substitution",async()=>{
