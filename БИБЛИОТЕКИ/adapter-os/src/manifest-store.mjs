@@ -46,8 +46,6 @@ export function createAdapterManifestStore({directory}={}){
       throw new Error('EHC_MANIFEST_IDENTITY_MISMATCH');
     if(!s||!Array.isArray(c)||!r)throw new Error('EHC_MANIFEST_TRUST_MATERIAL_INVALID');
     const manifestDigest=digest(manifest.raw);
-    if(m.manifestDigest!==undefined&&m.manifestDigest!==manifestDigest)
-      throw new Error('EHC_MANIFEST_DIGEST_MISMATCH');
     return Object.freeze({
       adapterId,
       manifestBytes:manifest.raw,
