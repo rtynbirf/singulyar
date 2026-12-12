@@ -1,4 +1,5 @@
 import { createEHCPlanMessage, verifyEHCPlanMessage } from "./ehc-binding.js";
+import { createEHCDeliveredReceipt, verifyEHCTransportReceipt } from "./ehc-receipt.js";
 import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, securityStatus } from "./sucp-crypto.js";
 
 const $ = id => document.getElementById(id);
@@ -159,7 +160,7 @@ class SUCPClient {
       }catch{}
       return;
     }
-    if(envelope.event_type!=="message")return;
+    if(envelope.event_type!=="message"&&envelope.event_type!=="receipt")return;
     const peer=this.peers.get(envelope.sender_device);
     if(!peer || !peer.verified)return this.status("Получено сообщение от неизвестного или непроверенного ключа — отклонено");
     try{
@@ -174,12 +175,26 @@ class SUCPClient {
         // Legacy static-ECDH envelopes are deliberately rejected after session rollout.
         throw new Error("Статический ECDH envelope запрещён: требуется SUCP session");
       }
+      if(envelope.event_type==="receipt"){
+        const packet=JSON.parse(text);
+        const verifiedReceipt=await verifyEHCTransportReceipt(packet.receipt,packet.proof,peer.signingPublicKey);
+        if(!verifiedReceipt.valid)throw new Error("EHC receipt rejected: "+verifiedReceipt.reason);
+        await this.vault.put("ehc-receipt:"+packet.receipt.receiptId,{...packet.receipt,verificationResult:verifiedReceipt});
+        this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);
+        this.status("Подтверждение получателя проверено: "+packet.receipt.messageId);
+        return;
+      }
       let displayText=text;
       if(envelope.content_type==="application/ehc+json"){
         const bound=await verifyEHCPlanMessage(text,envelope.event_id);
         if(!bound.valid)throw new Error("EHC binding rejected: "+bound.reason);
         displayText=bound.message.text;
         await this.vault.put("ehc-provenance:"+envelope.event_id,{protocol:"EHC-SUCP-PROVENANCE/1.0",eventId:envelope.event_id,messageId:bound.message.messageId,planDigest:bound.planDigest,verifiedAt:new Date().toISOString(),senderDevice:envelope.sender_device});
+        const receiptPacket=await createEHCDeliveredReceipt(this.identity,{eventId:envelope.event_id,messageId:bound.message.messageId,planDigest:bound.planDigest,recipientId:bound.message.plan.recipientId,sessionRef:session.sessionId,issuerId:this.account,deviceId:this.device});
+        const receiptMeta={...this.baseMeta("receipt"),content_type:"application/ehc-receipt+json",created_at:Date.now()};
+        const receiptEnvelope=await encryptSessionRecord(session,receiptMeta,JSON.stringify(receiptPacket));
+        this.transmitEnvelope(receiptEnvelope,peer);
+        await this.vault.put("ehc-receipt:"+receiptPacket.receipt.receiptId,receiptPacket.receipt);
       }
       await this.vault.put("message:"+envelope.event_id,{text:displayText,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id});
       this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderMessage(peer.name,displayText,false);
