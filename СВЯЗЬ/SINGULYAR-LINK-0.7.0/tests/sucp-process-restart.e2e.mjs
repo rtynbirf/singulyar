@@ -66,13 +66,23 @@ try{
   const queuedText="SUCP-PROCESS-RESTART-"+crypto.randomUUID();
   await alice.fill("#sucpText",queuedText);
   await alice.locator("#sucpForm button[type=submit]").click();
-  const queued=await alice.evaluate(async()=>{
+  await wait(alice,async value=>(await window.__singulyarSUCP.vault.getAll("outbox:"))
+    .some(item=>item.kind==="message"&&item.logical?.text===value),
+    "sender durably commits the queued logical message",15000,queuedText);
+  const queued=await alice.evaluate(async value=>{
     const records=await window.__singulyarSUCP.vault.getAll("outbox:");
-    return records.find(item=>item.kind==="message"&&item.logical?.text?.startsWith("SUCP-PROCESS-RESTART-"));
-  });
+    return records.find(item=>item.kind==="message"&&item.logical?.text===value);
+  },queuedText);
   check(!!queued?.logical?.logicalId&&!!queued?.envelope?.event_id,"sender committed a logical message and encrypted outbox before process termination");
   const logicalId=queued.logical.logicalId,oldTransportId=queued.envelope.event_id;
-  const beforeStop=app.sucp.sync(await alice.evaluate(()=>window.__singulyarSUCP.conversationId),0,100);
+  const conversationId=await alice.evaluate(()=>window.__singulyarSUCP.conversationId);
+  let beforeStop=[];
+  const relayDeadline=Date.now()+10000;
+  while(Date.now()<relayDeadline){
+    beforeStop=app.sucp.sync(conversationId,0,100);
+    if(beforeStop.some(item=>item.envelope?.event_id===oldTransportId))break;
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
   check(beforeStop.some(item=>item.envelope?.event_id===oldTransportId),"Relay durably stored the pre-restart ciphertext");
   await aliceContext.close();aliceContext=null;
 
