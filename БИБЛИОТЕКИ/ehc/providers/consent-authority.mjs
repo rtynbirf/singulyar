@@ -92,6 +92,16 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
       state.events.push(event); await persist(path,state); return record;
     });
   }
+  async function authorizeAndRun(query, sideEffect) {
+    if(typeof sideEffect!=='function') throw new TypeError('sideEffect callback required');
+    return withLock(path,async()=>{
+      const active=await get(query.subjectId,query.recipientId,query.purpose,query.resource,query.scopes);
+      if(!active.length) throw new Error('EHC_CONSENT_REQUIRED');
+      // Keep the same inter-process lock through the side effect: revoke() cannot
+      // commit between the final consent read and this protected operation.
+      return sideEffect(Object.freeze({consentIds:active.map(x=>x.consentId),versions:active.map(x=>x.version)}));
+    });
+  }
   async function revoke(consentId,expectedVersion,humanActionProof) {
     const proof=await verifyHumanAction(humanActionProof,{purpose:'consent-revoke',consentId});
     if(!proof||proof.status!=='VALID') throw new Error('EHC_ACTION_INVALID');
@@ -109,5 +119,5 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
       state.events.push(event); await persist(path,state); return record;
     });
   }
-  return Object.freeze({get,grant,revoke,verifyJournal:()=>readState(path)});
+  return Object.freeze({get,grant,revoke,authorizeAndRun,verifyJournal:()=>readState(path)});
 }
