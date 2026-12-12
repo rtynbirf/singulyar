@@ -61,12 +61,29 @@ export function canonicalizeJCS(value) {
   return encode(value,'$');
 }
 
+const PLAN_REQUIRED=['protocol','planId','createdAt','expiresAt','messageRef','senderId','recipientId','purpose','capabilitySnapshotRefs','adapterTrustEvidenceRefs','routePlan','selectedRouteId','consentRecordRefs','humanActionProofRef','policyDigest','digestAlgorithm'];
+const PLAN_ALLOWED=new Set([...PLAN_REQUIRED,'planDigest']);
+function assertEHCPlanShape(plan) {
+  for(const key of PLAN_REQUIRED) if(!own(plan,key)) throw new TypeError('EHC_PLAN_REQUIRED_FIELD_MISSING: '+key);
+  for(const key of Object.keys(plan)) if(!PLAN_ALLOWED.has(key)) throw new TypeError('EHC_PLAN_UNKNOWN_FIELD: '+key);
+  for(const key of ['planId','senderId','recipientId','purpose']) if(typeof plan[key]!=='string'||!plan[key]) throw new TypeError('EHC_PLAN_INVALID_FIELD: '+key);
+  if(!plan.messageRef||plan.messageRef.protocol!=='SNG-MSG/1'||typeof plan.messageRef.id!=='string'||!plan.messageRef.id) throw new TypeError('EHC_PLAN_INVALID_MESSAGE_REF');
+  if(!Array.isArray(plan.capabilitySnapshotRefs)||!plan.capabilitySnapshotRefs.length||plan.capabilitySnapshotRefs.some(x=>typeof x!=='string'||!x)) throw new TypeError('EHC_PLAN_INVALID_CAPABILITY_REFS');
+  for(const key of ['adapterTrustEvidenceRefs','consentRecordRefs']) if(!Array.isArray(plan[key])||plan[key].some(x=>typeof x!=='string'||!x)) throw new TypeError('EHC_PLAN_INVALID_FIELD: '+key);
+  if(!plan.routePlan||typeof plan.routePlan!=='object'||Array.isArray(plan.routePlan)) throw new TypeError('EHC_PLAN_INVALID_ROUTE_PLAN');
+  if(plan.selectedRouteId!==null&&(typeof plan.selectedRouteId!=='string'||!plan.selectedRouteId)) throw new TypeError('EHC_PLAN_INVALID_SELECTED_ROUTE');
+  if(plan.humanActionProofRef!==null&&(typeof plan.humanActionProofRef!=='string'||!plan.humanActionProofRef)) throw new TypeError('EHC_PLAN_INVALID_HUMAN_ACTION_REF');
+  if(typeof plan.policyDigest!=='string'||!/^sha256:[0-9a-f]{64}$/.test(plan.policyDigest)) throw new TypeError('EHC_PLAN_INVALID_POLICY_DIGEST');
+  const created=Date.parse(plan.createdAt),expires=Date.parse(plan.expiresAt);
+  if(typeof plan.createdAt!=='string'||typeof plan.expiresAt!=='string'||!Number.isFinite(created)||!Number.isFinite(expires)||expires<=created) throw new TypeError('EHC_PLAN_INVALID_LIFETIME');
+}
 export function digestEHCPlan(planWithoutDigest) {
   if(!planWithoutDigest||typeof planWithoutDigest!=='object'||Array.isArray(planWithoutDigest))
     throw new TypeError('EHC_PLAN_INVALID');
   if(own(planWithoutDigest,'planDigest'))throw new TypeError('EHC_PLAN_DIGEST_MUST_BE_OMITTED');
   if(planWithoutDigest.protocol!=='EHC-PLAN/1.0')throw new TypeError('EHC_PLAN_PROTOCOL_UNSUPPORTED');
   if(planWithoutDigest.digestAlgorithm!==ALGORITHM)throw new TypeError('EHC_PLAN_DIGEST_ALGORITHM_UNSUPPORTED');
+  assertEHCPlanShape(planWithoutDigest);
   const bytes=Buffer.from(canonicalizeJCS(planWithoutDigest),'utf8');
   return 'sha256:'+createHash('sha256').update(bytes).digest('hex');
 }
