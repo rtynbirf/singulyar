@@ -360,7 +360,7 @@ class SUCPClient {
       // restart creates a fresh session; ciphertext from the previous session
       // must never be replayed under the replacement session.
       await this.vault.put("outbox:"+meta.event_id,{
-        envelope:null,queuedAt:Date.now(),kind:"receipt",peerDevice:peer.device,
+        envelope:null,outboxId:meta.event_id,queuedAt:Date.now(),kind:"receipt",peerDevice:peer.device,
         logical:{receipt:item.receipt,metadata:meta}
       });
       await this.vault.delete(item.key);
