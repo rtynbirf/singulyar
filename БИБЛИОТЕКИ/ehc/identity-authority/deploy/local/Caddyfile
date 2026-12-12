@@ -12,6 +12,5 @@ https://gateway.ehc.localhost {
 }
 https://client.ehc.localhost {
   tls internal
-  root * /srv
-  file_server
+  reverse_proxy client:80
 }
