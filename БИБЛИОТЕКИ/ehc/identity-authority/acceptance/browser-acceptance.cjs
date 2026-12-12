@@ -14,7 +14,7 @@ const check=(condition,label)=>{if(!condition)throw new Error('FAIL '+label);con
 if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
 
 (async()=>{
- const browser=await chromium.launch({channel:'chromium',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required','--enable-speech-dispatcher']});
+ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required','--enable-speech-dispatcher']});
  const cdp=await browser.newBrowserCDPSession();
  const browserCommandLine=await cdp.send('Browser.getBrowserCommandLine');
  check(browserCommandLine.arguments.includes('--enable-speech-dispatcher'),'Chromium command line enables native Speech Dispatcher');
