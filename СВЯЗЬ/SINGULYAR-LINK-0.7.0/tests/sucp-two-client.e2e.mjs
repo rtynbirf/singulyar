@@ -2,6 +2,7 @@
 // Run from this package after installing Playwright + Chromium:
 //   node tests/sucp-two-client.e2e.mjs
 import { createRequire } from "node:module";
+import { createEHCPlan } from "../../../БИБЛИОТЕКИ/ehc/providers/ehc-plan.mjs";
 import { createApp } from "../server/index.mjs";
 import os from "node:os";
 import path from "node:path";
@@ -70,6 +71,58 @@ try {
   await a.locator("#sucpForm button[type=submit]").click();
   await b.waitForFunction(expected => [...document.querySelectorAll("#sucpMessages p")].some(p => p.textContent.includes(expected)), message, { timeout: 15000 });
   ok(true, "Device B decrypted and rendered the message sent by Device A");
+
+  // Exercise the real EHCPlan path: canonical Node plan -> encrypted SUCP
+  // session record -> browser-side verification -> recipient-signed receipt
+  // -> sender-side signature and provenance binding verification.
+  const [identityA, identityB] = await Promise.all([
+    a.evaluate(() => ({ account: window.__singulyarSUCP.account, device: window.__singulyarSUCP.device })),
+    b.evaluate(() => ({ account: window.__singulyarSUCP.account, device: window.__singulyarSUCP.device }))
+  ]);
+  const now = Date.now();
+  const messageId = "ehc-e2e-" + now;
+  const plan = createEHCPlan({
+    protocol: "EHC-PLAN/1.0",
+    planId: "plan:" + messageId,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 5 * 60 * 1000).toISOString(),
+    messageRef: { protocol: "SNG-MSG/1", id: messageId },
+    senderId: identityA.account,
+    recipientId: identityB.account,
+    purpose: "EHC-160 independent-browser end-to-end acceptance",
+    capabilitySnapshotRefs: ["capability:e2e:sucp"],
+    adapterTrustEvidenceRefs: [],
+    routePlan: { protocol: "SNG-COMM-PLAN/0.1", messageRef: { protocol: "SNG-MSG/1", id: messageId }, routes: [] },
+    selectedRouteId: null,
+    consentRecordRefs: [],
+    humanActionProofRef: null,
+    policyDigest: "sha256:" + "a".repeat(64),
+    digestAlgorithm: "sha-256+jcs-rfc8785"
+  });
+  const ehcText = "EHCPlan delivered and acknowledged " + messageId;
+  const sent = await a.evaluate(async ({ plan, ehcText }) => window.__singulyarSUCP.sendEHCPlan(plan, ehcText), { plan, ehcText });
+  ok(sent.messageId === messageId && sent.planDigest === plan.planDigest, "Device A created and submitted a canonical EHCPlan bound to its SUCP event");
+  await b.waitForFunction(expected => [...document.querySelectorAll("#sucpMessages p")].some(p => p.textContent.includes(expected)), ehcText, { timeout: 20000 });
+  const recipientEvidence = await b.evaluate(async eventId => ({
+    provenance: await window.__singulyarSUCP.vault.get("ehc-provenance:" + eventId),
+    receipts: await window.__singulyarSUCP.vault.getAll("ehc-receipt:")
+  }), sent.eventId);
+  ok(recipientEvidence.provenance?.eventId === sent.eventId && recipientEvidence.provenance?.planDigest === plan.planDigest,
+    "Device B verified EHCPlan digest, transport event, sender account and recipient account");
+  ok(recipientEvidence.receipts.some(x => x.receipt?.eventId === sent.eventId && x.receipt?.eventType === "delivered" && x.proof?.algorithm === "Ed25519"),
+    "Device B issued and persisted an Ed25519-signed delivered receipt for the exact EHCPlan");
+  await a.waitForFunction(async eventId => {
+    const receipts = await window.__singulyarSUCP.vault.getAll("ehc-receipt:");
+    return receipts.some(x => x.eventId === eventId && x.eventType === "delivered" &&
+      x.verificationResult?.valid === true && x.verificationResult?.eventType === "delivered");
+  }, sent.eventId, { timeout: 20000 });
+  const senderReceipt = await a.evaluate(async eventId => (await window.__singulyarSUCP.vault.getAll("ehc-receipt:"))
+    .find(x => x.eventId === eventId), sent.eventId);
+  ok(senderReceipt?.planDigest === plan.planDigest &&
+     senderReceipt?.issuer?.issuerId === identityB.account &&
+     senderReceipt?.issuer?.deviceId === identityB.device &&
+     senderReceipt?.verificationResult?.valid === true,
+    "Device A verified recipient signature, recipient account/device, event, plan digest and SUCP session binding");
 
   await b.waitForFunction(() => document.querySelector("#sucpMessages p") !== null, null, { timeout: 10000 });
   ok(true, "message arrived with WebRTC disabled, proving the LINK Relay path");
