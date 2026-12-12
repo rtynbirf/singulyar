@@ -53,7 +53,8 @@ test('production composition root loads signed adapter trust and wires IdentityP
  const dir=await mkdtemp(join(tmpdir(),'ehc-150-runtime-'));t.after(()=>rm(dir,{recursive:true,force:true}));
  const authorityDirectory=join(dir,'authority'),storeDirectory=join(dir,'manifest-store');
  const authority=await initializeEhcReleaseAuthority({directory:authorityDirectory});
- await issueAdapterRelease({manifest:{adapterId:'output.tts',adapterVersion:'1.0.0',publisherId:'singulyar-adapter-publisher',languages:['en','ru'],loses:[],consent:[]},authorityDirectory,outputDirectory:storeDirectory});
+ const clock=()=>Date.parse('2026-12-12T13:00:00.000Z');
+ await issueAdapterRelease({manifest:{adapterId:'output.tts',adapterVersion:'1.0.0',publisherId:'singulyar-adapter-publisher',languages:['en','ru'],loses:[],consent:[]},authorityDirectory,outputDirectory:storeDirectory,clock});
  const keys=generateKeyPairSync('ed25519'),publicKeyPem=keys.publicKey.export({type:'spki',format:'pem'});
  const identityIssuer=generateKeyPairSync('ed25519');
  const deviceCredential={protocol:'EHC-DEVICE-CREDENTIAL/1.0',credentialId:'credential:bob:device-1',actorId:'person:bob',deviceId:'device:bob',keyId:'bob-key',publicKeyPem,status:'active',issuedAt:'2026-12-12T12:00:00.000Z',expiresAt:'2026-12-12T14:00:00.000Z'};
