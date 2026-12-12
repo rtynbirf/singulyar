@@ -17,7 +17,7 @@ test('SNG-COMM-PLAN/0.1 schema is versioned and matches route states', async () 
 test('SNG-COMM-RECEIPT/0.1 schema separates delivery, perception and understanding', async () => {
   const s = await load('../schemas/sng-comm-receipt-0.1.schema.json');
   assert.equal(s.properties.protocol.const, 'SNG-COMM-RECEIPT/0.1');
-  assert.match(s.$id, /^https:\\/\\//);
+  assert.ok(s.$id.startsWith('https://'));
   const states = s.properties.state.enum;
   assert.ok(states.includes('delivered'));
   assert.ok(states.includes('perceived'));
