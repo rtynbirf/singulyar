@@ -80,8 +80,5 @@ test("UNDERSTOOD is an explicit recipient assertion, not inferred from RECEIVED"
     localDevice: "device_sender", conversationId: "conv_test_02",
     messageId: "evt_message_02", expectedState: "UNDERSTOOD"
   }), true);
-  assert.deepEqual(toSngCommReceiptEvent(signed), {
-    type: "understood", at: payload.at, actorId: "device_receiver",
-    evidence: { kind: "human-understanding", ref: "ed25519:" + signed.proof.signature }
-  });
+  assert.throws(() => toSngCommReceiptEvent(signed), /separate explicit perceived event/);
 });
