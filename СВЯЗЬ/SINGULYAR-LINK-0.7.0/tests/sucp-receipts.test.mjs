@@ -4,7 +4,7 @@ import {
   createIdentity, fingerprint
 } from "../public/sucp-crypto.js";
 import {
-  createReceiptPayload, signReceipt, verifyReceipt, RECEIPT_PROTOCOL
+  createReceiptPayload, signReceipt, verifyReceipt, toSngCommReceiptEvent, RECEIPT_PROTOCOL
 } from "../public/sucp-receipts.js";
 
 test("receipt is signed by the pinned receiving device and bound to the exact message", async () => {
@@ -22,10 +22,15 @@ test("receipt is signed by the pinned receiving device and bound to the exact me
     fingerprint: await fingerprint(receiver.publicKey, receiver.signingPublicKey)
   };
   assert.equal(payload.protocol, RECEIPT_PROTOCOL);
+  assert.throws(() => toSngCommReceiptEvent(signed), /verifyReceipt/);
   assert.equal(await verifyReceipt(signed, {
     peer, localDevice: "device_sender", conversationId: "conv_test_01",
     messageId: "evt_message_01", expectedState: "RECEIVED"
   }), true);
+  assert.deepEqual(toSngCommReceiptEvent(signed), {
+    type: "delivered", at: payload.at, actorId: "device_receiver",
+    evidence: { kind: "device-receipt", ref: "ed25519:" + signed.proof.signature }
+  });
   assert.equal(await verifyReceipt(signed, {
     peer, localDevice: "device_sender", conversationId: "conv_test_01",
     messageId: "evt_other", expectedState: "RECEIVED"
