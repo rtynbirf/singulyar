@@ -1,6 +1,10 @@
 name: SUCP two-client integration
 
 on:
+  push:
+    paths:
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
+      - ".github/workflows/sucp-two-client-e2e.yml"
   pull_request:
     paths:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
