@@ -126,7 +126,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -265,24 +265,28 @@ class SUCPClient {
           peer,localDevice:this.device,conversationId:this.conversationId,messageId:payload.messageId
         })))throw new Error("Подпись или адресация квитанции не подтверждены");
         const witnessEvent=payload.state==="RECEIVED"?toSngCommReceiptEvent(signed):null;
-        const original=await this.vault.get("message:"+payload.messageId);
-        if(!original||original.from!=="Вы"||original.toDevice!==peer.device)throw new Error("Квитанция не относится к исходящему сообщению этого собеседника");
-        const current=this.outgoingStateCache.get(payload.messageId)||original.state||"UNKNOWN";
-        if(payload.state==="RECEIVED"&&current==="SENT")original.state="RECEIVED";
-        else if(payload.state==="UNDERSTOOD"&&current==="RECEIVED")original.state="UNDERSTOOD";
-        else if(payload.state===current||(payload.state==="RECEIVED"&&current==="UNDERSTOOD")){/* idempotent duplicate; never downgrade */}
-        else throw new Error("Нарушен порядок SENT → RECEIVED → UNDERSTOOD");
-        if(witnessEvent)await this.vault.put("sng-receipt-event:"+payload.messageId+":"+payload.state,witnessEvent);
-        else await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
-        this.outgoingStateCache.set(payload.messageId,original.state);
-        await this.vault.put("message:"+payload.messageId,original);
-        const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
-        if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
-        this.seenEvents.add(envelope.event_id);
-        this.cursor=Math.max(this.cursor,cursor||0);
-        await this.vault.put("cursor:"+this.conversationId,this.cursor);
-        this.updateMessageStatus(payload.messageId,original.state,peer);
-        return accepted==="accepted"||accepted==="duplicate";
+        return await this.withReceiptLock(payload.messageId,async()=>{
+          const original=await this.vault.get("message:"+payload.messageId);
+          if(!original||original.from!=="Вы"||original.toDevice!==peer.device)throw new Error("Квитанция не относится к исходящему сообщению этого собеседника");
+          const current=this.outgoingStateCache.get(payload.messageId)||original.state||"UNKNOWN";
+          const rank={SENT:0,RECEIVED:1,UNDERSTOOD:2};
+          const currentRank=rank[current],incomingRank=rank[payload.state];
+          if(currentRank===undefined||incomingRank===undefined||incomingRank>currentRank+1)throw new Error("Нарушен порядок SENT → RECEIVED → UNDERSTOOD");
+          // A duplicate or stale receipt preserves the newest state from the
+          // in-memory projection; never write an older snapshot over it.
+          original.state=incomingRank>currentRank?payload.state:current;
+          if(witnessEvent)await this.vault.put("sng-receipt-event:"+payload.messageId+":"+payload.state,witnessEvent);
+          else await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
+          this.outgoingStateCache.set(payload.messageId,original.state);
+          await this.vault.put("message:"+payload.messageId,original);
+          const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
+          if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
+          this.seenEvents.add(envelope.event_id);
+          this.cursor=Math.max(this.cursor,cursor||0);
+          await this.vault.put("cursor:"+this.conversationId,this.cursor);
+          this.updateMessageStatus(payload.messageId,original.state,peer);
+          return accepted==="accepted"||accepted==="duplicate";
+        });
       }catch(error){this.status("Квитанция отклонена: "+error.message);return false;}
     }
     if(envelope.event_type!=="message")return false;
@@ -310,6 +314,14 @@ class SUCPClient {
       await this.flushPendingReceipts(peer).catch(error=>this.status("Сообщение сохранено; квитанция ожидает соединения: "+error.message));
       return accepted==="accepted"||accepted==="duplicate";
     }catch(error){this.status("Не удалось расшифровать или сохранить: "+error.message);return false;}
+  }
+
+  async withReceiptLock(messageId,callback){
+    const previous=this.receiptLocks.get(messageId)||Promise.resolve();
+    const current=previous.catch(()=>{}).then(callback);
+    this.receiptLocks.set(messageId,current);
+    try{return await current;}
+    finally{if(this.receiptLocks.get(messageId)===current)this.receiptLocks.delete(messageId);}
   }
 
   async queueReceipt(peer,messageId,state){
