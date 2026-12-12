@@ -1,5 +1,5 @@
 import {createHash, createPublicKey, verify as verifySignature} from 'node:crypto';
-import {readFile, mkdir, open, rename} from 'node:fs/promises';
+import {readFile, mkdir, open, rename, unlink, stat} from 'node:fs/promises';
 import {dirname} from 'node:path';
 
 const canonical = value => {
@@ -12,6 +12,22 @@ const b64 = value => Buffer.from(value, 'base64');
 const fail = (status, reason) => ({status, trusted:false, reason});
 const safeTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
 
+async function withFileLock(path, fn) {
+  await mkdir(dirname(path),{recursive:true});
+  const lock=path+'.lock', deadline=Date.now()+5000;
+  let handle;
+  while(!handle) {
+    try { handle=await open(lock,'wx',0o600); await handle.writeFile(String(process.pid)); await handle.sync(); }
+    catch(e) {
+      if(e.code!=='EEXIST') throw e;
+      try { if(Date.now()-(await stat(lock)).mtimeMs>30000) await unlink(lock); } catch {}
+      if(Date.now()>deadline) throw new Error('REVOCATION_STATE_LOCK_TIMEOUT');
+      await new Promise(resolve=>setTimeout(resolve,25));
+    }
+  }
+  try { return await fn(); }
+  finally { await handle.close(); await unlink(lock).catch(()=>{}); }
+}
 async function atomicJson(path, value) {
   await mkdir(dirname(path), {recursive:true});
   const tmp = path + '.tmp-' + process.pid + '-' + Date.now();
@@ -41,14 +57,16 @@ export function createAdapterTrustProvider({trustAnchors, revocationPublicKey, r
       throw new Error('revocation snapshot signature invalid');
     if (Date.parse(snapshot.expiresAt) <= clock() || Date.parse(snapshot.issuedAt) > clock())
       throw new Error('revocation snapshot expired or not yet valid');
-    let previous = {epoch:0, revokedKeyIds:[]};
-    try { previous = JSON.parse(await readFile(revocationStatePath,'utf8')); }
-    catch (e) { if (e.code !== 'ENOENT') throw e; }
-    if (snapshot.epoch < previous.epoch) throw new Error('revocation rollback rejected');
-    if (snapshot.epoch === previous.epoch && canonical(snapshot.revokedKeyIds.slice().sort()) !== canonical((previous.revokedKeyIds||[]).slice().sort()))
-      throw new Error('revocation epoch equivocation rejected');
-    await atomicJson(revocationStatePath,{epoch:snapshot.epoch,revokedKeyIds:[...new Set(snapshot.revokedKeyIds)].sort(),snapshotDigest:sha256(Buffer.from(canonical(payload)))});
-    return {epoch:snapshot.epoch,revokedKeyIds:new Set(snapshot.revokedKeyIds)};
+    return withFileLock(revocationStatePath,async()=>{
+      let previous = {epoch:0, revokedKeyIds:[]};
+      try { previous = JSON.parse(await readFile(revocationStatePath,'utf8')); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; }
+      if (snapshot.epoch < previous.epoch) throw new Error('revocation rollback rejected');
+      if (snapshot.epoch === previous.epoch && canonical(snapshot.revokedKeyIds.slice().sort()) !== canonical((previous.revokedKeyIds||[]).slice().sort()))
+        throw new Error('revocation epoch equivocation rejected');
+      await atomicJson(revocationStatePath,{epoch:snapshot.epoch,revokedKeyIds:[...new Set(snapshot.revokedKeyIds)].sort(),snapshotDigest:sha256(Buffer.from(canonical(payload)))});
+      return {epoch:snapshot.epoch,revokedKeyIds:new Set(snapshot.revokedKeyIds)};
+    });
   }
 
   async function verify({manifestBytes, manifestDigest, signature, certificateChain, revocationSnapshot, adapterId, adapterVersion, publisherId}={}) {
