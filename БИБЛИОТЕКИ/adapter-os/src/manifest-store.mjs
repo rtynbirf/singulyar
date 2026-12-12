@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {readFile,realpath} from 'node:fs/promises';
-import {join,resolve,sep} from 'node:path';
+import {join,resolve as pathResolve,sep} from 'node:path';
 
 const digest=bytes=>'sha256:'+createHash('sha256').update(bytes).digest('hex');
 const safeId=id=>typeof id==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(id);
@@ -26,7 +26,7 @@ async function readJson(path,label){
  */
 export function createAdapterManifestStore({directory}={}){
   if(typeof directory!=='string'||!directory)throw new TypeError('Adapter OS manifest store directory required');
-  const root=resolve(directory);
+  const root=pathResolve(directory);
   let rootReal;
   async function resolve(adapterId){
     if(!safeId(adapterId))throw new TypeError('invalid adapter id');
