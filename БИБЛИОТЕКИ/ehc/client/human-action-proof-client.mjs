@@ -16,10 +16,10 @@ export function createHumanActionProofClient({
  async function createProof(actionContext){
   const required=['action','planDigest','recipientId','purpose','scopes'];
   if(!actionContext||required.some(k=>actionContext[k]===undefined))throw new TypeError('complete human action context required');
-  if(!/^sha256:[0-9a-f]{64}$/.test(actionContext.planDigest)||!Array.isArray(actionContext.scopes)||!actionContext.scopes.length)throw new TypeError('invalid plan digest or scopes');
+  if(!/^sha256:[0-9a-f]{64}$/.test(actionContext.planDigest)||!Array.isArray(actionContext.scopes)||!actionContext.scopes.length||actionContext.scopes.some(s=>typeof s!=='string'||!s)||new Set(actionContext.scopes).size!==actionContext.scopes.length)throw new TypeError('invalid plan digest or scopes');
   const challenge=await requestChallenge({actorId,deviceId,...actionContext});
   if(!challenge||challenge.protocol!=='EHC-HUMAN-ACTION-CHALLENGE/1.0'||challenge.actorId!==actorId||challenge.deviceId!==deviceId)throw new Error('EHC_CHALLENGE_BINDING_INVALID');
-  for(const field of required)if(JSON.stringify(challenge[field])!==JSON.stringify(actionContext[field]))throw new Error('EHC_CHALLENGE_CONTEXT_MISMATCH');
+  for(const field of required){const actual=field==='scopes'?[...challenge[field]].sort():challenge[field],expected=field==='scopes'?[...actionContext[field]].sort():actionContext[field];if(JSON.stringify(actual)!==JSON.stringify(expected))throw new Error('EHC_CHALLENGE_CONTEXT_MISMATCH');}
   const issued=Date.parse(challenge.issuedAt),expires=Date.parse(challenge.expiresAt),now=clock();
   if(typeof challenge.nonce!=='string'||challenge.nonce.length<16||!Number.isFinite(issued)||!Number.isFinite(expires)||issued>now+30000||expires<=now||expires<=issued||expires-issued>300000)throw new Error('EHC_CHALLENGE_INVALID_OR_EXPIRED');
   const accepted=await confirmAction(Object.freeze({...actionContext,actorId,deviceId,challengeId:challenge.challengeId}));
