@@ -81,3 +81,20 @@ EHC не переносится в СИНГУЛЯР как второй месс
 ```sh
 node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs
 ```
+
+
+## EHC-004 contracts (draft)
+
+See [EHC-004 versioned contracts and API boundaries](../docs/EHC_v3.2_EHC-004_CONTRACTS.md). Eight contracts are published under `schemas/ehc/`. The existing `SNG-COMM-PLAN/0.1` and `SNG-COMM-RECEIPT/0.1` schemas remain unchanged; EHCPlan composes the existing route plan. The new contracts describe provider boundaries only and do not claim that production trust, consent, identity, transport receipt, Fidelity or deletion providers already exist.
+
+Contract invariants are exercised by `ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs` in the EHC communication workflow. This test checks contract structure/invariants; it is not a full independent JSON Schema conformance validator or cryptographic provider test.
+
+
+## EHC-004: versioned contracts and executable vertical slice
+
+- Contract specification: [EHC-004](./EHC_v3.2_EHC-004_CONTRACTS.md).
+- Eight versioned schemas live in `schemas/ehc/`; existing SNG-COMM-PLAN/0.1 and SNG-COMM-RECEIPT/0.1 remain canonical and are composed, not forked.
+- Structural/invariant tests: `ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs`.
+- Executable test vertical slice: `ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs` — creates a real SNG-MSG/1 envelope, plans a route through PR #221 planner, requires explicit human action for an outside-preferences route, checks counterparty consent via an injected test provider, authorizes and executes through the existing route executor, then advances the receipt only with injected test evidence verifiers.
+- The vertical slice uses deterministic in-memory test doubles. It is not a real network/two-device test and does not implement production identity, consent persistence, cryptographic trust, durable mailbox, or receiver signature verification.
+- CI workflow runs both new test files alongside existing route/schema tests.

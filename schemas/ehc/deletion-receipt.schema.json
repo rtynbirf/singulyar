@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rtynbirf.github.io/singulyar/schemas/ehc/deletion-receipt.schema.json",
+  "title": "EHC DeletionReceipt/1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "receiptId",
+    "requestId",
+    "subjectId",
+    "sourceArtifactId",
+    "scope",
+    "status",
+    "requestedAt",
+    "completedAt",
+    "targets",
+    "provenanceClosure",
+    "verifier",
+    "auditEventRef"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "EHC-DELETION-RECEIPT/1.0"
+    },
+    "receiptId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "requestId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subjectId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sourceArtifactId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scope": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "status": {
+      "enum": [
+        "complete",
+        "partial",
+        "pending",
+        "retained",
+        "unknown"
+      ]
+    },
+    "requestedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completedAt": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "targetId",
+          "kind",
+          "status",
+          "evidenceRef"
+        ],
+        "properties": {
+          "targetId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "primary_store",
+              "cache",
+              "queue",
+              "backup",
+              "processor",
+              "export",
+              "unknown"
+            ]
+          },
+          "status": {
+            "enum": [
+              "deleted",
+              "crypto_erased",
+              "pending",
+              "retained",
+              "unreachable",
+              "unknown"
+            ]
+          },
+          "evidenceRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "provenanceClosure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "artifactCount",
+        "unknownEdges"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ]
+        },
+        "artifactCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknownEdges": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "verifier": {
+      "type": "string",
+      "minLength": 1
+    },
+    "auditEventRef": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "complete"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provenanceClosure": {
+            "properties": {
+              "status": {
+                "const": "complete"
+              }
+            }
+          },
+          "targets": {
+            "items": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "deleted",
+                    "crypto_erased"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
