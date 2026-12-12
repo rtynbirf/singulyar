@@ -58,20 +58,20 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
   check(replay.status===403||replay.status===410,'replayed HumanActionProof rejected by live Gateway/Identity Authority');
 
   const compose='БИБЛИОТЕКИ/ehc/identity-authority/deploy/local/docker-compose.yml';
-  const readJson=service=>JSON.parse(execFileSync('docker',['compose','-f',compose,'exec','-T',service,'node','-e',"process.stdout.write(require('node:fs').readFileSync(process.argv[1],'utf8'))",service==='gateway'?'/data/execution.json':service==='gateway-consent'?'/data/consent.json':'/data/credentials.json'],{encoding:'utf8'}));
-  const executionBefore=readJson('gateway');
+  const readJson=(service,path)=>JSON.parse(execFileSync('docker',['compose','-f',compose,'exec','-T',service,'node','-e',"process.stdout.write(require('node:fs').readFileSync(process.argv[1],'utf8'))",path],{encoding:'utf8'}));
+  const executionBefore=readJson('gateway','/data/execution.json');
   check(executionBefore.events.some(e=>e.type==='browser_tts_authorized'),'gateway persisted authorization event');
   check(executionBefore.events.some(e=>e.type==='browser_tts_client_report'&&e.event==='started'),'gateway persisted TTS-start receipt');
   check(executionBefore.events.some(e=>e.type==='browser_tts_client_report'&&e.event==='completed'),'gateway persisted TTS-completion receipt');
-  const consentBefore=readJson('gateway-consent');
+  const consentBefore=readJson('gateway','/data/consent.json');
   check(consentBefore.events.some(e=>e.type==='consent_record'&&e.record.decision==='granted'),'ConsentAuthority persisted exact grant');
   execFileSync('docker',['compose','-f',compose,'restart','identity','gateway'],{stdio:'inherit'});
   await page.waitForTimeout(1500);
-  const credentialsAfter=readJson('identity');
+  const credentialsAfter=readJson('identity','/data/credentials.json');
   check(credentialsAfter[actorId+'\0'+deviceId]?.status==='active','device credential survives Identity Authority restart');
-  const executionAfter=readJson('gateway');
+  const executionAfter=readJson('gateway','/data/execution.json');
   check(executionAfter.events.length===executionBefore.events.length,'execution journal survives Gateway restart');
-  const consentAfter=readJson('gateway-consent');
+  const consentAfter=readJson('gateway','/data/consent.json');
   check(consentAfter.events.length===consentBefore.events.length,'ConsentAuthority journal survives Gateway restart');
   console.log(JSON.stringify({result:'EHC150_BROWSER_ACCEPTANCE_PASS',checks:'all assertions passed',identity:'real HTTP service',gateway:'real HTTP service',browser:'Chromium',humanAction:'window.confirm accepted',tts:'browser SpeechSynthesis API events',assurance:'client telemetry only; no acoustic/human-hearing attestation'},null,2));
  }finally{await browser.close();}
