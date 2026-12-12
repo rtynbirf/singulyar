@@ -62,7 +62,7 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
   execFileSync('docker',['compose','-f',compose,'restart','identity','gateway'],{stdio:'inherit'});
   await page.waitForTimeout(1500);
   const credentialsAfter=readJson('identity');
-  check(credentialsAfter[actorId+'\\0'+deviceId]?.status==='active','device credential survives Identity Authority restart');
+  check(credentialsAfter[actorId+'\0'+deviceId]?.status==='active','device credential survives Identity Authority restart');
   const executionAfter=readJson('gateway');
   check(executionAfter.events.length===executionBefore.events.length,'execution journal survives Gateway restart');
   console.log(JSON.stringify({result:'EHC150_BROWSER_ACCEPTANCE_PASS',checks:'all assertions passed',identity:'real HTTP service',gateway:'real HTTP service',browser:'Chromium',humanAction:'window.confirm accepted',tts:'browser SpeechSynthesis API events',assurance:'client telemetry only; no acoustic/human-hearing attestation'},null,2));
