@@ -35,7 +35,7 @@ function readStatus(adapter) {
   }
 }
 
-export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTrustProvider,resolveAdapterTrustEvidence,consentAuthority}={}) {
+export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTrustProvider,resolveAdapterTrustEvidence,resolveAdapterPolicy,consentAuthority}={}) {
   if (!registry || typeof registry.get !== 'function') throw new TypeError('AdapterRegistry с методом get обязателен');
   if (typeof verifyAdapterTrust !== 'function' && !adapterTrustProvider) throw new TypeError('verifyAdapterTrust или adapterTrustProvider обязателен');
   if (adapterTrustProvider && (typeof adapterTrustProvider.verify!=='function'||typeof resolveAdapterTrustEvidence!=='function'))
@@ -80,6 +80,8 @@ export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTr
       const privacy = privacyClass(status.privacy);
       const isTrusted = trusted(adapter,id);
       const trustResult=trustCache.get(id);
+      let policy={};
+      try { policy=typeof resolveAdapterPolicy==='function'?(resolveAdapterPolicy(adapter,id)||{}):{}; } catch { policy={}; }
       const available = !!adapter && state !== 'UNAVAILABLE';
       const runtime = {
         status: state,
@@ -93,7 +95,14 @@ export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTr
       edges.push({
         id, ...modality, adapterId:id, status:state,
         trustState:runtime.trustState, privacyClass:privacy,
-        available, languages:[], loses:[],
+        available,
+        languages:Array.isArray(policy.languages)?policy.languages:[],
+        loses:Array.isArray(policy.loses)?policy.loses:[],
+        ...(Array.isArray(policy.consent)?{consent:policy.consent}:{}),
+        ...(Number.isFinite(policy.latencyP50Ms)?{latencyP50Ms:policy.latencyP50Ms}:{}),
+        ...(Number.isFinite(policy.latencyP95Ms)?{latencyP95Ms:policy.latencyP95Ms}:{}),
+        ...(Number.isFinite(policy.cost)?{cost:policy.cost}:{}),
+        ...(Number.isFinite(policy.accuracyEstimate)?{accuracyEstimate:policy.accuracyEstimate}:{}),
         ...(trustResult?.manifestDigest?{manifestDigest:trustResult.manifestDigest}:{})
       });
     }
