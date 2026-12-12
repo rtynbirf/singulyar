@@ -116,12 +116,10 @@ export async function publishRevocationSnapshot({authorityDirectory,manifestStor
   let previousEpoch=0;
   const globalPath=join(manifestStoreDirectory,'revocation-snapshot.json');
   try{previousEpoch=JSON.parse(await readFile(globalPath,'utf8')).epoch||0;}catch(error){if(error.code!=='ENOENT')throw error;}
-  if(previousEpoch===0){
-    const entries=await readdir(manifestStoreDirectory,{withFileTypes:true});
-    for(const entry of entries)if(entry.isDirectory()&&safeId(entry.name)){
-      try{const item=JSON.parse(await readFile(join(manifestStoreDirectory,entry.name,'revocation-snapshot.json'),'utf8'));previousEpoch=Math.max(previousEpoch,item.epoch||0);}
-      catch(error){if(error.code!=='ENOENT')throw error;}
-    }
+  const entries=await readdir(manifestStoreDirectory,{withFileTypes:true});
+  for(const entry of entries)if(entry.isDirectory()&&safeId(entry.name)){
+    try{const item=JSON.parse(await readFile(join(manifestStoreDirectory,entry.name,'revocation-snapshot.json'),'utf8'));previousEpoch=Math.max(previousEpoch,item.epoch||0);}
+    catch(error){if(error.code!=='ENOENT')throw error;}
   }
   if(epoch<=previousEpoch)throw new Error('EHC_REVOCATION_EPOCH_MUST_INCREASE');
   const issuedAt=new Date(clock()).toISOString();
