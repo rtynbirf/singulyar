@@ -80,7 +80,7 @@ export function createEhcBrowserExecutionGateway({identityProvider,consentAuthor
       if(input.event!=='started'&&!previous.some(e=>e.event==='started'))return {status:'REJECTED'};
       if(previous.some(e=>['completed','cancelled','error'].includes(e.event)))return {status:'REJECTED'};
       const event={type:'browser_tts_client_report',executionId:input.executionId,event:input.event,
-        clientReportedAt:new Date(clock()).toISOString(),detail:validString(input.detail,512)?input.detail:undefined,
+        clientReportedAt:new Date(clock()).toISOString(),...(validString(input.detail,512)?{detail:input.detail}:{}),
         evidenceClass:'UNTRUSTED_CLIENT_TELEMETRY',previousHash:journal.events.at(-1)?.hash||'0'.repeat(64)};
       event.hash=createHash('sha256').update(canonical(event)).digest('hex');journal.events.push(event);
       const tmp=journalPath+'.tmp-'+randomUUID(),h=await open(tmp,'wx',0o600);try{await h.writeFile(JSON.stringify(journal));await h.sync();}finally{await h.close();}await rename(tmp,journalPath);
