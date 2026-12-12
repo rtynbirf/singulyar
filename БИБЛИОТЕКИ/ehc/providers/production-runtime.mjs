@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {createAdapterManifestStore} from '../../adapter-os/src/manifest-store.mjs';
+import {createCommunicationBridge} from '../../adapter-os/src/communication-bridge.mjs';
 import {createAdapterTrustProvider} from './adapter-trust-provider.mjs';
 import {createIdentityProvider} from './identity-provider.mjs';
 import {createConsentAuthority} from './consent-authority.mjs';
@@ -28,4 +29,15 @@ export async function createEhcProductionSecurityRuntime({
   const identityProvider=createIdentityProvider({resolveCredential:identityResolveCredential,replayDirectory:identityReplayDirectory,clock});
   const consentAuthority=createConsentAuthority({path:consentJournalPath,verifyHumanAction:identityProvider.verifyHumanAction,clock});
   return Object.freeze({manifestStore,adapterTrustProvider,identityProvider,consentAuthority});
+}
+
+/** Compose the production authorities with the real live Adapter OS registry. */
+export async function createEhcProductionCommunicationBridge({registry,...securityOptions}={}){
+  if(!registry||typeof registry.get!=='function')throw new TypeError('live AdapterRegistry is required');
+  const security=await createEhcProductionSecurityRuntime(securityOptions);
+  const communication=createCommunicationBridge({
+    registry,adapterTrustProvider:security.adapterTrustProvider,
+    adapterManifestStore:security.manifestStore,consentAuthority:security.consentAuthority
+  });
+  return Object.freeze({...security,communication});
 }
