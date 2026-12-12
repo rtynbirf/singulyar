@@ -97,9 +97,9 @@ export async function issueAdapterRelease({
   await mkdir(staging,{recursive:false,mode:0o755});
   try {
     await writeAtomic(join(staging,'manifest.json'),manifestBytes,0o644);
-    await writeAtomic(join(staging,'manifest.signature.json'),JSON.stringify(signature,null,2)+'\\n',0o644);
-    await writeAtomic(join(staging,'certificate-chain.json'),JSON.stringify([certificate],null,2)+'\\n',0o644);
-    await writeAtomic(join(staging,'revocation-snapshot.json'),JSON.stringify(revocationSnapshot,null,2)+'\\n',0o644);
+    await writeAtomic(join(staging,'manifest.signature.json'),JSON.stringify(signature,null,2)+'\n',0o644);
+    await writeAtomic(join(staging,'certificate-chain.json'),JSON.stringify([certificate],null,2)+'\n',0o644);
+    await writeAtomic(join(staging,'revocation-snapshot.json'),JSON.stringify(revocationSnapshot,null,2)+'\n',0o644);
     await rename(staging,target);
   } catch(error) { await rm(staging,{recursive:true,force:true}); throw error; }
   // The ephemeral adapter signing private key is deliberately not written to disk.
@@ -127,7 +127,7 @@ export async function publishRevocationSnapshot({authorityDirectory,manifestStor
   const issuedAt=new Date(clock()).toISOString();
   const payload={protocol:'EHC-REVOCATION/1.0',epoch,revokedKeyIds:[...new Set(revokedKeyIds)].sort(),issuedAt,expiresAt:new Date(clock()+validityDays*86400000).toISOString()};
   const snapshot={...payload,signature:signCanonical(payload,privateKey)};
-  await writeAtomic(globalPath,JSON.stringify(snapshot,null,2)+'\\n',0o644);
+  await writeAtomic(globalPath,JSON.stringify(snapshot,null,2)+'\n',0o644);
   return {path:globalPath,epoch,revokedKeyCount:snapshot.revokedKeyIds.length,expiresAt:snapshot.expiresAt};
 }
 
@@ -141,7 +141,7 @@ if(import.meta.url===`file://${process.argv[1]}`){
     const [authorityDirectory,manifestStoreDirectory,epochText,revokedKeys='']=args;
     if(!authorityDirectory||!manifestStoreDirectory||!epochText)throw new Error('usage: publish-revocations <authority-dir> <manifest-store-dir> <epoch> [comma-separated-revoked-key-ids]');
     const result=await publishRevocationSnapshot({authorityDirectory,manifestStoreDirectory,epoch:Number(epochText),revokedKeyIds:revokedKeys?revokedKeys.split(',').filter(Boolean):[]});
-    process.stdout.write(JSON.stringify(result,null,2)+'\\n');
+    process.stdout.write(JSON.stringify(result,null,2)+'\n');
   }else if(command==='issue'){
     const [manifestPath,authorityDirectory,outputDirectory,rootKeyId]=args;
     if(!manifestPath||!authorityDirectory||!outputDirectory)throw new Error('usage: issue <manifest.json> <authority-dir> <manifest-store-dir> [root-key-id]');
