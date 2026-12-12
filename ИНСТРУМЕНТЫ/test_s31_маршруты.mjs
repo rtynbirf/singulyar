@@ -165,7 +165,7 @@ test('свидетельство нельзя подделать сериали�
 test('Adapter OS bridge строит маршруты из live registry и исполняет локальное представление отдельно от доставки', async () => {
   const adapter={id:'output.tts',status:()=>({state:'READY',privacy:'device'}),speak:()=>{}};
   const registry={get:id=>id==='output.tts'?adapter:null};
-  const bridge=createCommunicationBridge({registry});
+  const bridge=createCommunicationBridge({registry,verifyAdapterTrust:(candidate,id)=>candidate===adapter&&id==='output.tts'});
   const message=создатьСообщение({body:{kind:'text',text:'Привет',language:'ru'}});
   const plan=await bridge.planMessage({...common,source:'text',target:'speech',message});
   assert.equal(plan.routes.length,1);
@@ -181,9 +181,20 @@ test('Adapter OS bridge fail-closed для browser-dependent privacy и permissi
     if(id==='input.microphone')return {status:()=>({state:'PERMISSION_REQUIRED',privacy:'local-if-used'})};
     return null;
   }};
-  const bridge=createCommunicationBridge({registry});
+  const bridge=createCommunicationBridge({registry,verifyAdapterTrust:(candidate,id)=>candidate===registry.get(id)});
   const speech=bridge.plan({...common,source:'speech',target:'text'});
   assert.equal(speech.routes[0].status,'unavailable');
   const mic=bridge.plan({...common,source:'microphone',target:'audio'});
   assert.equal(mic.routes[0].status,'needs_consent');
+});
+
+
+test('Adapter OS bridge не считает само членство в registry доказательством доверия', () => {
+  const adapter={id:'output.tts',status:()=>({state:'READY',privacy:'device'})};
+  const registry={get:id=>id==='output.tts'?adapter:null};
+  assert.throws(()=>createCommunicationBridge({registry}),/verifyAdapterTrust/);
+  const bridge=createCommunicationBridge({registry,verifyAdapterTrust:()=>false});
+  const plan=bridge.plan({...common,source:'text',target:'speech'});
+  assert.equal(plan.routes[0].status,'unavailable');
+  assert.match(plan.routes[0].reasons.join(' '),/не доверен/);
 });
