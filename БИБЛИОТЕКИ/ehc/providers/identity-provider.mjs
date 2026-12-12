@@ -5,7 +5,7 @@ const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray
 const sha256=v=>createHash('sha256').update(v).digest('hex');
 const out=(status,reason,extra={})=>({status,reason,...extra});
 function decode64(v){if(typeof v!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(v))throw Error('invalid base64');return Buffer.from(v,'base64');}
-export function createIdentityProvider({resolveCredential,replayDirectory,providerId='ehc-human-action-verifier/1.0',clock=()=>Date.now(),maxProofLifetimeMs=300000,allowedClockSkewMs=30000}={}){
+export function createIdentityProvider({resolveCredential,replayDirectory,providerId='ehc-human-action-verifier/1.0',clock=()=>Date.now(),maxProofLifetimeMs=300000,allowedClockSkewMs=30000,requireIssuerVerified=false}={}){
  if(typeof resolveCredential!=='function')throw TypeError('canonical resolveCredential is required');
  if(typeof replayDirectory!=='string'||!replayDirectory)throw TypeError('durable replayDirectory is required');
  if(!Number.isSafeInteger(maxProofLifetimeMs)||maxProofLifetimeMs<1000)throw TypeError('invalid maxProofLifetimeMs');
@@ -15,6 +15,7 @@ export function createIdentityProvider({resolveCredential,replayDirectory,provid
   if(!credential)return out('UNKNOWN','identity credential not found');
   if(credential.status!=='active')return out('INVALID','identity credential is not active');
   if(credential.actorId!==actorId||credential.deviceId!==deviceId)return out('INVALID','identity binding mismatch');
+  if(requireIssuerVerified&&credential.issuerVerified!==true)return out('INVALID','identity credential was not verified against the pinned issuer');
   return {status:'VALID',actorId,deviceId,credential};
  }
  async function verifyHumanAction(proof,expected={}){
@@ -38,6 +39,7 @@ export function createIdentityProvider({resolveCredential,replayDirectory,provid
    if(identity.status!=='VALID')return identity;
    const credential=identity.credential;
    if(credential.keyId!==proof.signature.keyId)return out('INVALID','signing key is not bound to device identity');
+   if(createPublicKey(credential.publicKeyPem).asymmetricKeyType!=='ed25519')return out('INVALID','device identity key is not Ed25519');
    const {signature,...payload}=proof;
    if(!verifySignature(null,Buffer.from(canonical(payload)),createPublicKey(credential.publicKeyPem),decode64(signature.value)))return out('INVALID','human action signature verification failed');
    await mkdir(replayDirectory,{recursive:true});
