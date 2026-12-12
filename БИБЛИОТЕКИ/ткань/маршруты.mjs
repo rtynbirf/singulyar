@@ -82,7 +82,7 @@ function evaluate(path, ctx, prefs, runtime, records, calibrateRoute) {
   let confidenceEstimate = accuracy, confidenceModel = accuracy == null ? 'unknown' : 'uncalibrated-bottleneck-estimate';
   if (typeof calibrateRoute === 'function') {
     const c = calibrateRoute({ edgeIds:path.map(e=>e.id), accuracyEstimate:accuracy, latencyP50SumMs, latencyP95SumMs, cost, privacyClass });
-    if (isObj(c) && isNum(c.value) && c.value >= 0 && c.value <= 1 && c.modelId && c.validated === true && c.validationRef) {
+    if (isObj(c) && isNum(c.value) && c.value >= 0 && c.value <= 1 && c.modelId && c.validated === true && typeof c.validationRef === 'string' && c.validationRef) {
       confidenceEstimate = c.value; confidenceModel = `externally-validated-route-calibrator:${c.modelId}`;
     } else if (c != null) reasons.push('калибратор без проверяемой валидации не принят');
   }
