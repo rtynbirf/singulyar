@@ -87,7 +87,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.sessionStarting=new Set();this.pendingHandshakeSignals=new Map();
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -99,7 +99,7 @@ class SUCPClient {
     if(!this.identity?.signingPrivateKey) { this.identity=await createIdentity(); await this.vault.put("identity:local",this.identity); }
     this.fingerprint=await fingerprint(this.identity.publicKey,this.identity.signingPublicKey);
     $("sucpFingerprint").textContent=this.fingerprint;
-    $("sucpVerify").onclick=async()=>{const v=$("sucpCompare").value.toLowerCase().replace(/\s+/g,"");const peer=[...this.peers.values()].find(p=>p.fingerprint.toLowerCase().replace(/\s+/g,"")===v);if(!peer){$("sucpVerifyResult").textContent="Совпадений нет. Вставь полный отпечаток обнаруженного собеседника, сверенный по независимому каналу.";return;}peer.verified=true;await this.vault.put("peer:"+peer.device,peer);$("sucpVerifyResult").textContent="Отпечаток совпал с ключом "+peer.name+". Устройство отмечено проверенным.";this.renderPeers();this.startSession(peer).catch(e=>this.status("SUCP handshake: "+e.message));this.startRtc(peer).catch(e=>this.status("P2P: "+e.message));};
+    $("sucpVerify").onclick=async()=>{const v=$("sucpCompare").value.toLowerCase().replace(/\s+/g,"");const peer=[...this.peers.values()].find(p=>p.fingerprint.toLowerCase().replace(/\s+/g,"")===v);if(!peer){$("sucpVerifyResult").textContent="Совпадений нет. Вставь полный отпечаток обнаруженного собеседника, сверенный по независимому каналу.";return;}peer.verified=true;await this.vault.put("peer:"+peer.device,peer);$("sucpVerifyResult").textContent="Отпечаток совпал с ключом "+peer.name+". Устройство отмечено проверенным.";this.renderPeers();this.drainPendingHandshakeSignals(peer).catch(e=>this.status("SUCP handshake: "+e.message));this.startSession(peer).catch(e=>this.status("SUCP handshake: "+e.message));this.startRtc(peer).catch(e=>this.status("P2P: "+e.message));};
     $("sucpForm").onsubmit=e=>{e.preventDefault();this.sendText($("sucpText").value.trim()).catch(err=>this.status("Ошибка: "+err.message));};
     await this.restore();
     await this.loadRtcConfig();
@@ -156,7 +156,7 @@ class SUCPClient {
         const samePinnedKey=!!prior && prior.fingerprint===raw.fingerprint;
         this.peers.set(raw.device,{...raw,verified:samePinnedKey && !!prior.verified});
         await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderPeers();
-        if(this.peers.get(raw.device).verified){this.startSession(this.peers.get(raw.device)).catch(e=>this.status("SUCP handshake: "+e.message));this.startRtc(this.peers.get(raw.device)).catch(e=>this.status("P2P: "+e.message));}
+        if(this.peers.get(raw.device).verified){this.drainPendingHandshakeSignals(this.peers.get(raw.device)).catch(e=>this.status("SUCP handshake: "+e.message));this.startSession(this.peers.get(raw.device)).catch(e=>this.status("SUCP handshake: "+e.message));this.startRtc(this.peers.get(raw.device)).catch(e=>this.status("P2P: "+e.message));}
       }catch{}
       return;
     }
@@ -210,16 +210,35 @@ class SUCPClient {
 
   signalPeer(peer,payload){if(!peer?.linkId)throw new Error("LINK peer route unavailable");this.send({type:"signal",to:peer.linkId,payload:{sucpHandshake:payload}});}
   async startSession(peer){
-    if(!peer?.verified||this.sessions.has(peer.device)||this.sessionOffers.has(peer.device))return;
+    if(!peer?.verified||this.sessions.has(peer.device)||this.sessionOffers.has(peer.device)||this.sessionPending.has(peer.device)||this.sessionStarting.has(peer.device))return;
     if(this.device.localeCompare(peer.device)>0)return;
-    const local=await createSessionOffer(this.identity,{conversationId:this.conversationId,initiatorDevice:this.device,responderDevice:peer.device});
-    this.sessionOffers.set(peer.device,local);
-    this.signalPeer(peer,{kind:"hello",signedOffer:{offer:local.offer,signature:local.signature}});
-    this.status("SUCP: ожидается аутентифицированный ответ собеседника");
+    this.sessionStarting.add(peer.device);
+    try{
+      if(!peer.verified||this.sessions.has(peer.device)||this.sessionOffers.has(peer.device)||this.sessionPending.has(peer.device))return;
+      const local=await createSessionOffer(this.identity,{conversationId:this.conversationId,initiatorDevice:this.device,responderDevice:peer.device});
+      this.sessionOffers.set(peer.device,local);
+      this.signalPeer(peer,{kind:"hello",signedOffer:{offer:local.offer,signature:local.signature}});
+      this.status("SUCP: ожидается аутентифицированный ответ собеседника");
+    }finally{this.sessionStarting.delete(peer.device);}
+  }
+  async drainPendingHandshakeSignals(peer){
+    if(!peer?.verified||!peer.linkId)return;
+    const queued=this.pendingHandshakeSignals.get(peer.linkId);
+    if(!queued?.length)return;
+    this.pendingHandshakeSignals.delete(peer.linkId);
+    for(const payload of queued)await this.onHandshakeSignal(peer.linkId,payload);
   }
   async onHandshakeSignal(from,payload){
+    if(!payload||!["hello","answer","finish","finish-ack"].includes(payload.kind))throw new Error("Неизвестный тип SUCP handshake");
     const peer=[...this.peers.values()].find(p=>p.linkId===from);
-    if(!peer||!peer.verified)throw new Error("Handshake от непроверенного участника отклонён");
+    if(!peer||!peer.verified){
+      const queued=this.pendingHandshakeSignals.get(from)||[];
+      if(queued.length>=8)throw new Error("Переполнена очередь handshake до проверки ключа");
+      if(!queued.some(item=>JSON.stringify(item)===JSON.stringify(payload)))queued.push(payload);
+      this.pendingHandshakeSignals.set(from,queued);
+      this.status("SUCP: handshake сохранён до независимой проверки отпечатка");
+      return;
+    }
     if(payload.kind==="hello"){
       const accepted=await acceptSessionOffer(this.identity,peer.signingPublicKey,payload.signedOffer);
       this.sessionPending.set(peer.device,{session:accepted.session,phase:"await-finish"});

@@ -56,10 +56,23 @@ try {
   ]);
   ok(!!fpA && !!fpB && fpA !== fpB, "independent browser profiles generated distinct device identities");
 
-  await a.locator("#sucpCompare").fill(fpB.trim());
-  await a.locator("#sucpVerify").click();
-  await b.locator("#sucpCompare").fill(fpA.trim());
-  await b.locator("#sucpVerify").click();
+  const [deviceA, deviceB] = await Promise.all([
+    a.evaluate(() => window.__singulyarSUCP.device),
+    b.evaluate(() => window.__singulyarSUCP.device)
+  ]);
+  const [initiator, responder, initiatorFingerprint, responderFingerprint] =
+    deviceA.localeCompare(deviceB) < 0
+      ? [a, b, fpB, fpA]
+      : [b, a, fpA, fpB];
+  await initiator.locator("#sucpCompare").fill(initiatorFingerprint.trim());
+  await initiator.locator("#sucpVerify").click();
+  await responder.waitForFunction(() =>
+    [...(window.__singulyarSUCP?.pendingHandshakeSignals?.values() || [])].some(queue => queue.length > 0),
+    null, { timeout: 10000 }
+  );
+  ok(true, "responder retained the initiator hello before local fingerprint verification");
+  await responder.locator("#sucpCompare").fill(responderFingerprint.trim());
+  await responder.locator("#sucpVerify").click();
   await Promise.all([
     a.waitForFunction(() => window.__singulyarSUCP?.sessions?.size === 1, null, { timeout: 20000 }),
     b.waitForFunction(() => window.__singulyarSUCP?.sessions?.size === 1, null, { timeout: 20000 })
