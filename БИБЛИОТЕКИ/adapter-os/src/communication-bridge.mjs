@@ -38,8 +38,8 @@ function readStatus(adapter) {
 export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTrustProvider,resolveAdapterTrustEvidence,resolveAdapterPolicy,consentAuthority}={}) {
   if (!registry || typeof registry.get !== 'function') throw new TypeError('AdapterRegistry с методом get обязателен');
   if (typeof verifyAdapterTrust !== 'function' && !adapterTrustProvider) throw new TypeError('verifyAdapterTrust или adapterTrustProvider обязателен');
-  if (adapterTrustProvider && (typeof adapterTrustProvider.verify!=='function'||typeof resolveAdapterTrustEvidence!=='function'))
-    throw new TypeError('adapterTrustProvider требует resolveAdapterTrustEvidence(adapter,id)');
+  if (adapterTrustProvider && (typeof adapterTrustProvider.verify!=='function'||typeof resolveAdapterTrustEvidence!=='function'||typeof resolveAdapterPolicy!=='function'))
+    throw new TypeError('adapterTrustProvider требует resolveAdapterTrustEvidence и digest-bound resolveAdapterPolicy');
   if (consentAuthority && (typeof consentAuthority.get!=='function'||typeof consentAuthority.authorizeAndRunMany!=='function'))
     throw new TypeError('consentAuthority должен предоставлять get и authorizeAndRunMany');
 
@@ -78,10 +78,11 @@ export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTr
       const status = readStatus(adapter);
       const state = typeof status.state === 'string' ? status.state : 'UNKNOWN';
       const privacy = privacyClass(status.privacy);
-      const isTrusted = trusted(adapter,id);
       const trustResult=trustCache.get(id);
       let policy={};
       try { policy=typeof resolveAdapterPolicy==='function'?(resolveAdapterPolicy(adapter,id)||{}):{}; } catch { policy={}; }
+      const policyBound=!adapterTrustProvider || (typeof policy.manifestDigest==='string' && policy.manifestDigest===trustResult?.manifestDigest);
+      const isTrusted=trusted(adapter,id)&&policyBound;
       const available = !!adapter && state !== 'UNAVAILABLE';
       const runtime = {
         status: state,
