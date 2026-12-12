@@ -17,12 +17,13 @@ function edgeOf(raw, index) {
   for (const k of ['revoked','available']) if (raw[k] != null && typeof raw[k] !== 'boolean') errors.push(`${k} должен быть boolean`);
   for (const k of ['latencyP50Ms','latencyP95Ms','cost']) if (raw[k] != null && (!isNum(raw[k]) || raw[k] < 0)) errors.push(`${k} некорректен`);
   if (raw.accuracyEstimate != null && (!isNum(raw.accuracyEstimate) || raw.accuracyEstimate < 0 || raw.accuracyEstimate > 1)) errors.push('accuracyEstimate некорректен');
+  if (raw.manifestDigest != null && (typeof raw.manifestDigest !== 'string' || !/^(?:sha256:)?[0-9a-f]{64}$/i.test(raw.manifestDigest))) errors.push('manifestDigest должен быть SHA-256 hex');
   if (raw.languages != null && (!Array.isArray(raw.languages) || raw.languages.some(x => typeof x !== 'string'))) errors.push('languages некорректен');
   if (raw.loses != null && (!Array.isArray(raw.loses) || raw.loses.some(x => typeof x !== 'string'))) errors.push('loses некорректен');
   if (raw.consent != null && (!Array.isArray(raw.consent) || raw.consent.some(x => !isObj(x) || !['self','counterparty'].includes(x.party) || typeof x.scope !== 'string' || !x.scope))) errors.push('consent некорректен');
   return { edge:{ index, id:raw.id, from:raw.from, to:raw.to, adapterId:raw.adapterId,
     status:typeof raw.status === 'string' ? raw.status : 'UNKNOWN', trustState:typeof raw.trustState === 'string' ? raw.trustState : 'UNKNOWN',
-    privacyClass:typeof raw.privacyClass === 'string' ? raw.privacyClass : 'UNKNOWN',
+    privacyClass:typeof raw.privacyClass === 'string' ? raw.privacyClass : 'UNKNOWN', manifestDigest:raw.manifestDigest || null,
     revoked:raw.revoked === true, available:raw.available !== false, errors,
     latencyP50Ms:isNum(raw.latencyP50Ms) && raw.latencyP50Ms >= 0 ? raw.latencyP50Ms : null,
     latencyP95Ms:isNum(raw.latencyP95Ms) && raw.latencyP95Ms >= 0 ? raw.latencyP95Ms : null,
@@ -61,7 +62,10 @@ function consentActive(records, req, ctx) {
 function evaluate(path, ctx, prefs, runtime, records, calibrateRoute) {
   const reasons = [], technical = [], permissions = [];
   for (const e of path) {
-    const live = isObj(runtime.adapters) && Object.hasOwn(runtime.adapters,e.adapterId) ? runtime.adapters[e.adapterId] : {};
+    const hasLive = isObj(runtime.adapters) && Object.hasOwn(runtime.adapters,e.adapterId);
+    const liveValue = hasLive ? runtime.adapters[e.adapterId] : {};
+    const live = isObj(liveValue) ? liveValue : {};
+    if (hasLive && !isObj(liveValue)) technical.push(`runtime state адаптера ${e.adapterId} некорректен`);
     const status = live.status || e.status, trust = live.trustState || e.trustState;
     if (e.errors.length) technical.push(...e.errors.map(x => `ошибка манифеста ${e.id}: ${x}`));
     if (!Object.hasOwn(PRIVACY,e.privacyClass)) technical.push(`неизвестная приватность ${e.id}`);
@@ -99,7 +103,7 @@ function evaluate(path, ctx, prefs, runtime, records, calibrateRoute) {
   return { id:'route:'+path.map(e=>encodeURIComponent(e.id)+'@'+e.index).join('>'), status, reasons:uniq(reasons), outsidePreferences,
     requiresExplicitChoice:outsidePreferences, senderId:ctx.senderId, recipientId:ctx.recipientId, purpose:ctx.purpose,
     path:[path[0].from,...path.map(e=>e.to)], edgeIds:path.map(e=>e.id), adapterIds:uniq(path.map(e=>e.adapterId)),
-    adapterRequirements:path.map(e=>({id:e.adapterId,privacyClass:e.privacyClass})), requiredPermissions:uniq(permissions), requiredConsents, missingConsents,
+    adapterRequirements:path.map(e=>({id:e.adapterId,privacyClass:e.privacyClass,...(e.manifestDigest?{manifestDigest:e.manifestDigest}:{})})), requiredPermissions:uniq(permissions), requiredConsents, missingConsents,
     metrics:{latencyP50SumMs,latencyP95SumMs,latencyAggregation:'sum-of-per-edge-quantiles-not-end-to-end-quantile',cost,confidenceEstimate,confidenceModel,privacyClass},
     fidelity:{status:'NOT_ASSESSED',knownLosses:uniq(path.flatMap(e=>e.loses)).sort(),note:'Пустой список известных потерь не доказывает сохранение намерения.'}
   };
@@ -115,7 +119,17 @@ export function перечислитьМаршруты(input={}) {
   const counts=new Map(); for(const e of edges) counts.set(e.id,(counts.get(e.id)||0)+1); for(const e of edges) if(counts.get(e.id)>1)e.errors.push(`дублируется edge id: ${e.id}`);
   const graph=new Map(); for(const e of edges){if(!graph.has(e.from))graph.set(e.from,[]);graph.get(e.from).push(e);} for(const list of graph.values())list.sort((a,b)=>a.id.localeCompare(b.id));
   const ctx={senderId:input.senderId,recipientId:input.recipientId,counterpartyId:input.counterpartyId||input.recipientId,purpose:input.purpose,language:input.language||null,now:input.now};
-  if(!ctx.senderId||!ctx.recipientId||!ctx.purpose||!iso(ctx.now))throw new TypeError('senderId, recipientId, purpose и ISO-8601 now обязательны');
+  if(typeof ctx.senderId!=='string'||!ctx.senderId.trim()||typeof ctx.recipientId!=='string'||!ctx.recipientId.trim()||typeof ctx.counterpartyId!=='string'||!ctx.counterpartyId.trim()||typeof ctx.purpose!=='string'||!ctx.purpose.trim()||!iso(ctx.now))throw new TypeError('senderId, recipientId, counterpartyId, purpose и ISO-8601 now обязательны');
+  if(input.language!=null&&typeof input.language!=='string')throw new TypeError('language должен быть строкой');
+  if(input.preferences!=null&&!isObj(input.preferences))throw new TypeError('preferences должен быть объектом');
+  if(input.edges!=null&&!Array.isArray(input.edges))throw new TypeError('edges должен быть массивом');
+  if(input.consentRecords!=null&&!Array.isArray(input.consentRecords))throw new TypeError('consentRecords должен быть массивом');
+  if(prefs.allowedPrivacy!=null&&(!Array.isArray(prefs.allowedPrivacy)||prefs.allowedPrivacy.some(x=>!Object.hasOwn(PRIVACY,x))))throw new TypeError('allowedPrivacy содержит неизвестный privacy class');
+  if(prefs.maxHops!=null&&(!Number.isInteger(prefs.maxHops)||prefs.maxHops<1))throw new TypeError('maxHops должен быть целым числом >= 1');
+  if(prefs.maxRoutes!=null&&(!Number.isInteger(prefs.maxRoutes)||prefs.maxRoutes<1))throw new TypeError('maxRoutes должен быть целым числом >= 1');
+  if(prefs.maxLatencyBudgetMs!=null&&(!isNum(prefs.maxLatencyBudgetMs)||prefs.maxLatencyBudgetMs<0))throw new TypeError('maxLatencyBudgetMs должен быть >= 0');
+  if(prefs.maxCost!=null&&(!isNum(prefs.maxCost)||prefs.maxCost<0))throw new TypeError('maxCost должен быть >= 0');
+  if(prefs.minConfidence!=null&&(!isNum(prefs.minConfidence)||prefs.minConfidence<0||prefs.minConfidence>1))throw new TypeError('minConfidence должен быть в диапазоне 0..1');
   const paths=[]; let routeLimit=false, hopLimit=false;
   function walk(node,seen,path){if(routeLimit)return;if(node===target&&path.length){if(paths.length<maxRoutes)paths.push(path);else routeLimit=true;return;}const next=(graph.get(node)||[]).filter(e=>!seen.has(e.to));if(path.length>=maxHops){if(next.length)hopLimit=true;return;}for(const e of next){walk(e.to,new Set([...seen,e.to]),[...path,e]);if(routeLimit)return;}}
   walk(source,new Set([source]),[]);
@@ -139,7 +153,7 @@ export async function авторизоватьМаршрут(route,ctx={}) {
   if(!isObj(route)||!СТАТУСЫ_МАРШРУТА.includes(route.status)||route.status==='unavailable')return deny('маршрут некорректен или технически недоступен');
   if(route.senderId!==ctx.senderId||route.recipientId!==ctx.recipientId||route.purpose!==ctx.purpose||!iso(ctx.now))return deny('контекст не совпадает с планом');
   if(typeof ctx.getAdapterState!=='function')return deny('нет актуальной проверки адаптеров');
-  for(const a of route.adapterRequirements||[]){let s;try{s=await ctx.getAdapterState(a.id);}catch{return deny(`не удалось проверить адаптер ${a.id}`);}if(!isObj(s)||s.revoked===true||s.available===false||!TRUST.has(s.trustState))return deny(`адаптер ${a.id} отозван, недоступен или не доверен`);if(s.privacyClass!=null&&s.privacyClass!==a.privacyClass)return deny(`приватность ${a.id} изменилась после планирования`);if(!READY.has(s.status)&&!(s.status==='BROWSER_DEPENDENT'&&s.capabilityConfirmed===true)&&!(s.status==='PERMISSION_REQUIRED'&&(route.requiredPermissions||[]).includes(a.id)))return deny(`адаптер ${a.id} сейчас недоступен`);}
+  for(const a of route.adapterRequirements||[]){let s;try{s=await ctx.getAdapterState(a.id);}catch{return deny(`не удалось проверить адаптер ${a.id}`);}if(!isObj(s)||s.revoked===true||s.available===false||!TRUST.has(s.trustState))return deny(`адаптер ${a.id} отозван, недоступен или не доверен`);if(s.privacyClass!=null&&s.privacyClass!==a.privacyClass)return deny(`приватность ${a.id} изменилась после планирования`);if(a.manifestDigest&&s.manifestDigest!==a.manifestDigest)return deny(`манифест адаптера ${a.id} изменился после планирования`);if(!READY.has(s.status)&&!(s.status==='BROWSER_DEPENDENT'&&s.capabilityConfirmed===true)&&!(s.status==='PERMISSION_REQUIRED'&&(route.requiredPermissions||[]).includes(a.id)))return deny(`адаптер ${a.id} сейчас недоступен`);}
   for(const id of route.requiredPermissions||[]){let ok=false;try{ok=typeof ctx.permissionGranted==='function'&&await ctx.permissionGranted(id)===true;}catch{ok=false;}if(!ok)return deny(`разрешение устройства не выдано: ${id}`);}
   const results=new Map();
   for(const r of route.requiredConsents||[]){const subject=r.party==='self'?ctx.senderId:ctx.counterpartyId, recipient=r.party==='self'?ctx.recipientId:ctx.senderId;if(!subject)return deny('не указан собеседник для согласия');let ok=false;if(ctx.consentStore&&typeof ctx.consentStore.hasActiveConsent==='function'){try{ok=await ctx.consentStore.hasActiveConsent(subject,r.scope,ctx.purpose,recipient,ctx.now)===true;}catch{ok=false;}}results.set(`${r.party}:${r.scope}`,ok);}
