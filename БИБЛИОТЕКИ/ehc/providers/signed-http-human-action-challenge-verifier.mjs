@@ -14,7 +14,7 @@ export function createSignedHttpHumanActionChallengeVerifier({endpoint,fetchImpl
    if(!response.ok)return false;
    const challenge=await response.json();
    const fields=['actorId','deviceId','action','planDigest','recipientId','purpose'];
-   if(challenge.protocol!=='EHC-HUMAN-ACTION-CHALLENGE/1.0'||fields.some(k=>challenge[k]!==proof[k]))return false;
+   if(challenge.protocol!=='EHC-HUMAN-ACTION-CHALLENGE/1.0'||challenge.challengeId!==proof.challengeId||fields.some(k=>challenge[k]!==proof[k]))return false;
    if(challenge.nonce!==proof.nonce||challenge.expiresAt!==proof.expiresAt)return false;
    if(!Array.isArray(challenge.scopes)||!Array.isArray(proof.scopes)||challenge.scopes.length!==proof.scopes.length||
     challenge.scopes.some((s,i)=>s!==[...proof.scopes].sort()[i]))return false;
