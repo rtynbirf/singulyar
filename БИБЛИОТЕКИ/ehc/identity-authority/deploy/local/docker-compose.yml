@@ -53,7 +53,7 @@ services:
   client:
     image: nginx:1.27-alpine
     volumes:
-      - ../../browser-client:/srv:ro
+      - ../../browser-client:/usr/share/nginx/html:ro
     networks: [ehc]
   edge:
     image: caddy:2-alpine
