@@ -39,8 +39,9 @@ export async function signReceipt(identity, payload) {
 
 
 export function toSngCommReceiptEvent(receipt) {
-  if (!receipt || typeof receipt !== "object" || !receipt.payload || !receipt.proof?.signature) {
-    throw new TypeError("verified SUCP receipt required");
+  if (!receipt || typeof receipt !== "object" || !VERIFIED_RECEIPTS.has(receipt)
+    || !receipt.payload || !receipt.proof?.signature) {
+    throw new TypeError("receipt must pass verifyReceipt in this runtime");
   }
   const p = receipt.payload;
   if (p.protocol !== RECEIPT_PROTOCOL || !RECEIPT_STATES.includes(p.state)) {
