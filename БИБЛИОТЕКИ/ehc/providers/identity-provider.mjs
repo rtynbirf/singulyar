@@ -40,6 +40,7 @@ export function createIdentityProvider({resolveCredential,replayDirectory,provid
    if(identity.status!=='VALID')return identity;
    const credential=identity.credential;
    if(credential.keyId!==proof.signature.keyId)return out('INVALID','signing key is not bound to device identity');
+   if(proof.verificationRef!=='device-key:'+credential.keyId)return out('INVALID','verification reference is not bound to device identity');
    if(createPublicKey(credential.publicKeyPem).asymmetricKeyType!=='ed25519')return out('INVALID','device identity key is not Ed25519');
    const {signature,...payload}=proof;
    if(!verifySignature(null,Buffer.from(canonical(payload)),createPublicKey(credential.publicKeyPem),decode64(signature.value)))return out('INVALID','human action signature verification failed');
