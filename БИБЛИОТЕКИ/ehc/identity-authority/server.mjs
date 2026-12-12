@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {createHash,createPrivateKey,createPublicKey,sign,randomBytes,randomUUID} from 'node:crypto';
+import {createHash,createPrivateKey,createPublicKey,sign,verify,randomBytes,randomUUID} from 'node:crypto';
 import {mkdir,readFile,open,rename} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 
@@ -14,7 +14,7 @@ const now=()=>Date.now();
 if(!ISSUER_ID||!PRIVATE_PEM||!ENROLLMENT_TOKEN||ENROLLMENT_TOKEN.length<32)throw Error('EHC_IDENTITY_ISSUER_KEY_ID, EHC_IDENTITY_ISSUER_PRIVATE_KEY_PEM and a 32+ char EHC_ENROLLMENT_TOKEN are required');
 const issuer=createPrivateKey(PRIVATE_PEM);
 if(issuer.asymmetricKeyType!=='ed25519')throw Error('identity issuer key must be Ed25519');
-const paths={credentials:join(DATA,'credentials.json'),challenges:join(DATA,'challenges.json')};
+const paths={credentials:join(DATA,'credentials.json'),challenges:join(DATA,'challenges.json'),proofs:join(DATA,'verified-proofs.json')};
 async function read(path){try{return JSON.parse(await readFile(path,'utf8'));}catch(e){if(e.code==='ENOENT')return {};throw e;}}
 async function writeAtomic(path,value){await mkdir(dirname(path),{recursive:true});const tmp=path+'.tmp-'+randomUUID();const h=await open(tmp,'wx',0o600);try{await h.writeFile(JSON.stringify(value));await h.sync();}finally{await h.close();}await rename(tmp,path);}
 async function locked(path,fn){await mkdir(dirname(path),{recursive:true});const lock=path+'.lock',deadline=now()+5000;let h;while(!h){try{h=await open(lock,'wx',0o600);await h.writeFile(String(now()));await h.sync();}catch(e){if(e.code!=='EEXIST')throw e;if(now()>deadline)throw Error('IDENTITY_STORE_LOCK_TIMEOUT');await new Promise(r=>setTimeout(r,25));}}try{return await fn();}finally{await h.close();const {unlink}=await import('node:fs/promises');await unlink(lock).catch(()=>{});}}
@@ -55,6 +55,23 @@ const server=createServer(async(req,res)=>{try{
   const challenge={protocol:'EHC-HUMAN-ACTION-CHALLENGE/1.0',challengeId:'ehc-challenge:'+randomUUID(),actorId:input.actorId,deviceId:input.deviceId,action:input.action,planDigest:input.planDigest,recipientId:input.recipientId,purpose:input.purpose,scopes:[...new Set(input.scopes)].sort(),nonce:b64(randomBytes(32)),issuedAt,expiresAt};
   await locked(paths.challenges,async()=>{const all=await read(paths.challenges);for(const [id,c] of Object.entries(all))if(Date.parse(c.expiresAt)<=now())delete all[id];all[challenge.challengeId]=challenge;await writeAtomic(paths.challenges,all);});
   send(res,201,challenge);return;
+ }
+ if(req.method==='POST'&&url.pathname==='/v1/human-action/verify'){
+  const proof=await body(req);
+  const required=['proofId','challengeId','actorId','deviceId','action','planDigest','recipientId','purpose','scopes','nonce','issuedAt','expiresAt','verifier','verificationRef'];
+  if(proof.protocol!=='EHC-HUMAN-ACTION/1.0'||required.some(k=>proof[k]===undefined)||proof.signature?.algorithm!=='Ed25519'||proof.verifier!=='ehc-human-action-verifier/1.0'){send(res,400,{error:'EHC_HUMAN_ACTION_PROOF_INVALID'});return;}
+  if(!/^sha256:[0-9a-f]{64}$/.test(proof.planDigest)||!Array.isArray(proof.scopes)||!proof.scopes.length||new Set(proof.scopes).size!==proof.scopes.length){send(res,400,{error:'EHC_HUMAN_ACTION_CONTEXT_INVALID'});return;}
+  const issued=Date.parse(proof.issuedAt),expires=Date.parse(proof.expiresAt);if(!Number.isFinite(issued)||!Number.isFinite(expires)||issued>now()+30000||expires<=now()||expires<=issued||expires-issued>300000){send(res,400,{error:'EHC_HUMAN_ACTION_TIME_INVALID'});return;}
+  const records=await read(paths.credentials),credential=records[proof.actorId+'\\0'+proof.deviceId];
+  if(!credential||credential.status!=='active'||Date.parse(credential.expiresAt)<=now()||credential.keyId!==proof.signature.keyId||proof.verificationRef!=='device-key:'+credential.keyId){send(res,403,{error:'EHC_DEVICE_CREDENTIAL_INVALID'});return;}
+  const {signature,...payload}=proof;
+  if(!verify(null,Buffer.from(canonical(payload)),createPublicKey(credential.publicKeyPem),Buffer.from(signature.value||'','base64'))){send(res,403,{error:'EHC_HUMAN_ACTION_SIGNATURE_INVALID'});return;}
+  const challenge=await locked(paths.challenges,async()=>{const all=await read(paths.challenges),value=all[proof.challengeId];if(!value)return null;delete all[proof.challengeId];await writeAtomic(paths.challenges,all);return value;});
+  if(!challenge||Date.parse(challenge.expiresAt)<=now()){send(res,410,{error:'EHC_CHALLENGE_EXPIRED_CONSUMED_OR_UNKNOWN'});return;}
+  const fields=['actorId','deviceId','action','planDigest','recipientId','purpose','nonce','expiresAt'];
+  if(fields.some(k=>challenge[k]!==proof[k])||challenge.scopes.length!==proof.scopes.length||challenge.scopes.some((s,i)=>s!==proof.scopes[i])){send(res,403,{error:'EHC_HUMAN_ACTION_CHALLENGE_MISMATCH'});return;}
+  const receipt=await locked(paths.proofs,async()=>{const all=await read(paths.proofs);if(all[proof.proofId])throw Object.assign(Error('proof already verified'),{status:409});const r={protocol:'EHC-HUMAN-ACTION-VERIFICATION/1.0',proofId:proof.proofId,challengeId:proof.challengeId,actorId:proof.actorId,deviceId:proof.deviceId,action:proof.action,planDigest:proof.planDigest,recipientId:proof.recipientId,purpose:proof.purpose,scopes:[...proof.scopes],verifiedAt:new Date(now()).toISOString(),issuerKeyId:ISSUER_ID};const envelope=signed(r);all[proof.proofId]=envelope;await writeAtomic(paths.proofs,all);return envelope;});
+  send(res,200,receipt);return;
  }
  if(req.method==='POST'&&url.pathname==='/v1/human-action/challenges/consume'){
   const input=await body(req);if(!validId(input.challengeId)){send(res,400,{error:'EHC_CHALLENGE_ID_INVALID'});return;}
