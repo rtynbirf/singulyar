@@ -8,7 +8,7 @@ test('SNG-COMM-PLAN/0.1 schema is versioned and matches route states', async () 
   const s = await load('../schemas/sng-comm-plan-0.1.schema.json');
   assert.equal(s.$schema, 'https://json-schema.org/draft/2020-12/schema');
   assert.equal(s.properties.protocol.const, 'SNG-COMM-PLAN/0.1');
-  assert.match(s.$id, /^https:\\/\\//);
+  assert.ok(s.$id.startsWith('https://'));
   assert.deepEqual(s.properties.routes.items.properties.status.enum, ['within_policy','needs_consent','outside_preferences','unavailable']);
   assert.equal(s.properties.routes.items.properties.metrics.properties.latencyAggregation.const, 'sum-of-per-edge-quantiles-not-end-to-end-quantile');
   assert.equal(s.$defs.consentRequirement.properties.party.enum.includes('counterparty'), true);
