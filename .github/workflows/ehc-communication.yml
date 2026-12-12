@@ -76,4 +76,29 @@ jobs:
           docker build -f БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway.Dockerfile -t ehc-execution-gateway:test .
           cp БИБЛИОТЕКИ/ehc/identity-authority/deploy/local/.env.example БИБЛИОТЕКИ/ehc/identity-authority/deploy/local/.env
           docker compose -f БИБЛИОТЕКИ/ehc/identity-authority/deploy/local/docker-compose.yml config --quiet
+          set -euo pipefail
+          LOCAL_DIR="БИБЛИОТЕКИ/ehc/identity-authority/deploy/local"
+          openssl genpkey -algorithm Ed25519 -out /tmp/ehc-issuer-private.pem
+          openssl pkey -in /tmp/ehc-issuer-private.pem -pubout -out /tmp/ehc-issuer-public.pem
+          PRIVATE_ESCAPED="$(awk '{printf "%s\\\\n", $0}' /tmp/ehc-issuer-private.pem)"
+          PUBLIC_ESCAPED="$(awk '{printf "%s\\\\n", $0}' /tmp/ehc-issuer-public.pem)"
+          TOKEN="$(openssl rand -hex 32)"
+          {
+            printf 'EHC_IDENTITY_ISSUER_KEY_ID=ehc-ci-issuer\\n'
+            printf 'EHC_IDENTITY_ISSUER_PRIVATE_KEY_PEM="%s"\\n' "$PRIVATE_ESCAPED"
+            printf 'EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM="%s"\\n' "$PUBLIC_ESCAPED"
+            printf 'EHC_ENROLLMENT_TOKEN=%s\\n' "$TOKEN"
+          } > "$LOCAL_DIR/.env"
+          echo "EHC_ENROLLMENT_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" up --build -d
+          for i in $(seq 1 60); do
+            if curl -ksf https://identity.ehc.localhost/health >/dev/null && curl -ksf https://gateway.ehc.localhost/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -ksf https://identity.ehc.localhost/health
+          curl -ksf https://gateway.ehc.localhost/health
+          npm install --prefix /tmp/ehc-playwright playwright@1.58.2
+          npx --yes --prefix /tmp/ehc-playwright playwright@1.58.2 install chromium --with-deps
+          NODE_PATH=/tmp/ehc-playwright/node_modules node "БИБЛИОТЕКИ/ehc/identity-authority/acceptance/browser-acceptance.cjs"
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" down -v
           node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.test.mjs
