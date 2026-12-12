@@ -3,9 +3,46 @@ import { canonicalize } from "./sucp-crypto.js";
 const encoder = new TextEncoder();
 const digestHex = bytes => [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
 
+function assertJCSValue(value, seen=new Set(), path="$") {
+  if(typeof value==="string"){
+    for(let i=0;i<value.length;i++){
+      const c=value.charCodeAt(i);
+      if(c>=0xD800&&c<=0xDBFF){const n=value.charCodeAt(i+1);if(!(n>=0xDC00&&n<=0xDFFF))throw new TypeError("JCS_INVALID_UNICODE: "+path);i++;}
+      else if(c>=0xDC00&&c<=0xDFFF)throw new TypeError("JCS_INVALID_UNICODE: "+path);
+    }
+    return;
+  }
+  if(value===null||typeof value==="boolean"||typeof value==="number")return;
+  if(typeof value!=="object")throw new TypeError("JCS_UNSUPPORTED_VALUE: "+path);
+  if(seen.has(value))throw new TypeError("JCS_CYCLIC_VALUE: "+path);
+  if(Object.getOwnPropertySymbols(value).length)throw new TypeError("JCS_SYMBOL_KEY: "+path);
+  seen.add(value);
+  try{
+    if(Array.isArray(value)){
+      for(let i=0;i<value.length;i++){
+        if(!Object.prototype.hasOwnProperty.call(value,String(i)))throw new TypeError("JCS_SPARSE_ARRAY: "+path);
+        const d=Object.getOwnPropertyDescriptor(value,String(i));
+        if(!d||!("value" in d))throw new TypeError("JCS_ACCESSOR: "+path);
+        assertJCSValue(d.value,seen,path+"["+i+"]");
+      }
+      if(Object.keys(value).some(k=>!/^(0|[1-9][0-9]*)$/.test(k)||Number(k)>=value.length))throw new TypeError("JCS_ARRAY_EXTRA_PROPERTY: "+path);
+    }else{
+      const proto=Object.getPrototypeOf(value);
+      if(proto!==Object.prototype&&proto!==null)throw new TypeError("JCS_NON_PLAIN_OBJECT: "+path);
+      for(const key of Object.keys(value)){
+        assertJCSValue(key,seen,path+" key");
+        const d=Object.getOwnPropertyDescriptor(value,key);
+        if(!d||!("value" in d))throw new TypeError("JCS_ACCESSOR: "+path+"."+key);
+        assertJCSValue(d.value,seen,path+"."+key);
+      }
+    }
+  }finally{seen.delete(value);}
+}
+
 export async function verifyEHCPlan(plan) {
   try {
     if (!plan || typeof plan !== "object" || Array.isArray(plan) || typeof plan.planDigest !== "string") return { valid:false, reason:"EHC_PLAN_DIGEST_MISSING" };
+    assertJCSValue(plan);
     if (plan.protocol !== "EHC-PLAN/1.0" || plan.digestAlgorithm !== "sha-256+jcs-rfc8785") return { valid:false, reason:"EHC_PLAN_PROTOCOL_UNSUPPORTED" };
     const required=["protocol","planId","createdAt","expiresAt","messageRef","senderId","recipientId","purpose","capabilitySnapshotRefs","adapterTrustEvidenceRefs","routePlan","selectedRouteId","consentRecordRefs","humanActionProofRef","policyDigest","digestAlgorithm"];
     const allowed=new Set([...required,"planDigest"]);
