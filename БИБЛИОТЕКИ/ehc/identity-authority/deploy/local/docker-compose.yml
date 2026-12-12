@@ -47,7 +47,7 @@ services:
     depends_on:
       edge:
         condition: service_started
-    command: ["sh", "-c", "until test -s /caddy/caddy/pki/authorities/local/root.crt; do sleep 0.2; done; chmod 644 /caddy/caddy/pki/authorities/local/root.crt"]
+    command: ["sh", "-c", "until test -s /caddy/caddy/pki/authorities/local/root.crt; do sleep 0.2; done; chmod 755 /caddy/caddy /caddy/caddy/pki /caddy/caddy/pki/authorities /caddy/caddy/pki/authorities/local; chmod 644 /caddy/caddy/pki/authorities/local/root.crt"]
     restart: "no"
     networks: [ehc]
   client:
