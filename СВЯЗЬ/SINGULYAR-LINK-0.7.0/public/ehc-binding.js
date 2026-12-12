@@ -77,7 +77,7 @@ export async function createEHCPlanMessage(plan, text, transportEventId) {
   });
 }
 
-export async function verifyEHCPlanMessage(serialized, expectedTransportEventId) {
+export async function verifyEHCPlanMessage(serialized, expectedTransportEventId, expected={}) {
   try {
     const message = typeof serialized === "string" ? JSON.parse(serialized) : serialized;
     if (!message || message.protocol !== "EHC-SUCP-MESSAGE/1.0") return { valid:false, reason:"EHC_MESSAGE_PROTOCOL_UNSUPPORTED" };
@@ -86,6 +86,8 @@ export async function verifyEHCPlanMessage(serialized, expectedTransportEventId)
     if (message.planDigest !== verified.planDigest || message.plan.planDigest !== verified.planDigest) return { valid:false, reason:"EHC_MESSAGE_PLAN_DIGEST_MISMATCH" };
     if (message.messageId !== message.plan.messageRef?.id) return { valid:false, reason:"EHC_MESSAGE_REF_MISMATCH" };
     if (message.transportEventId !== expectedTransportEventId) return { valid:false, reason:"EHC_TRANSPORT_EVENT_MISMATCH" };
+    if (expected.senderId!==undefined&&message.plan.senderId!==expected.senderId) return {valid:false,reason:"EHC_PLAN_SENDER_MISMATCH"};
+    if (expected.recipientId!==undefined&&message.plan.recipientId!==expected.recipientId) return {valid:false,reason:"EHC_PLAN_RECIPIENT_MISMATCH"};
     if (typeof message.text !== "string" || !message.text.length) return { valid:false, reason:"EHC_MESSAGE_TEXT_INVALID" };
     return { valid:true, message, planDigest:verified.planDigest };
   } catch (error) {
