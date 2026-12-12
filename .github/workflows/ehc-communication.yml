@@ -95,6 +95,8 @@ jobs:
           docker compose -f "$LOCAL_DIR/docker-compose.yml" cp edge:/data/caddy/pki/authorities/local/root.crt /tmp/ehc-local-root.crt
           install -D -m 0644 /tmp/ehc-local-root.crt /usr/local/share/ca-certificates/ehc-local.crt
           update-ca-certificates
+          sudo apt-get update
+          sudo apt-get install -y libnss3-tools
           mkdir -p "$HOME/.pki/nssdb"
           certutil -N --empty-password -d sql:"$HOME/.pki/nssdb" 2>/dev/null || true
           certutil -D -d sql:"$HOME/.pki/nssdb" -n EHC-Local-CA 2>/dev/null || true
