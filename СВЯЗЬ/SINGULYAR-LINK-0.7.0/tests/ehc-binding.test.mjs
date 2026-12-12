@@ -35,3 +35,9 @@ test("EHC-160 refuses an unbound or malformed plan before encryption",async()=>{
  const plan=await basePlan();plan.planDigest="sha256:"+"0".repeat(64);
  await assert.rejects(()=>createEHCPlanMessage(plan,"hello","evt_160"),/EHC_PLAN_DIGEST_MISMATCH/);
 });
+
+test("EHC-160 rejects non-I-JSON Unicode before digest verification",async()=>{
+ const plan=await basePlan();
+ plan.purpose="invalid-\\uD800";
+ assert.equal((await verifyEHCPlanMessage({protocol:"EHC-SUCP-MESSAGE/1.0",messageId:plan.messageRef.id,transportEventId:"evt_160",planDigest:plan.planDigest,plan,text:"hello"})).reason,"JCS_INVALID_UNICODE: $.purpose");
+});
