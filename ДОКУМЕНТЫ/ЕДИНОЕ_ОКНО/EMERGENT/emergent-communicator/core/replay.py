@@ -39,7 +39,9 @@ def verify_message(msg: dict, sender_pub_raw: bytes):
 
 class ReplayGuard:
     def __init__(self, path=":memory:", max_ttl=timedelta(hours=24), skew=timedelta(minutes=5)):
-        self.db = sqlite3.connect(path)
+        # check_same_thread=False: транспорт v4.0 принимает конверты в потоке
+        # HTTP-сервера (ADR-024); обращения сериализуются транзакциями (референс).
+        self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.execute("CREATE TABLE IF NOT EXISTS seen(sender TEXT, nonce TEXT, idem TEXT, msg_id TEXT, digest TEXT, expires TEXT,"
                         " PRIMARY KEY(sender, nonce), UNIQUE(sender, idem))")
         self.max_ttl, self.skew = max_ttl, skew

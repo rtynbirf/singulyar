@@ -1,4 +1,4 @@
-"""Устройство Коммуникатора Человека v3.6 (ADR-017, уточнено v3.6) — работающий механизм.
+"""Устройство Коммуникатора Человека v4.0 (конвейер v3.5–v3.6, доставка v4.0) — механизм.
 
 Соединяет слои пакета в живой конвейер «от сигнала до понимания»:
 
@@ -15,6 +15,13 @@
   → офлайн-журнал отправки (v3.6, ADR-020): маршрут недоступен сейчас —
     по ЯВНОМУ выбору человека сообщение ставится в очередь; при каждом сбросе
     согласия проверяются заново, TTL честно не отправляет просроченное.
+  → реальная доставка (v4.0 «ДОСТАВКА», ADR-023/024/025): wire-конверт
+    (подписанное сообщение + представление + маршрут + provenance)
+    запечатывается ключу запечатывания адресата (E2EE, secure/hpke.py) и уходит
+    по сетевому транспорту HTTP/1.1 (runtime/transport.py); «delivered» —
+    только после принятой расписки получателя; устройство получателя принимает
+    (receive_wire): распечатка → подпись человека → replay-дедупликация →
+    perceived → inbox; MLS-группы ведутся устройством (group_*).
 
 Многозвенная модель (ADR-017/019): состояние чередуется «сигнал → ядро →
 представление»; звено делает ровно одну операцию по текущему состоянию
@@ -29,16 +36,19 @@
 - хранилища: outbox — SQLite (переживает перезапуск процесса), остальные
   (согласия, журнал, replay, pending) в памяти, без шифрования; управление
   ключами участников — незакрытый этап 3.2;
-- E2EE/MLS — отдельный слой `secure/` (ADR-021), в конвейер доставки пока
-  не встроен: устройство не является зашифрованным каналом передачи;
+- E2EE встроен в канал доставки (v4.0, ADR-023/025): конверт запечатывается
+  адресату (secure/hpke.py), MLS-группы — на устройстве (secure/mls.py);
+  НЕ RFC 9180/9420; TLS транспорта не заявляется (референс, доверенная сеть);
+  обмен ключами — ручной реестр peers; хранилища at-rest не шифрованы;
 - адаптеры — сертифицированные конформацией симуляции; устройство не заявляет
   качества реального распознавания;
-- outbox даёт at-least-once, не «ровно один»; транспортных каналов нет —
-  доставка исполняется в том же процессе;
+- outbox даёт at-least-once, не «ровно один» — дедупликация получателя через
+  ReplayGuard (core/replay.py); транспорт HTTP — без аутентификации соединения;
 - независимый аудит отсутствует.
 """
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import json
 import secrets
 
 from core.fidelity import (FidelityPolicy, assess, build_clarification, build_safe_form,
@@ -47,11 +57,17 @@ from core.consent import ConsentStore, authorize_v2, ConsentDenied
 from core.trust import TrustStore, new_keypair, raw_public, sign_manifest
 from core.registry import register_adapter
 from core.replay import ReplayGuard, sign_message, verify_message, ReplayError, ACCEPTED, DUPLICATE
+from core.canonical import canonical, sha256_hex, b64e, b64d
 from route_planner import ModalityGraph, Preferences
 from adapters.sdk import Adapter, AdapterError, AdapterContext
+from secure import hpke
+from secure.mls import MLSGroup, Member, SecurityViolation as MLSSecurityViolation
 from .broker import PermissionBroker, PermissionDenied
 from .outbox import Outbox, DEAD
 from .harness import HashChain
+from .transport import TransportError
+from .wire import (WIRE_VERSION, WireError, wire_of, seal_wire, open_wire,
+                   receipt as wire_receipt)
 
 MAX_ROUTE_HOPS = 6   # совпадает с Preferences.max_hops по умолчанию; больше — честный отказ
 
@@ -88,6 +104,7 @@ class _Pending:
     counterparty: str | None
     purpose: str
     ops: list                    # план цепочки (v3.6): переисполнение после ответа человека
+    signed: dict | None = None   # подписанное сообщение (v4.0: передача адресату после ответа)
 
 
 class HumanCommunicatorDevice:
@@ -108,6 +125,13 @@ class HumanCommunicatorDevice:
         self.pending: dict[str, _Pending] = {}
         self.journal = HashChain()
         self.delivered: set[str] = set()
+        # v4.0 «ДОСТАВКА» (ADR-023/024/025): реальные стыки доставки
+        self.seal_priv = None                     # ключ запечатывания (приём E2EE)
+        self.seal_pub: bytes | None = None
+        self.transport = None                     # клиент транспорта (bind_transport)
+        self.peers: dict[str, dict] = {}          # имя → {sign_pub, seal_pub, endpoint}
+        self.inbox: list[dict] = []               # принятые представления для человека
+        self.group: MLSGroup | None = None        # взгляд устройства на группу
 
     # ------------------------------------------------------------- установка
     def add_person(self, name: str) -> str:
@@ -146,6 +170,47 @@ class HumanCommunicatorDevice:
         if recipient:
             rec["recipient"] = recipient
         self.consent.grant(rec)
+
+    # ----------------------------------------------------- v4.0: стыки доставки
+    def enable_sealing(self) -> str:
+        """Пара ключей запечатывания (X25519) для приёма E2EE-доставки (ADR-023).
+        Ключ живёт в памяти устройства (управление ключами — незакрытый этап 3.2).
+        Возвращает публичный ключ (b64) для ручного обмена с собеседником."""
+        if self.seal_priv is None:
+            self.seal_priv, self.seal_pub = hpke.new_enc_keypair()
+            self.journal.append("sealing_enabled", {}, _now_iso())
+        return b64e(self.seal_pub)
+
+    def person_sign_key(self, name: str) -> str:
+        """Публичный ключ подписи человека (b64) — для ручного обмена между устройствами."""
+        if name not in self.persons:
+            raise DeviceRefusal("UNKNOWN_PERSON", f"участник «{name}» не зарегистрирован")
+        return b64e(raw_public(self.persons[name]))
+
+    def register_peer(self, name: str, *, sign_pub_b64: str | None = None,
+                      seal_pub_b64: str | None = None, endpoint: str | None = None) -> None:
+        """Ручная регистрация участника/устройства. Ключ подписи КОНТЕКСТЕН (реестр
+        peers — ручной обмен, ADR-023): на устройстве-ПОЛУЧАТЕЛЕ это ключ подписи
+        ЧЕЛОВЕКА отправителя (проверка подписанного сообщения); при добавлении в
+        MLS-группу — ключ подписи УСТРОЙСТВА-участника (root устройства). Ключ
+        запечатывания — устройства адресата (E2EE). Адрес — endpoint транспорта.
+        Обмен ключами — явное действие людей/владельцев, устройство не угадывает."""
+        row: dict = {"sign_pub": None, "seal_pub": None, "endpoint": endpoint}
+        if sign_pub_b64:
+            row["sign_pub"] = _b64_key(sign_pub_b64, "ключ подписи")
+        if seal_pub_b64:
+            row["seal_pub"] = _b64_key(seal_pub_b64, "ключ запечатывания")
+        self.peers[name] = row
+        self.journal.append("peer_registered",
+                            {"peer": name, "endpoint": endpoint or "",
+                             "sealed": row["seal_pub"] is not None}, _now_iso())
+
+    def bind_transport(self, transport) -> None:
+        """Подключить транспорт реальной доставки (например HTTPTransportClient, ADR-024)."""
+        if transport is None:
+            raise DeviceRefusal("BAD_TRANSPORT", "транспорт не может быть пуст")
+        self.transport = transport
+        self.journal.append("transport_bound", {"kind": type(transport).__name__}, _now_iso())
 
     # ------------------------------------------------------------- приём сигнала
     def send(self, sender: str, payload: dict, *, purpose: str = "convey",
@@ -235,7 +300,8 @@ class HumanCommunicatorDevice:
         # --- 6. решение: критически неоднозначное НЕ доставляется ---
         if assessment.decision == "require_clarification":
             self.pending[message_id] = _Pending(core, route, payload, sender,
-                                                counterparty, purpose, ops[gate_idx + 1:])
+                                                counterparty, purpose, ops[gate_idx + 1:],
+                                                signed)
             qs = build_clarification(core, assessment, self.policy)
             safe = build_safe_form(core, assessment)
             self.journal.append("needs_clarification",
@@ -247,8 +313,14 @@ class HumanCommunicatorDevice:
                                 questions=qs["questions"], safe_form=safe,
                                 signed_message=signed)
 
-        result = self._finish_delivery(core, hops, final_payload, prov_ok, route,
-                                       message_id, now_iso)
+        result = self._finalize(core, hops, final_payload, prov_ok, route,
+                                message_id, now_iso, signed=signed,
+                                counterparty=counterparty)
+        if (result.status == "refused" and (result.refusal or "").startswith("TRANSPORT")
+                and queue_if_unavailable and chosen_by_person):
+            # человек ЯВНО попросил очередь: транспорт недоступен сейчас — офлайн-журнал
+            return self._queue_message(message_id, signed, sender, counterparty,
+                                       purpose, at, now_iso, [route])
         result.route_info = _route_info(route)
         result.assessment = assessment
         result.signed_message = signed
@@ -269,7 +341,7 @@ class HumanCommunicatorDevice:
                                        "dest": counterparty or self.name}, now_iso)
         info = _route_info(routes[0]) if routes else None
         return DeviceResult("queued", message_id, route_info=info, signed_message=signed,
-                            warning="маршрут недоступен сейчас — сообщение в очереди "
+                            warning="доставка недоступна сейчас — сообщение в очереди "
                                     "(at-least-once; согласия проверяются при каждой попытке)")
 
     def flush_outbox(self, now: datetime | None = None) -> list[DeviceResult]:
@@ -354,7 +426,8 @@ class HumanCommunicatorDevice:
         gate_idx, core, assessment = self._chain_gate(cores, route)
         if assessment.decision == "require_clarification":
             self.pending[mid] = _Pending(core, route, payload, sender,
-                                         counterparty, purpose, ops[gate_idx + 1:])
+                                         counterparty, purpose, ops[gate_idx + 1:],
+                                         signed)
             qs = build_clarification(core, assessment, self.policy)
             self.journal.append("needs_clarification",
                                 {"message_id": mid,
@@ -363,8 +436,9 @@ class HumanCommunicatorDevice:
             return DeviceResult("needs_clarification", mid, route_info=_route_info(route),
                                 assessment=assessment, questions=qs["questions"],
                                 safe_form=build_safe_form(core, assessment))
-        result = self._finish_delivery(core, hops, final_payload, prov_ok, route,
-                                       mid, now_iso)
+        result = self._finalize(core, hops, final_payload, prov_ok, route,
+                                mid, now_iso, signed=signed,
+                                counterparty=counterparty)
         result.route_info = _route_info(route)
         result.assessment = assessment
         if assessment.decision == "proceed_with_warning":
@@ -416,11 +490,13 @@ class HumanCommunicatorDevice:
                                     questions=qs["questions"],
                                     safe_form=build_safe_form(gate_core, gate_a))
             assessment = gate_a      # худшее решение оставшейся цепочки — честный отчёт
-        result = self._finish_delivery(core2, hops, final_payload, prov_ok, p.route,
-                                       message_id, at)
+        result = self._finalize(core2, hops, final_payload, prov_ok, p.route,
+                                message_id, at, signed=p.signed,
+                                counterparty=p.counterparty)
         result.route_info = _route_info(p.route)
         result.assessment = assessment
-        del self.pending[message_id]
+        if result.status != "refused":
+            del self.pending[message_id]
         return result
 
     def confirm_understood(self, message_id: str, by: str, method: str = "explicit") -> dict:
@@ -451,6 +527,69 @@ class HumanCommunicatorDevice:
     def journal_ok(self) -> bool:
         return (self.journal.ok() and self.consent.audit_ok()
                 and self.broker.audit_ok() and self.outbox.chain_ok())
+
+    # ----------------------------------------------------- v4.0: реальная доставка
+    def _wire_of(self, signed, representation, route, hops) -> dict:
+        route_info = route if isinstance(route, dict) else _route_info(route)
+        return wire_of(signed_message=signed, representation=representation,
+                       route_info=route_info,
+                       provenance_root=hops[-1]["provenance_root"])
+
+    def _transmit(self, signed, representation, route, hops, dest: str, at: str) -> dict:
+        """Реальная передача wire-конверта адресату по транспорту (ADR-023/024).
+        E2EE: конверт запечатан ключу запечатывания адресата (AAD = имя этого
+        устройства — подмена отправителя вскрывается распечаткой). Транспортная
+        неудача — TransportError наружу: outbox ретраит с бэкоффом."""
+        peer = self.peers[dest]
+        endpoint = peer.get("endpoint")
+        if not endpoint:
+            raise DeviceRefusal("NO_ENDPOINT",
+                                f"для «{dest}» не зарегистрирован адрес устройства")
+        wire = self._wire_of(signed, representation, route, hops)
+        if peer.get("seal_pub") is not None:
+            body = seal_wire(wire, peer["seal_pub"], self.name)
+        else:
+            body = {**wire, "wire_v": WIRE_VERSION, "sender_device": self.name}
+        receipt = self.transport.post(endpoint, body)
+        self.journal.append("transmitted",
+                            {"message_id": signed["id"], "dest": dest,
+                             "accepted": bool(receipt.get("accepted")),
+                             "e2ee": peer.get("seal_pub") is not None}, at)
+        return receipt
+
+    def _finalize(self, core, hops, final_payload, prov_ok, route, message_id, at,
+                  *, signed, counterparty) -> DeviceResult:
+        """Фиксация доставки: реальная передача подключённому адресату — и только
+        после принятой расписки «delivered». Транспортная неудача или честный
+        отказ получателя — refused, ничего не записывается как доставленное.
+        Без транспорта/адресата поведение прежнее (локальная доставка)."""
+        receipt = None
+        remote = (counterparty is not None and self.transport is not None
+                  and counterparty in self.peers
+                  and self.peers[counterparty].get("endpoint"))
+        if remote:
+            try:
+                receipt = self._transmit(signed, final_payload, route, hops,
+                                         counterparty, at)
+            except (TransportError, DeviceRefusal) as e:
+                self.journal.append("refused", {"message_id": message_id,
+                                                "reason": f"TRANSPORT: {e}"[:200]}, at)
+                return DeviceResult("refused", message_id, refusal=f"TRANSPORT: {e}",
+                                    route_info=_route_info(route), signed_message=signed)
+            if not receipt.get("accepted"):
+                err = f"RECEIPT: {receipt.get('error', 'получатель отказал')}"
+                self.journal.append("refused", {"message_id": message_id,
+                                                "reason": err[:200]}, at)
+                return DeviceResult("refused", message_id, refusal=err,
+                                    route_info=_route_info(route), signed_message=signed)
+        result = self._finish_delivery(core, hops, final_payload, prov_ok, route,
+                                       message_id, at)
+        if receipt is not None:
+            result.delivery["transport"] = {
+                "endpoint": self.peers[counterparty]["endpoint"],
+                "e2ee": self.peers[counterparty].get("seal_pub") is not None,
+                "receipt": receipt}
+        return result
 
     # ------------------------------------------------------------- многозвенная цепочка
     def _plan_chain(self, route) -> list[tuple[str, str]]:
@@ -545,6 +684,201 @@ class HumanCommunicatorDevice:
                             delivery={"payload": final_payload, "provenance_ok": prov_ok,
                                       "hops": hops})
 
+    # ----------------------------------------------------- v4.0: приём (устройство получателя)
+    def receive_wire(self, body: dict, *, now: datetime | None = None) -> dict:
+        """Приём wire-конверта другим устройством (ADR-023): распечатка E2EE →
+        подпись человека по зарегистрированному ключу отправителя → ReplayGuard
+        (at-least-once дедуплицируется) → perceived с свидетельством (хеш
+        полученного wire) → представление в inbox устройства. Содержания
+        сообщения в расписке нет — только факт приёма. Fail closed: подделка
+        конверта, незарегистрированный отправитель, replay — честный отказ."""
+        at = now or _now_dt()
+        now_iso = at.isoformat().replace("+00:00", "Z")
+        if not isinstance(body, dict) or body.get("wire_v") != WIRE_VERSION:
+            return wire_receipt(False, error="UNKNOWN_WIRE_FORMAT")
+        kind = body.get("kind")
+        if kind == "welcome":
+            return self._group_welcome(body, now_iso)
+        try:
+            if kind == "group_app":
+                if self.group is None or body.get("group_id") != self.group.group_id:
+                    return wire_receipt(False, error="NO_GROUP")
+                try:
+                    pt = self.group.receive(body.get("envelope"))
+                except MLSSecurityViolation as e:
+                    self.journal.append("wire_refused", {"from": body.get("sender_device", ""),
+                                                         "reason": f"MLS: {e}"[:150]}, now_iso)
+                    return wire_receipt(False, error=f"SECURITY: MLS: {e}")
+                wire = json.loads(pt.decode("utf-8"))
+            elif "sealed" in body:
+                if self.seal_priv is None:
+                    return wire_receipt(False, error="SEALING_DISABLED")
+                wire = open_wire(body, self.seal_priv)
+            else:
+                wire = body                     # честный незапечатанный режим проб
+        except (hpke.SecurityError, WireError) as e:
+            self.journal.append("wire_refused", {"from": body.get("sender_device", ""),
+                                                 "reason": "SECURITY"}, now_iso)
+            return wire_receipt(False, error=f"SECURITY: {e}")
+        except json.JSONDecodeError as e:
+            return wire_receipt(False, error=f"WIRE: {type(e).__name__}")
+        return self._accept_wire(wire, body, at, now_iso)
+
+    def _accept_wire(self, wire: dict, body: dict, at: datetime, now_iso: str) -> dict:
+        if not isinstance(wire, dict) or not isinstance(wire.get("signed_message"), dict):
+            return wire_receipt(False, error="WIRE: тело без подписанного сообщения")
+        signed = wire["signed_message"]
+        sender = signed.get("sender")
+        peer = self.peers.get(sender)
+        if peer is None or peer.get("sign_pub") is None:
+            return wire_receipt(False,
+                                error=f"UNKNOWN_PEER: «{sender}» не зарегистрирован на устройстве")
+        try:
+            verdict = self.replay.accept(signed, peer["sign_pub"], at)
+        except ReplayError as e:
+            self.journal.append("wire_refused", {"from": body.get("sender_device", ""),
+                                                 "reason": str(e)[:150]}, now_iso)
+            return wire_receipt(False, error=f"REPLAY: {e}", message_id=signed.get("id", ""))
+        evidence = sha256_hex(canonical(wire))
+        if verdict == DUPLICATE:
+            return wire_receipt(True, message_id=signed["id"], state="perceived",
+                                duplicate=True, evidence=evidence)
+        self.delivered.add(signed["id"])
+        self.inbox.append({"message_id": signed["id"], "from": sender,
+                           "from_device": body.get("sender_device", ""),
+                           "representation": wire.get("representation"),
+                           "route": wire.get("route"),
+                           "provenance_root": wire.get("provenance_root"),
+                           "received_at": now_iso})
+        self.ledger.record(signed["id"], "perceived", f"wire:{body.get('sender_device', '')}",
+                           now_iso, method="wire-evidence", evidence=evidence)
+        self.journal.append("wire_received", {"message_id": signed["id"],
+                                              "from": body.get("sender_device", "")}, now_iso)
+        return wire_receipt(True, message_id=signed["id"], state="perceived",
+                            duplicate=False, evidence=evidence)
+
+    def read_inbox(self) -> list[dict]:
+        """Принятые представления — человеку этого устройства (копия списка)."""
+        return [dict(item) for item in self.inbox]
+
+    # ----------------------------------------------------- v4.0: MLS-группа на устройстве
+    def group_create(self, group_id: str) -> None:
+        """Групповой разговор этого устройства (secure/mls.py, ADR-021/025)."""
+        if self.group is not None:
+            raise DeviceRefusal("GROUP_EXISTS", "у устройства уже есть групповой разговор")
+        if self.seal_priv is None:
+            self.enable_sealing()
+        self.group = MLSGroup(group_id, Member(self.name, raw_public(self.root_priv),
+                                               self.seal_pub))
+        self.journal.append("group_created", {"group_id": group_id}, _now_iso())
+
+    def group_add(self, name: str) -> None:
+        """Подписанное решение о включении участника; welcome запечатан каждому
+        в новом составе и доставлен транспортом (смена эпохи для уже вошедших)."""
+        if self.group is None:
+            raise DeviceRefusal("NO_GROUP", "группа не создана")
+        peer = self.peers.get(name)
+        if (peer is None or peer.get("seal_pub") is None or peer.get("sign_pub") is None
+                or not peer.get("endpoint")):
+            raise DeviceRefusal("UNKNOWN_PEER",
+                                f"для «{name}» нужны ключ подписи, ключ запечатывания и адрес")
+        envelopes = self.group.add_member(
+            Member(name, peer["sign_pub"], peer["seal_pub"]), self.name, self.root_priv)
+        self._post_welcomes(envelopes)
+        self.journal.append("group_member_added",
+                            {"peer": name, "epoch": self.group.epoch}, _now_iso())
+
+    def group_remove(self, name: str) -> None:
+        """Подписанное решение об исключении: новая эпоха, исключённому welcome
+        не запечатывается — ключи новых эпох ему не достаются (ADR-021)."""
+        if self.group is None:
+            raise DeviceRefusal("NO_GROUP", "группа не создана")
+        envelopes = self.group.remove_member(name, self.name, self.root_priv)
+        self._post_welcomes(envelopes)
+        self.journal.append("group_member_removed",
+                            {"peer": name, "epoch": self.group.epoch}, _now_iso())
+
+    def group_rotate(self) -> None:
+        """Обновление энтропии без смены состава (гигиена ключей) — welcome всем."""
+        if self.group is None:
+            raise DeviceRefusal("NO_GROUP", "группа не создана")
+        envelopes = self.group.rotate(self.name, self.root_priv)
+        self._post_welcomes(envelopes)
+        self.journal.append("group_rotated", {"epoch": self.group.epoch}, _now_iso())
+
+    def _post_welcomes(self, envelopes: list[dict]) -> None:
+        """welcome каждому в новом составе (порядок = MLSGroup.roster).
+        Участник без транспорта получит welcome офлайн — в составе он уже есть."""
+        rows = list(self.group.roster.values())
+        if len(rows) != len(envelopes):
+            raise DeviceRefusal("INTERNAL", "число welcome не совпало с составом")
+        for m, env in zip(rows, envelopes):
+            if m.id == self.name:
+                continue
+            peer = self.peers.get(m.id)
+            if peer is None or not peer.get("endpoint"):
+                continue
+            self.transport.post(peer["endpoint"],
+                                {"wire_v": WIRE_VERSION, "kind": "welcome",
+                                 "group_id": self.group.group_id,
+                                 "from_device": self.name, "envelope": env})
+
+    def group_transmit(self, signed, representation, route, hops) -> dict:
+        """Групповая доставка wire-конверта: тело шифруется ключом текущей эпохи
+        и подписывается устройством (MLSGroup.send), фан-аут всем в составе с
+        транспортом; расписка каждого адресата — в отчёте. Приём — тот же
+        конвейер приёма (подпись человека, replay, perceived, inbox)."""
+        if self.group is None:
+            raise DeviceRefusal("NO_GROUP", "группа не создана")
+        wire = self._wire_of(signed, representation, route, hops)
+        env = self.group.send(self.name, self.root_priv, canonical(wire))
+        out = {"wire_v": WIRE_VERSION, "kind": "group_app",
+               "group_id": self.group.group_id, "from_device": self.name,
+               "envelope": env}
+        receipts = {}
+        for m in self.group.roster.values():
+            if m.id == self.name:
+                continue
+            peer = self.peers.get(m.id)
+            if peer is None or not peer.get("endpoint"):
+                receipts[m.id] = {"accepted": False, "error": "NO_ENDPOINT"}
+                continue
+            try:
+                receipts[m.id] = self.transport.post(peer["endpoint"], out)
+            except TransportError as e:
+                receipts[m.id] = {"accepted": False, "error": str(e)[:150]}
+        self.journal.append("group_transmitted",
+                            {"message_id": signed["id"], "epoch": env["epoch"],
+                             "seq": env["seq"], "members": sorted(receipts)}, _now_iso())
+        return {"epoch": env["epoch"], "seq": env["seq"], "receipts": receipts}
+
+    def _group_welcome(self, body: dict, now_iso: str) -> dict:
+        """Приём welcome: первый — вход в группу (MLSGroup.join), последующие —
+        смена эпохи (apply_update). Fail closed: подпись автора решения,
+        соответствие состава, последовательность эпох."""
+        if self.seal_priv is None:
+            return wire_receipt(False, error="SEALING_DISABLED")
+        from_device = body.get("from_device", "")
+        try:
+            if self.group is None:
+                self.group = MLSGroup.join(body.get("envelope"), self.seal_priv)
+                self.journal.append("group_joined",
+                                    {"group_id": self.group.group_id,
+                                     "epoch": self.group.epoch,
+                                     "from": from_device}, now_iso)
+            else:
+                self.group.apply_update(body.get("envelope"), self.seal_priv)
+                self.journal.append("group_epoch_applied",
+                                    {"group_id": self.group.group_id,
+                                     "epoch": self.group.epoch,
+                                     "from": from_device}, now_iso)
+        except MLSSecurityViolation as e:
+            self.journal.append("wire_refused", {"from": from_device,
+                                                 "reason": f"MLS: {e}"[:150]}, now_iso)
+            return wire_receipt(False, error=f"SECURITY: MLS: {e}")
+        return wire_receipt(True, state="in_group", group_id=self.group.group_id,
+                            epoch=self.group.epoch)
+
 
 # ------------------------------------------------------------------ утилиты
 def _now_dt() -> datetime:
@@ -570,6 +904,17 @@ def _route_info(route) -> dict:
 def _first_capability(manifest: dict) -> str | None:
     caps = [p.get("capability") for p in manifest.get("permissions", []) if p.get("capability")]
     return caps[0] if caps else None   # адаптер без hardware-возможностей — журнаить нечего
+
+
+def _b64_key(b64: str, what: str) -> bytes:
+    """Разбор b64-ключа реестра peers: 32 байта или честный отказ."""
+    try:
+        raw = b64d(b64)
+    except Exception as e:
+        raise DeviceRefusal("BAD_KEY", f"{what}: не b64") from e
+    if len(raw) != 32:
+        raise DeviceRefusal("BAD_KEY", f"{what}: {len(raw)} байт, ожидается 32")
+    return raw
 
 
 def _modality_of(payload: dict) -> str:

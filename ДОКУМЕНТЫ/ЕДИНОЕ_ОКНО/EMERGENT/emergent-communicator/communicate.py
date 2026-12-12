@@ -189,9 +189,48 @@ def run_demo():
         assert fr.status == "delivered", (fr.status, fr.refusal)
     print("    ДОСТАВЛЕНО ИЗ ОЧЕРЕДИ: " + str(dev2.outbox.stats()))
 
+    # --- v4.0 ДОСТАВКА: реальная доставка между устройствами (HTTP + E2EE) ---
+    print("\n=== ДОСТАВКА v4.0: два устройства — реальная доставка по сети (E2EE) ===")
+    from runtime.transport import HTTPTransportClient, HTTPTransportServer
+    devA = build_device()
+    devB = HumanCommunicatorDevice("masha")
+    devB.add_person("masha")
+    sealB = devB.enable_sealing()          # ключ запечатывания устройства masha
+    srvB = HTTPTransportServer(lambda body: devB.receive_wire(body))
+    srvB.start()
+    devA.register_peer("masha", seal_pub_b64=sealB, endpoint=srvB.endpoint)
+    devA.bind_transport(HTTPTransportClient())
+    devB.register_peer("vasya", sign_pub_b64=devA.person_sign_key("vasya"))
+    rA = devA.send("vasya", {"audio_tokens": ["w_greet", "w_time18"]},
+                   counterparty="masha", chosen_by_person=True)
+    show_result(rA, "vasya → masha: конверт запечатан адресату, доставлен по HTTP")
+    assert rA.status == "delivered" and rA.delivery["transport"]["e2ee"] is True
+    got = devB.read_inbox()
+    print(f"    inbox masha: {len(got)} сообщение; perceived записан: "
+          f"{devB.ledger.perceived_confirmed(got[0]['message_id'])}")
+    devB.confirm_understood(got[0]["message_id"], by="masha")
+    print("    masha ПОДТВЕРДИЛА ПОНИМАНИЕ на СВОЁМ устройстве (understood — её действием)")
+
+    print("\n=== ДОСТАВКА v4.0: офлайн → очередь → сеть ===")
+    srvB.stop()                            # устройство masha ушло офлайн
+    q = devA.send("vasya", {"audio_tokens": ["w_greet", "w_time18"]},
+                  counterparty="masha", chosen_by_person=True, queue_if_unavailable=True)
+    show_result(q, "адресат недоступен — человек ЯВНО попросил очередь")
+    assert q.status == "queued" and "в очереди" in (q.warning or "")
+    srvB2 = HTTPTransportServer(lambda body: devB.receive_wire(body))
+    srvB2.start()                          # masha вернулась — новый адрес устройства
+    devA.register_peer("masha", seal_pub_b64=sealB, endpoint=srvB2.endpoint)
+    flushed = devA.flush_outbox()
+    for fr in flushed:
+        show_result(fr, "сброс очереди: доставлено по сети (E2EE, согласия перепроверены)")
+        assert fr.status == "delivered"
+    print(f"    ДОСТАВЛЕНО ПО СЕТИ: inbox masha = {len(devB.read_inbox())} сообщений")
+    srvB2.stop()
+
     # --- итоги механизма ---
     print("\n=== СОСТОЯНИЕ МЕХАНИЗМА ===")
     print(f"журналы целы (устройство/согласия/брокер/очередь): {dev3.journal_ok() and dev2.journal_ok()}")
+    print(f"журналы целы (доставка v4.0, устройства A/B): {devA.journal_ok() and devB.journal_ok()}")
     print(f"perceived записан: {dev.ledger.perceived_confirmed(r1.message_id) and dev.ledger.perceived_confirmed(r2.message_id)}")
     print(f"understood только явно: {dev.ledger.understood_confirmed(r1.message_id) and dev.ledger.understood_confirmed(r3.message_id)}")
     try:

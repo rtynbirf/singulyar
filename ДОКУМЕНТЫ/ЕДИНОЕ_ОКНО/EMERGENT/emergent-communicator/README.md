@@ -1,13 +1,14 @@
-# Emergent Human Communicator — стартовый пакет v3.6
+# Emergent Human Communicator — стартовый пакет v4.0
 
 Состав:
-- `docs/` — принципы (в т. ч. Communication Fidelity), CHANGELOG, ROADMAP, матрица стандартов, формальная модель Fidelity Engine, контракт Adapter SDK, устройство v3.6, протокол датасетов верности.
-- `schemas/` — JSON Schema (2020-12): Message, ConsentRecord, AdapterManifest, PersonProfile, RoutePlan (v3.2, `$id` неизменяемы), FidelityAssessment/SemanticCore/Provenance (v3.3), AdapterManifest+SDK-контракт и ConformanceReport (v3.4), FidelityDataset (v3.6).
+- `docs/` — принципы (в т. ч. Communication Fidelity), CHANGELOG, ROADMAP, матрица стандартов, формальная модель Fidelity Engine, контракт Adapter SDK, устройство v3.6, слой реальной доставки v4.0, протокол датасетов верности.
+- `schemas/` — JSON Schema (2020-12): Message, ConsentRecord, AdapterManifest, PersonProfile, RoutePlan (v3.2, `$id` неизменяемы), FidelityAssessment/SemanticCore/Provenance (v3.3), AdapterManifest+SDK-контракт и ConformanceReport (v3.4), FidelityDataset (v3.6), WireEnvelope (v4.0).
 - `examples/` — пример сообщения, манифеста адаптера, оценки Fidelity, отчёта конформации и датасета (синтетический, честно помечен).
 - `planner/route_planner.py` + `test_planner.py` — референсный планировщик маршрутов по графу модальностей; демонстрация эмерджентности (новый адаптер → новые сквозные маршруты без правки ядра); независимые измерения маршрута (ADR-002) и расширяемая таксономия приватности (ADR-010).
 - `adapters/` — SDK адаптеров: fail-closed шлюз согласий, проверки честности ядра, конформационный набор (сертификация по поведению), референсные детерминированные адаптеры.
 - `runtime/` + `communicate.py` — работающий механизм: устройство соединяет подпись, replay-защиту, маршруты, согласия, SDK и движок верности в живой конвейер с уточняющим диалогом, многозвенными маршрутами и офлайн-очередью; пульт: `python3 communicate.py --demo`.
-- `secure/` — запечатанная доставка (v3.6): HPKE-подобное запечатывание получателю и группы с эпохами в духе MLS; отдельный слой, в конвейер не встроен (ADR-021).
+- `secure/` — запечатанная доставка: HPKE-подобное запечатывание получателю и группы с эпохами в духе MLS; с v4.0 ВСТРОЕНО в канал доставки (ADR-025).
+- `runtime/transport.py` + `runtime/wire.py` (v4.0): сетевой транспорт HTTP/1.1 на stdlib и wire-конверт с приёмом на устройстве получателя — реальная доставка между устройствами с E2EE, дедупликацией и честными расписками (ADR-023/024).
 
 Полное ТЗ v3.0 — в документе Claude (экспорт: меню ⋯ → Word / PDF / Markdown). Положите экспорт рядом, в `docs/`.
 
@@ -17,11 +18,12 @@
 - `docs/MASTER_SPEC_v3.1.md` — единое ТЗ и архитектурная спецификация.
 - `docs/IMPLEMENTATION_STATUS.md` — статусы реализации и замечания по фактическому коду/схемам.
 - `docs/ROADMAP_ACCEPTANCE.md` — этапы 3.1–4.0 и проверяемые критерии приёмки.
-- `docs/TECHNICAL_DECISIONS.md` — архитектурные решения (ADR-001…022) и открытые вопросы.
+- `docs/TECHNICAL_DECISIONS.md` — архитектурные решения (ADR-001…025) и открытые вопросы.
 - `docs/STANDARDS_MATRIX.md` — обновлённая матрица стандартов без заявления соответствия.
 - `docs/FIDELITY_ENGINE.md` — формальная модель Semantic Fidelity Engine v3.3, методика, ограничения.
 - `docs/DEVICE.md` — устройство v3.6: конвейер, многозвенные маршруты, офлайн-очередь, честные границы.
 - `docs/DATASETS.md` — протокол датасетов верности с участием людей (ADR-022): согласие, минимизация, каппа, подбор порогов, дрейф.
+- `docs/DELIVERY.md` — единый механизм реальной доставки v4.0: wire-конверт, транспорт, приём на устройстве, MLS-группа, гарантии и честные границы.
 - `docs/ADAPTER_SDK.md` — контракт Adapter SDK v3.4, конформационный набор, сборка, ограничения.
 
 ## Запуск проверок
@@ -33,11 +35,20 @@ python3 tests/test_v33.py            # v3.3: fidelity engine, калибровк
 python3 tests/test_v34.py            # v3.4: adapter sdk, конформация, ловля жуликов, сборка
 python3 tests/test_v35.py            # v3.5: устройство, брокер, replay, уточняющий диалог
 python3 tests/test_v36.py            # v3.6: многозвенные маршруты, outbox, HPKE/MLS, датасеты
+python3 tests/test_v40.py            # v4.0: реальная доставка по HTTP, wire E2EE, дедуп, MLS-группа
 python3 communicate.py --demo        # работающий механизм глазами владельца
 python3 tests/check_schemas.py       # release gate: JSON-синтаксис и разрешение $ref
 ```
 
-Модули `core/`: trust, registry, consent, replay, fidelity, calibration, datasets. Модули `adapters/`: sdk, conformance, reference. Модули `runtime/`: device (конвейер), outbox (офлайн-очередь), broker (возможности), harness. Модули `secure/`: hpke (запечатывание), mls (группы с эпохами). Пульт: `communicate.py`. Это референсная реализация без независимого аудита; см. `docs/IMPLEMENTATION_STATUS.md`.
+Модули `core/`: trust, registry, consent, replay, fidelity, calibration, datasets. Модули `adapters/`: sdk, conformance, reference. Модули `runtime/`: device (конвейер), outbox (офлайн-очередь), broker (возможности), harness, wire (конверт доставки), transport (HTTP). Модули `secure/`: hpke (запечатывание), mls (группы с эпохами). Пульт: `communicate.py`. Это референсная реализация без независимого аудита; см. `docs/IMPLEMENTATION_STATUS.md`.
+
+## Что появилось в v4.0 «ДОСТАВКА»
+- Сборка существующих органов в единый механизм (такт владельца: «ТАМ УЖЕ ВСЁ ЕСТЬ — СОБИРАЙ В ЕДИНЫЙ МЕХАНИЗМ»): HPKE + MLS + outbox + ReplayGuard + конвейер устройства соединены в сквозную реальную доставку между устройствами.
+- Wire-конверт и приём на устройстве (ADR-023): запечатывание адресату (AAD = имя отправителя), проверка подписи человека, replay-дедупликация, perceived со свидетельством, inbox; understood — только явным действием человека на его устройстве; «delivered» — только после принятой расписки.
+- Сетевой транспорт (ADR-024): HTTP/1.1 на stdlib (urllib + ThreadingHTTPServer, /ehc/v1, JSON) — TLS не заявляется, секретность содержания даёт E2EE.
+- MLS-группа на устройстве (ADR-025): welcome по сети, фан-аут ключом эпохи, приём тем же конвейером; исключённый не получает новые эпохи.
+- outbox + сеть: сброс очереди передаёт конверт с бэкоффом; недоступный адресат — не молчаливая потеря.
+- Схема wire_envelope/4.0.json; release gate — 10 схем.
 
 ## Что появилось в v3.6 «КОНВОЙ»
 - Многозвенные маршруты (ADR-019): снята честная граница v3.5 «≤ 2 звеньев»; план операций до исполнения (fail fast); потери переходов между представлениями реальны и измеряются («привет» через relay честно деградирует до «[привет?]»).

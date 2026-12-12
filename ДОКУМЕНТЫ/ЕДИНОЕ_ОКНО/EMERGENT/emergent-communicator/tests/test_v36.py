@@ -22,6 +22,7 @@
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -370,7 +371,8 @@ assert drift_psi({"number": [0.1]}, cur_stable)["number"] is None   # мало �
 p = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "check_schemas.py")],
                    capture_output=True, text=True)
 assert p.returncode == 0, p.stderr[-2000:]
-assert "9 схем" in p.stdout, p.stdout
+m = re.search(r"(\d+) схем", p.stdout)
+assert m and int(m.group(1)) >= 9, p.stdout   # release gate растёт с волнами (v4.0: 10 схем)
 assert dev3.journal_ok() and dev.journal_ok()
 
 # ---------- 8. CLI-демо: сцена «КОНВОЙ» видна владельцу ----------
