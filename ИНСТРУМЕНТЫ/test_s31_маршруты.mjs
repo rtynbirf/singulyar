@@ -153,3 +153,9 @@ test('авторизация отвергает поддельный и десе
   assert.equal((await авторизоватьМаршрут(cloned,{...common,getAdapterState:state})).authorized,false);
   assert.equal((await авторизоватьМаршрут(route,{...common,getAdapterState:state})).authorized,true);
 });
+
+
+test('свидетельство нельзя подделать сериализованным state understood', async () => {
+  const forged = {protocol:'SNG-COMM-RECEIPT/0.1',messageId:'m-forged',recipientId:'bob',state:'perceived',events:[]};
+  await assert.rejects(() => добавитьСобытиеСвидетельства(forged,{type:'understood',at:now,actorId:'bob',evidence:{kind:'human-understanding',ref:'fake'}},{verifyHumanEvidence:async()=>true}),/доверенным runtime/);
+});
