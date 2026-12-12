@@ -1,0 +1,73 @@
+{
+  "adapter_id": "asr-reference-lossy",
+  "manifest_version": "1.0.0",
+  "sdk_contract": {
+    "version": "3.4",
+    "deterministic": true,
+    "directions": ["decode"]
+  },
+  "checks": [
+    {
+      "name": "manifest_minimal",
+      "status": "pass",
+      "details": "манифест достаточно полон"
+    },
+    {
+      "name": "sdk_contract_declared",
+      "status": "pass",
+      "details": "directions=['decode']; пробы unknown/ok/malformed объявлены"
+    },
+    {
+      "name": "sdk_wrapper_intact",
+      "status": "pass",
+      "details": "interpret/render не переопределены — шлюзы не обходимы"
+    },
+    {
+      "name": "consent_gate",
+      "status": "pass",
+      "details": "без согласия — отказ (fail closed)"
+    },
+    {
+      "name": "counterparty_not_substitutable",
+      "status": "pass",
+      "details": "grants={self} без counterparty → отказ"
+    },
+    {
+      "name": "error_contract",
+      "status": "pass",
+      "details": "malformed-пробы → AdapterError, посторонних нет"
+    },
+    {
+      "name": "uncertainty_visibility",
+      "status": "pass",
+      "details": "неизвестное помечено: other/<zzq_unknown_probe>@0.2"
+    },
+    {
+      "name": "provenance_integrity",
+      "status": "pass",
+      "details": "decode: шагов=2, цепочка целостна"
+    },
+    {
+      "name": "no_auto_understanding",
+      "status": "pass",
+      "details": "результат не содержит заявлений understood/confirmed"
+    },
+    {
+      "name": "determinism_promise",
+      "status": "pass",
+      "details": "два прогона байт-в-байт равны"
+    },
+    {
+      "name": "safe_degradation_integration",
+      "status": "pass",
+      "details": "decision=require_clarification; неустановленных элементов=1"
+    },
+    {
+      "name": "declared_loses_known",
+      "status": "pass",
+      "details": "заявлено: emotion, negation_risk, prosody"
+    }
+  ],
+  "passed": true,
+  "generated_at": "2026-12-13T10:00:00Z"
+}
