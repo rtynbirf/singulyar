@@ -35,8 +35,10 @@ function readStatus(adapter) {
   }
 }
 
-export function createCommunicationBridge({registry}={}) {
+export function createCommunicationBridge({registry,verifyAdapterTrust}={}) {
   if (!registry || typeof registry.get !== 'function') throw new TypeError('AdapterRegistry с методом get обязателен');
+  if (typeof verifyAdapterTrust !== 'function') throw new TypeError('verifyAdapterTrust обязателен: членство в реестре само по себе не доказывает доверие');
+  const trusted = (adapter,id) => { try { return !!adapter && verifyAdapterTrust(adapter,id) === true; } catch { return false; } };
 
   function snapshot() {
     const edges = [];
@@ -46,10 +48,11 @@ export function createCommunicationBridge({registry}={}) {
       const status = readStatus(adapter);
       const state = typeof status.state === 'string' ? status.state : 'UNKNOWN';
       const privacy = privacyClass(status.privacy);
+      const isTrusted = trusted(adapter,id);
       const available = !!adapter && state !== 'UNAVAILABLE';
       const runtime = {
         status: state,
-        trustState: adapter ? 'bundled' : 'UNKNOWN',
+        trustState: isTrusted ? 'bundled' : 'UNKNOWN',
         privacyClass: privacy,
         available,
         capabilityConfirmed: state === 'BROWSER_DEPENDENT' && !!adapter
@@ -80,7 +83,7 @@ export function createCommunicationBridge({registry}={}) {
     const state = typeof status.state === 'string' ? status.state : 'UNKNOWN';
     return {
       status:state,
-      trustState:adapter ? 'bundled' : 'UNKNOWN',
+      trustState:trusted(adapter,id) ? 'bundled' : 'UNKNOWN',
       privacyClass:privacyClass(status.privacy),
       available:!!adapter && state !== 'UNAVAILABLE',
       capabilityConfirmed:state === 'BROWSER_DEPENDENT' && !!adapter
