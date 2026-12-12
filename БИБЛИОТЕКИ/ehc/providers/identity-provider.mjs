@@ -32,7 +32,7 @@ export function createIdentityProvider({resolveCredential,replayDirectory,provid
    if(issued>now+allowedClockSkewMs)return out('INVALID','proof issued in the future');
    if(expires<=now)return out('EXPIRED','proof expired');
    if(expires<=issued||expires-issued>maxProofLifetimeMs)return out('INVALID','proof lifetime exceeds policy');
-   for(const field of ['actorId','recipientId','purpose','planDigest','action'])if(expected[field]!==undefined&&proof[field]!==expected[field])return out('INVALID','proof '+field+' does not match expected action');
+   for(const field of ['actorId','recipientId','purpose','planDigest','action','consentId'])if(expected[field]!==undefined&&proof[field]!==expected[field])return out('INVALID','proof '+field+' does not match expected action');
    if(expected.scopes&&(!Array.isArray(expected.scopes)||expected.scopes.some(s=>!proof.scopes.includes(s))))return out('INVALID','proof scopes do not cover requested scopes');
    const identity=await resolveActor(proof.actorId,proof.deviceId);
    if(identity.status!=='VALID')return identity;
