@@ -53,7 +53,7 @@ test('identity authority enrolls, signs, resolves, issues and consumes human act
   const proof={...proofPayload,signature:{algorithm:'Ed25519',keyId:'device-key',
    value:Buffer.from(sign(null,Buffer.from(canonical(proofPayload)),device.privateKey)).toString('base64')}};
   const verified=await call('/v1/human-action/verify',proof,false);
-  assert.equal(verified.status,200);const receipt=await verified.json();
+  const receipt=await verified.json();assert.equal(verified.status,200,JSON.stringify(receipt));
   assert.equal(receipt.credential.protocol,'EHC-HUMAN-ACTION-VERIFICATION/1.0');
   assert.equal(receipt.credential.verificationMethod,'device-key-possession');assert.equal(receipt.credential.humanPresence,'NOT_ATTESTED');
   assert.equal(receipt.signature.keyId,'test-root');
