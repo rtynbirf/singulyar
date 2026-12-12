@@ -28,7 +28,7 @@ test('IdentityProvider is wired into durable ConsentAuthority for real signed hu
   const payload={protocol:'EHC-HUMAN-ACTION/1.0',proofId:'proof:'+purpose+':'+(++serial),actorId:'person:bob',deviceId:'device:bob',
    action,planDigest:'sha256:'+'a'.repeat(64),recipientId,purpose,...(consentId?{consentId}:{}),scopes:['speech'],nonce:'unique-human-nonce-'+serial+'-123456',
    issuedAt:'2026-12-12T12:59:00.000Z',expiresAt:'2026-12-12T13:04:00.000Z',
-   verifier:'ehc-human-action-verifier/1.0',verificationRef:'identity-key:bob-key'};
+   verifier:'ehc-human-action-verifier/1.0',verificationRef:'device-key:bob-key'};
   return {...payload,signature:{algorithm:'Ed25519',keyId:'bob-key',value:b64(sign(null,Buffer.from(canonical(payload)),keys.privateKey))}};
  };
  const wrongKeyReference=proof('speech-output','grant_own_consent');wrongKeyReference.verificationRef='device-key:attacker';
