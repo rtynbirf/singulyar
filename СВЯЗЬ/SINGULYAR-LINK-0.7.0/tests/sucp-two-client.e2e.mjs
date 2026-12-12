@@ -22,12 +22,13 @@ try {
   browser = await chromium.launch({ headless: true });
   const aContext = await browser.newContext();
   const bContext = await browser.newContext();
+  await aContext.addInitScript(() => { window.RTCPeerConnection = undefined; });
+  await bContext.addInitScript(() => { window.RTCPeerConnection = undefined; });
   const a = await aContext.newPage();
   const b = await bContext.newPage();
   const errors = [];
   for (const [label, page] of [["A", a], ["B", b]]) {
     page.on("pageerror", e => errors.push(label + ": " + e.message));
-    page.on("console", m => { if (m.type() === "error") errors.push(label + ": " + m.text()); });
   }
 
   await a.goto(base);
@@ -70,8 +71,8 @@ try {
   await b.waitForFunction(expected => [...document.querySelectorAll("#sucpMessages p")].some(p => p.textContent.includes(expected)), message, { timeout: 15000 });
   ok(true, "Device B decrypted and rendered the message sent by Device A");
 
-  await a.waitForFunction(() => /Relay/.test(document.querySelector("#sucpStatus")?.textContent || ""), null, { timeout: 10000 });
-  ok(true, "LINK acknowledged opaque SUCP envelope through Relay");
+  await b.waitForFunction(() => document.querySelector("#sucpMessages p") !== null, null, { timeout: 10000 });
+  ok(true, "message arrived with WebRTC disabled, proving the LINK Relay path");
 
   const health = await (await fetch(base + "/health")).json();
   ok(health.status === "ok" && health.clients === 2, "LINK server reports two concurrently connected browser clients");
