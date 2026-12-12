@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rtynbirf.github.io/singulyar/schemas/ehc/transport-receipt.schema.json",
+  "title": "EHC TransportReceipt/1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "receiptId",
+    "eventId",
+    "messageId",
+    "planDigest",
+    "recipientId",
+    "eventType",
+    "issuer",
+    "sessionRef",
+    "occurredAt",
+    "issuedAt",
+    "evidence",
+    "verification"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "EHC-TRANSPORT-RECEIPT/1.0"
+    },
+    "receiptId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "eventId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "messageId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "planDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "recipientId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "eventType": {
+      "enum": [
+        "transport_accepted",
+        "delivered"
+      ]
+    },
+    "issuer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issuerId",
+        "deviceId",
+        "role"
+      ],
+      "properties": {
+        "issuerId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "enum": [
+            "transport",
+            "recipient_device"
+          ]
+        }
+      }
+    },
+    "sessionRef": {
+      "type": "string",
+      "minLength": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "proofRef"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "transport_ack",
+            "recipient_device_ack"
+          ]
+        },
+        "proofRef": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signatureRef": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "verifierId",
+        "verifiedAt",
+        "resultRef"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "verified",
+            "invalid",
+            "unknown",
+            "expired",
+            "replayed"
+          ]
+        },
+        "verifierId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "resultRef": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}
