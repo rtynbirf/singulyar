@@ -20,7 +20,7 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
  const publicPem=pair.publicKey.export({type:'spki',format:'pem'});
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  try{
-  const context=await browser.newContext({ignoreHTTPSErrors:true});
+  const context=await browser.newContext();
   const page=await context.newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
