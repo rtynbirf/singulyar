@@ -1405,10 +1405,10 @@ const names=['До','До-диез','Ре','Ре-диез','Ми','Фа','Фа-�
 function audio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('Web Audio API недоступен');if(!ctx)ctx=new AC();if(ctx.state==='suspended')return ctx.resume().then(()=>ctx);return Promise.resolve(ctx)}
 function frequency(n){const midi=(Number(octave.value)+1)*12+Number(n);return 440*Math.pow(2,(midi-69)/12)}
 function stopVoices(){active.forEach(o=>{try{o.stop()}catch(e){}});active=[]}
-async function note(n,duration){
+async function note(n,duration,accent){
  try{const a=await audio(),osc=a.createOscillator(),gain=a.createGain(),now=a.currentTime;
  osc.type=wave.value;osc.frequency.setValueAtTime(frequency(n),now);
- const peak=Number(volume.value)/100*.18;
+ const peak=Number(volume.value)/100*.18*(accent?1.8:1);
  gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),now+.012);
  gain.gain.exponentialRampToValueAtTime(.0001,now+(duration||.42));
  osc.connect(gain);gain.connect(a.destination);osc.start(now);osc.stop(now+(duration||.42)+.03);
@@ -1418,7 +1418,7 @@ async function note(n,duration){
 }
 keys.forEach(b=>b.addEventListener('click',()=>note(Number(b.dataset.note))));
 bpm.addEventListener('input',()=>{bpmValue.textContent=bpm.value+' BPM';if(metroOn)restartMetro()});
-function schedule(){if(!metroOn)return;const n=beat++%4;note(n===0?9:0,n===0?.12:.07);timer=setTimeout(schedule,60000/Number(bpm.value))}
+function schedule(){if(!metroOn)return;const n=beat++%4;note(n===0?9:0,n===0?.12:.07,n===0);timer=setTimeout(schedule,60000/Number(bpm.value))}
 function restartMetro(){clearTimeout(timer);beat=0;schedule()}
 metro.addEventListener('click',()=>{metroOn=!metroOn;metro.setAttribute('aria-pressed',String(metroOn));metro.textContent=metroOn?'Ⅱ Метроном':'▶ Метроном';if(metroOn){audio().then(()=>restartMetro()).catch(e=>{status.textContent=e.message;metroOn=false;metro.setAttribute('aria-pressed','false')})}else{clearTimeout(timer);timer=0}});
 $('neonToneStop').addEventListener('click',()=>{metroOn=false;clearTimeout(timer);timer=0;metro.setAttribute('aria-pressed','false');metro.textContent='▶ Метроном';stopVoices();status.textContent='Звук остановлен.'});
