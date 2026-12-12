@@ -51,3 +51,45 @@ This slice does not fabricate a production Adapter OS manifest store. The reposi
 Likewise, `ConsentAuthority` must be constructed with `verifyHumanAction: identityProvider.verifyHumanAction` (or an equivalent canonical identity verifier); this PR does not create an alternate identity database. Grant/revoke still require a real signed HumanActionProof. The file-backed consent provider remains single-host/local-filesystem only, not multi-node HA or a WORM audit store.
 
 This integration is still local Adapter OS representation/capture. It is not LINK/SUCP transport, second-device receipt verification, E2EE, provenance deletion or Fidelity Engine. No production-ready or standards-conformance claim is made.
+
+
+## Durable manifest store binding (follow-up implementation)
+
+A concrete read-only Adapter OS trust-material store now exists at `БИБЛИОТЕКИ/adapter-os/src/manifest-store.mjs` (`createAdapterManifestStore({directory})`). The bridge accepts it directly as `adapterManifestStore`; the previous callback injection remains available for tests and alternate deployments.
+
+The operator-provisioned on-disk layout is:
+
+```text
+<manifest-store>/
+  output.tts/
+    manifest.json
+    manifest.signature.json
+    certificate-chain.json
+    revocation-snapshot.json
+  input.camera/
+    manifest.json
+    manifest.signature.json
+    certificate-chain.json
+    revocation-snapshot.json
+```
+
+The store is read-only. It does not create, sign, approve, or repair trust artifacts. It checks adapter ID/version/publisher binding, computes SHA-256 over the exact manifest bytes, rejects a mismatching declared digest, refuses path traversal and runtime adapter-ID mismatch, and fails closed if any trust artifact is absent. Route policy (languages, known losses, consent declarations and optional edge metrics) is parsed from that same manifest body and carries the exact digest passed to EHC-110 verification. Thus the bridge no longer requires a caller to invent a separate policy resolver when this store is configured.
+
+Example wiring:
+
+```js
+import {createAdapterManifestStore} from './manifest-store.mjs';
+import {createAdapterTrustProvider} from '../../ehc/providers/adapter-trust-provider.mjs';
+
+const adapterManifestStore=createAdapterManifestStore({directory:process.env.EHC_ADAPTER_MANIFEST_DIR});
+const adapterTrustProvider=createAdapterTrustProvider({
+  trustAnchors: operatorConfiguredTrustAnchors,
+  revocationPublicKey: operatorConfiguredRevocationKey,
+  revocationStatePath: process.env.EHC_REVOCATION_STATE_PATH
+});
+const bridge=createCommunicationBridge({registry,adapterManifestStore,adapterTrustProvider,consentAuthority});
+```
+
+Trust anchors and revocation signing keys remain operator-managed out-of-band secrets/configuration. This code supplies the concrete filesystem adapter, not production key provisioning or signed releases. The prototype repository currently has no canonical release pipeline that populates this directory with real signed artifacts, so end-to-end live adapter trust remains blocked until such artifacts are provisioned and tested. A test fixture or mock verifier is not proof of a production trust chain.
+
+A new `ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs` covers exact-byte digest, manifest-derived policy, identity/path traversal rejection, digest mismatch and missing-artifact denial; it is included in the EHC workflow.
