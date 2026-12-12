@@ -5,7 +5,7 @@ import {dirname,join} from 'node:path';
 
 const PORT=Number(process.env.PORT||8080),DATA=process.env.EHC_DATA_DIR||'/data';
 const ISSUER_ID=process.env.EHC_IDENTITY_ISSUER_KEY_ID,PRIVATE_PEM=process.env.EHC_IDENTITY_ISSUER_PRIVATE_KEY_PEM;
-const ENROLLMENT_TOKEN=process.env.EHC_ENROLLMENT_TOKEN;
+const ENROLLMENT_TOKEN=process.env.EHC_ENROLLMENT_TOKEN;\nconst ALLOWED_ORIGINS=new Set((process.env.EHC_ALLOWED_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean));
 const MAX_BODY=16*1024;
 const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
 const b64=v=>Buffer.from(v).toString('base64');
