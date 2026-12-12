@@ -26,6 +26,16 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
   check(clientResponse?.status()===200,'browser client page served over trusted HTTPS');
   check(await page.locator('form#acceptance').count()===1,'browser acceptance form is present');
   check(failedModules.length===0,'browser application modules loaded without HTTP errors: '+failedModules.join(', '));
+  const speechVoiceCount=await page.evaluate(async()=>{
+   const synth=window.speechSynthesis;
+   let voices=synth.getVoices();
+   if(!voices.length){
+    await Promise.race([new Promise(resolve=>synth.addEventListener('voiceschanged',resolve,{once:true})),new Promise(resolve=>setTimeout(resolve,5000))]);
+    voices=synth.getVoices();
+   }
+   return voices.length;
+  });
+  check(speechVoiceCount>0,'Chromium loaded native Speech Dispatcher voices ('+speechVoiceCount+')');
   const enrollment=await page.evaluate(async({identity,actorId,deviceId,keyId,token})=>{
    // Generate the device key inside Chromium. The private key is never exported
    // or handed to the Node.js runner; IndexedDB stores the non-extractable CryptoKey.
