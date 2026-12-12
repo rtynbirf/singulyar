@@ -48,10 +48,13 @@ test('ConsentAuthority durably grants, atomically revokes with CAS version and d
  const granted=await authority.grant(input);
  assert.equal(granted.version,1);
  assert.equal((await authority.get('bob','alice','speech-output','message:m1',['speech'])).length,1);
+ const guarded=await authority.authorizeAndRun({subjectId:'bob',recipientId:'alice',purpose:'speech-output',resource:'message:m1',scopes:['speech']},async evidence=>({ran:true,versions:evidence.versions}));
+ assert.equal(guarded.ran,true);
  const revoked=await authority.revoke(granted.consentId,1,{valid:true});
  assert.equal(revoked.version,2);
  assert.equal(revoked.decision,'revoked');
  assert.equal((await authority.get('bob','alice','speech-output','message:m1',['speech'])).length,0);
+ await assert.rejects(()=>authority.authorizeAndRun({subjectId:'bob',recipientId:'alice',purpose:'speech-output',resource:'message:m1',scopes:['speech']},async()=>true),/EHC_CONSENT_REQUIRED/);
  await assert.rejects(()=>authority.revoke(granted.consentId,1,{valid:true}),/VERSION_CONFLICT/);
  const state=await authority.verifyJournal();
  assert.equal(state.events.length,2);
