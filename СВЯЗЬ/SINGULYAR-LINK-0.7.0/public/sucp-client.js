@@ -356,10 +356,16 @@ class SUCPClient {
       await this.queueReceipt(peer,messageId,"UNDERSTOOD");
       const message=await this.updateMessageState(messageId,"UNDERSTOOD");
       this.updateMessageStatus(messageId,message.state,peer);
-      await this.flushPendingReceipts(peer);
     }catch(error){
       if(button)button.disabled=false;
-      this.status("Подтверждение понимания не отправлено: "+error.message);
+      this.status("Подтверждение понимания не создано: "+error.message);
+      return;
+    }
+    try{
+      await this.flushPendingReceipts(peer);
+      this.status("UNDERSTOOD · ваше подтверждение сохранено и передано собеседнику");
+    }catch(error){
+      this.status("UNDERSTOOD · подтверждение сохранено; отправка квитанции ожидает соединения: "+error.message);
     }
   }
 
@@ -773,6 +779,7 @@ class SUCPClient {
     const message={text,from:"Вы",toDevice:peer.device,toName:peer.name,at:meta.created_at,id:envelope.event_id,state:"PENDING_SEND"};
     await this.vault.put("message:"+envelope.event_id,message);
     await this.vault.put("outbox:"+envelope.event_id,{envelope,queuedAt:Date.now(),kind:"message"});
+    this.renderMessage("Вы",text,true,envelope.event_id,"PENDING_SEND",peer);
     this.outgoingStateCache.set(envelope.event_id,"SENT");
     let via;
     try{via=this.transmitEnvelope(envelope,peer);}
@@ -781,7 +788,7 @@ class SUCPClient {
       message.state="SENT";
       await this.vault.put("message:"+envelope.event_id,message);
     }
-    this.renderMessage("Вы",text,true,envelope.event_id,this.outgoingStateCache.get(envelope.event_id)||"SENT",peer);
+    this.updateMessageStatus(envelope.event_id,this.outgoingStateCache.get(envelope.event_id)||"SENT",peer);
     if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
     $("sucpText").value="";
   }
