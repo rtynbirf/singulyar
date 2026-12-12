@@ -316,6 +316,20 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
 #legacyFrame{display:block;width:100%;height:calc(100% - 52px);border:0;background:#04071a}
 @media(max-width:700px){.legacy-bar{height:48px;min-height:48px;padding:0 10px;font-size:11px}#legacyFrame{height:calc(100% - 48px)}.legacy-open{font-size:10px;padding:0 9px;min-height:34px}}
 @media(prefers-reduced-motion:reduce){.legacy-open{transition:none}}
+/* Нативный перенос игры ДЕРЖИ НОТУ в неоновую оболочку */
+#neonMicDialog{width:min(520px,calc(100vw - 28px));max-width:520px;border:1px solid rgba(89,213,255,.55);border-radius:22px;padding:24px;color:#edf8ff;background:linear-gradient(145deg,#101936,#080d20);box-shadow:0 0 55px rgba(34,190,255,.22),0 25px 90px #000b}
+#neonMicDialog::backdrop{background:rgba(1,4,15,.82);backdrop-filter:blur(8px)}
+#neonMicDialog h2{margin:0 36px 8px 0;color:#83e5ff;font-size:20px;letter-spacing:1.2px}
+#neonMicDialog p{color:#aabbd2;font-size:13px;line-height:1.55}
+#neonMicDialog .nm-close{position:absolute;right:14px;top:12px;border:0;background:transparent;color:#d9efff;font-size:24px;cursor:pointer}
+.nm-score{display:flex;justify-content:space-between;align-items:center;margin:22px 0 12px;font-variant-numeric:tabular-nums}
+.nm-note{font-size:clamp(24px,6vw,36px);font-weight:800;color:#ffe08a}.nm-time{font-size:20px;color:#8ce8ff}
+.nm-track{height:18px;border-radius:20px;background:#1a2945;overflow:hidden;border:1px solid #38516e}
+#neonMicNeedle{height:100%;width:0;border-radius:20px;background:linear-gradient(90deg,#ff647d,#ffe08a,#6bf0c1);transition:width .08s linear}
+#neonMicStatus{min-height:42px;padding:12px 0;color:#c6d6e8;font-size:13px}
+.nm-actions{display:flex;gap:10px;flex-wrap:wrap}.nm-actions button{flex:1;min-width:130px;border-radius:12px;padding:12px;border:1px solid #58c8ec;background:#12334a;color:#e9faff;font-weight:800;cursor:pointer}.nm-actions button:disabled{opacity:.45;cursor:default}
+#neonMicOpen{margin-top:10px;border-color:rgba(100,220,255,.65)}
+@media(max-width:700px){#neonMicDialog{padding:20px 16px}.nm-actions{flex-direction:column}}
 </style>
 </head>
 <body>
@@ -419,6 +433,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
         <button class="ctl" id="btnStop">
           <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
           Стоп</button>
+        <button class="ctl" id="neonMicOpen" type="button">🎙 ДЕРЖИ НОТУ</button>
       </div>
       <div class="panel vol">
         <h3 style="font-size:15px">Громкость</h3>
@@ -1138,6 +1153,16 @@ $('nowSection').textContent = СЕКЦИИ[0].n.toUpperCase();
 })();
 </script>
 
+<dialog id="neonMicDialog" aria-labelledby="neonMicTitle">
+  <button class="nm-close" id="neonMicClose" type="button" aria-label="Закрыть игру">×</button>
+  <h2 id="neonMicTitle">ДЕРЖИ НОТУ</h2>
+  <p>Тяни любую ноту ровно и долго. Игла показывает устойчивость высоты. Микрофон включается только после твоего нажатия; запись голоса не сохраняется.</p>
+  <div class="nm-score"><span class="nm-note" id="neonMicNote">—</span><span class="nm-time" id="neonMicTime">0.0 с</span></div>
+  <div class="nm-track" role="meter" aria-label="Устойчивость ноты" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="neonMicMeter"><div id="neonMicNeedle"></div></div>
+  <div id="neonMicStatus" role="status" aria-live="polite">микрофон выключен</div>
+  <div class="nm-actions"><button id="neonMicStart" type="button">ВКЛЮЧИТЬ МИКРОФОН</button><button id="neonMicStop" type="button" disabled>ВЫКЛЮЧИТЬ</button></div>
+  <p id="neonMicRecord">Рекорд: —</p>
+</dialog>
 <!-- Совместимый доступ к полному функционалу v11.82; исходный неоновый экран остаётся основным. -->
 <section id="legacyBridge" role="dialog" aria-modal="true" aria-label="Полный функционал ЛАДОМ v11.82" aria-hidden="true">
   <div class="legacy-bar"><strong>ПОЛНЫЙ ЛАДОМ · функциональное наследие v11.82</strong><button class="legacy-close" id="legacyClose" type="button">← Вернуться в НЕОН</button></div>
