@@ -156,6 +156,10 @@
                     "cloud",
                     "UNKNOWN"
                   ]
+                },
+                "manifestDigest": {
+                  "type": "string",
+                  "pattern": "^(sha256:)?[0-9a-fA-F]{64}$"
                 }
               }
             }
