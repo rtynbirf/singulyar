@@ -69,6 +69,7 @@
           "requiresExplicitChoice",
           "senderId",
           "recipientId",
+          "counterpartyId",
           "purpose",
           "path",
           "edgeIds",
@@ -262,6 +263,10 @@
                 "type": "string"
               }
             }
+          },
+          "counterpartyId": {
+            "type": "string",
+            "minLength": 1
           }
         }
       }
