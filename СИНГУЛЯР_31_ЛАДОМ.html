@@ -303,6 +303,65 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
   .star,.mic-halo,.mic-btn.on{animation:none !important}
   *{transition:none !important}
 }
+
+/* ── МОСТ ПОЛНОГО ЛАДОМ v11.82: доступ к прежним модулям без потери неоновой сцены ── */
+.legacy-open{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 15px;border-radius:999px;border:1px solid rgba(246,195,76,.72);background:linear-gradient(110deg,rgba(246,195,76,.20),rgba(63,198,255,.16));color:#ffe7a4;font-size:12px;font-weight:800;letter-spacing:.55px;white-space:nowrap;box-shadow:0 0 16px rgba(246,195,76,.13);transition:.2s}
+.legacy-open:hover{border-color:#ffe08a;box-shadow:0 0 22px rgba(246,195,76,.32);transform:translateY(-1px)}
+.legacy-open:focus-visible,.legacy-close:focus-visible{outline:3px solid #9fdcff;outline-offset:3px}
+#legacyBridge{position:fixed;inset:0;z-index:10000;display:none;background:#04071a;color:#eaf3ff}
+#legacyBridge.open{display:flex;flex-direction:column}
+.legacy-bar{height:52px;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;background:linear-gradient(90deg,#10183a,#080c22);border-bottom:1px solid rgba(165,205,255,.25);font:600 13px/1.2 system-ui,sans-serif}
+.legacy-bar strong{color:#ffe08a;letter-spacing:.4px}
+.legacy-close{border:1px solid rgba(165,205,255,.35);border-radius:999px;padding:8px 14px;background:rgba(255,255,255,.08);color:#fff;font:700 12px system-ui,sans-serif;cursor:pointer}
+#legacyFrame{display:block;width:100%;height:calc(100% - 52px);border:0;background:#04071a}
+@media(max-width:700px){.legacy-bar{height:48px;min-height:48px;padding:0 10px;font-size:11px}#legacyFrame{height:calc(100% - 48px)}.legacy-open{font-size:10px;padding:0 9px;min-height:34px}}
+@media(prefers-reduced-motion:reduce){.legacy-open{transition:none}}
+/* Нативный перенос игры ДЕРЖИ НОТУ в неоновую оболочку */
+#neonMicDialog{width:min(520px,calc(100vw - 28px));max-width:520px;border:1px solid rgba(89,213,255,.55);border-radius:22px;padding:24px;color:#edf8ff;background:linear-gradient(145deg,#101936,#080d20);box-shadow:0 0 55px rgba(34,190,255,.22),0 25px 90px #000b}
+#neonMicDialog::backdrop{background:rgba(1,4,15,.82);backdrop-filter:blur(8px)}
+#neonMicDialog h2{margin:0 36px 8px 0;color:#83e5ff;font-size:20px;letter-spacing:1.2px}
+#neonMicDialog p{color:#aabbd2;font-size:13px;line-height:1.55}
+#neonMicDialog .nm-close{position:absolute;right:14px;top:12px;border:0;background:transparent;color:#d9efff;font-size:24px;cursor:pointer}
+.nm-score{display:flex;justify-content:space-between;align-items:center;margin:22px 0 12px;font-variant-numeric:tabular-nums}
+.nm-note{font-size:clamp(24px,6vw,36px);font-weight:800;color:#ffe08a}.nm-time{font-size:20px;color:#8ce8ff}
+.nm-track{height:18px;border-radius:20px;background:#1a2945;overflow:hidden;border:1px solid #38516e}
+#neonMicNeedle{height:100%;width:0;border-radius:20px;background:linear-gradient(90deg,#ff647d,#ffe08a,#6bf0c1);transition:width .08s linear}
+#neonMicStatus{min-height:42px;padding:12px 0;color:#c6d6e8;font-size:13px}
+.nm-actions{display:flex;gap:10px;flex-wrap:wrap}.nm-actions button{flex:1;min-width:130px;border-radius:12px;padding:12px;border:1px solid #58c8ec;background:#12334a;color:#e9faff;font-weight:800;cursor:pointer}.nm-actions button:disabled{opacity:.45;cursor:default}
+#neonMicOpen{margin-top:10px;border-color:rgba(100,220,255,.65)}
+@media(max-width:700px){#neonMicDialog{padding:20px 16px}.nm-actions{flex-direction:column}}
+/* Нативные средства доступности из функционального наследия v11.82 */
+body.neon-access-high{filter:contrast(1.22)}body.neon-access-high .panel,body.neon-access-high .screen{border-color:#fff!important}
+body.neon-access-large button,body.neon-access-large input{font-size:1.16em!important;min-height:44px}
+#neonAccessPanel{margin-top:12px;padding:14px;border:1px solid rgba(104,211,255,.25);border-radius:16px;background:rgba(7,15,37,.78)}
+#neonAccessPanel h3{margin:0 0 10px;color:#8ce8ff;font-size:13px;letter-spacing:1px}
+.na-row{display:flex;gap:8px;flex-wrap:wrap;margin:7px 0}
+.na-row button{flex:1;min-width:125px;padding:9px 10px;border:1px solid rgba(125,194,225,.35);border-radius:10px;background:#111d38;color:#e8f7ff;font-size:11px;font-weight:700;cursor:pointer}
+.na-row button[aria-pressed=true]{border-color:#70e7c2;background:#123d3b;color:#b9ffe8}
+#neonAccessStatus{min-height:28px;color:#aabbd2;font-size:11px;line-height:1.4}
+</style>
+<style>
+/* Дополнительная навигация к новым нативным модулям */
+.nav{flex-wrap:wrap;row-gap:6px}
+.nav .nav-extra{font-size:10px;letter-spacing:.045em;border-color:rgba(99,213,255,.28);color:#bceeff}
+.nav .nav-extra:hover,.nav .nav-extra:focus-visible{border-color:#72eaff;color:#fff;box-shadow:0 0 14px rgba(67,211,255,.2)}
+@media(max-width:760px){.nav{overflow-x:auto;flex-wrap:nowrap;max-width:100%;padding-bottom:5px}.nav .nav-extra{white-space:nowrap;flex:0 0 auto}}
+</style>
+<style>
+/* Полная карта навигации наследия ЛАДОМ ·31 */
+#neonFullNav{position:fixed;inset:0;z-index:10020;display:none;background:rgba(0,0,0,.72);backdrop-filter:blur(10px);padding:clamp(10px,3vw,28px);overflow:auto}
+#neonFullNav.open{display:block}
+#neonFullNav .nfn-shell{max-width:980px;margin:0 auto;border:1px solid rgba(176,141,87,.55);border-radius:20px;background:linear-gradient(145deg,#141414,#070707);box-shadow:0 20px 90px #000;padding:clamp(16px,3vw,28px);color:#eee}
+#neonFullNav .nfn-head{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;background:#101010ed;padding:4px 0 14px;z-index:1}
+#neonFullNav h2{margin:0;color:#f1e3ac;font-size:clamp(18px,3vw,26px);letter-spacing:.08em}
+#neonFullNav h3{margin:20px 0 9px;color:#b08d57;font-size:12px;letter-spacing:.14em}
+#neonFullNav .nfn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
+#neonFullNav a,#neonFullNav button{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;border:1px solid #ffffff20;border-radius:11px;background:#ffffff08;color:#eee;text-decoration:none;font:600 12px inherit;text-align:left}
+#neonFullNav a:hover,#neonFullNav a:focus-visible,#neonFullNav button:hover{border-color:#b08d57;background:#b08d5718;outline:none}
+#neonFullNav .nfn-close{background:#241c12;border-color:#987b4f;cursor:pointer}
+#neonFullNav .nfn-note{color:#999;font-size:11px;line-height:1.5;margin:12px 0}
+#neonFullNav .nfn-local{border-style:dashed}
+@media(max-width:600px){#neonFullNav{padding:8px}#neonFullNav .nfn-shell{padding:13px;border-radius:14px}}
 </style>
 </head>
 <body>
@@ -342,8 +401,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
         <button class="nav-btn" data-nav="help">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.6 2.6 0 1 1 3.7 2.4c-.9.5-1.3 1-1.3 2"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>
           ПОМОЩЬ</button>
+        <button class="nav-btn nav-extra" type="button" data-neon-jump="controls">УПРАВЛЕНИЕ</button>
+        <button class="nav-btn nav-extra" type="button" data-neon-jump="sync">СИНХРОН</button>
+        <button class="nav-btn nav-extra" type="button" data-neon-jump="tones">ФАБРИКА ТОНОВ</button>
+        <button class="nav-btn nav-extra" type="button" data-neon-jump="legacy">ВСЕ ФУНКЦИИ</button>
+        <button class="nav-btn nav-extra" type="button" id="neonFullNavOpen">КАРТА ЛАДОМ</button>
       </nav>
       <div class="topright">
+        <button class="legacy-open" id="legacyOpen" type="button" aria-haspopup="dialog" aria-controls="legacyBridge" title="Открыть все прежние функции ЛАДОМ">ПОЛНЫЙ ЛАДОМ</button>
         <div class="slogan">«Просто люби» · RUVSON</div>
         <button class="avatar" id="avatarBtn" aria-label="Зал дома">
           <svg viewBox="0 0 24 24"><path d="M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7-1a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8zM2 18.2c0-2.8 3-4.7 6.5-4.7s6.5 1.9 6.5 4.7v1.3H2v-1.3zm14.8.6c.4-2 1.8-3.4 4-3.4 1.9 0 3.2 1.2 3.2 2.8v1.1h-6.7l-.5-.5z"/></svg>
@@ -405,6 +470,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
         <button class="ctl" id="btnStop">
           <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
           Стоп</button>
+        <button class="ctl" id="neonMicOpen" type="button">🎙 ДЕРЖИ НОТУ</button>
+        <section id="neonAccessPanel" aria-label="Доступность и управление">
+          <h3>ДЛЯ КАЖДОГО</h3>
+          <div class="na-row"><button type="button" id="neonVoiceToggle" aria-pressed="false">ГОЛОСОВЫЕ КОМАНДЫ</button><button type="button" id="neonSpeakToggle" aria-pressed="false">ОЗВУЧИВАТЬ СТРОКУ</button></div>
+          <div class="na-row"><button type="button" id="neonContrastToggle" aria-pressed="false">ВЫСОКИЙ КОНТРАСТ</button><button type="button" id="neonLargeToggle" aria-pressed="false">КРУПНЫЕ КНОПКИ</button><button type="button" id="neonVibeToggle" aria-pressed="false">ВИБРООТКЛИК</button></div>
+          <div id="neonAccessStatus" role="status" aria-live="polite">Голосовые функции включаются только по твоему нажатию.</div>
+        </section>
+        <button class="ctl" id="neonLrcOpen" type="button">♫ РЕДАКТОР СИНХРОНА</button>
       </div>
       <div class="panel vol">
         <h3 style="font-size:15px">Громкость</h3>
@@ -1121,6 +1194,340 @@ window.addEventListener('resize', вписать);
 /* ── старт ────────────────────────────────────────────────────────── */
 кнопкаПлей();
 $('nowSection').textContent = СЕКЦИИ[0].n.toUpperCase();
+})();
+</script>
+
+<dialog id="neonMicDialog" aria-labelledby="neonMicTitle">
+  <button class="nm-close" id="neonMicClose" type="button" aria-label="Закрыть игру">×</button>
+  <h2 id="neonMicTitle">ДЕРЖИ НОТУ</h2>
+  <p>Тяни любую ноту ровно и долго. Игла показывает устойчивость высоты. Микрофон включается только после твоего нажатия; запись голоса не сохраняется.</p>
+  <div class="nm-score"><span class="nm-note" id="neonMicNote">—</span><span class="nm-time" id="neonMicTime">0.0 с</span></div>
+  <div class="nm-track" role="meter" aria-label="Устойчивость ноты" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="neonMicMeter"><div id="neonMicNeedle"></div></div>
+  <div id="neonMicStatus" role="status" aria-live="polite">микрофон выключен</div>
+  <div class="nm-actions"><button id="neonMicStart" type="button">ВКЛЮЧИТЬ МИКРОФОН</button><button id="neonMicStop" type="button" disabled>ВЫКЛЮЧИТЬ</button></div>
+  <p id="neonMicRecord">Рекорд: —</p>
+</dialog>
+<style>
+#neonLrcDialog{width:min(920px,94vw);max-height:88vh;overflow:auto;margin:auto;padding:22px;border:1px solid rgba(95,205,255,.55);border-radius:20px;background:linear-gradient(145deg,#101b42,#070d25);color:#eaf3ff;box-shadow:0 0 42px #248bca66}
+#neonLrcDialog::backdrop{background:#020617d9;backdrop-filter:blur(7px)}
+#neonLrcDialog h2{color:#9fe5ff;margin:0 0 8px;font-size:21px}
+#neonLrcDialog p{color:#b9cce9;margin:6px 0 14px}
+.nlr-tools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.nlr-tools button,.nlr-tools label{border:1px solid #4779a8;border-radius:10px;padding:9px 12px;background:#142b52;color:#eaf6ff;cursor:pointer}
+.nlr-tools button:disabled{opacity:.45;cursor:not-allowed}
+.nlr-tools input[type=file]{display:none}
+#nlrRows{display:grid;gap:7px;margin:12px 0}
+.nlr-row{display:grid;grid-template-columns:104px minmax(0,1fr) 38px;gap:8px;align-items:center}
+.nlr-row input{min-width:0;width:100%;padding:9px;border-radius:8px;border:1px solid #39577e;background:#08142c;color:white}
+.nlr-row .nlr-time{text-align:center;font-variant-numeric:tabular-nums}
+.nlr-row button{border:1px solid #754d70;border-radius:8px;padding:8px;background:#351d3d;color:#fff}
+#nlrStatus{min-height:1.4em;color:#9fe5bd}
+@media(max-width:600px){.nlr-row{grid-template-columns:86px minmax(0,1fr) 34px}}
+</style>
+<dialog id="neonLrcDialog" aria-labelledby="nlrTitle">
+  <h2 id="nlrTitle">ПУЛЬС-СИНХРОН · редактор LRC</h2>
+  <p>Импортируй .lrc, поправь время и слова, сдвинь всю песню, сохрани черновик на этом устройстве или экспортируй файл. Исходная песня не изменяется.</p>
+  <div class="nlr-tools">
+    <label for="nlrFile">ИМПОРТ LRC</label><input id="nlrFile" type="file" accept=".lrc,.txt,text/plain">
+    <button id="nlrAdd" type="button">+ СТРОКА</button>
+    <button id="nlrShiftBack" type="button">−0,1 с</button><button id="nlrShiftForward" type="button">+0,1 с</button>
+    <button id="nlrSort" type="button">СОРТИРОВАТЬ</button>
+    <button id="nlrSave" type="button">СОХРАНИТЬ ЧЕРНОВИК</button>
+    <button id="nlrRestore" type="button">ВОССТАНОВИТЬ</button>
+    <button id="nlrExport" type="button">ЭКСПОРТ LRC</button>
+    <button id="nlrClose" type="button">ЗАКРЫТЬ</button>
+  </div>
+  <div id="nlrRows" aria-label="Строки синхронизации"></div>
+  <div id="nlrStatus" role="status" aria-live="polite">Открой LRC-файл или добавь первую строку.</div>
+</dialog>
+<script>
+/* Нативный редактор базового формата LRC: локальная обработка, без сервера и изменения фонда. */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id), dlg=$('neonLrcDialog'), rows=$('nlrRows'), status=$('nlrStatus');
+if(!dlg||!rows)return;
+const KEY='ladom.neon.lrc.draft.v1'; let meta=[], cues=[];
+const say=t=>status.textContent=t;
+const parseTime=s=>{const m=s.match(/^(\d+):([0-5]\d)(?:\.(\d{1,3}))?$/);if(!m)return null;return (+m[1]*60 + +m[2] + (m[3]?+(m[3].padEnd(3,'0'))/1000:0));};
+const stamp=t=>{t=Math.max(0,Number(t)||0);const mm=Math.floor(t/60),ss=t-mm*60;return '['+String(mm).padStart(2,'0')+':'+ss.toFixed(2).padStart(5,'0')+']';};
+function parseLrc(src){
+ const out=[], head=[]; let bad=0;
+ src.replace(/^\uFEFF/,'').split(/\r?\n/).forEach(line=>{
+  const ts=[...line.matchAll(/\[(\d{1,3}:\d{2}(?:\.\d{1,3})?)\]/g)];
+  if(!ts.length){if(/^\[[a-z]+:/i.test(line.trim()))head.push(line);return;}
+  const text=line.slice(ts[ts.length-1].index+ts[ts.length-1][0].length);
+  ts.forEach(m=>{const time=parseTime(m[1]);if(time===null)bad++;else out.push({time,text});});
+ });
+ return {meta:head,cues:out,bad};
+}
+function render(){
+ rows.replaceChildren();
+ cues.forEach((cue,i)=>{
+  const row=document.createElement('div');row.className='nlr-row';row.dataset.index=String(i);
+  const time=document.createElement('input');time.className='nlr-time';time.setAttribute('aria-label','Время строки '+(i+1));time.value=stamp(cue.time).slice(1,-1);
+  const text=document.createElement('input');text.className='nlr-text';text.setAttribute('aria-label','Текст строки '+(i+1));text.value=cue.text;
+  const del=document.createElement('button');del.type='button';del.textContent='×';del.setAttribute('aria-label','Удалить строку '+(i+1));
+  time.addEventListener('change',()=>{const v=parseTime(time.value);if(v===null){time.value=stamp(cue.time).slice(1,-1);say('Время нужно в формате мм:сс.сс');return;}cue.time=v;});
+  text.addEventListener('input',()=>{cue.text=text.value;});
+  del.addEventListener('click',()=>{cues.splice(i,1);render();say('Строка удалена.');});
+  row.append(time,text,del);rows.append(row);
+ });
+ say('Строк: '+cues.length+'. Изменения пока только в редакторе.');
+}
+function importText(src){
+ const p=parseLrc(src);meta=p.meta;cues=p.cues.sort((a,b)=>a.time-b.time);render();
+ say('Импортировано строк: '+cues.length+(p.bad?'; пропущено времён: '+p.bad:'')+'.');
+}
+$('neonLrcOpen').addEventListener('click',()=>{dlg.showModal();});
+$('nlrClose').addEventListener('click',()=>dlg.close());
+dlg.addEventListener('cancel',()=>{});
+$('nlrFile').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;try{importText(await file.text())}catch(err){say('Не удалось прочитать файл.');}e.target.value='';});
+$('nlrAdd').addEventListener('click',()=>{cues.push({time:cues.length?cues[cues.length-1].time+3:0,text:''});render();const last=rows.lastElementChild;if(last)last.querySelector('.nlr-text').focus();});
+function shift(delta){cues.forEach(c=>c.time=Math.max(0,c.time+delta));render();say('Сдвиг применён ко всем строкам: '+(delta>0?'+':'')+delta.toFixed(1)+' с.');}
+$('nlrShiftBack').addEventListener('click',()=>shift(-.1));
+$('nlrShiftForward').addEventListener('click',()=>shift(.1));
+$('nlrSort').addEventListener('click',()=>{cues.sort((a,b)=>a.time-b.time);render();say('Строки отсортированы по времени.');});
+$('nlrSave').addEventListener('click',()=>{try{localStorage.setItem(KEY,JSON.stringify({meta,cues}));say('Черновик сохранён локально на этом устройстве.');}catch(e){say('Хранилище недоступно или переполнено. Экспортируй LRC.');}});
+$('nlrRestore').addEventListener('click',()=>{try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(!d||!Array.isArray(d.cues))throw 0;meta=Array.isArray(d.meta)?d.meta:[];cues=d.cues.filter(c=>c&&Number.isFinite(c.time)&&typeof c.text==='string');render();say('Локальный черновик восстановлен: '+cues.length+' строк.');}catch(e){say('Сохранённый черновик не найден или повреждён.');}});
+$('nlrExport').addEventListener('click',()=>{const body=[...meta,...cues.slice().sort((a,b)=>a.time-b.time).map(c=>stamp(c.time)+c.text)].join('\n')+'\n';const url=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='ladom-sinhro.lrc';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);say('LRC экспортирован.');});
+})();
+</script>
+<!-- Совместимый доступ к полному функционалу v11.82; исходный неоновый экран остаётся основным. -->
+<section id="legacyBridge" role="dialog" aria-modal="true" aria-label="Полный функционал ЛАДОМ v11.82" aria-hidden="true">
+  <div class="legacy-bar"><strong>ПОЛНЫЙ ЛАДОМ · функциональное наследие v11.82</strong><button class="legacy-close" id="legacyClose" type="button">← Вернуться в НЕОН</button></div>
+  <iframe id="legacyFrame" title="Полная версия ЛАДОМ v11.82" data-src="./СИНГУЛЯР_31_ЛАДОМ_такт_v11.82.html" allow="autoplay; microphone; camera; fullscreen; clipboard-read; clipboard-write" referrerpolicy="same-origin"></iframe>
+</section>
+<script>
+(function(){
+  'use strict';
+  var open=document.getElementById('legacyOpen');
+  var close=document.getElementById('legacyClose');
+  var panel=document.getElementById('legacyBridge');
+  var frame=document.getElementById('legacyFrame');
+  if(!open||!close||!panel||!frame)return;
+  function show(){
+    var stop=document.getElementById('btnStop');
+    if(stop)stop.click();
+    if(!frame.getAttribute('src'))frame.setAttribute('src',frame.getAttribute('data-src'));
+    panel.classList.add('open');panel.setAttribute('aria-hidden','false');
+    close.focus();
+  }
+  function hide(){
+    panel.classList.remove('open');panel.setAttribute('aria-hidden','true');
+    frame.setAttribute('src','about:blank');
+    open.focus();
+  }
+  open.addEventListener('click',show);
+  close.addEventListener('click',hide);
+  panel.addEventListener('keydown',function(e){if(e.key==='Escape'){e.preventDefault();hide();}});
+})();
+</script>
+<script>
+/* Нативная реализация «ДЕРЖИ НОТУ» — без зависимости от старого DOM. */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const dlg=$('neonMicDialog'),open=$('neonMicOpen'),close=$('neonMicClose'),start=$('neonMicStart'),stop=$('neonMicStop');
+const note=$('neonMicNote'),time=$('neonMicTime'),needle=$('neonMicNeedle'),status=$('neonMicStatus'),meter=$('neonMicMeter'),record=$('neonMicRecord');
+if(!dlg||!open||!start||!stop)return;
+const names=['до','до♯','ре','ре♯','ми','фа','фа♯','соль','соль♯','ля','ля♯','си'];
+let stream=null,ctx=null,analyser=null,buffer=null,raf=0,score=0,last=0,reference=0,active=false;
+function best(){try{return Number(localStorage.getItem('ladom.neon.micBest')||0)||0}catch(e){return 0}}
+function showBest(){const b=best();record.textContent='Рекорд: '+(b?b.toFixed(1)+' с':'—')}
+function say(s){status.textContent=s}
+function detect(a,sr){let sum=0,peak=0;for(let i=0;i<a.length;i++){const v=a[i];sum+=v*v;peak=Math.max(peak,Math.abs(v))}const rms=Math.sqrt(sum/a.length);if(rms<.012)return {f:0,rms,peak};let lagBest=-1,cBest=0,prev=1;const min=Math.floor(sr/900),max=Math.min(Math.floor(sr/70),a.length/2);for(let lag=min;lag<=max;lag++){let corr=0;for(let i=0;i<a.length-lag;i+=2)corr+=a[i]*a[i+lag];corr/=a.length-lag;if(corr>cBest&&corr>prev*1.015){cBest=corr;lagBest=lag}prev=corr}return {f:lagBest>0&&cBest>.0009?sr/lagBest:0,rms,peak}}
+function frame(){if(!active||!analyser)return;raf=requestAnimationFrame(frame);analyser.getFloatTimeDomainData(buffer);const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;const d=detect(buffer,ctx.sampleRate);if(d.peak>.985){say('Перегруз: отодвинься от микрофона');needle.style.width='0%';return}if(d.f>0){const midi=Math.round(69+12*Math.log2(d.f/440)),cents=1200*Math.log2(d.f/(440*Math.pow(2,(midi-69)/12)));note.textContent=names[(midi%12+12)%12]+' · '+(Math.floor(midi/12)-1)+' окт';if(!reference)reference=d.f;const delta=1200*Math.log2(d.f/reference);if(Math.abs(delta)<60)reference=reference*.97+d.f*.03;const stable=Math.abs(cents)<35&&Math.abs(delta)<45&&d.rms>.02;const pct=Math.max(0,Math.min(100,100-Math.abs(delta)/50*100));needle.style.width=pct+'%';meter.setAttribute('aria-valuenow',String(Math.round(pct)));if(stable){score+=dt;time.textContent=score.toFixed(1)+' с';say('Отлично! Держи высоту ровно.')}else say('Пой ровнее — удерживай одну высоту.')}else{note.textContent=d.rms>.004?'…':'—';needle.style.width='0%';meter.setAttribute('aria-valuenow','0')}}
+async function release(){active=false;if(raf)cancelAnimationFrame(raf);raf=0;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}if(ctx){try{await ctx.close()}catch(e){}ctx=null}analyser=null;buffer=null;start.disabled=false;stop.disabled=true}
+async function end(){await release();const b=best();if(score>b){try{localStorage.setItem('ladom.neon.micBest',String(score))}catch(e){}}showBest();say('Микрофон выключен. Твой результат: '+score.toFixed(1)+' с.')}
+async function begin(){if(active)return;if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('Этот браузер не предоставляет доступ к микрофону.');return}start.disabled=true;say('Запрашиваю разрешение на микрофон…');try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('AudioContext недоступен');ctx=new AC();await ctx.resume();analyser=ctx.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0;ctx.createMediaStreamSource(stream).connect(analyser);buffer=new Float32Array(analyser.fftSize);active=true;score=0;reference=0;last=performance.now();time.textContent='0.0 с';start.disabled=true;stop.disabled=false;say('Слушаю. Начинай тянуть любую ноту.');frame()}catch(e){say('Не удалось включить микрофон: '+(e&&e.message?e.message:'доступ отклонён'));await release()}}
+open.addEventListener('click',()=>{showBest();if(typeof dlg.showModal==='function')dlg.showModal();else dlg.setAttribute('open','')});
+close.addEventListener('click',()=>{end();dlg.close()});start.addEventListener('click',begin);stop.addEventListener('click',end);
+dlg.addEventListener('cancel',e=>{e.preventDefault();end();dlg.close()});dlg.addEventListener('close',end);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)end()});window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});showBest();
+})();
+</script>
+<script>
+/* Доступность и голосовое управление: локальные Web APIs, включение только по согласию. */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const status=$('neonAccessStatus');if(!status)return;
+const say=s=>status.textContent=s;
+const PREF_KEY='ladom.neon.access.v1';
+let prefs={contrast:false,large:false,speak:false,vibe:false};
+try{const saved=JSON.parse(localStorage.getItem(PREF_KEY)||'{}');if(saved&&typeof saved==='object')prefs=Object.assign(prefs,saved)}catch(e){}
+function savePrefs(){try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs))}catch(e){}}
+function toggle(id,fn,key){const b=$(id);if(!b)return;const initial=!!prefs[key];b.setAttribute('aria-pressed',String(initial));fn(initial);b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));if(key){prefs[key]=on;savePrefs()}fn(on)})}
+toggle('neonContrastToggle',on=>document.body.classList.toggle('neon-access-high',on),'contrast');
+toggle('neonLargeToggle',on=>document.body.classList.toggle('neon-access-large',on),'large');
+let speak=false,lastText='';
+toggle('neonSpeakToggle',on=>{speak=on;if(!on&&window.speechSynthesis)window.speechSynthesis.cancel();say(on?'Озвучивание строк включено.':'Озвучивание строк выключено.');if(on)readLine()},'speak');
+function readLine(){if(!speak||!window.speechSynthesis)return;const el=$('lyrics');const txt=el?el.innerText.trim():'';if(!txt||txt===lastText)return;lastText=txt;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='ru-RU';u.rate=1;window.speechSynthesis.speak(u)}
+const lyrics=$('lyrics');if(lyrics&&window.MutationObserver){const mo=new MutationObserver(()=>readLine());mo.observe(lyrics,{subtree:true,childList:true,characterData:true})}
+let recognition=null,voiceOn=false;
+function voiceStart(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){say('Распознавание речи в этом браузере недоступно.');$('neonVoiceToggle').setAttribute('aria-pressed','false');return}if(recognition)return;recognition=new R();recognition.lang='ru-RU';recognition.continuous=true;recognition.interimResults=false;recognition.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.toLowerCase();say('Команда: '+t);if(/пауза|останови|стоп/.test(t)){$('btnPlay')?.click()}else if(/запусти|играй|плей|продолжай/.test(t)){$('btnPlay')?.click()}else if(/сначала|с начала|заново/.test(t)){$('btnRestart')?.click()}else if(/хлопок|хлопни/.test(t)){$('btnClap')?.click()}else if(/дальше|следующ/.test(t)){const b=document.querySelector('[data-next],#btnNext');if(b)b.click();else say('Команда «дальше» пока недоступна в этой сцене.')}};recognition.onerror=e=>say('Голосовое управление: '+e.error);recognition.onend=()=>{recognition=null;if(voiceOn){setTimeout(()=>{if(voiceOn)voiceStart()},350)}};try{recognition.start();say('Слушаю команды: «запусти», «пауза», «с начала», «хлопок».')}catch(e){recognition=null;say('Не удалось запустить распознавание речи.')}}
+function voiceStop(){voiceOn=false;if(recognition){const r=recognition;recognition=null;r.onend=null;try{r.stop()}catch(e){}}say('Голосовые команды выключены.')}
+toggle('neonVoiceToggle',on=>{voiceOn=on;if(on)voiceStart();else voiceStop()});
+let vibe=false;toggle('neonVibeToggle',on=>{vibe=on;say(on?'Виброотклик включён.':'Виброотклик выключен.');if(on&&navigator.vibrate)navigator.vibrate(25)},'vibe');
+['btnClap','btnPlay','btnRestart'].forEach(id=>{const b=$(id);if(b)b.addEventListener('click',()=>{if(vibe&&navigator.vibrate)navigator.vibrate(id==='btnClap'?[35,30,35]:20)})});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recognition){voiceOn=false;voiceStop()}if(window.speechSynthesis)window.speechSynthesis.cancel()}});
+})();
+</script>
+
+<style>
+#neonToneLab{margin:24px auto;padding:22px;max-width:980px;border:1px solid rgba(81,226,255,.35);border-radius:22px;background:linear-gradient(145deg,rgba(8,20,39,.96),rgba(22,12,43,.94));color:#effaff;box-shadow:0 0 32px rgba(0,210,255,.09);font-family:inherit}
+#neonToneLab h2{margin:0 0 8px;color:#75efff;letter-spacing:.08em}
+#neonToneLab .tone-sub{opacity:.78;margin:0 0 18px}
+#neonToneLab .tone-controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0}
+#neonToneLab label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#neonToneLab select,#neonToneLab button{background:#101d35;color:#effaff;border:1px solid #347e9c;border-radius:12px;padding:10px 13px;font:inherit}
+#neonToneLab button{cursor:pointer}
+#neonToneLab button:focus-visible,#neonToneLab select:focus-visible,#neonToneLab input:focus-visible{outline:3px solid #ffca70;outline-offset:3px}
+#neonToneLab .tone-keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
+#neonToneLab .tone-key{min-height:64px;font-weight:700;font-size:1.04rem}
+#neonToneLab .tone-key small{display:block;font-size:.72rem;opacity:.7;font-weight:400}
+#neonToneLab .tone-key:active,#neonToneLab .tone-key[aria-pressed=true]{background:#15516a;box-shadow:inset 0 0 0 1px #6cecff,0 0 18px rgba(65,220,255,.25)}
+#neonToneLab .tone-status{min-height:1.5em;color:#9fefff;margin-top:12px}
+#neonToneLab input[type=range]{accent-color:#69eaff}
+@media(max-width:560px){#neonToneLab{margin:16px 10px;padding:16px}#neonToneLab .tone-keys{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<section id="neonToneLab" aria-labelledby="neonToneTitle">
+  <h2 id="neonToneTitle">ФАБРИКА ТОНОВ</h2>
+  <p class="tone-sub">Живой звуковой инструмент: 12 нот, четыре формы волны, семь октав и метроном.</p>
+  <div class="tone-controls">
+    <label>Октава <select id="neonToneOctave" aria-label="Октава"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option></select></label>
+    <label>Волна <select id="neonToneWave" aria-label="Форма волны"><option value="sine">Синус</option><option value="triangle" selected>Треугольник</option><option value="sawtooth">Пила</option><option value="square">Меандр</option></select></label>
+    <label>Громкость <input id="neonToneVolume" type="range" min="0" max="100" value="28" aria-label="Громкость"></label>
+  </div>
+  <div class="tone-keys" id="neonToneKeys">
+    <button class="tone-key" type="button" data-note="0">До<small>C</small></button>
+    <button class="tone-key" type="button" data-note="1">До♯<small>C♯</small></button>
+    <button class="tone-key" type="button" data-note="2">Ре<small>D</small></button>
+    <button class="tone-key" type="button" data-note="3">Ре♯<small>D♯</small></button>
+    <button class="tone-key" type="button" data-note="4">Ми<small>E</small></button>
+    <button class="tone-key" type="button" data-note="5">Фа<small>F</small></button>
+    <button class="tone-key" type="button" data-note="6">Фа♯<small>F♯</small></button>
+    <button class="tone-key" type="button" data-note="7">Соль<small>G</small></button>
+    <button class="tone-key" type="button" data-note="8">Соль♯<small>G♯</small></button>
+    <button class="tone-key" type="button" data-note="9">Ля<small>A</small></button>
+    <button class="tone-key" type="button" data-note="10">Ля♯<small>A♯</small></button>
+    <button class="tone-key" type="button" data-note="11">Си<small>B</small></button>
+  </div>
+  <div class="tone-controls">
+    <label>Темп <strong id="neonToneBpmValue">100 BPM</strong><input id="neonToneBpm" type="range" min="40" max="240" step="1" value="100"></label>
+    <button id="neonToneMetro" type="button" aria-pressed="false">▶ Метроном</button>
+    <button id="neonToneStop" type="button">■ Стоп</button>
+  </div>
+  <p class="tone-status" id="neonToneStatus" role="status" aria-live="polite">Звук включается только после нажатия на ноту или метроном.</p>
+</section>
+<script>
+(function(){
+'use strict';
+const root=document.getElementById('neonToneLab');if(!root)return;
+const $=id=>document.getElementById(id);
+const octave=$('neonToneOctave'),wave=$('neonToneWave'),volume=$('neonToneVolume');
+const bpm=$('neonToneBpm'),bpmValue=$('neonToneBpmValue'),metro=$('neonToneMetro');
+const status=$('neonToneStatus'),keys=[...root.querySelectorAll('[data-note]')];
+let ctx=null,active=[],timer=0,beat=0,metroOn=false;
+const names=['До','До-диез','Ре','Ре-диез','Ми','Фа','Фа-диез','Соль','Соль-диез','Ля','Ля-диез','Си'];
+function audio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('Web Audio API недоступен');if(!ctx)ctx=new AC();if(ctx.state==='suspended')return ctx.resume().then(()=>ctx);return Promise.resolve(ctx)}
+function frequency(n){const midi=(Number(octave.value)+1)*12+Number(n);return 440*Math.pow(2,(midi-69)/12)}
+function stopVoices(){active.forEach(o=>{try{o.stop()}catch(e){}});active=[]}
+async function note(n,duration,accent){
+ try{const a=await audio(),osc=a.createOscillator(),gain=a.createGain(),now=a.currentTime;
+ osc.type=wave.value;osc.frequency.setValueAtTime(frequency(n),now);
+ const peak=Number(volume.value)/100*.18*(accent?1.8:1);
+ gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),now+.012);
+ gain.gain.exponentialRampToValueAtTime(.0001,now+(duration||.42));
+ osc.connect(gain);gain.connect(a.destination);osc.start(now);osc.stop(now+(duration||.42)+.03);
+ active.push(osc);osc.onended=()=>{active=active.filter(x=>x!==osc)};
+ status.textContent=names[n]+' · '+frequency(n).toFixed(1)+' Гц · октава '+octave.value;
+ }catch(e){status.textContent='Не удалось создать звук: '+e.message}
+}
+keys.forEach(b=>b.addEventListener('click',()=>note(Number(b.dataset.note))));
+bpm.addEventListener('input',()=>{bpmValue.textContent=bpm.value+' BPM';if(metroOn)restartMetro()});
+function schedule(){if(!metroOn)return;const n=beat++%4;note(n===0?9:0,n===0?.12:.07,n===0);timer=setTimeout(schedule,60000/Number(bpm.value))}
+function restartMetro(){clearTimeout(timer);beat=0;schedule()}
+metro.addEventListener('click',()=>{metroOn=!metroOn;metro.setAttribute('aria-pressed',String(metroOn));metro.textContent=metroOn?'Ⅱ Метроном':'▶ Метроном';if(metroOn){audio().then(()=>restartMetro()).catch(e=>{status.textContent=e.message;metroOn=false;metro.setAttribute('aria-pressed','false')})}else{clearTimeout(timer);timer=0}});
+$('neonToneStop').addEventListener('click',()=>{metroOn=false;clearTimeout(timer);timer=0;metro.setAttribute('aria-pressed','false');metro.textContent='▶ Метроном';stopVoices();status.textContent='Звук остановлен.'});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){metroOn=false;clearTimeout(timer);timer=0;metro.setAttribute('aria-pressed','false');metro.textContent='▶ Метроном';stopVoices();if(ctx&&ctx.state==='running')ctx.suspend()}});
+})();
+</script>
+
+<script>
+/* Навигационные быстрые переходы к нативным модулям неона. */
+(function(){
+const $=id=>document.getElementById(id);
+document.querySelectorAll('[data-neon-jump]').forEach(btn=>btn.addEventListener('click',()=>{
+const key=btn.getAttribute('data-neon-jump');
+if(key==='sync'){$('neonLrcOpen')?.click();return}
+if(key==='legacy'){$('legacyOpen')?.click();return}
+const target=key==='controls'?'panelModes':key==='tones'?'neonToneLab':null;
+if(target){const el=$(target);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.setAttribute('tabindex','-1');el.focus({preventScroll:true})}}
+}));
+})();
+</script>
+<aside id="neonFullNav" aria-hidden="true" aria-label="Полная навигация ЛАДОМ">
+<div class="nfn-shell" role="dialog" aria-modal="true" aria-labelledby="nfnTitle">
+<div class="nfn-head"><h2 id="nfnTitle">КАРТА ЛАДОМ · ВСЕ РАЗДЕЛЫ</h2><button class="nfn-close" type="button" id="neonFullNavClose">ЗАКРЫТЬ ✕</button></div>
+<p class="nfn-note">Единая карта разделов проекта. Ссылки открывают соответствующие страницы репозитория; локальные переходы ведут к панелям текущей неоновой сцены.</p>
+<h3>ТЕКУЩАЯ НЕОНОВАЯ СЦЕНА</h3><div class="nfn-grid">
+<a class="nfn-local" href="#panelModes" data-nfn-local="panelModes">Пульт и управление</a>
+<a class="nfn-local" href="#neonLrcOpen" data-nfn-local="neonLrcOpen">Пульс-синхрон · редактор LRC</a>
+<a class="nfn-local" href="#neonToneLab" data-nfn-local="neonToneLab">Фабрика тонов</a>
+<a class="nfn-local" href="#neonAccessPanel" data-nfn-local="neonAccessPanel">Доступность и голос</a>
+<a class="nfn-local" href="#neonMicOpen" data-nfn-local="neonMicOpen">Игра «Держи ноту»</a>
+<a class="nfn-local" href="#legacyOpen" data-nfn-local="legacyOpen">Полный прежний ЛАДОМ</a>
+</div>
+<h3>ПУЛЬТ · РЕДАКТОРЫ · ИНСТРУМЕНТЫ</h3><div class="nfn-grid">
+<a href="ЛАДОМ_ПУЛЬТ_ТЕЛЕФОН.html">Пульт ЛАДОМ · телефон</a>
+<a href="СИНГУЛЯР_38_ПУЛЬС.html">Пульс и синхронизация</a>
+<a href="СИНГУЛЯР_16_СУФЛЁР.html">Суфлёр и голос</a>
+<a href="СИНГУЛЯР_20_ФОНЕТИКА.html">Фонетика</a>
+<a href="СИНГУЛЯР_36_СЛОВАРЬ.html">Словарь и языки</a>
+<a href="СИНГУЛЯР_32_СЦЕНА.html">Сцена и редактор сцены</a>
+<a href="СИНГУЛЯР_02_ФАБРИКА_эмерджентная_архитектура.html">Фабрика · инструменты</a>
+</div>
+<h3>ПЕСНИ · ФОНД · СОБЫТИЯ</h3><div class="nfn-grid">
+<a href="СИНГУЛЯР_33_ФОНД.html">Фонд песен</a>
+<a href="СИНГУЛЯР_34_ДОМ_ФОНДА.html">Дом фонда</a>
+<a href="СИНГУЛЯР_17_ЗАЛ.html">Зал</a>
+<a href="СИНГУЛЯР_18_СОБЫТИЕ.html">События и совместный зал</a>
+<a href="СИНГУЛЯР_15_ОРКЕСТРАТОР.html">Оркестратор</a>
+<a href="СИНГУЛЯР_39_КОЛОНКА.html">Колонка</a>
+</div>
+<h3>ЛЮДИ · КОММУНИКАЦИЯ · СЕРВИСЫ</h3><div class="nfn-grid">
+<a href="СИНГУЛЯР_19_ЧЕЛОВЕК.html">Человек и профиль</a>
+<a href="СИНГУЛЯР_21_ОБЩЕНИЕ.html">Общение</a>
+<a href="СИНГУЛЯР_22_СВЯЗЬ.html">Связь</a>
+<a href="СИНГУЛЯР_23_КРУГ.html">Круг</a>
+<a href="СИНГУЛЯР_24_ПОЧТА.html">Почта</a>
+<a href="СИНГУЛЯР_25_КОШЕЛЁК.html">Кошелёк</a>
+<a href="СИНГУЛЯР_26_ЛИНИЯ.html">Линия</a>
+<a href="СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html">Единое окно коммуникации</a>
+<a href="СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html">Связь человека</a>
+<a href="СИНГУЛЯР_54_ПИР.html">Пир</a>
+</div>
+<h3>ОСНОВА · СПРАВКА · ДОПОЛНИТЕЛЬНЫЕ РАЗДЕЛЫ</h3><div class="nfn-grid">
+<a href="СИНГУЛЯР_27_ФУНДАМЕНТ.html">Фундамент</a>
+<a href="СИНГУЛЯР_28_УЗЕЛ.html">Узел</a>
+<a href="СИНГУЛЯР_29_СВОБОДА.html">Свобода</a>
+<a href="СИНГУЛЯР_30_ТКАНЬ.html">Ткань</a>
+<a href="СИНГУЛЯР_35_ВОПРОСЫ.html">Вопросы и помощь</a>
+<a href="СИНГУЛЯР_37_О_ДОМЕ.html">О доме</a>
+</div>
+</div></aside>
+<script>
+/* Полная карта навигации: делегированные переходы и доступное закрытие. */
+(function(){
+const panel=document.getElementById('neonFullNav'),open=document.getElementById('neonFullNavOpen'),close=document.getElementById('neonFullNavClose');
+if(!panel||!open||!close)return;
+let previous=null;
+function show(){previous=document.activeElement;panel.classList.add('open');panel.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';close.focus()}
+function hide(){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');document.body.style.overflow='';if(previous&&previous.focus)previous.focus()}
+open.addEventListener('click',show);close.addEventListener('click',hide);
+panel.addEventListener('click',e=>{if(e.target===panel)hide();const a=e.target.closest('[data-nfn-local]');if(a){e.preventDefault();hide();const target=document.getElementById(a.dataset.nfnLocal);if(target){target.scrollIntoView({behavior:'smooth',block:'center'});target.focus?.({preventScroll:true})}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.contains('open'))hide()});
 })();
 </script>
 </body>
