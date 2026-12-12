@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createIdentityProvider} from '../БИБЛИОТЕКИ/ehc/providers/identity-provider.mjs';
 import {createConsentAuthority} from '../БИБЛИОТЕКИ/ehc/providers/consent-authority.mjs';
+import {initializeEhcReleaseAuthority,issueAdapterRelease} from '../tools/ehc-adapter-release.mjs';
+import {createEhcProductionSecurityRuntime} from '../БИБЛИОТЕКИ/ehc/providers/production-runtime.mjs';
 
 const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
 const b64=b=>Buffer.from(b).toString('base64');
@@ -40,4 +42,30 @@ test('IdentityProvider is wired into durable ConsentAuthority for real signed hu
  const revoked=await consent.revoke(granted.consentId,1,proof('consent-revoke','revoke_own_consent'));
  assert.equal(revoked.decision,'revoked');assert.equal(revoked.version,2);
  assert.equal((await consent.get('person:bob','person:alice','speech-output','message:ehc-150-1',['speech'])).length,0);
+});
+
+test('production composition root loads signed adapter trust and wires IdentityProvider directly into ConsentAuthority',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'ehc-150-runtime-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const authorityDirectory=join(dir,'authority'),storeDirectory=join(dir,'manifest-store');
+ const authority=await initializeEhcReleaseAuthority({directory:authorityDirectory});
+ await issueAdapterRelease({manifest:{adapterId:'output.tts',adapterVersion:'1.0.0',publisherId:'singulyar-adapter-publisher',languages:['en','ru'],loses:[],consent:[]},authorityDirectory,outputDirectory:storeDirectory});
+ const keys=generateKeyPairSync('ed25519'),publicKeyPem=keys.publicKey.export({type:'spki',format:'pem'});
+ const runtime=await createEhcProductionSecurityRuntime({
+  manifestDirectory:storeDirectory,trustAnchorsPath:authority.trustAnchorsPath,
+  revocationPublicKeyPath:authority.revocationPublicKeyPath,revocationStatePath:join(dir,'runtime','revocations.json'),
+  identityReplayDirectory:join(dir,'runtime','nonces'),consentJournalPath:join(dir,'runtime','consent.json'),
+  clock:()=>Date.parse('2026-12-12T13:00:00.000Z'),
+  identityResolveCredential:async({actorId,deviceId})=>actorId==='person:bob'&&deviceId==='device:bob'
+   ?{actorId,deviceId,keyId:'bob-key',publicKeyPem,status:'active'}:null
+ });
+ const trust=await runtime.adapterTrustProvider.verify({...await runtime.manifestStore.resolveTrustEvidence({id:'output.tts'},'output.tts'),adapterId:'output.tts'});
+ assert.equal(trust.status,'verified');
+ const payload={protocol:'EHC-HUMAN-ACTION/1.0',proofId:'runtime-proof-1',actorId:'person:bob',deviceId:'device:bob',
+  action:'grant_own_consent',planDigest:'sha256:'+'b'.repeat(64),recipientId:'person:alice',purpose:'speech-output',
+  scopes:['speech'],nonce:'runtime-human-nonce-123456789',issuedAt:'2026-12-12T12:59:00.000Z',
+  expiresAt:'2026-12-12T13:04:00.000Z',verifier:'ehc-human-action-verifier/1.0',verificationRef:'identity-key:bob-key'};
+ const humanActionProof={...payload,signature:{algorithm:'Ed25519',keyId:'bob-key',value:b64(sign(null,Buffer.from(canonical(payload)),keys.privateKey))}};
+ const granted=await runtime.consentAuthority.grant({subjectId:'person:bob',subjectDeviceId:'device:bob',recipientId:'person:alice',
+  purpose:'speech-output',resource:'message:runtime',scopes:['speech'],humanActionProof});
+ assert.equal(granted.decision,'granted');
 });
