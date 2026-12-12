@@ -254,3 +254,12 @@ migration_rollback:
 
 Эти потоки можно исследовать параллельно. Изменять общие контракты/канонические файлы можно только после EHC-004 и согласования интегратора. Любая реализация обязана работать на отдельной ветке от актуального main и иметь свой exact-head CI.
 
+
+
+## 10. EHC-001/002 — design artifacts committed
+
+- [EHC-001 sequence flows](./EHC_v3.2_SEQUENCE_FLOWS.md): plan/choice/authorize/send/receipts, revoke-vs-execute, offline/retry/restart, stop-processing/deletion.
+- [EHC-002 data-flow inventory and threat model](./EHC_v3.2_DATAFLOW_THREAT_MODEL.md): DF-01…DF-16, trust boundaries, T-01…T-16, P0/P1 blockers, negative-test matrix.
+- Both documents explicitly distinguish confirmed main components from PR-only and missing providers.
+- G0 remains OPEN: design artifacts exist; owner/deployment inventory, threat review and EHC-004 contract freeze are not yet completed.
+
