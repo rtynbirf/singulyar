@@ -178,7 +178,13 @@ class SUCPClient {
       }
       if(envelope.event_type==="receipt"){
         const packet=JSON.parse(text);
-        const verifiedReceipt=await verifyEHCTransportReceipt(packet.receipt,packet.proof,peer.signingPublicKey);
+        const original=await this.vault.get("ehc-provenance:"+packet.receipt.eventId);
+        const expectedSession=this.sessions.get(peer.device);
+        if(!original||!expectedSession)throw new Error("EHC receipt has no matching outbound plan/session");
+        const verifiedReceipt=await verifyEHCTransportReceipt(packet.receipt,packet.proof,peer.signingPublicKey,{
+          eventId:original.eventId,messageId:original.messageId,planDigest:original.planDigest,
+          recipientId:original.recipientId,sessionRef:original.sessionRef,issuerDevice:peer.device
+        });
         if(!verifiedReceipt.valid)throw new Error("EHC receipt rejected: "+verifiedReceipt.reason);
         await this.vault.put("ehc-receipt:"+packet.receipt.receiptId,{...packet.receipt,verificationResult:verifiedReceipt});
         this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);
@@ -300,7 +306,7 @@ class SUCPClient {
     const serialized=await createEHCPlanMessage(plan,text,meta.event_id);
     const envelope=await encryptSessionRecord(session,meta,serialized);
     const via=this.transmitEnvelope(envelope,peer);
-    const local={protocol:"EHC-SUCP-PROVENANCE/1.0",eventId:envelope.event_id,messageId:plan.messageRef.id,planDigest:plan.planDigest,verifiedAt:new Date().toISOString(),senderDevice:this.device};
+    const local={protocol:"EHC-SUCP-PROVENANCE/1.0",eventId:envelope.event_id,messageId:plan.messageRef.id,planDigest:plan.planDigest,recipientId:plan.recipientId,sessionRef:session.sessionId,verifiedAt:new Date().toISOString(),senderDevice:this.device,recipientDevice:peer.device};
     await this.vault.put("ehc-provenance:"+envelope.event_id,local);
     await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
     this.renderMessage("Вы",text,true);
