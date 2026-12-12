@@ -167,14 +167,18 @@ class SUCPClient {
       if(await this.vault.get("message:"+envelope.event_id))return;
       let text;
       let session;
-      if(envelope.protocol==="sucp-session"){
-        session=this.sessions.get(peer.device);if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для record");
-        text=await decryptSessionRecord(session,envelope);
-        const claimed=await this.vault.claimReplay(envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence);
+      if(envelope.crypto?.suite==="sucp-session-record-v1"){
+        // LINK Relay accepts only the canonical SUCP v1 outer envelope. The
+        // authenticated session record remains opaque inside its ciphertext.
+        const record=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
+        session=this.sessions.get(peer.device);
+        if(!session||session.sessionId!==record.session_id)throw new Error("Нет активной сессии для record");
+        text=await decryptSessionRecord(session,record);
+        const claimed=await this.vault.claimReplay(record.session_id,record.epoch,record.sender_device,record.sequence);
         if(!claimed)throw new Error("Persistent SUCP replay rejected");
       }else{
         // Legacy static-ECDH envelopes are deliberately rejected after session rollout.
-        throw new Error("Статический ECDH envelope запрещён: требуется SUCP session");
+        throw new Error("Отклонён неизвестный SUCP crypto suite");
       }
       if(envelope.event_type==="receipt"){
         const packet=JSON.parse(text);
@@ -294,9 +298,24 @@ class SUCPClient {
     }else if(payload.kind==="answer"&&state){await state.pc.setRemoteDescription(payload.description);state.remoteReady=true;for(const candidate of state.iceQueue.splice(0))await state.pc.addIceCandidate(candidate).catch(()=>{});}
     else if(payload.kind==="ice"&&state){if(state.remoteReady){try{await state.pc.addIceCandidate(payload.candidate);}catch{}}else state.iceQueue.push(payload.candidate);}
   }
-  transmitEnvelope(envelope,peer){const state=this.rtc.get(peer.device);let p2p=false;if(state?.channel?.readyState==="open"){try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));p2p=true;}catch{state.channel=null;}}
-    // Always enqueue the same event at Relay: it is the offline mailbox and the deduplication authority.
-    this.send({type:"sucp:publish",envelope});return p2p?"p2p+relay":"relay";}
+  transmitEnvelope(record,peer){
+    // Adapt the encrypted session record to the repository's canonical SUCP
+    // v1 mailbox contract. Relay validates/routes this outer envelope only;
+    // the inner session record and its ciphertext remain end-to-end opaque.
+    const envelope={
+      protocol:"sucp",version:1,
+      conversation_id:record.conversation_id,event_id:record.event_id,
+      sender_account:record.sender_account,sender_device:record.sender_device,
+      scope:record.scope,event_type:record.event_type,
+      created_at:record.created_at,content_type:record.content_type,
+      crypto:{suite:"sucp-session-record-v1",nonce:"session-record-v1"},
+      ciphertext:b64(enc.encode(JSON.stringify(record)))
+    };
+    const state=this.rtc.get(peer.device);let p2p=false;
+    if(state?.channel?.readyState==="open"){try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));p2p=true;}catch{state.channel=null;}}
+    // Always enqueue the same canonical envelope at Relay for offline delivery.
+    this.send({type:"sucp:publish",envelope});return p2p?"p2p+relay":"relay";
+  }
   renderPeers(){
     const el=$("sucpPeers");if(!el)return;
     el.textContent="Участники SUCP: "+[...this.peers.values()].map(p=>p.name+" · "+p.fingerprint+(p.verified?" ✓ проверен":" · НЕ ПРОВЕРЕН")).join(" | ");
