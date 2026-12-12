@@ -166,8 +166,9 @@ class SUCPClient {
     try{
       if(await this.vault.get("message:"+envelope.event_id))return;
       let text;
+      let session;
       if(envelope.protocol==="sucp-session"){
-        const session=this.sessions.get(peer.device);if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для record");
+        session=this.sessions.get(peer.device);if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для record");
         text=await decryptSessionRecord(session,envelope);
         const claimed=await this.vault.claimReplay(envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence);
         if(!claimed)throw new Error("Persistent SUCP replay rejected");
@@ -198,7 +199,7 @@ class SUCPClient {
       }
       await this.vault.put("message:"+envelope.event_id,{text:displayText,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id});
       this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderMessage(peer.name,displayText,false);
-    }catch{this.status("Не удалось расшифровать: ключ/метаданные не совпадают");}
+    }catch(error){this.status("Отклонено SUCP/EHC: "+(error?.message||"ошибка проверки"));}
   }
 
   signalPeer(peer,payload){if(!peer?.linkId)throw new Error("LINK peer route unavailable");this.send({type:"signal",to:peer.linkId,payload:{sucpHandshake:payload}});}
