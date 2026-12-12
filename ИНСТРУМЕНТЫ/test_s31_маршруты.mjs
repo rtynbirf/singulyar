@@ -135,3 +135,11 @@ test('манифест адаптера закрепляется digest и по�
   assert.equal(result.authorized,false);
   assert.match(result.reason,/манифест адаптера/);
 });
+
+
+test('согласие нельзя перепривязать к другому собеседнику после планирования', async () => {
+  const route = перечислитьМаршруты({...common,source:'text',target:'speech',edges:[edge('record','text','speech',{consent:[{party:'counterparty',scope:'recording'}]})]}).routes[0];
+  const result = await авторизоватьМаршрут(route,{...common,counterpartyId:'carol',getAdapterState:state,consentStore:{hasActiveConsent:async()=>true}});
+  assert.equal(result.authorized,false);
+  assert.match(result.reason,/контекст не совпадает/);
+});
