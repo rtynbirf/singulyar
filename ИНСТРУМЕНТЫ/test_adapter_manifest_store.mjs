@@ -39,12 +39,16 @@ test('manifest store refuses runtime adapter identity mismatch and path traversa
  await assert.rejects(store.resolve('../escape'),/invalid adapter id/);
 });
 
-test('manifest store rejects a manifest whose declared digest differs from its exact bytes',async t=>{
+test('manifest digest is computed externally over exact bytes, without a self-referential field',async t=>{
  const f=await fixture(t),dir=join(f.root,'output.tts');
- const changed={...f.manifest,manifestDigest:'sha256:'+'0'.repeat(64)};
- await writeFile(join(dir,'manifest.json'),JSON.stringify(changed));
+ const changed={...f.manifest,adapterVersion:'1.2.4'};
+ const bytes=Buffer.from(JSON.stringify(changed));
+ await writeFile(join(dir,'manifest.json'),bytes);
  const store=createAdapterManifestStore({directory:f.root});
- await assert.rejects(store.resolve('output.tts'),/MANIFEST_DIGEST_MISMATCH/);
+ const record=await store.resolve('output.tts');
+ assert.equal(record.manifestDigest,hash(bytes));
+ assert.notEqual(record.manifestDigest,hash(f.bytes));
+ assert.equal(Object.hasOwn(record.manifest,'manifestDigest'),false);
 });
 
 test('manifest store fails closed when any trust artifact is absent',async t=>{
