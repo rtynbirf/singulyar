@@ -20,7 +20,8 @@
     "consentRecordRefs",
     "humanActionProofRef",
     "policyDigest",
-    "planDigest"
+    "planDigest",
+    "digestAlgorithm"
   ],
   "properties": {
     "protocol": {
@@ -121,6 +122,9 @@
     "planDigest": {
       "type": "string",
       "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "digestAlgorithm": {
+      "const": "sha-256+jcs-rfc8785"
     }
   }
 }
