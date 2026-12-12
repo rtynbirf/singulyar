@@ -183,7 +183,7 @@ class SUCPClient {
         if(!original||!expectedSession)throw new Error("EHC receipt has no matching outbound plan/session");
         const verifiedReceipt=await verifyEHCTransportReceipt(packet.receipt,packet.proof,peer.signingPublicKey,{
           eventId:original.eventId,messageId:original.messageId,planDigest:original.planDigest,
-          recipientId:original.recipientId,sessionRef:original.sessionRef,issuerDevice:peer.device
+          recipientId:original.recipientId,sessionRef:original.sessionRef,issuerId:peer.account,issuerDevice:peer.device
         });
         if(!verifiedReceipt.valid)throw new Error("EHC receipt rejected: "+verifiedReceipt.reason);
         await this.vault.put("ehc-receipt:"+packet.receipt.receiptId,{...packet.receipt,verificationResult:verifiedReceipt});
