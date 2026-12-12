@@ -72,7 +72,8 @@ test('production bridge verifies the signed release against the actual Adapter O
   registry,manifestDirectory:storeDirectory,trustAnchorsPath:authority.trustAnchorsPath,
   revocationPublicKeyPath:authority.revocationPublicKeyPath,revocationStatePath:join(root,'runtime','revocations.json'),
   identityReplayDirectory:join(root,'runtime','nonces'),consentJournalPath:join(root,'runtime','consent.json'),
-  identityResolveCredential:async()=>null
+  identityResolveCredential:async()=>null,
+  identityVerifyHumanActionChallenge:async()=>false
  });
  const refreshed=await runtime.communication.refreshTrust();
  assert.equal(refreshed.checked,1);
