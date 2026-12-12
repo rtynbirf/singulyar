@@ -19,7 +19,7 @@ Deploy one replica with a persistent volume mounted at `/data`. This file-backed
 - `POST /v1/device-credentials/enroll`: admin bearer; body `{actorId,deviceId,keyId,publicKeyPem}`; returns issuer-signed `{credential,signature}`.
 - `POST /v1/device-credentials/resolve`: body `{actorId,deviceId}`; returns the signed credential envelope consumed by EHC's pinned-key resolver.
 - `POST /v1/human-action/challenges`: body `{actorId,deviceId,action,planDigest,recipientId,purpose,scopes}`; returns a 120-second, one-time nonce bound to the exact action context.
-- `POST /v1/human-action/challenges/consume`: body `{challengeId}`; atomically consumes and returns the challenge once.
+- `POST /v1/human-action/challenges/consume`: body `{challengeId}`; atomically consumes and returns the challenge once.\n- `POST /v1/human-action/verify`: verifies the device signature against the enrolled key, consumes the exact matching challenge, and returns an issuer-signed verification receipt. A challenge or proof replay is rejected.\n- `POST /v1/device-credentials/revoke`: admin bearer; body `{actorId,deviceId}`; marks the credential revoked and returns a signed status.
 
 The authority authenticates device-key enrollment only through an operator-held bootstrap bearer token. It does **not** prove a civil identity or independently attest a physical human. The enrollment operator must verify the person/device out-of-band. The browser's explicit user confirmation is a separate step. Production deployments requiring regulated identity or hardware-backed user-presence must integrate a suitable IdP/WebAuthn authenticator.
 
