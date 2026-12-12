@@ -67,7 +67,9 @@ test('production composition root loads signed adapter trust and wires IdentityP
  const humanActionProof={...payload,signature:{algorithm:'Ed25519',keyId:'bob-key',value:b64(sign(null,Buffer.from(canonical(payload)),keys.privateKey))}};
  const proofCheck=await runtime.identityProvider.verifyHumanAction(humanActionProof,{actorId:'person:bob',recipientId:'person:alice',purpose:'speech-output',action:'grant_own_consent',scopes:['speech']});
  assert.equal(proofCheck.status,'VALID',JSON.stringify(proofCheck));
+ const grantPayload={...payload,proofId:'runtime-proof-2',nonce:'runtime-human-nonce-second-123456'};
+ const grantProof={...grantPayload,signature:{algorithm:'Ed25519',keyId:'bob-key',value:b64(sign(null,Buffer.from(canonical(grantPayload)),keys.privateKey))}};
  const granted=await runtime.consentAuthority.grant({subjectId:'person:bob',subjectDeviceId:'device:bob',recipientId:'person:alice',
-  purpose:'speech-output',resource:'message:runtime',scopes:['speech'],humanActionProof});
+  purpose:'speech-output',resource:'message:runtime',scopes:['speech'],humanActionProof:grantProof});
  assert.equal(granted.decision,'granted');
 });
