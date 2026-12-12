@@ -1,0 +1,111 @@
+import {
+  createHash, generateKeyPairSync, sign as signBytes
+} from 'node:crypto';
+import {mkdir,open,readFile,rename,chmod} from 'node:fs/promises';
+import {dirname,join} from 'node:path';
+
+const canonical=value=>{
+  if(value===null||typeof value!=='object')return JSON.stringify(value);
+  if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
+  return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
+};
+const sha256=bytes=>'sha256:'+createHash('sha256').update(bytes).digest('hex');
+const b64=bytes=>Buffer.from(bytes).toString('base64');
+const nowIso=()=>new Date().toISOString();
+const safeId=id=>typeof id==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(id);
+
+async function writeAtomic(path,bytes,mode=0o600){
+  await mkdir(dirname(path),{recursive:true});
+  const tmp=path+'.tmp-'+process.pid+'-'+Date.now();
+  const h=await open(tmp,'wx',mode);
+  try{await h.writeFile(bytes);await h.sync();}finally{await h.close();}
+  await rename(tmp,path);await chmod(path,mode);
+}
+async function readPrivateKey(path){
+  if(typeof path!=='string'||!path)throw new TypeError('private key path required');
+  return await readFile(path,'utf8');
+}
+function signCanonical(payload,privateKey){
+  return {algorithm:'Ed25519',value:b64(signBytes(null,Buffer.from(canonical(payload)),privateKey))};
+}
+
+/**
+ * Offline EHC adapter release authority.
+ * Keep authority private keys outside the repository and outside runtime containers.
+ */
+export async function initializeEhcReleaseAuthority({directory,rootKeyId='ehc-adapter-root-1',revocationKeyId='ehc-revocation-root-1'}={}){
+  if(typeof directory!=='string'||!directory||!safeId(rootKeyId)||!safeId(revocationKeyId))throw new TypeError('directory and safe authority key IDs required');
+  const root=generateKeyPairSync('ed25519'),revocation=generateKeyPairSync('ed25519');
+  const rootPrivate=root.privateKey.export({type:'pkcs8',format:'pem'});
+  const rootPublic=root.publicKey.export({type:'spki',format:'pem'});
+  const revocationPrivate=revocation.privateKey.export({type:'pkcs8',format:'pem'});
+  const revocationPublic=revocation.publicKey.export({type:'spki',format:'pem'});
+  await writeAtomic(join(directory,'root-private.pem'),rootPrivate,0o600);
+  await writeAtomic(join(directory,'revocation-private.pem'),revocationPrivate,0o600);
+  await writeAtomic(join(directory,'trust-anchors.json'),JSON.stringify({[rootKeyId]:rootPublic},null,2)+'\n',0o644);
+  await writeAtomic(join(directory,'revocation-public.pem'),revocationPublic,0o644);
+  return {rootKeyId,revocationKeyId,trustAnchorsPath:join(directory,'trust-anchors.json'),revocationPublicKeyPath:join(directory,'revocation-public.pem'),privateKeysDirectory:directory};
+}
+
+/** Sign an adapter manifest and create the exact on-disk bundle consumed by AdapterManifestStore. */
+export async function issueAdapterRelease({
+  manifest,authorityDirectory,outputDirectory,rootKeyId='ehc-adapter-root-1',
+  revocationEpoch=1,revokedKeyIds=[],validityDays=365,clock=()=>Date.now()
+}={}){
+  if(!manifest||!safeId(manifest.adapterId)||typeof manifest.adapterVersion!=='string'||typeof manifest.publisherId!=='string')
+    throw new TypeError('manifest requires safe adapterId, adapterVersion and publisherId');
+  if(typeof authorityDirectory!=='string'||typeof outputDirectory!=='string')throw new TypeError('authorityDirectory and outputDirectory required');
+  if(!Number.isSafeInteger(revocationEpoch)||revocationEpoch<1||!Number.isSafeInteger(validityDays)||validityDays<1)
+    throw new TypeError('invalid revocation epoch or certificate validity');
+  const rootPrivate=await readPrivateKey(join(authorityDirectory,'root-private.pem'));
+  const revocationPrivate=await readPrivateKey(join(authorityDirectory,'revocation-private.pem'));
+  const leaf=generateKeyPairSync('ed25519');
+  const leafPrivate=leaf.privateKey.export({type:'pkcs8',format:'pem'});
+  const leafPublic=leaf.publicKey.export({type:'spki',format:'pem'});
+  const keyId='adapter-'+manifest.adapterId+'-'+createHash('sha256').update(leafPublic).digest('hex').slice(0,16);
+  const issuedAt=new Date(clock()).toISOString();
+  const notAfter=new Date(clock()+validityDays*86400000).toISOString();
+  const certificatePayload={
+    protocol:'EHC-ADAPTER-CERTIFICATE/1.0',keyId,subjectId:manifest.publisherId,
+    issuerKeyId:rootKeyId,publicKey:leafPublic,notBefore:issuedAt,notAfter,
+    adapterIds:[manifest.adapterId]
+  };
+  const certificate={...certificatePayload,signature:signCanonical(certificatePayload,rootPrivate)};
+  const snapshotPayload={
+    protocol:'EHC-REVOCATION/1.0',epoch:revocationEpoch,
+    revokedKeyIds:[...new Set(revokedKeyIds)].sort(),issuedAt,
+    expiresAt:new Date(clock()+30*86400000).toISOString()
+  };
+  const revocationSnapshot={...snapshotPayload,signature:signCanonical(snapshotPayload,revocationPrivate)};
+  const manifestObject={...manifest,protocol:'EHC-ADAPTER-MANIFEST/1.0'};
+  delete manifestObject.manifestDigest;
+  const manifestBytes=Buffer.from(JSON.stringify(manifestObject,null,2)+'\n');
+  const signature={keyId,algorithm:'Ed25519',value:b64(signBytes(null,manifestBytes,leafPrivate))};
+  const target=join(outputDirectory,manifest.adapterId);
+  await mkdir(target,{recursive:true});
+  await writeAtomic(join(target,'manifest.json'),manifestBytes,0o644);
+  await writeAtomic(join(target,'manifest.signature.json'),JSON.stringify(signature,null,2)+'\n',0o644);
+  await writeAtomic(join(target,'certificate-chain.json'),JSON.stringify([certificate],null,2)+'\n',0o644);
+  await writeAtomic(join(target,'revocation-snapshot.json'),JSON.stringify(revocationSnapshot,null,2)+'\n',0o644);
+  // The ephemeral adapter signing private key is deliberately not written to disk.
+  return {adapterId:manifest.adapterId,adapterVersion:manifest.adapterVersion,publisherId:manifest.publisherId,
+    manifestDigest:sha256(manifestBytes),keyId,certificateExpiresAt:notAfter,revocationEpoch,
+    installedDirectory:target,ephemeralSigningKeyDiscarded:true};
+}
+
+if(import.meta.url===`file://${process.argv[1]}`){
+  const [command,...args]=process.argv.slice(2);
+  if(command==='init'){
+    const [directory,rootKeyId,revocationKeyId]=args;
+    const result=await initializeEhcReleaseAuthority({directory,rootKeyId,revocationKeyId});
+    process.stdout.write(JSON.stringify(result,null,2)+'\n');
+  }else if(command==='issue'){
+    const [manifestPath,authorityDirectory,outputDirectory,rootKeyId]=args;
+    if(!manifestPath||!authorityDirectory||!outputDirectory)throw new Error('usage: issue <manifest.json> <authority-dir> <manifest-store-dir> [root-key-id]');
+    const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
+    const result=await issueAdapterRelease({manifest,authorityDirectory,outputDirectory,rootKeyId});
+    process.stdout.write(JSON.stringify(result,null,2)+'\n');
+  }else{
+    throw new Error('usage: node tools/ehc-adapter-release.mjs init <authority-dir> [root-key-id] [revocation-key-id] | issue <manifest.json> <authority-dir> <manifest-store-dir> [root-key-id]');
+  }
+}
