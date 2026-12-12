@@ -42,6 +42,7 @@ export async function verifyReceipt(receipt, {
   try {
     if (!receipt || typeof receipt !== "object" || !receipt.payload || !receipt.proof) return false;
     const p = receipt.payload;
+    if (p.protocol !== RECEIPT_PROTOCOL) return false;
     createReceiptPayload(p);
     if (p.conversationId !== conversationId || p.messageId !== messageId
       || p.fromDevice !== peer?.device || p.toDevice !== localDevice) return false;
