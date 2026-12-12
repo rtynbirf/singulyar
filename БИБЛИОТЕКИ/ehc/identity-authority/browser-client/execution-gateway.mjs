@@ -35,7 +35,8 @@ export function createEhcBrowserExecutionGateway({identityProvider,consentAuthor
     if(origin&&!origins.has(origin)){send(res,403,{error:'EHC_ORIGIN_NOT_ALLOWED'});return;}
     const input=await readBody(req,Math.max(maxTextLength*3,32768));
     const {plan,proof}=input;
-    if(!plan||plan.protocol!=='EHC-BROWSER-TTS-PLAN/1.0'||!validString(plan.actorId,160)||!validString(plan.deviceId,160)||
+    const planKeys=['protocol','requestId','actorId','deviceId','recipientId','purpose','text','language','voiceURI','scopes','rate','pitch','volume'];
+    if(!plan||Object.keys(plan).some(k=>!planKeys.includes(k))||planKeys.some(k=>!(k in plan))||plan.protocol!=='EHC-BROWSER-TTS-PLAN/1.0'||!validString(plan.actorId,160)||!validString(plan.deviceId,160)||
        !validString(plan.recipientId,160)||!validString(plan.requestId,160)||!validString(plan.text,maxTextLength)||!validString(plan.language,64)||
        !validString(plan.purpose,128)||plan.purpose!=='speech-output'||!Array.isArray(plan.scopes)||
        plan.scopes.length!==1||plan.scopes[0]!=='speech'||plan.rate!==1||plan.pitch!==1||plan.volume!==1||
