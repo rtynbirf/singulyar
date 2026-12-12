@@ -22,7 +22,7 @@ services:
       EHC_IDENTITY_AUTHORITY_URL: https://identity.ehc.internal
       EHC_IDENTITY_ISSUER_KEY_ID: ${EHC_IDENTITY_ISSUER_KEY_ID:?set local issuer key id}
       EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM: ${EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM:?set local issuer public key PEM}
-      NODE_EXTRA_CA_CERTS: /caddy/pki/authorities/local/root.crt
+      NODE_EXTRA_CA_CERTS: /caddy/caddy/pki/authorities/local/root.crt
       EHC_IDENTITY_REPLAY_DIR: /data/replay
       EHC_CONSENT_JOURNAL_PATH: /data/consent.json
       EHC_EXECUTION_JOURNAL_PATH: /data/execution.json
@@ -39,7 +39,7 @@ services:
         condition: service_started
       cert-permissions:
         condition: service_completed_successfully
-    command: ["sh", "-c", "until test -r /caddy/pki/authorities/local/root.crt; do sleep 0.2; done; exec node БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway-server.mjs"]
+    command: ["sh", "-c", "until test -r /caddy/caddy/pki/authorities/local/root.crt; do sleep 0.2; done; exec node БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway-server.mjs"]
   cert-permissions:
     image: alpine:3.21
     volumes:
@@ -47,7 +47,7 @@ services:
     depends_on:
       edge:
         condition: service_started
-    command: ["sh", "-c", "until test -s /caddy/pki/authorities/local/root.crt; do sleep 0.2; done; chmod 644 /caddy/pki/authorities/local/root.crt"]
+    command: ["sh", "-c", "until test -s /caddy/caddy/pki/authorities/local/root.crt; do sleep 0.2; done; chmod 644 /caddy/caddy/pki/authorities/local/root.crt"]
     restart: "no"
     networks: [ehc]
   client:
