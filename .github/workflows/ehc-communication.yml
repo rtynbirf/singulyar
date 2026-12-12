@@ -136,6 +136,12 @@ jobs:
           done
           curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve identity.ehc.localhost:443:127.0.0.1 -sf https://identity.ehc.localhost/health
           curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve gateway.ehc.localhost:443:127.0.0.1 -sf https://gateway.ehc.localhost/health
+          CLIENT_HTML="$(curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf https://client.ehc.localhost/)"
+          printf '%s' "$CLIENT_HTML" | grep -q '<form id="acceptance">'
+          curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf https://client.ehc.localhost/app.mjs >/dev/null
+          for module in human-action-proof-client.mjs webcrypto-device-signer.mjs; do
+            curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf "https://client.ehc.localhost/client/$module" >/dev/null
+          done
           npm install --prefix /tmp/ehc-playwright playwright@1.58.2
           /tmp/ehc-playwright/node_modules/.bin/playwright install chromium --with-deps
           NODE_PATH=/tmp/ehc-playwright/node_modules node "БИБЛИОТЕКИ/ehc/identity-authority/acceptance/browser-acceptance.cjs"
