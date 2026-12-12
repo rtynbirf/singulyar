@@ -14,7 +14,7 @@ const check=(condition,label)=>{if(!condition)throw new Error('FAIL '+label);con
 if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
 
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
+ const browser=await chromium.launch({channel:'chromium',headless:true,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});
  try{
   const context=await browser.newContext();
   const page=await context.newPage();
