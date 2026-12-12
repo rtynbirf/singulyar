@@ -1,7 +1,7 @@
 import {
   createHash, generateKeyPairSync, sign as signBytes
 } from 'node:crypto';
-import {mkdir,open,readFile,rename,chmod} from 'node:fs/promises';
+import {mkdir,open,readFile,rename,chmod,lstat} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 
 const canonical=value=>{
@@ -83,7 +83,10 @@ export async function issueAdapterRelease({
   const manifestBytes=Buffer.from(JSON.stringify(manifestObject,null,2)+'\n');
   const signature={keyId,algorithm:'Ed25519',value:b64(signBytes(null,manifestBytes,leafPrivate))};
   const target=join(outputDirectory,manifest.adapterId);
-  await mkdir(target,{recursive:true});
+  await mkdir(outputDirectory,{recursive:true,mode:0o755});
+  try { await lstat(target); throw new Error('EHC_RELEASE_IMMUTABLE_TARGET_EXISTS'); }
+  catch(error) { if(error.code!=='ENOENT') throw error; }
+  await mkdir(target,{recursive:false,mode:0o755});
   await writeAtomic(join(target,'manifest.json'),manifestBytes,0o644);
   await writeAtomic(join(target,'manifest.signature.json'),JSON.stringify(signature,null,2)+'\n',0o644);
   await writeAtomic(join(target,'certificate-chain.json'),JSON.stringify([certificate],null,2)+'\n',0o644);
