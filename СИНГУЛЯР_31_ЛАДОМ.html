@@ -1345,5 +1345,86 @@ let vibe=false;toggle('neonVibeToggle',on=>{vibe=on;say(on?'Виброоткли
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recognition){voiceOn=false;voiceStop()}if(window.speechSynthesis)window.speechSynthesis.cancel()}});
 })();
 </script>
+
+<style>
+#neonToneLab{margin:24px auto;padding:22px;max-width:980px;border:1px solid rgba(81,226,255,.35);border-radius:22px;background:linear-gradient(145deg,rgba(8,20,39,.96),rgba(22,12,43,.94));color:#effaff;box-shadow:0 0 32px rgba(0,210,255,.09);font-family:inherit}
+#neonToneLab h2{margin:0 0 8px;color:#75efff;letter-spacing:.08em}
+#neonToneLab .tone-sub{opacity:.78;margin:0 0 18px}
+#neonToneLab .tone-controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0}
+#neonToneLab label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#neonToneLab select,#neonToneLab button{background:#101d35;color:#effaff;border:1px solid #347e9c;border-radius:12px;padding:10px 13px;font:inherit}
+#neonToneLab button{cursor:pointer}
+#neonToneLab button:focus-visible,#neonToneLab select:focus-visible,#neonToneLab input:focus-visible{outline:3px solid #ffca70;outline-offset:3px}
+#neonToneLab .tone-keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
+#neonToneLab .tone-key{min-height:64px;font-weight:700;font-size:1.04rem}
+#neonToneLab .tone-key small{display:block;font-size:.72rem;opacity:.7;font-weight:400}
+#neonToneLab .tone-key:active,#neonToneLab .tone-key[aria-pressed=true]{background:#15516a;box-shadow:inset 0 0 0 1px #6cecff,0 0 18px rgba(65,220,255,.25)}
+#neonToneLab .tone-status{min-height:1.5em;color:#9fefff;margin-top:12px}
+#neonToneLab input[type=range]{accent-color:#69eaff}
+@media(max-width:560px){#neonToneLab{margin:16px 10px;padding:16px}#neonToneLab .tone-keys{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<section id="neonToneLab" aria-labelledby="neonToneTitle">
+  <h2 id="neonToneTitle">ФАБРИКА ТОНОВ</h2>
+  <p class="tone-sub">Живой звуковой инструмент: 12 нот, четыре формы волны, семь октав и метроном.</p>
+  <div class="tone-controls">
+    <label>Октава <select id="neonToneOctave" aria-label="Октава"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option></select></label>
+    <label>Волна <select id="neonToneWave" aria-label="Форма волны"><option value="sine">Синус</option><option value="triangle" selected>Треугольник</option><option value="sawtooth">Пила</option><option value="square">Меандр</option></select></label>
+    <label>Громкость <input id="neonToneVolume" type="range" min="0" max="100" value="28" aria-label="Громкость"></label>
+  </div>
+  <div class="tone-keys" id="neonToneKeys">
+    <button class="tone-key" type="button" data-note="0">До<small>C</small></button>
+    <button class="tone-key" type="button" data-note="1">До♯<small>C♯</small></button>
+    <button class="tone-key" type="button" data-note="2">Ре<small>D</small></button>
+    <button class="tone-key" type="button" data-note="3">Ре♯<small>D♯</small></button>
+    <button class="tone-key" type="button" data-note="4">Ми<small>E</small></button>
+    <button class="tone-key" type="button" data-note="5">Фа<small>F</small></button>
+    <button class="tone-key" type="button" data-note="6">Фа♯<small>F♯</small></button>
+    <button class="tone-key" type="button" data-note="7">Соль<small>G</small></button>
+    <button class="tone-key" type="button" data-note="8">Соль♯<small>G♯</small></button>
+    <button class="tone-key" type="button" data-note="9">Ля<small>A</small></button>
+    <button class="tone-key" type="button" data-note="10">Ля♯<small>A♯</small></button>
+    <button class="tone-key" type="button" data-note="11">Си<small>B</small></button>
+  </div>
+  <div class="tone-controls">
+    <label>Темп <strong id="neonToneBpmValue">100 BPM</strong><input id="neonToneBpm" type="range" min="40" max="240" step="1" value="100"></label>
+    <button id="neonToneMetro" type="button" aria-pressed="false">▶ Метроном</button>
+    <button id="neonToneStop" type="button">■ Стоп</button>
+  </div>
+  <p class="tone-status" id="neonToneStatus" role="status" aria-live="polite">Звук включается только после нажатия на ноту или метроном.</p>
+</section>
+<script>
+(function(){
+'use strict';
+const root=document.getElementById('neonToneLab');if(!root)return;
+const $=id=>document.getElementById(id);
+const octave=$('neonToneOctave'),wave=$('neonToneWave'),volume=$('neonToneVolume');
+const bpm=$('neonToneBpm'),bpmValue=$('neonToneBpmValue'),metro=$('neonToneMetro');
+const status=$('neonToneStatus'),keys=[...root.querySelectorAll('[data-note]')];
+let ctx=null,active=[],timer=0,beat=0,metroOn=false;
+const names=['До','До-диез','Ре','Ре-диез','Ми','Фа','Фа-диез','Соль','Соль-диез','Ля','Ля-диез','Си'];
+function audio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw new Error('Web Audio API недоступен');if(!ctx)ctx=new AC();if(ctx.state==='suspended')return ctx.resume().then(()=>ctx);return Promise.resolve(ctx)}
+function frequency(n){const midi=(Number(octave.value)+1)*12+Number(n);return 440*Math.pow(2,(midi-69)/12)}
+function stopVoices(){active.forEach(o=>{try{o.stop()}catch(e){}});active=[]}
+async function note(n,duration){
+ try{const a=await audio(),osc=a.createOscillator(),gain=a.createGain(),now=a.currentTime;
+ osc.type=wave.value;osc.frequency.setValueAtTime(frequency(n),now);
+ const peak=Number(volume.value)/100*.18;
+ gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),now+.012);
+ gain.gain.exponentialRampToValueAtTime(.0001,now+(duration||.42));
+ osc.connect(gain);gain.connect(a.destination);osc.start(now);osc.stop(now+(duration||.42)+.03);
+ active.push(osc);osc.onended=()=>{active=active.filter(x=>x!==osc)};
+ status.textContent=names[n]+' · '+frequency(n).toFixed(1)+' Гц · октава '+octave.value;
+ }catch(e){status.textContent='Не удалось создать звук: '+e.message}
+}
+keys.forEach(b=>b.addEventListener('click',()=>note(Number(b.dataset.note))));
+bpm.addEventListener('input',()=>{bpmValue.textContent=bpm.value+' BPM';if(metroOn)restartMetro()});
+function schedule(){if(!metroOn)return;const n=beat++%4;note(n===0?9:0,n===0?.12:.07);timer=setTimeout(schedule,60000/Number(bpm.value))}
+function restartMetro(){clearTimeout(timer);beat=0;schedule()}
+metro.addEventListener('click',()=>{metroOn=!metroOn;metro.setAttribute('aria-pressed',String(metroOn));metro.textContent=metroOn?'Ⅱ Метроном':'▶ Метроном';if(metroOn){audio().then(()=>restartMetro()).catch(e=>{status.textContent=e.message;metroOn=false;metro.setAttribute('aria-pressed','false')})}else{clearTimeout(timer);timer=0}});
+$('neonToneStop').addEventListener('click',()=>{metroOn=false;clearTimeout(timer);timer=0;metro.setAttribute('aria-pressed','false');metro.textContent='▶ Метроном';stopVoices();status.textContent='Звук остановлен.'});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){metroOn=false;clearTimeout(timer);timer=0;metro.setAttribute('aria-pressed','false');metro.textContent='▶ Метроном';stopVoices();if(ctx&&ctx.state==='running')ctx.suspend()}});
+})();
+</script>
+
 </body>
 </html>
