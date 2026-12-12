@@ -126,7 +126,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -266,11 +266,12 @@ class SUCPClient {
         })))throw new Error("Подпись или адресация квитанции не подтверждены");
         const original=await this.vault.get("message:"+payload.messageId);
         if(!original||original.from!=="Вы"||original.toDevice!==peer.device)throw new Error("Квитанция не относится к исходящему сообщению этого собеседника");
-        const current=original.state||"UNKNOWN";
+        const current=this.outgoingStateCache.get(payload.messageId)||original.state||"UNKNOWN";
         if(payload.state==="RECEIVED"&&current==="SENT")original.state="RECEIVED";
         else if(payload.state==="UNDERSTOOD"&&current==="RECEIVED")original.state="UNDERSTOOD";
         else if(payload.state===current||(payload.state==="RECEIVED"&&current==="UNDERSTOOD")){/* idempotent duplicate; never downgrade */}
         else throw new Error("Нарушен порядок SENT → RECEIVED → UNDERSTOOD");
+        this.outgoingStateCache.set(payload.messageId,original.state);
         await this.vault.put("message:"+payload.messageId,original);
         const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
         if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
@@ -710,9 +711,17 @@ class SUCPClient {
       for(const candidate of state.iceQueue.splice(0)){try{await state.pc.addIceCandidate(candidate);}catch(error){this.status("ICE candidate rejected: "+error.message);}}
     }
   }
-  transmitEnvelope(envelope,peer){const state=this.rtc.get(peer.device);let p2p=false;if(state?.channel?.readyState==="open"){try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));p2p=true;}catch{state.channel=null;}}
-    // Always enqueue the same event at Relay: it is the offline mailbox and the deduplication authority.
-    this.send({type:"sucp:publish",envelope});return p2p?"p2p+relay":"relay";}
+  transmitEnvelope(envelope,peer){
+    // Commit the event to the existing Relay path first. A successful return
+    // means the WebSocket accepted the publish frame for transmission.
+    this.send({type:"sucp:publish",envelope});
+    const state=this.rtc.get(peer.device);let p2p=false;
+    if(state?.channel?.readyState==="open"){
+      try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));p2p=true;}
+      catch{state.channel=null;}
+    }
+    return p2p?"p2p+relay":"relay";
+  }
   renderPeers(){
     const el=$("sucpPeers");if(!el)return;
     el.textContent="Участники SUCP: "+[...this.peers.values()].map(p=>p.name+" · "+p.fingerprint+(p.verified?" ✓ проверен":" · НЕ ПРОВЕРЕН")).join(" | ");
@@ -764,11 +773,16 @@ class SUCPClient {
     const message={text,from:"Вы",toDevice:peer.device,toName:peer.name,at:meta.created_at,id:envelope.event_id,state:"PENDING_SEND"};
     await this.vault.put("message:"+envelope.event_id,message);
     await this.vault.put("outbox:"+envelope.event_id,{envelope,queuedAt:Date.now(),kind:"message"});
-    message.state="SENT";
-    await this.vault.put("message:"+envelope.event_id,message);
-    this.renderMessage("Вы",text,true,envelope.event_id,"SENT",peer);
-    const via=this.transmitEnvelope(envelope,peer);
-    if(via==="relay")this.status("SENT · зафиксировано в исходящей очереди и передано Relay; ожидается RECEIVED");else this.status("SENT · зафиксировано в исходящей очереди, передано P2P и Relay; ожидается RECEIVED");
+    this.outgoingStateCache.set(envelope.event_id,"SENT");
+    let via;
+    try{via=this.transmitEnvelope(envelope,peer);}
+    catch(error){this.outgoingStateCache.delete(envelope.event_id);throw error;}
+    if(this.outgoingStateCache.get(envelope.event_id)==="SENT"){
+      message.state="SENT";
+      await this.vault.put("message:"+envelope.event_id,message);
+    }
+    this.renderMessage("Вы",text,true,envelope.event_id,this.outgoingStateCache.get(envelope.event_id)||"SENT",peer);
+    if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
     $("sucpText").value="";
   }
   async restore(){
