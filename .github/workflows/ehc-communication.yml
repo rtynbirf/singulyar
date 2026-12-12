@@ -4,7 +4,9 @@ on:
   pull_request:
     paths:
       - 'БИБЛИОТЕКИ/ткань/**'
+      - 'schemas/**'
       - 'ИНСТРУМЕНТЫ/test_s31_маршруты.mjs'
+      - 'ИНСТРУМЕНТЫ/test_s31_schemas.mjs'
       - 'docs/EHC_SNG_INTEGRATION.md'
       - '.github/workflows/ehc-communication.yml'
   workflow_dispatch:
