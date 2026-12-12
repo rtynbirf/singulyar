@@ -86,10 +86,9 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
         ...(input.subjectDeviceId?{subjectDeviceId:input.subjectDeviceId}:{}),recipientId:input.recipientId,purpose:input.purpose,resource:input.resource,
         scopes:[...new Set(input.scopes)].sort(),decision:'granted',grantedAt:now(),expiresAt:input.expiresAt||null,revokedAt:null,
         policyVersion:input.policyVersion||'1',humanActionProofRef:proof.proofRef||null,provider:providerId,auditEventRef:'pending'};
+      record.auditEventRef='consent-event:'+randomUUID();
       const event={type:'consent_record',record,previousHash:state.events.at(-1)?.hash||'0'.repeat(64)};
-      event.hash=hash(canonical(event)); record.auditEventRef='sha256:'+event.hash;
-      // Recompute event hash after binding audit reference (no self-reference).
-      event.record=record; event.hash=hash(canonical({...event,hash:undefined}));
+      event.hash=hash(canonical(event));
       state.events.push(event); await persist(path,state); return record;
     });
   }
@@ -104,9 +103,9 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
       if(old.version!==expectedVersion) throw new Error('CONSENT_VERSION_CONFLICT');
       if(old.decision==='revoked') return old;
       const record={...old,version:old.version+1,decision:'revoked',revokedAt:now(),humanActionProofRef:proof.proofRef||null,auditEventRef:'pending'};
+      record.auditEventRef='consent-event:'+randomUUID();
       const event={type:'consent_record',record,previousHash:state.events.at(-1)?.hash||'0'.repeat(64)};
-      event.hash=hash(canonical(event)); record.auditEventRef='sha256:'+event.hash;
-      event.record=record; event.hash=hash(canonical({...event,hash:undefined}));
+      event.hash=hash(canonical(event));
       state.events.push(event); await persist(path,state); return record;
     });
   }
