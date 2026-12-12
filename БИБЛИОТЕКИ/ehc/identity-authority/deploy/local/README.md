@@ -1,6 +1,6 @@
 # EHC-150 zero-cost local acceptance stack
 
-This stack is self-hosted on one machine with Docker Compose. It creates no Railway project, cloud resource, paid service, or external account. It binds HTTPS ingress only to `127.0.0.1:443`; the Docker network is internal and the two stateful services each use a named persistent volume. It is a local integration environment, not public production hosting.
+This stack is self-hosted on one machine with Docker Compose. It creates no Railway project, cloud resource, paid service, or external account. It binds HTTPS ingress only to `127.0.0.1:443`. Identity, Gateway, and client traffic use an isolated internal Docker network; Caddy is dual-homed to that network and a dedicated bridge network so the loopback-only host port is reachable without exposing the application containers. The two stateful services each use a named persistent volume. It is a local integration environment, not public production hosting.
 
 ## Requirements
 
@@ -44,6 +44,7 @@ Health checks:
 
 ```sh
 curl --cacert /path/to/caddy-local-root.crt https://identity.ehc.localhost/health
+curl --cacert /path/to/caddy-local-root.crt https://gateway.ehc.localhost/health
 ```
 
 ## 3. Enroll a physical test device
