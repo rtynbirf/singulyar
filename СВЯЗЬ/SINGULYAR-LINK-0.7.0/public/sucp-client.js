@@ -306,10 +306,12 @@ class SUCPClient {
     const meta={...this.baseMeta("message"),content_type:"application/ehc+json",created_at:Date.now()};
     const serialized=await createEHCPlanMessage(plan,text,meta.event_id);
     const envelope=await encryptSessionRecord(session,meta,serialized);
-    const via=this.transmitEnvelope(envelope,peer);
     const local={protocol:"EHC-SUCP-PROVENANCE/1.0",eventId:envelope.event_id,messageId:plan.messageRef.id,planDigest:plan.planDigest,recipientId:plan.recipientId,sessionRef:session.sessionId,verifiedAt:new Date().toISOString(),senderDevice:this.device,recipientDevice:peer.device};
+    // Persist the receipt-verification anchor before publishing: Relay may deliver
+    // the plan and the recipient ACK back before transmitEnvelope() returns.
     await this.vault.put("ehc-provenance:"+envelope.event_id,local);
     await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
+    const via=this.transmitEnvelope(envelope,peer);
     this.renderMessage("Вы",text,true);
     this.status(via==="relay"?"EHCPlan привязан к SUCP-сообщению и поставлен в Relay":"EHCPlan привязан к SUCP-сообщению; отправлено P2P и продублировано в Relay");
     return {eventId:envelope.event_id,messageId:plan.messageRef.id,planDigest:plan.planDigest,transport:via};
