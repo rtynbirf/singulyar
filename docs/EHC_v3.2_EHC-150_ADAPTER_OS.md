@@ -156,3 +156,25 @@ The identity authority must expose this response contract and protect its signin
 The client-side `createHumanActionProofClient()` is platform-portable and requires three injected capabilities: an authenticated one-time challenge provider, a real user-confirmation callback, and a device signer. It refuses to emit a proof if the human declines or if the challenge does not bind the exact actor, device, action, plan digest, recipient, purpose and scopes. `createWebCryptoEd25519Signer()` accepts only a non-extractable Ed25519 WebCrypto private key. The application/platform must still provision that key, establish user presence, and protect the challenge channel. The Node test signer exists only in test code.
 
 **Not yet a real human/device attestation:** a JavaScript confirmation callback proves that the application asked for and received a positive response; it does not, by itself, prove biometric verification, OS user-presence attestation, hardware-backed key custody or resistance to a compromised browser. Those require a platform-specific credential ceremony and a deployed challenge service. A production deployment must not wire a plain boolean, browser event flag or mock callback as its HumanActionVerifier.
+
+
+## Deployable Identity Authority and one-time challenges
+
+A minimal Node 22 service now lives at `БИБЛИОТЕКИ/ehc/identity-authority/`. It has no third-party runtime dependencies and implements:
+- operator-authorized device enrollment and revocation;
+- issuer-signed Ed25519 device credentials compatible with `createSignedHttpIdentityCredentialResolver()`;
+- signed credential resolution for exact actor/device pairs;
+- 120-second human-action challenges bound to actor, device, action, EHCPlan digest, recipient, purpose and scopes;
+- atomic one-time challenge consumption;
+- persistent JSON records on a mounted volume, restrictive file permissions, atomic replacement and local lock files;
+- exact CORS origin allowlisting via `EHC_ALLOWED_ORIGINS`.
+
+Deployment requires a single service replica and persistent volume mounted at `/data`. Environment secrets are `EHC_IDENTITY_ISSUER_KEY_ID`, `EHC_IDENTITY_ISSUER_PRIVATE_KEY_PEM`, and `EHC_ENROLLMENT_TOKEN` (32+ characters); configure `EHC_ALLOWED_ORIGINS=https://rtynbirf.github.io` for the published Singulyar site. TLS must be terminated by the hosting platform. The service must not be horizontally scaled: its file locks are single-host only.
+
+The production IdentityProvider now requires both `issuerVerified=true` credentials and a `verifyChallenge` callback. The signed HTTP challenge verifier consumes the server challenge and compares every signed proof field, nonce, expiry and scope before accepting HumanActionProof. The browser proof includes the server challenge ID in the signed payload.
+
+Automated tests cover enrollment authorization, issuer signature verification, exact credential resolution, challenge issue/consume/replay denial, revocation and CORS allowlisting. These are service integration tests with ephemeral keys and a local process. They are **not** evidence of a deployed service, a real user/device enrollment, a hardware-backed key, or a physical user-presence ceremony.
+
+### Deployment gate still open
+
+The code is deployable, but this repository change does not provision the issuer key, enrollment secret, persistent volume, live HTTPS service, or real enrolled device. Do not set production status until those are configured and the public endpoint is independently verified. The enrollment bearer must remain server-side and must never be embedded in the browser app.
