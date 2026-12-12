@@ -143,5 +143,67 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "transport_accepted"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "issuer": {
+            "properties": {
+              "role": {
+                "const": "transport"
+              }
+            }
+          },
+          "evidence": {
+            "properties": {
+              "kind": {
+                "const": "transport_ack"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "eventType": {
+            "const": "delivered"
+          }
+        },
+        "required": [
+          "eventType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "issuer": {
+            "properties": {
+              "role": {
+                "const": "recipient_device"
+              }
+            }
+          },
+          "evidence": {
+            "properties": {
+              "kind": {
+                "const": "recipient_device_ack"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
