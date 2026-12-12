@@ -58,6 +58,13 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
   check(result.includes('UNTRUSTED_CLIENT_TELEMETRY')||result.includes('CLIENT_REPORTED_ONLY_NOT_INDEPENDENTLY_ATTESTED'),'TTS evidence explicitly classified as client telemetry');
   check(errors.length===0,'no uncaught browser exceptions');
   check(executeRequest?.proof?.challengeId,'browser submitted challenge-bound HumanActionProof');
+  await page.reload({waitUntil:'networkidle'});
+  const persistedKey=await page.evaluate(async keyId=>{
+   const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('ehc-device-key-vault',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+   try{return await new Promise((resolve,reject)=>{const req=db.transaction('keys','readonly').objectStore('keys').get(keyId);req.onsuccess=()=>resolve(req.result?{present:true,extractable:req.result.extractable,type:req.result.type}:{present:false});req.onerror=()=>reject(req.error);});}
+   finally{db.close();}
+  },keyId);
+  check(persistedKey.present&&persistedKey.extractable===false&&persistedKey.type==='private','non-extractable device key survives browser reload in IndexedDB');
   const replay=await page.evaluate(async({gateway,payload})=>{const response=await fetch(gateway+'/v1/ehc/execute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});return {status:response.status,body:await response.json()};},{gateway,payload:executeRequest});
   check(replay.status===403||replay.status===410,'replayed HumanActionProof rejected by live Gateway/Identity Authority');
 
