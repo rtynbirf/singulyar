@@ -24,6 +24,7 @@ EHC не переносится в СИНГУЛЯР как второй месс
 ### `БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs` и ·51
 
 - Читает реальные статусы существующего `AdapterRegistry`; не превращает `EXPERIMENTAL`, `UNKNOWN` или `UNAVAILABLE` в `READY`.
+- Требует внешний `verifyAdapterTrust`; одно членство в реестре не считается доказательством доверия. В ·51 прототипе сверяется точная идентичность импортированных bundled adapter objects.
 - Маппит существующие TTS, vibration, browser speech, camera, microphone, OCR, Whisper, gaze и Braille контракты в модальные рёбра.
 - `device`/`local-if-used` отображаются в `local`; неизвестная и browser-dependent приватность остаётся `UNKNOWN` и закрывает маршрут.
 - `PERMISSION_REQUIRED` сохраняется как `needs_consent`; browser-dependent capability не считается достаточной при неизвестной приватности.
@@ -74,7 +75,7 @@ EHC не переносится в СИНГУЛЯР как второй месс
 
 ## Проверка
 
-В текущем наборе: 21 тест маршрутов/квитанций/Adapter OS bridge и 2 проверки JSON Schema (23/23 PASS на последнем проверенном CI head). CI также выполняет `node --check` для bridge и ·51 prototype app. CI запускает их на каждый относящийся к интеграции pull request.
+В текущем наборе: 21 тест маршрутов/квитанций/Adapter OS bridge и 2 проверки JSON Schema (24/24 ожидают CI для текущего head). CI также выполняет `node --check` для bridge и ·51 prototype app. CI запускает их на каждый относящийся к интеграции pull request.
 
 ```sh
 node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs
