@@ -278,3 +278,13 @@ migration_rollback:
 - Test providers are deterministic in-memory doubles. This is not production identity/consent/trust, durable storage, or real two-device transport.
 - **Status:** implementation committed to stacked PR #231; exact-head CI result pending. Do not merge before the base PR #221 is reviewed and integrated.
 
+
+
+## 11. EHC-004 — contracts draft and first executable flow (2026-12-12)
+
+- [EHC-004 contract bundle](./EHC_v3.2_CONTRACTS_004.md) — eight versioned definitions in [JSON Schema](../schemas/ehc-v3.2-contracts-0.1.schema.json).
+- [Contract invariant tests](../ИНСТРУМЕНТЫ/test_ehc004_contracts.mjs).
+- [First executable local integration flow](../ИНСТРУМЕНТЫ/test_ehc004_flow.mjs): SNG-MSG/1 → existing AdapterRegistry bridge → route planner → re-check → local adapter execution.
+- New CI workflow: `.github/workflows/ehc-v3-contracts.yml`.
+- **Status:** contract draft DESIGNED / review pending; local integration test IMPLEMENTED / exact-head CI pending.
+- The flow uses explicitly test-only trust fixtures. Its `executed` result is not delivery. Production publisher trust, consent authority, plan-bound identity-backed action proof, remote SUCP transport/receipt, Fidelity evaluator and deletion coordinator remain BLOCKED.
