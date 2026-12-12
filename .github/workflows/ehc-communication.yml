@@ -92,6 +92,13 @@ jobs:
           export EHC_ENROLLMENT_TOKEN="$TOKEN"
           echo "EHC_ENROLLMENT_TOKEN=$TOKEN" >> "$GITHUB_ENV"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" up --build -d
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" cp edge:/data/caddy/pki/authorities/local/root.crt /tmp/ehc-local-root.crt
+          install -D -m 0644 /tmp/ehc-local-root.crt /usr/local/share/ca-certificates/ehc-local.crt
+          update-ca-certificates
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -N --empty-password -d sql:"$HOME/.pki/nssdb" 2>/dev/null || true
+          certutil -D -d sql:"$HOME/.pki/nssdb" -n EHC-Local-CA 2>/dev/null || true
+          certutil -A -d sql:"$HOME/.pki/nssdb" -t "C,," -n EHC-Local-CA -i /tmp/ehc-local-root.crt
           diagnose_ehc_stack() {
             status=$?
             if [ "$status" -ne 0 ]; then
@@ -111,11 +118,11 @@ jobs:
           docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T identity node -e "fetch('http://127.0.0.1:8080/health').then(async r=>{if(!r.ok)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T gateway node -e "fetch('http://127.0.0.1:8081/health').then(async r=>{if(!r.ok)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))"
           for i in $(seq 1 60); do
-            if curl --connect-timeout 2 --resolve identity.ehc.localhost:443:127.0.0.1 -ksf https://identity.ehc.localhost/health >/dev/null && curl --connect-timeout 2 --resolve gateway.ehc.localhost:443:127.0.0.1 -ksf https://gateway.ehc.localhost/health >/dev/null; then break; fi
+            if curl --connect-timeout 2 --cacert /tmp/ehc-local-root.crt --resolve identity.ehc.localhost:443:127.0.0.1 -sf https://identity.ehc.localhost/health >/dev/null && curl --connect-timeout 2 --cacert /tmp/ehc-local-root.crt --resolve gateway.ehc.localhost:443:127.0.0.1 -sf https://gateway.ehc.localhost/health >/dev/null; then break; fi
             sleep 2
           done
-          curl --connect-timeout 5 --resolve identity.ehc.localhost:443:127.0.0.1 -ksf https://identity.ehc.localhost/health
-          curl --connect-timeout 5 --resolve gateway.ehc.localhost:443:127.0.0.1 -ksf https://gateway.ehc.localhost/health
+          curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve identity.ehc.localhost:443:127.0.0.1 -sf https://identity.ehc.localhost/health
+          curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve gateway.ehc.localhost:443:127.0.0.1 -sf https://gateway.ehc.localhost/health
           npm install --prefix /tmp/ehc-playwright playwright@1.58.2
           /tmp/ehc-playwright/node_modules/.bin/playwright install chromium --with-deps
           NODE_PATH=/tmp/ehc-playwright/node_modules node "БИБЛИОТЕКИ/ehc/identity-authority/acceptance/browser-acceptance.cjs"
