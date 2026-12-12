@@ -67,7 +67,8 @@ EHC не переносится в СИНГУЛЯР как второй месс
 4. Нет E2EE, key management или replay journal внутри нового модуля; это зона SUCP.
 5. ·51 Adapter OS prototype подключён. UI-проводка к ·21/·53/·55 и живой экспорт подписанных edge-манифестов/доверенных сертификатов из Adapter OS ещё не сделаны.
 6. Нет движка оценки Communication Fidelity. До подключения и независимой проверки verifier статус остаётся `NOT_ASSESSED`.
-7. RoutePlan — эфемерный объект текущего доверенного runtime, а не подписанный bearer token. Нельзя принимать сериализованный план от удалённой стороны и исполнять его без повторного построения/проверки.\n8. Нет независимого security audit, real-device matrix, production load/restore drill или заявления о соответствии стандартам.
+7. RoutePlan и Receipt — эфемерные объекты текущего доверенного runtime, а не подписанные bearer tokens. Сериализованные планы и истории отклоняются; durable rehydration с криптографической проверкой здесь не реализована.
+8. Нет независимого security audit, real-device matrix, production load/restore drill или заявления о соответствии стандартам.
 
 ## Уже существующие workstreams
 
