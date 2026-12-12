@@ -46,7 +46,13 @@ export function createCommunicationBridge({registry,verifyAdapterTrust,adapterTr
   const trustCache=new Map();
   const trusted = (adapter,id) => {
     const cached=trustCache.get(id);
-    if(cached) return cached.status==='verified' && cached.trusted===true;
+    if(adapterTrustProvider) {
+      if(!cached||cached.status!=='verified'||cached.trusted!==true) return false;
+      try {
+        const policy=resolveAdapterPolicy(adapter,id)||{};
+        return typeof policy.manifestDigest==='string' && policy.manifestDigest===cached.manifestDigest;
+      } catch { return false; }
+    }
     try { return !!adapter && typeof verifyAdapterTrust==='function' && verifyAdapterTrust(adapter,id)===true; } catch { return false; }
   };
 
