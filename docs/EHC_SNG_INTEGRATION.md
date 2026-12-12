@@ -74,7 +74,7 @@ EHC не переносится в СИНГУЛЯР как второй месс
 
 ## Проверка
 
-В текущем наборе: 22 теста маршрутов/квитанций/Adapter OS bridge и 2 проверки JSON Schema. CI также выполняет `node --check` для bridge и ·51 prototype app. CI запускает их на каждый относящийся к интеграции pull request.
+В текущем наборе: 21 тест маршрутов/квитанций/Adapter OS bridge и 2 проверки JSON Schema (23/23 PASS на последнем проверенном CI head). CI также выполняет `node --check` для bridge и ·51 prototype app. CI запускает их на каждый относящийся к интеграции pull request.
 
 ```sh
 node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs
