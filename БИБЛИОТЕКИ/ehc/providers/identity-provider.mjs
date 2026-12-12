@@ -5,9 +5,10 @@ const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray
 const sha256=v=>createHash('sha256').update(v).digest('hex');
 const out=(status,reason,extra={})=>({status,reason,...extra});
 function decode64(v){if(typeof v!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(v))throw Error('invalid base64');return Buffer.from(v,'base64');}
-export function createIdentityProvider({resolveCredential,replayDirectory,providerId='ehc-human-action-verifier/1.0',clock=()=>Date.now(),maxProofLifetimeMs=300000,allowedClockSkewMs=30000,requireIssuerVerified=false}={}){
+export function createIdentityProvider({resolveCredential,replayDirectory,providerId='ehc-human-action-verifier/1.0',clock=()=>Date.now(),maxProofLifetimeMs=300000,allowedClockSkewMs=30000,requireIssuerVerified=false,verifyChallenge,requireChallengeVerified=false}={}){
  if(typeof resolveCredential!=='function')throw TypeError('canonical resolveCredential is required');
  if(typeof replayDirectory!=='string'||!replayDirectory)throw TypeError('durable replayDirectory is required');
+ if(requireChallengeVerified&&typeof verifyChallenge!=='function')throw TypeError('server-issued challenge verifier required');
  if(!Number.isSafeInteger(maxProofLifetimeMs)||maxProofLifetimeMs<1000)throw TypeError('invalid maxProofLifetimeMs');
  async function resolveActor(actorId,deviceId){
   if(typeof actorId!=='string'||!actorId||typeof deviceId!=='string'||!deviceId)return out('UNKNOWN','actor and device identifiers are required');
@@ -42,6 +43,7 @@ export function createIdentityProvider({resolveCredential,replayDirectory,provid
    if(createPublicKey(credential.publicKeyPem).asymmetricKeyType!=='ed25519')return out('INVALID','device identity key is not Ed25519');
    const {signature,...payload}=proof;
    if(!verifySignature(null,Buffer.from(canonical(payload)),createPublicKey(credential.publicKeyPem),decode64(signature.value)))return out('INVALID','human action signature verification failed');
+   if(requireChallengeVerified){if(typeof proof.challengeId!=='string'||!proof.challengeId)return out('INVALID','server-issued challenge ID required');if(await verifyChallenge(proof)!==true)return out('INVALID','server-issued challenge missing, expired, mismatched or already consumed');}
    await mkdir(replayDirectory,{recursive:true});
    const noncePath=join(replayDirectory,sha256(proof.actorId+'\0'+proof.deviceId+'\0'+proof.nonce)+'.used');
    let handle;
