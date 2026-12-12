@@ -21,6 +21,8 @@ services:
     environment:
       PORT: "8081"
       EHC_IDENTITY_AUTHORITY_URL: https://identity.ehc.localhost
+      EHC_IDENTITY_ISSUER_KEY_ID: ${EHC_IDENTITY_ISSUER_KEY_ID:?set local issuer key id}
+      EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM: ${EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM:?set local issuer public key PEM}
       EHC_IDENTITY_REPLAY_DIR: /data/replay
       EHC_CONSENT_JOURNAL_PATH: /data/consent.json
       EHC_EXECUTION_JOURNAL_PATH: /data/execution.json
