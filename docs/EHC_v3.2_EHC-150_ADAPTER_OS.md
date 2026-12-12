@@ -73,7 +73,7 @@ The operator-provisioned on-disk layout is:
     revocation-snapshot.json
 ```
 
-The store is read-only. It does not create, sign, approve, or repair trust artifacts. It checks adapter ID/version/publisher binding, computes SHA-256 over the exact manifest bytes, rejects a mismatching declared digest, refuses path traversal and runtime adapter-ID mismatch, and fails closed if any trust artifact is absent. Route policy (languages, known losses, consent declarations and optional edge metrics) is parsed from that same manifest body and carries the exact digest passed to EHC-110 verification. Thus the bridge no longer requires a caller to invent a separate policy resolver when this store is configured.
+The store is read-only. It does not create, sign, approve, or repair trust artifacts. It checks adapter ID/version/publisher binding, computes SHA-256 over the exact manifest bytes (the digest is external metadata, not a self-referential field inside the manifest), refuses path traversal and runtime adapter-ID mismatch, and fails closed if any trust artifact is absent. Route policy (languages, known losses, consent declarations and optional edge metrics) is parsed from that same manifest body and carries the exact digest passed to EHC-110 verification. Thus the bridge no longer requires a caller to invent a separate policy resolver when this store is configured.
 
 Example wiring:
 
@@ -92,4 +92,4 @@ const bridge=createCommunicationBridge({registry,adapterManifestStore,adapterTru
 
 Trust anchors and revocation signing keys remain operator-managed out-of-band secrets/configuration. This code supplies the concrete filesystem adapter, not production key provisioning or signed releases. The prototype repository currently has no canonical release pipeline that populates this directory with real signed artifacts, so end-to-end live adapter trust remains blocked until such artifacts are provisioned and tested. A test fixture or mock verifier is not proof of a production trust chain.
 
-A new `ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs` covers exact-byte digest, manifest-derived policy, identity/path traversal rejection, digest mismatch and missing-artifact denial; it is included in the EHC workflow.
+A new `ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs` covers exact-byte digest, manifest-derived policy, identity/path traversal rejection, missing-artifact denial, and the asynchronous manifest-store → trust-provider → Adapter OS planning path. It is included in the EHC workflow.
