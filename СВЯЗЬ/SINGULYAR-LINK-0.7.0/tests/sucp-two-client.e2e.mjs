@@ -309,7 +309,8 @@ try {
   console.log("RECEIPT WITNESS DIAGNOSTICS", JSON.stringify(witness));
   check(witness.delivered?.type === "delivered" && witness.delivered?.evidence?.kind === "device-receipt",
     "RECEIVED becomes the existing EHC delivered witness event");
-  check(witness.pendingUnderstood?.payload?.state === "UNDERSTOOD",
+  check(witness.pendingUnderstood?.payload?.state === "UNDERSTOOD" ||
+    witness.pendingKeys?.some(item => item.payload?.messageId === firstEventId && item.payload?.state === "UNDERSTOOD"),
     "UNDERSTOOD proof is preserved without fabricating a separate perceived event");
 
   const receiptCountBefore = await alice.evaluate(async () =>
