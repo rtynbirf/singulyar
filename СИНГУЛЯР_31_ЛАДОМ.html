@@ -340,6 +340,13 @@ body.neon-access-large button,body.neon-access-large input{font-size:1.16em!impo
 .na-row button[aria-pressed=true]{border-color:#70e7c2;background:#123d3b;color:#b9ffe8}
 #neonAccessStatus{min-height:28px;color:#aabbd2;font-size:11px;line-height:1.4}
 </style>
+<style>
+/* Дополнительная навигация к новым нативным модулям */
+.nav{flex-wrap:wrap;row-gap:6px}
+.nav .nav-extra{font-size:10px;letter-spacing:.045em;border-color:rgba(99,213,255,.28);color:#bceeff}
+.nav .nav-extra:hover,.nav .nav-extra:focus-visible{border-color:#72eaff;color:#fff;box-shadow:0 0 14px rgba(67,211,255,.2)}
+@media(max-width:760px){.nav{overflow-x:auto;flex-wrap:nowrap;max-width:100%;padding-bottom:5px}.nav .nav-extra{white-space:nowrap;flex:0 0 auto}}
+</style>
 </head>
 <body>
 <div class="viewport">
@@ -378,6 +385,10 @@ body.neon-access-large button,body.neon-access-large input{font-size:1.16em!impo
         <button class="nav-btn" data-nav="help">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.6 2.6 0 1 1 3.7 2.4c-.9.5-1.3 1-1.3 2"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>
           ПОМОЩЬ</button>
+        <button class="nav-btn nav-extra" type="button" data-neon-jump="controls">УПРАВЛЕНИЕ</button>
+        <button class="nav-btn nav-extra" type="button" data-neon-jump="sync">СИНХРОН</button>
+        <button class="nav-btn nav-extra" type="button" data-neon-jump="tones">ФАБРИКА ТОНОВ</button>
+        <button class="nav-btn nav-extra" type="button" data-neon-jump="legacy">ВСЕ ФУНКЦИИ</button>
       </nav>
       <div class="topright">
         <button class="legacy-open" id="legacyOpen" type="button" aria-haspopup="dialog" aria-controls="legacyBridge" title="Открыть все прежние функции ЛАДОМ">ПОЛНЫЙ ЛАДОМ</button>
@@ -1426,5 +1437,18 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){metroOn=fa
 })();
 </script>
 
+<script>
+/* Навигационные быстрые переходы к нативным модулям неона. */
+(function(){
+const $=id=>document.getElementById(id);
+document.querySelectorAll('[data-neon-jump]').forEach(btn=>btn.addEventListener('click',()=>{
+const key=btn.getAttribute('data-neon-jump');
+if(key==='sync'){$('neonLrcOpen')?.click();return}
+if(key==='legacy'){$('legacyOpen')?.click();return}
+const target=key==='controls'?'panelModes':key==='tones'?'neonToneLab':null;
+if(target){const el=$(target);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.setAttribute('tabindex','-1');el.focus({preventScroll:true})}}
+}));
+})();
+</script>
 </body>
 </html>
