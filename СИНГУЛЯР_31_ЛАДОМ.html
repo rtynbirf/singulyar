@@ -1730,6 +1730,25 @@ html[data-мир="наследие"] #дом-наследие{display:block !imp
 #нсВыход:hover{border-color:rgba(140,215,255,.9);color:#fff}
 </style>
 
+  <style id="миры-гармония">
+  /* ── ГАРМОНИЯ СЛОЁВ (закон дома v10.2 «ВЕРДИКТ»: слои не перекрываются) ──
+     Замер 1440×900: бирка в потоке ложилась на нижний ряд шапки (66..92 против
+     26..92), рука кузни в потоке накрывала ладонь (120..162 против 98..156),
+     skip-link висел постоянно, ПУЛЬТ накрывал шапку и док, чип «пульт I-11»
+     наезжал на ДЕРЖИ НОТУ. Ниже — честная геометрия без перекрытий. */
+  html[data-мир="наследие"] .sng-strip{position:fixed;top:0;left:0;right:0;margin:0!important;z-index:34}
+  html[data-мир="наследие"] footer[data-forge="hand"]{position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:108px!important;transform:translateX(-50%);margin:0!important;max-width:min(760px,calc(100vw - 32px))!important;border-radius:10px!important;border:1px solid rgba(217,164,65,.4)!important;box-shadow:0 8px 22px rgba(0,0,0,.55)!important;z-index:2147482000!important}
+  html[data-мир="наследие"] .skip-link{position:fixed;top:0;left:0;z-index:2147483001;transform:translateY(-160%);opacity:0;pointer-events:none;transition:transform .15s,opacity .15s}
+  html[data-мир="наследие"] .skip-link:focus,html[data-мир="наследие"] .skip-link:focus-visible{transform:none;opacity:1;pointer-events:auto}
+  html[data-мир="наследие"] [data-panel="registry"]{bottom:112px;left:auto!important;right:12px!important;max-width:min(400px,calc(100vw - 24px))!important;overflow-y:auto!important}
+  @media (max-width:900px){html[data-мир="наследие"] #нсВыход{top:calc(50% + 20px)}}
+  /* фокус-режим: диалог важнее мебели — мебель мягко уходит и возвращается */
+  html[data-мир="наследие"].пульт-открыт .qcard,html[data-мир="наследие"].пульт-открыт #нсВыход{opacity:.14;pointer-events:none;transition:opacity .2s}
+  html[data-мир="наследие"] .qcard,html[data-мир="наследие"] #нсВыход{transition:opacity .2s}
+  html[data-мир="наследие"] #s31-пульт-кнопка{bottom:2px!important}
+  @media (prefers-reduced-motion: reduce){html[data-мир="наследие"] .skip-link{transition:none}}
+  </style>
+  <script type="speculationrules">{"prefetch":[{"source":"document","where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/*.(md|json|txt|webp|png|jpg|jpeg|mp3|webm|js|css|ico|svg|xml|wasm|mjs|srt|xlsx|pdf|docx)"}}]},"eagerness":"moderate"}]}</script>
 </head>
 <body data-mode="start" data-scene="party">
 <!--СНГ:НАСЛЕДИЕ-НАЧАЛО: мир «наследие» — полный дом v11.82 «КОММУНИКАТОР ЧЕЛОВЕКА»-->
@@ -20528,7 +20547,7 @@ requestAnimationFrame(цикл);
     });
   }
 })();
-$('avatarBtn').addEventListener('click', function () { тост('Зал дома: 33 модуля · ты в ЛАДОМ ·31'); });
+$('avatarBtn').addEventListener('click', function () { тост('Зал дома: 33 модуля · ты в ЛАДОМ ·31'); if (window.__ЛАДОМ_НАСЛЕДИЕ && window.__ЛАДОМ_НАСЛЕДИЕ.включить) window.__ЛАДОМ_НАСЛЕДИЕ.включить(); });
 function пульс(id) {
   var эл = $(id);
   эл.classList.remove('pulse'); void эл.offsetWidth; эл.classList.add('pulse');
@@ -20754,6 +20773,54 @@ $('nowSection').textContent = СЕКЦИИ[0].n.toUpperCase();
   if (кнопка) кнопка.addEventListener('click', включить);
   var выход = document.getElementById('нсВыход');
   if (выход) выход.addEventListener('click', выключить);
+})();
+</script>
+<script id="миры-гармония-коридор">
+/* ── ГАРМОНИЯ: панель ПУЛЬТ в коридоре между ладонью, рукой кузни и доком ──
+   Ладонь тащится и переносится по строкам, баннер тоже — поэтому коридор
+   считается вживую по живым прямоугольникам, а не по константам. */
+(function () {
+  'use strict';
+  function выправь() {
+    var п = document.querySelector('[data-panel="registry"]');
+    if (!п || getComputedStyle(п).display === 'none') return;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    var л = document.getElementById('ладонь');
+    var б = document.querySelector('footer[data-forge="hand"]');
+    var д = document.querySelector('#дом-наследие .dock');
+    var верх = 170;
+    try { if (л && л.offsetHeight > 0) верх = Math.round(л.getBoundingClientRect().bottom) + 10; } catch (e) {}
+    var низ = vh - 10;
+    try { if (б && б.offsetHeight > 0) низ = Math.min(низ, Math.round(б.getBoundingClientRect().top) - 10); } catch (e) {}
+    try { if (д && д.offsetHeight > 0) низ = Math.min(низ, Math.round(д.getBoundingClientRect().top) - 10); } catch (e) {}
+    if (низ - верх < 96) низ = верх + 96;
+    п.style.top = верх + 'px';
+    п.style.bottom = 'auto';
+    п.style.maxHeight = (низ - верх) + 'px';
+    var откр = getComputedStyle(п).display !== 'none';
+    document.documentElement.classList.toggle('пульт-открыт', откр);
+  }
+  /* открытие/закрытие панели меняет style.display — ловим мутацией */
+  var набл = null;
+  function следи() {
+    var п = document.querySelector('[data-panel="registry"]');
+    if (!п || набл) return;
+    набл = new MutationObserver(function () {
+      setTimeout(выправь, 40);
+    });
+    набл.observe(п, { attributes: true, attributeFilter: ['style'] });
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.closest && e.target.closest('#s31-пульт-кнопка')) {
+      следи(); setTimeout(выправь, 60); setTimeout(выправь, 260);
+    }
+  }, true);
+  window.addEventListener('resize', выправь);
+  /* ладонь тащат мышью — лёгкое слежение, только пока панель открыта */
+  setInterval(function () {
+    var п = document.querySelector('[data-panel="registry"]');
+    if (п && getComputedStyle(п).display !== 'none') выправь();
+  }, 1200);
 })();
 </script>
 </body>
