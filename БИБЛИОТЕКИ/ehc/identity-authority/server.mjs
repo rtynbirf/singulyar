@@ -44,7 +44,7 @@ const server=createServer(async(req,res)=>{try{
  if(req.method==='POST'&&url.pathname==='/v1/device-credentials/revoke'){
   if(!bearer(req)){send(res,401,{error:'EHC_ENROLLMENT_UNAUTHORIZED'});return;}
   const input=await body(req);if(!validId(input.actorId)||!validId(input.deviceId)){send(res,400,{error:'EHC_IDENTITY_QUERY_INVALID'});return;}
-  const credential=await locked(paths.credentials,async()=>{const records=await read(paths.credentials),key=input.actorId+'\\0'+input.deviceId,old=records[key];if(!old)throw Object.assign(Error('device credential not found'),{status:404});if(old.status==='revoked')return old;const next={...old,status:'revoked',revokedAt:new Date(now()).toISOString()};records[key]=next;await writeAtomic(paths.credentials,records);return next;});
+  const credential=await locked(paths.credentials,async()=>{const records=await read(paths.credentials),key=input.actorId+'\0'+input.deviceId,old=records[key];if(!old)throw Object.assign(Error('device credential not found'),{status:404});if(old.status==='revoked')return old;const next={...old,status:'revoked',revokedAt:new Date(now()).toISOString()};records[key]=next;await writeAtomic(paths.credentials,records);return next;});
   send(res,200,signed(credential));return;
  }
  if(req.method==='POST'&&url.pathname==='/v1/device-credentials/resolve'){
@@ -66,7 +66,7 @@ const server=createServer(async(req,res)=>{try{
   if(proof.protocol!=='EHC-HUMAN-ACTION/1.0'||required.some(k=>proof[k]===undefined)||proof.signature?.algorithm!=='Ed25519'||proof.verifier!=='ehc-human-action-verifier/1.0'){send(res,400,{error:'EHC_HUMAN_ACTION_PROOF_INVALID'});return;}
   if(!/^sha256:[0-9a-f]{64}$/.test(proof.planDigest)||!Array.isArray(proof.scopes)||!proof.scopes.length||new Set(proof.scopes).size!==proof.scopes.length){send(res,400,{error:'EHC_HUMAN_ACTION_CONTEXT_INVALID'});return;}
   const issued=Date.parse(proof.issuedAt),expires=Date.parse(proof.expiresAt);if(!Number.isFinite(issued)||!Number.isFinite(expires)||issued>now()+30000||expires<=now()||expires<=issued||expires-issued>300000){send(res,400,{error:'EHC_HUMAN_ACTION_TIME_INVALID'});return;}
-  const records=await read(paths.credentials),credential=records[proof.actorId+'\\0'+proof.deviceId];
+  const records=await read(paths.credentials),credential=records[proof.actorId+'\0'+proof.deviceId];
   if(!credential||credential.status!=='active'||Date.parse(credential.expiresAt)<=now()||credential.keyId!==proof.signature.keyId||proof.verificationRef!=='device-key:'+credential.keyId){send(res,403,{error:'EHC_DEVICE_CREDENTIAL_INVALID'});return;}
   const {signature,...payload}=proof;
   if(!verify(null,Buffer.from(canonical(payload)),createPublicKey(credential.publicKeyPem),Buffer.from(signature.value||'','base64'))){send(res,403,{error:'EHC_HUMAN_ACTION_SIGNATURE_INVALID'});return;}
