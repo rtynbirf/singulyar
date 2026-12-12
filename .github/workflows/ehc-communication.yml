@@ -92,14 +92,33 @@ jobs:
           export EHC_ENROLLMENT_TOKEN="$TOKEN"
           echo "EHC_ENROLLMENT_TOKEN=$TOKEN" >> "$GITHUB_ENV"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" up --build -d
+          diagnose_ehc_stack() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "::group::EHC local stack diagnostics"
+              docker compose -f "$LOCAL_DIR/docker-compose.yml" ps -a || true
+              docker compose -f "$LOCAL_DIR/docker-compose.yml" logs --no-color --tail=160 || true
+              echo "::endgroup::"
+            fi
+            docker compose -f "$LOCAL_DIR/docker-compose.yml" down -v || true
+            return "$status"
+          }
+          trap diagnose_ehc_stack EXIT
           for i in $(seq 1 60); do
-            if curl --resolve identity.ehc.localhost:443:127.0.0.1 -ksf https://identity.ehc.localhost/health >/dev/null && curl --resolve gateway.ehc.localhost:443:127.0.0.1 -ksf https://gateway.ehc.localhost/health >/dev/null; then break; fi
+            if docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T identity node -e "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1 && docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T gateway node -e "fetch('http://127.0.0.1:8081/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then break; fi
             sleep 2
           done
-          curl --resolve identity.ehc.localhost:443:127.0.0.1 -ksf https://identity.ehc.localhost/health
-          curl --resolve gateway.ehc.localhost:443:127.0.0.1 -ksf https://gateway.ehc.localhost/health
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T identity node -e "fetch('http://127.0.0.1:8080/health').then(async r=>{if(!r.ok)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))"
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T gateway node -e "fetch('http://127.0.0.1:8081/health').then(async r=>{if(!r.ok)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))"
+          for i in $(seq 1 60); do
+            if curl --connect-timeout 2 --resolve identity.ehc.localhost:443:127.0.0.1 -ksf https://identity.ehc.localhost/health >/dev/null && curl --connect-timeout 2 --resolve gateway.ehc.localhost:443:127.0.0.1 -ksf https://gateway.ehc.localhost/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --connect-timeout 5 --resolve identity.ehc.localhost:443:127.0.0.1 -ksf https://identity.ehc.localhost/health
+          curl --connect-timeout 5 --resolve gateway.ehc.localhost:443:127.0.0.1 -ksf https://gateway.ehc.localhost/health
           npm install --prefix /tmp/ehc-playwright playwright@1.58.2
           /tmp/ehc-playwright/node_modules/.bin/playwright install chromium --with-deps
           NODE_PATH=/tmp/ehc-playwright/node_modules node "БИБЛИОТЕКИ/ehc/identity-authority/acceptance/browser-acceptance.cjs"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" down -v
+          trap - EXIT
           node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.test.mjs
