@@ -21,6 +21,7 @@ export async function verifyEHCTransportReceipt(receipt,proof,trustedSigningKey,
     if(receipt.issuer?.role!=="recipient_device"||receipt.evidence?.kind!=="recipient_device_ack") return {valid:false,reason:"EHC_RECEIPT_ISSUER_INVALID"};
     if(receipt.verification?.status!=="verified") return {valid:false,reason:"EHC_RECEIPT_NOT_VERIFIED"};
     for(const key of ["eventId","messageId","planDigest","recipientId","sessionRef"]) if(expected[key]!==undefined&&receipt[key]!==expected[key]) return {valid:false,reason:"EHC_RECEIPT_BINDING_MISMATCH:"+key};
+    if(expected.issuerId!==undefined&&receipt.issuer?.issuerId!==expected.issuerId) return {valid:false,reason:"EHC_RECEIPT_ISSUER_ACCOUNT_MISMATCH"};
     if(expected.issuerDevice!==undefined&&receipt.issuer?.deviceId!==expected.issuerDevice) return {valid:false,reason:"EHC_RECEIPT_ISSUER_DEVICE_MISMATCH"};
     if(proof?.algorithm!=="Ed25519"||JSON.stringify(proof.publicKey)!==JSON.stringify(trustedSigningKey)) return {valid:false,reason:"EHC_RECEIPT_SIGNER_MISMATCH"};
     if(!(await verifyIdentitySignature(receipt,proof))) return {valid:false,reason:"EHC_RECEIPT_SIGNATURE_INVALID"};
