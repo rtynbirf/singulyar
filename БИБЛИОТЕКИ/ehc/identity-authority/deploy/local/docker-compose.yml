@@ -68,7 +68,6 @@ services:
         aliases:
           - identity.ehc.internal
       ingress: {}
-    driver: bridge
     depends_on: [identity, client]
     restart: unless-stopped
 volumes:
