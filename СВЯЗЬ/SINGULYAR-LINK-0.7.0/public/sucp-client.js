@@ -264,7 +264,7 @@ class SUCPClient {
         if(!payload||!(await verifyReceipt(signed,{
           peer,localDevice:this.device,conversationId:this.conversationId,messageId:payload.messageId
         })))throw new Error("Подпись или адресация квитанции не подтверждены");
-        const witnessEvent=toSngCommReceiptEvent(signed);
+        const witnessEvent=payload.state==="RECEIVED"?toSngCommReceiptEvent(signed):null;
         const original=await this.vault.get("message:"+payload.messageId);
         if(!original||original.from!=="Вы"||original.toDevice!==peer.device)throw new Error("Квитанция не относится к исходящему сообщению этого собеседника");
         const current=this.outgoingStateCache.get(payload.messageId)||original.state||"UNKNOWN";
@@ -274,7 +274,8 @@ class SUCPClient {
         else throw new Error("Нарушен порядок SENT → RECEIVED → UNDERSTOOD");
         this.outgoingStateCache.set(payload.messageId,original.state);
         await this.vault.put("message:"+payload.messageId,original);
-        await this.vault.put("sng-receipt-event:"+payload.messageId+":"+payload.state,witnessEvent);
+        if(witnessEvent)await this.vault.put("sng-receipt-event:"+payload.messageId+":"+payload.state,witnessEvent);
+        else await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
         const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
         if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
         this.seenEvents.add(envelope.event_id);
