@@ -126,3 +126,12 @@ test('свидетельство не принимает непроверенн�
   r=await добавитьСобытиеСвидетельства(r,{type:'transport_accepted',at:now,evidence:{kind:'transport-receipt',ref:'x'}},{verifyEvidence:async()=>true});
   await assert.rejects(()=>добавитьСобытиеСвидетельства(r,{type:'delivered',at:'2026-12-11T12:00:00.000Z',evidence:{kind:'device-receipt',ref:'d'}},{verifyEvidence:async()=>true}),/время события/);
 });
+
+
+test('манифест адаптера закрепляется digest и повторно сверяется перед исполнением', async () => {
+  const digest = 'sha256:' + 'a'.repeat(64);
+  const route = перечислитьМаршруты({...common,source:'text',target:'braille',edges:[edge('pinned','text','braille',{manifestDigest:digest})]}).routes[0];
+  const result = await авторизоватьМаршрут(route,{...common,getAdapterState:async()=>({status:'READY',trustState:'verified',manifestDigest:'sha256:'+'b'.repeat(64)})});
+  assert.equal(result.authorized,false);
+  assert.match(result.reason,/манифест адаптера/);
+});
