@@ -10,6 +10,7 @@ on:
       - 'БИБЛИОТЕКИ/ehc/providers/**'
       - 'БИБЛИОТЕКИ/ehc/client/**'
       - 'БИБЛИОТЕКИ/ehc/identity-authority/**'
+      - '.github/workflows/ehc-communication.yml'
       - 'schemas/**'
       - 'ИНСТРУМЕНТЫ/test_ehc_*.mjs'
       - 'ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs'
@@ -92,6 +93,11 @@ jobs:
           export EHC_ENROLLMENT_TOKEN="$TOKEN"
           echo "EHC_ENROLLMENT_TOKEN=$TOKEN" >> "$GITHUB_ENV"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" up --build -d
+          for i in $(seq 1 60); do
+            if docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T edge test -s /data/caddy/pki/authorities/local/root.crt; then break; fi
+            sleep 1
+          done
+          docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T edge test -s /data/caddy/pki/authorities/local/root.crt
           docker compose -f "$LOCAL_DIR/docker-compose.yml" cp edge:/data/caddy/pki/authorities/local/root.crt /tmp/ehc-local-root.crt
           install -D -m 0644 /tmp/ehc-local-root.crt /usr/local/share/ca-certificates/ehc-local.crt
           update-ca-certificates
