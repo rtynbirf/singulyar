@@ -90,7 +90,7 @@ const adapterTrustProvider=createAdapterTrustProvider({
 const bridge=createCommunicationBridge({registry,adapterManifestStore,adapterTrustProvider,consentAuthority});
 ```
 
-Trust anchors and revocation signing keys remain operator-managed out-of-band secrets/configuration. This code supplies the concrete filesystem adapter, not production key provisioning or signed releases. The prototype repository currently has no canonical release pipeline that populates this directory with real signed artifacts, so end-to-end live adapter trust remains blocked until such artifacts are provisioned and tested. A test fixture or mock verifier is not proof of a production trust chain.
+Trust anchors and revocation signing keys remain operator-managed out-of-band secrets/configuration. This code supplies the concrete filesystem adapter, not production key provisioning or signed releases. The repository now contains an offline release utility (tools/ehc-adapter-release.mjs) that creates and installs signed artifacts, plus a global monotonic revocation-snapshot publisher. Its existence does not mean production keys or real adapter releases have been provisioned; the deployment must complete the operator key ceremony and issue a release for the exact deployed adapter build. A test fixture or mock verifier is not proof of a production trust chain.
 
 A new `ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs` covers exact-byte digest, manifest-derived policy, identity/path traversal rejection, missing-artifact denial, and the asynchronous manifest-store → trust-provider → Adapter OS planning path. It is included in the EHC workflow.
 
@@ -118,3 +118,24 @@ A production composition root is now available as `createEhcProductionSecurityRu
 A live browser adapter present in Adapter OS is `output.tts` (`БИБЛИОТЕКИ/adapter-os/adapters/basic.mjs`). A release manifest for it must be based on the deployed implementation/version and the actual supported language/capability contract; a sample test fixture is not a production release. The current browser prototype still uses its bundled local-trust demo wiring and is not silently switched to production trust: deployment must explicitly instantiate the composition root and pass its providers to `createCommunicationBridge`.
 
 The release pipeline is executable and covered by tests that generate real Ed25519 keys, install a release bundle, verify the certificate chain and exact manifest signature, and reject post-release manifest tampering. Identity/consent integration tests also sign human-action proofs with an Ed25519 device key and exercise grant → authorized operation → subject-bound revoke. These are local integration tests using ephemeral test keys, not production identity enrollment or a production key ceremony.
+
+
+### EHC-150 follow-up hardening and operational boundary
+
+The release authority initializer is one-shot: it refuses to overwrite an existing authority directory, restricts the directory to owner access, and writes private keys with mode 0600. Adapter release installation is staged and atomically renamed into an immutable per-adapter directory; re-issuing into an existing adapter target is rejected rather than overwriting live trust material.
+
+publishRevocationSnapshot() signs one root-level <manifest-store>/revocation-snapshot.json for all adapters. The manifest store prefers this global snapshot over the per-release bootstrap snapshot. The publisher requires a strictly increasing epoch relative to both the global snapshot and every installed per-adapter snapshot. The verifier persists the accepted epoch and snapshot digest and rejects rollback or same-epoch equivocation. Operational example:
+
+```bash
+node tools/ehc-adapter-release.mjs publish-revocations /secure/ehc-authority /srv/singulyar/adapter-manifests 2 adapter-key-to-revoke
+```
+
+This command must be run by the revocation authority custodian. The snapshot has a finite validity period; deployments must publish and distribute a fresh signed snapshot before expiry. Runtime fails closed when the snapshot is expired or invalid.
+
+**Root-key custody limitation:** the initializer generates PEM Ed25519 keys and protects them with filesystem permissions, but it does not integrate an HSM, TPM, smartcard, split-key ceremony or encrypted key vault. Therefore this is an executable offline prototype release process, not proof of an audited production key-custody process. For production, provision the root and revocation keys using the organization's approved secure key ceremony and load only public keys into runtime. Do not treat generated test/development authority keys as production roots.
+
+**Human identity limitation:** the production composition root requires identityResolveCredential from the deployment's canonical identity authority. This repository does not yet supply a live enrollment/credential backend, hardware-backed device key storage, biometric/user-presence attestation or an actual end-user confirmation UI. The CI identity/consent tests create ephemeral Ed25519 device keys and signed proofs in-process. They verify cryptographic proof validation and subject-bound consent/revocation logic; they are not a physical human action on a deployed device.
+
+The consent revocation path now loads the exact consent record, requires a signed proof whose actor is that record's subject and whose recipient/action/consent ID match, then rechecks the record version and subject binding under the journal lock before committing the revocation.
+
+The release pipeline tests cover the global revocation publisher, strict epoch progression, one-shot authority initialization, immutable release targets, tamper rejection, and the actual Adapter OS TTS adapter identity. In Node CI, the browser-dependent TTS adapter remains UNAVAILABLE; signed metadata is never allowed to promote it to READY.
