@@ -89,6 +89,7 @@ jobs:
             printf 'EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM="%s"\n' "$PUBLIC_ESCAPED"
             printf 'EHC_ENROLLMENT_TOKEN=%s\n' "$TOKEN"
           } > "$LOCAL_DIR/.env"
+          export EHC_ENROLLMENT_TOKEN="$TOKEN"
           echo "EHC_ENROLLMENT_TOKEN=$TOKEN" >> "$GITHUB_ENV"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" up --build -d
           for i in $(seq 1 60); do
@@ -98,7 +99,7 @@ jobs:
           curl -ksf https://identity.ehc.localhost/health
           curl -ksf https://gateway.ehc.localhost/health
           npm install --prefix /tmp/ehc-playwright playwright@1.58.2
-          npx --yes --prefix /tmp/ehc-playwright playwright@1.58.2 install chromium --with-deps
+          /tmp/ehc-playwright/node_modules/.bin/playwright install chromium --with-deps
           NODE_PATH=/tmp/ehc-playwright/node_modules node "БИБЛИОТЕКИ/ehc/identity-authority/acceptance/browser-acceptance.cjs"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" down -v
           node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.test.mjs
