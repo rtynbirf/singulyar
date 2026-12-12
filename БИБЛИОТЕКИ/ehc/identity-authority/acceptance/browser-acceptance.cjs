@@ -18,11 +18,13 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
  try{
   const context=await browser.newContext();
   const page=await context.newPage();
-  const errors=[];
+  const errors=[],failedModules=[];
   page.on('pageerror',e=>errors.push(String(e)));
+  page.on('response',response=>{if(response.url().startsWith(origin)&&response.url().endsWith('.mjs')&&response.status()>=400)failedModules.push(response.url()+' HTTP '+response.status());});
   const clientResponse=await page.goto(origin,{waitUntil:'networkidle'});
   check(clientResponse?.status()===200,'browser client page served over trusted HTTPS');
   check(await page.locator('form#acceptance').count()===1,'browser acceptance form is present');
+  check(failedModules.length===0,'browser application modules loaded without HTTP errors: '+failedModules.join(', '));
   const enrollment=await page.evaluate(async({identity,actorId,deviceId,keyId,token})=>{
    // Generate the device key inside Chromium. The private key is never exported
    // or handed to the Node.js runner; IndexedDB stores the non-extractable CryptoKey.
