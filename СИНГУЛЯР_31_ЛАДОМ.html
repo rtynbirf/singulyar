@@ -303,6 +303,19 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
   .star,.mic-halo,.mic-btn.on{animation:none !important}
   *{transition:none !important}
 }
+
+/* ── МОСТ ПОЛНОГО ЛАДОМ v11.82: доступ к прежним модулям без потери неоновой сцены ── */
+.legacy-open{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 15px;border-radius:999px;border:1px solid rgba(246,195,76,.72);background:linear-gradient(110deg,rgba(246,195,76,.20),rgba(63,198,255,.16));color:#ffe7a4;font-size:12px;font-weight:800;letter-spacing:.55px;white-space:nowrap;box-shadow:0 0 16px rgba(246,195,76,.13);transition:.2s}
+.legacy-open:hover{border-color:#ffe08a;box-shadow:0 0 22px rgba(246,195,76,.32);transform:translateY(-1px)}
+.legacy-open:focus-visible,.legacy-close:focus-visible{outline:3px solid #9fdcff;outline-offset:3px}
+#legacyBridge{position:fixed;inset:0;z-index:10000;display:none;background:#04071a;color:#eaf3ff}
+#legacyBridge.open{display:flex;flex-direction:column}
+.legacy-bar{height:52px;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;background:linear-gradient(90deg,#10183a,#080c22);border-bottom:1px solid rgba(165,205,255,.25);font:600 13px/1.2 system-ui,sans-serif}
+.legacy-bar strong{color:#ffe08a;letter-spacing:.4px}
+.legacy-close{border:1px solid rgba(165,205,255,.35);border-radius:999px;padding:8px 14px;background:rgba(255,255,255,.08);color:#fff;font:700 12px system-ui,sans-serif;cursor:pointer}
+#legacyFrame{display:block;width:100%;height:calc(100% - 52px);border:0;background:#04071a}
+@media(max-width:700px){.legacy-bar{height:48px;min-height:48px;padding:0 10px;font-size:11px}#legacyFrame{height:calc(100% - 48px)}.legacy-open{font-size:10px;padding:0 9px;min-height:34px}}
+@media(prefers-reduced-motion:reduce){.legacy-open{transition:none}}
 </style>
 </head>
 <body>
@@ -344,6 +357,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
           ПОМОЩЬ</button>
       </nav>
       <div class="topright">
+        <button class="legacy-open" id="legacyOpen" type="button" aria-haspopup="dialog" aria-controls="legacyBridge" title="Открыть все прежние функции ЛАДОМ">ПОЛНЫЙ ЛАДОМ</button>
         <div class="slogan">«Просто люби» · RUVSON</div>
         <button class="avatar" id="avatarBtn" aria-label="Зал дома">
           <svg viewBox="0 0 24 24"><path d="M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7-1a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8zM2 18.2c0-2.8 3-4.7 6.5-4.7s6.5 1.9 6.5 4.7v1.3H2v-1.3zm14.8.6c.4-2 1.8-3.4 4-3.4 1.9 0 3.2 1.2 3.2 2.8v1.1h-6.7l-.5-.5z"/></svg>
@@ -1121,6 +1135,37 @@ window.addEventListener('resize', вписать);
 /* ── старт ────────────────────────────────────────────────────────── */
 кнопкаПлей();
 $('nowSection').textContent = СЕКЦИИ[0].n.toUpperCase();
+})();
+</script>
+
+<!-- Совместимый доступ к полному функционалу v11.82; исходный неоновый экран остаётся основным. -->
+<section id="legacyBridge" role="dialog" aria-modal="true" aria-label="Полный функционал ЛАДОМ v11.82" aria-hidden="true">
+  <div class="legacy-bar"><strong>ПОЛНЫЙ ЛАДОМ · функциональное наследие v11.82</strong><button class="legacy-close" id="legacyClose" type="button">← Вернуться в НЕОН</button></div>
+  <iframe id="legacyFrame" title="Полная версия ЛАДОМ v11.82" data-src="./СИНГУЛЯР_31_ЛАДОМ_такт_v11.82.html" allow="autoplay; microphone; camera; fullscreen; clipboard-read; clipboard-write" referrerpolicy="same-origin"></iframe>
+</section>
+<script>
+(function(){
+  'use strict';
+  var open=document.getElementById('legacyOpen');
+  var close=document.getElementById('legacyClose');
+  var panel=document.getElementById('legacyBridge');
+  var frame=document.getElementById('legacyFrame');
+  if(!open||!close||!panel||!frame)return;
+  function show(){
+    var stop=document.getElementById('btnStop');
+    if(stop)stop.click();
+    if(!frame.getAttribute('src'))frame.setAttribute('src',frame.getAttribute('data-src'));
+    panel.classList.add('open');panel.setAttribute('aria-hidden','false');
+    close.focus();
+  }
+  function hide(){
+    panel.classList.remove('open');panel.setAttribute('aria-hidden','true');
+    frame.setAttribute('src','about:blank');
+    open.focus();
+  }
+  open.addEventListener('click',show);
+  close.addEventListener('click',hide);
+  panel.addEventListener('keydown',function(e){if(e.key==='Escape'){e.preventDefault();hide();}});
 })();
 </script>
 </body>
