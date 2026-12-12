@@ -1,4 +1,5 @@
 import { createIdentity, protectIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, securityStatus } from "./sucp-crypto.js";
+import { createReceiptPayload, signReceipt, verifyReceipt } from "./sucp-receipts.js";
 
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder();
@@ -99,6 +100,8 @@ function addStyle() {
   #sucpPanel .sucp-muted{font-size:.85em;opacity:.75}
   #sucpMessages{max-height:220px;overflow:auto;border:1px solid #9995;border-radius:8px;padding:8px}
   #sucpMessages p{overflow-wrap:anywhere;margin:6px 0;padding:6px;background:#8881;border-radius:6px}
+  #sucpMessages .sucp-state{display:block;font-size:.78em;opacity:.75;margin-top:5px}
+  #sucpMessages .sucp-understood{margin-top:6px;font:inherit;padding:5px 9px;border-radius:7px}
   #sucpPeers{font-size:.9em;overflow-wrap:anywhere}`;
   document.head.append(s);
 }
@@ -200,22 +203,35 @@ class SUCPClient {
   }
   async receive(envelope,cursor){
     if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return false;
-    if(this.seenEvents.has(envelope.event_id)||await this.vault.get("inbox:"+envelope.event_id)||await this.vault.get("message:"+envelope.event_id))return true;
+    const messageKey="message:"+envelope.event_id;
+    if(envelope.event_type==="message"){
+      const prior=await this.vault.get(messageKey);
+      if(prior){
+        const peer=this.peers.get(envelope.sender_device);
+        if(peer?.verified){
+          await this.queueReceipt(peer,envelope.event_id,"RECEIVED");
+          await this.flushPendingReceipts(peer).catch(error=>this.status("Квитанция ожидает соединения: "+error.message));
+        }
+        this.cursor=Math.max(this.cursor,cursor||0);
+        await this.vault.put("cursor:"+this.conversationId,this.cursor);
+        return true;
+      }
+    }else if(this.seenEvents.has(envelope.event_id)||await this.vault.get("inbox:"+envelope.event_id)){
+      return true;
+    }
     if(envelope.event_type==="key-package"){
       try{
         const pkg=JSON.parse(dec.decode(unb64(envelope.ciphertext)));
         const raw=pkg.payload;
-        if(!raw || !(await verifyIdentitySignature(raw,pkg.proof)) || JSON.stringify(raw.signingPublicKey)!==JSON.stringify(pkg.proof.publicKey)) { this.status("ОТКЛОНЕНО: подпись идентичности SUCP недействительна"); return; }
+        if(!raw || !(await verifyIdentitySignature(raw,pkg.proof)) || JSON.stringify(raw.signingPublicKey)!==JSON.stringify(pkg.proof.publicKey)) { this.status("ОТКЛОНЕНО: подпись идентичности SUCP недействительна"); return false; }
         const expectedFingerprint=await fingerprint(raw.publicKey,raw.signingPublicKey);
-        if(raw.fingerprint!==expectedFingerprint){this.status("ОТКЛОНЕНО: fingerprint не соответствует ключам");return;}
-        if(raw.device===this.device)return;
+        if(raw.fingerprint!==expectedFingerprint){this.status("ОТКЛОНЕНО: fingerprint не соответствует ключам");return false;}
+        if(raw.device===this.device)return false;
         const prior=this.peers.get(raw.device);
         if(prior && prior.fingerprint!==raw.fingerprint){this.status("ОТКЛОНЕНО: ключ устройства изменился; требуется повторная проверка");this.peers.set(raw.device,{...raw,verified:false});}
         const samePinnedKey=!!prior && prior.fingerprint===raw.fingerprint;
         const routeChanged=!!prior && prior.linkId!==raw.linkId;
         if(routeChanged){
-          // A restarted peer has a new LINK route and MUST negotiate fresh SUCP
-          // traffic keys and a fresh RTCPeerConnection; never reuse old ICE/DTLS state.
           this.sessions.delete(raw.device);
           this.sessionOffers.delete(raw.device);
           const oldRtc=this.rtc.get(raw.device);
@@ -223,45 +239,127 @@ class SUCPClient {
           this.iceQueues.delete(raw.device);
         }
         this.peers.set(raw.device,{...raw,verified:samePinnedKey && !!prior.verified});
-        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderPeers();
+        await this.vault.put("peer:"+raw.device,this.peers.get(raw.device));
+        this.seenEvents.add(envelope.event_id);
+        this.cursor=Math.max(this.cursor,cursor||0);
+        await this.vault.put("cursor:"+this.conversationId,this.cursor);
+        this.renderPeers();
         if(this.peers.get(raw.device).verified){
           await this.drainDeferredSignals(this.peers.get(raw.device));
           this.startSession(this.peers.get(raw.device)).catch(e=>this.status("SUCP handshake: "+e.message));
           this.startRtc(this.peers.get(raw.device)).catch(e=>this.status("P2P: "+e.message));
         }
-      }catch{}
+      }catch(error){this.status("Пакет идентичности отклонён: "+error.message);}
       return false;
     }
-    if(envelope.event_type!=="message")return false;
     const peer=this.peers.get(envelope.sender_device);
-    if(!peer || !peer.verified){this.status("Получено сообщение от неизвестного или непроверенного ключа — отклонено");return false;}
+    if(!peer || !peer.verified){this.status("Получено событие от неизвестного или непроверенного ключа — отклонено");return false;}
+    if(envelope.event_type==="receipt"){
+      try{
+        const session=this.sessions.get(peer.device);
+        if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для квитанции");
+        const raw=await decryptSessionRecord(session,envelope);
+        const signed=JSON.parse(raw);
+        const payload=signed?.payload;
+        if(!payload||!(await verifyReceipt(signed,{
+          peer,localDevice:this.device,conversationId:this.conversationId,messageId:payload.messageId
+        })))throw new Error("Подпись или адресация квитанции не подтверждены");
+        const original=await this.vault.get("message:"+payload.messageId);
+        if(!original||original.from!=="Вы"||original.toDevice!==peer.device)throw new Error("Квитанция не относится к исходящему сообщению этого собеседника");
+        const current=original.state||"UNKNOWN";
+        if(payload.state==="RECEIVED"&&current==="SENT")original.state="RECEIVED";
+        else if(payload.state==="UNDERSTOOD"&&current==="RECEIVED")original.state="UNDERSTOOD";
+        else if(payload.state===current||(payload.state==="RECEIVED"&&current==="UNDERSTOOD")){/* idempotent duplicate; never downgrade */}
+        else throw new Error("Нарушен порядок SENT → RECEIVED → UNDERSTOOD");
+        await this.vault.put("message:"+payload.messageId,original);
+        const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
+        if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
+        this.seenEvents.add(envelope.event_id);
+        this.cursor=Math.max(this.cursor,cursor||0);
+        await this.vault.put("cursor:"+this.conversationId,this.cursor);
+        this.updateMessageStatus(payload.messageId,original.state,peer);
+        return accepted==="accepted"||accepted==="duplicate";
+      }catch(error){this.status("Квитанция отклонена: "+error.message);return false;}
+    }
+    if(envelope.event_type!=="message")return false;
     try{
-      if(await this.vault.get("inbox:"+envelope.event_id)||await this.vault.get("message:"+envelope.event_id))return true;
       let text;
       if(envelope.protocol==="sucp-session"){
-        const session=this.sessions.get(peer.device);if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для record");
+        const session=this.sessions.get(peer.device);
+        if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для record");
         text=await decryptSessionRecord(session,envelope);
-        // Replay identity and inbox payload are committed atomically below.
       }else{
-        // Legacy static-ECDH envelopes are deliberately rejected after session rollout.
         throw new Error("Статический ECDH envelope запрещён: требуется SUCP session");
       }
-      const message={text,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id};
+      const message={text,from:peer.name,fromDevice:peer.device,at:envelope.created_at||Date.now(),id:envelope.event_id,state:"RECEIVED"};
       const accepted=await this.vault.acceptInbox(envelope,message);
       if(accepted==="replay")throw new Error("Persistent SUCP replay rejected");
-      // acceptInbox is the durable commit point. Once it resolves, a later
-      // cursor/UI failure must never suppress the P2P ACK and cause needless
-      // retransmission of an already committed logical event.
       this.seenEvents.add(envelope.event_id);
       this.cursor=Math.max(this.cursor,cursor||0);
       try{await this.vault.put("cursor:"+this.conversationId,this.cursor);}
       catch(error){this.status("Inbox durable; cursor checkpoint deferred: "+error.message);}
       if(accepted==="accepted"){
-        try{this.renderMessage(peer.name,text,false);}
+        try{this.renderMessage(peer.name,text,false,envelope.event_id,"RECEIVED",peer);}
         catch(error){this.status("Inbox durable; message render deferred: "+error.message);}
       }
+      await this.queueReceipt(peer,envelope.event_id,"RECEIVED");
+      await this.flushPendingReceipts(peer).catch(error=>this.status("Сообщение сохранено; квитанция ожидает соединения: "+error.message));
       return accepted==="accepted"||accepted==="duplicate";
     }catch(error){this.status("Не удалось расшифровать или сохранить: "+error.message);return false;}
+  }
+
+  async queueReceipt(peer,messageId,state){
+    if(!peer?.verified)throw new Error("Квитанция возможна только проверенному устройству");
+    const key="pending-receipt:"+peer.device+":"+messageId+":"+state;
+    if(await this.vault.get(key))return key;
+    const payload=createReceiptPayload({
+      conversationId:this.conversationId,messageId,fromDevice:this.device,toDevice:peer.device,
+      state,at:new Date().toISOString()
+    });
+    const receipt=await signReceipt(this.identity,payload);
+    await this.vault.put(key,{key,peerDevice:peer.device,messageId,state,receipt,createdAt:Date.now()});
+    return key;
+  }
+
+  async flushPendingReceipts(peer){
+    const session=this.sessions.get(peer?.device);
+    if(!peer?.verified||!session)return 0;
+    const pending=await this.vault.getAll("pending-receipt:"+peer.device+":");
+    pending.sort((a,b)=>(a.state==="RECEIVED"?0:1)-(b.state==="RECEIVED"?0:1)||a.createdAt-b.createdAt);
+    let sent=0;
+    for(const item of pending){
+      const meta={...this.baseMeta("receipt"),content_type:"application/json; charset=utf-8",created_at:Date.now()};
+      const envelope=await encryptSessionRecord(session,meta,JSON.stringify(item.receipt));
+      await this.vault.put("outbox:"+envelope.event_id,{envelope,queuedAt:Date.now(),kind:"receipt"});
+      this.transmitEnvelope(envelope,peer);
+      await this.vault.delete(item.key);
+      sent++;
+    }
+    return sent;
+  }
+
+  async updateMessageState(messageId,nextState){
+    const message=await this.vault.get("message:"+messageId);
+    if(!message)throw new Error("Сообщение не найдено");
+    const current=message.state||"UNKNOWN";
+    const allowed=(current==="SENT"&&nextState==="RECEIVED")||(current==="RECEIVED"&&nextState==="UNDERSTOOD");
+    if(!allowed&&current!==nextState)throw new Error("Недопустимый переход "+current+" → "+nextState);
+    message.state=nextState;
+    await this.vault.put("message:"+messageId,message);
+    return message;
+  }
+
+  async confirmUnderstood(messageId,peer,button){
+    if(button)button.disabled=true;
+    try{
+      await this.queueReceipt(peer,messageId,"UNDERSTOOD");
+      const message=await this.updateMessageState(messageId,"UNDERSTOOD");
+      this.updateMessageStatus(messageId,message.state,peer);
+      await this.flushPendingReceipts(peer);
+    }catch(error){
+      if(button)button.disabled=false;
+      this.status("Подтверждение понимания не отправлено: "+error.message);
+    }
   }
 
   async drainDeferredSignals(peer){
@@ -306,6 +404,7 @@ class SUCPClient {
       const acknowledgement=await createSessionFinishAck(pending.session);
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
       this.signalPeer(peer,{kind:"finish-ack",acknowledgement});
+      this.flushPendingReceipts(peer).catch(error=>this.status("Квитанции ожидают соединения: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
       return;
     }
@@ -313,6 +412,7 @@ class SUCPClient {
       const pending=this.sessionPending.get(peer.device);if(!pending||pending.phase!=="await-finish-ack")throw new Error("Неожиданный FINISH_ACK");
       if(!(await verifySessionFinishAck(pending.session,payload.acknowledgement)))throw new Error("Неверный FINISH_ACK");
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
+      this.flushPendingReceipts(peer).catch(error=>this.status("Квитанции ожидают соединения: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
     }
   }
@@ -617,9 +717,43 @@ class SUCPClient {
     const el=$("sucpPeers");if(!el)return;
     el.textContent="Участники SUCP: "+[...this.peers.values()].map(p=>p.name+" · "+p.fingerprint+(p.verified?" ✓ проверен":" · НЕ ПРОВЕРЕН")).join(" | ");
   }
-  renderMessage(from,text,mine){
+  renderMessage(from,text,mine,messageId,state="UNKNOWN",peer=null){
     const box=$("sucpMessages");if(!box)return;
-    const p=document.createElement("p");const b=document.createElement("b");b.textContent=(mine?"Вы":from)+": ";p.append(b,document.createTextNode(text));box.append(p);box.scrollTop=box.scrollHeight;
+    const p=document.createElement("p");p.dataset.messageId=messageId||"";
+    const b=document.createElement("b");b.textContent=(mine?"Вы":from)+": ";
+    p.append(b,document.createTextNode(text));
+    const status=document.createElement("small");status.className="sucp-state";status.dataset.receiptState="1";
+    status.textContent=this.receiptLabel(state,mine);p.append(status);
+    if(!mine&&state==="RECEIVED"&&peer?.verified)this.addUnderstandingButton(p,messageId,peer);
+    box.append(p);box.scrollTop=box.scrollHeight;
+  }
+  receiptLabel(state,mine){
+    const labels={
+      SENT:"SENT · отправлено с устройства; ожидается подтверждение получателя",
+      RECEIVED:"RECEIVED · зашифровано, проверено и сохранено на устройстве получателя",
+      UNDERSTOOD:mine?"UNDERSTOOD · получатель явно подтвердил понимание":"UNDERSTOOD · вы явно подтвердили понимание",
+      PENDING_SEND:"Ожидает отправки",
+      UNKNOWN:"Статус не подтверждён"
+    };
+    return labels[state]||"Статус не подтверждён";
+  }
+  addUnderstandingButton(messageElement,messageId,peer){
+    if(messageElement.querySelector(".sucp-understood"))return;
+    const button=document.createElement("button");button.type="button";button.className="sucp-understood";
+    button.textContent="Я понял это сообщение";
+    button.addEventListener("click",()=>this.confirmUnderstood(messageId,peer,button));
+    messageElement.append(button);
+  }
+  updateMessageStatus(messageId,state,peer){
+    const box=$("sucpMessages");if(!box)return;
+    const p=[...box.querySelectorAll("[data-message-id]")].find(el=>el.dataset.messageId===messageId);
+    if(!p)return;
+    const mine=p.querySelector("b")?.textContent?.startsWith("Вы:");
+    const status=p.querySelector("[data-receipt-state]");
+    if(status)status.textContent=this.receiptLabel(state,!!mine);
+    const button=p.querySelector(".sucp-understood");
+    if(state==="UNDERSTOOD"&&button)button.remove();
+    else if(state==="RECEIVED"&&!mine&&peer?.verified)this.addUnderstandingButton(p,messageId,peer);
   }
   async sendText(text){
     if(!text)return;
@@ -627,18 +761,28 @@ class SUCPClient {
     const meta={...this.baseMeta("message"),content_type:"text/plain; charset=utf-8",created_at:Date.now()};
     const session=this.sessions.get(peer.device);if(!session)throw new Error("Защищённая сессия ещё не установлена");
     const envelope=await encryptSessionRecord(session,meta,text);
-    await this.vault.put("outbox:"+envelope.event_id,{envelope,queuedAt:Date.now()});
+    const message={text,from:"Вы",toDevice:peer.device,toName:peer.name,at:meta.created_at,id:envelope.event_id,state:"PENDING_SEND"};
+    await this.vault.put("message:"+envelope.event_id,message);
+    await this.vault.put("outbox:"+envelope.event_id,{envelope,queuedAt:Date.now(),kind:"message"});
+    this.renderMessage("Вы",text,true,envelope.event_id,"PENDING_SEND",peer);
     const via=this.transmitEnvelope(envelope,peer);
-    if(via==="relay")this.status("Сообщение поставлено в Relay · ожидание подтверждения");else this.status("Сообщение отправлено по P2P и поставлено в Relay для гарантии доставки");
-    await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
-    this.renderMessage("Вы",text,true);$("sucpText").value="";
+    message.state="SENT";
+    await this.vault.put("message:"+envelope.event_id,message);
+    this.updateMessageStatus(envelope.event_id,"SENT",peer);
+    if(via==="relay")this.status("SENT · сообщение передано Relay; ожидается RECEIVED от устройства");else this.status("SENT · сообщение передано P2P и Relay; ожидается RECEIVED от устройства");
+    $("sucpText").value="";
   }
   async restore(){
     this.cursor=await this.vault.get("cursor:"+this.conversationId)||0;
-    const records=await this.vault.getAll("message:");
-    for(const m of records.sort((a,b)=>a.at-b.at))this.renderMessage(m.from,m.text,m.from==="Вы");
     const peers=await this.vault.getAll("peer:");
     for(const p of peers)this.peers.set(p.device,{...p,verified:!!p.verified});
+    const records=await this.vault.getAll("message:");
+    for(const m of records.sort((a,b)=>a.at-b.at)){
+      if(m.type==="receipt"||typeof m.text!=="string")continue;
+      const mine=m.from==="Вы";
+      const peer=this.peers.get(mine?m.toDevice:m.fromDevice);
+      this.renderMessage(m.from,m.text,mine,m.id,m.state||"UNKNOWN",peer);
+    }
     this.renderPeers();
   }
 }
