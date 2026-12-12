@@ -101,7 +101,7 @@ function evaluate(path, ctx, prefs, runtime, records, calibrateRoute) {
   if (permissions.length) reasons.push('требуется разрешение устройства: '+uniq(permissions).join(', '));
   const status = technical.length ? 'unavailable' : (missingConsents.length || permissions.length) ? 'needs_consent' : outsidePreferences ? 'outside_preferences' : 'within_policy';
   return { id:'route:'+path.map(e=>encodeURIComponent(e.id)+'@'+e.index).join('>'), status, reasons:uniq(reasons), outsidePreferences,
-    requiresExplicitChoice:outsidePreferences, senderId:ctx.senderId, recipientId:ctx.recipientId, purpose:ctx.purpose,
+    requiresExplicitChoice:outsidePreferences, senderId:ctx.senderId, recipientId:ctx.recipientId, counterpartyId:ctx.counterpartyId, purpose:ctx.purpose,
     path:[path[0].from,...path.map(e=>e.to)], edgeIds:path.map(e=>e.id), adapterIds:uniq(path.map(e=>e.adapterId)),
     adapterRequirements:path.map(e=>({id:e.adapterId,privacyClass:e.privacyClass,...(e.manifestDigest?{manifestDigest:e.manifestDigest}:{})})), requiredPermissions:uniq(permissions), requiredConsents, missingConsents,
     metrics:{latencyP50SumMs,latencyP95SumMs,latencyAggregation:'sum-of-per-edge-quantiles-not-end-to-end-quantile',cost,confidenceEstimate,confidenceModel,privacyClass},
@@ -151,12 +151,12 @@ export async function планироватьСообщение(input={}) {
 export async function авторизоватьМаршрут(route,ctx={}) {
   const deny=reason=>({authorized:false,reason});
   if(!isObj(route)||!СТАТУСЫ_МАРШРУТА.includes(route.status)||route.status==='unavailable')return deny('маршрут некорректен или технически недоступен');
-  if(route.senderId!==ctx.senderId||route.recipientId!==ctx.recipientId||route.purpose!==ctx.purpose||!iso(ctx.now))return deny('контекст не совпадает с планом');
+  if(route.senderId!==ctx.senderId||route.recipientId!==ctx.recipientId||route.counterpartyId!==ctx.counterpartyId||route.purpose!==ctx.purpose||!iso(ctx.now))return deny('контекст не совпадает с планом');
   if(typeof ctx.getAdapterState!=='function')return deny('нет актуальной проверки адаптеров');
   for(const a of route.adapterRequirements||[]){let s;try{s=await ctx.getAdapterState(a.id);}catch{return deny(`не удалось проверить адаптер ${a.id}`);}if(!isObj(s)||s.revoked===true||s.available===false||!TRUST.has(s.trustState))return deny(`адаптер ${a.id} отозван, недоступен или не доверен`);if(s.privacyClass!=null&&s.privacyClass!==a.privacyClass)return deny(`приватность ${a.id} изменилась после планирования`);if(a.manifestDigest&&s.manifestDigest!==a.manifestDigest)return deny(`манифест адаптера ${a.id} изменился после планирования`);if(!READY.has(s.status)&&!(s.status==='BROWSER_DEPENDENT'&&s.capabilityConfirmed===true)&&!(s.status==='PERMISSION_REQUIRED'&&(route.requiredPermissions||[]).includes(a.id)))return deny(`адаптер ${a.id} сейчас недоступен`);}
   for(const id of route.requiredPermissions||[]){let ok=false;try{ok=typeof ctx.permissionGranted==='function'&&await ctx.permissionGranted(id)===true;}catch{ok=false;}if(!ok)return deny(`разрешение устройства не выдано: ${id}`);}
   const results=new Map();
-  for(const r of route.requiredConsents||[]){const subject=r.party==='self'?ctx.senderId:ctx.counterpartyId, recipient=r.party==='self'?ctx.recipientId:ctx.senderId;if(!subject)return deny('не указан собеседник для согласия');let ok=false;if(ctx.consentStore&&typeof ctx.consentStore.hasActiveConsent==='function'){try{ok=await ctx.consentStore.hasActiveConsent(subject,r.scope,ctx.purpose,recipient,ctx.now)===true;}catch{ok=false;}}results.set(`${r.party}:${r.scope}`,ok);}
+  for(const r of route.requiredConsents||[]){const subject=r.party==='self'?ctx.senderId:ctx.counterpartyId, recipient=r.party==='self'?ctx.recipientId:ctx.senderId;if(!subject)return deny('не указан собеседник для согласия');if(r.subject!==subject||r.recipient!==recipient)return deny('субъект/получатель согласия изменился после планирования');let ok=false;if(ctx.consentStore&&typeof ctx.consentStore.hasActiveConsent==='function'){try{ok=await ctx.consentStore.hasActiveConsent(subject,r.scope,ctx.purpose,recipient,ctx.now)===true;}catch{ok=false;}}results.set(`${r.party}:${r.scope}`,ok);}
   const selfMissing=(route.requiredConsents||[]).some(r=>r.party==='self'&&!results.get(`${r.party}:${r.scope}`));
   const action=ctx.humanAction;let actionOK=false;
   if((route.requiresExplicitChoice||selfMissing)&&isObj(action)&&action.routeId===route.id&&action.actorId===ctx.senderId&&action.purpose===ctx.purpose&&action.recipientId===ctx.recipientId&&typeof ctx.verifyHumanAction==='function'){try{actionOK=await ctx.verifyHumanAction(action,{routeId:route.id,actorId:ctx.senderId,purpose:ctx.purpose,recipientId:ctx.recipientId,now:ctx.now})===true;}catch{actionOK=false;}}
