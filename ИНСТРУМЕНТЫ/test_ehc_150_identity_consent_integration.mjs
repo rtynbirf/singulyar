@@ -22,9 +22,9 @@ test('IdentityProvider is wired into durable ConsentAuthority for real signed hu
    ?{actorId,deviceId,keyId:'bob-key',publicKeyPem,status:'active'}:null
  });
  let serial=0;
- const proof=(purpose,action,recipientId='person:alice')=>{
+ const proof=(purpose,action,recipientId='person:alice',consentId)=>{
   const payload={protocol:'EHC-HUMAN-ACTION/1.0',proofId:'proof:'+purpose+':'+(++serial),actorId:'person:bob',deviceId:'device:bob',
-   action,planDigest:'sha256:'+'a'.repeat(64),recipientId,purpose,scopes:['speech'],nonce:'unique-human-nonce-'+serial+'-123456',
+   action,planDigest:'sha256:'+'a'.repeat(64),recipientId,purpose,...(consentId?{consentId}:{}),scopes:['speech'],nonce:'unique-human-nonce-'+serial+'-123456',
    issuedAt:'2026-12-12T12:59:00.000Z',expiresAt:'2026-12-12T13:04:00.000Z',
    verifier:'ehc-human-action-verifier/1.0',verificationRef:'identity-key:bob-key'};
   return {...payload,signature:{algorithm:'Ed25519',keyId:'bob-key',value:b64(sign(null,Buffer.from(canonical(payload)),keys.privateKey))}};
@@ -38,8 +38,8 @@ test('IdentityProvider is wired into durable ConsentAuthority for real signed hu
   executions++;assert.deepEqual(evidence.records.map(x=>x.subjectId),['person:bob']);return {executed:true};
  });
  assert.equal(result.executed,true);assert.equal(executions,1);
- await assert.rejects(()=>consent.revoke(granted.consentId,1,proof('consent-revoke','revoke_own_consent','person:mallory')),/EHC_ACTION_INVALID/);
- const revoked=await consent.revoke(granted.consentId,1,proof('consent-revoke','revoke_own_consent'));
+ await assert.rejects(()=>consent.revoke(granted.consentId,1,proof('consent-revoke','revoke_own_consent','person:mallory',granted.consentId)),/EHC_ACTION_INVALID/);
+ const revoked=await consent.revoke(granted.consentId,1,proof('consent-revoke','revoke_own_consent','person:alice',granted.consentId));
  assert.equal(revoked.decision,'revoked');assert.equal(revoked.version,2);
  assert.equal((await consent.get('person:bob','person:alice','speech-output','message:ehc-150-1',['speech'])).length,0);
 });
