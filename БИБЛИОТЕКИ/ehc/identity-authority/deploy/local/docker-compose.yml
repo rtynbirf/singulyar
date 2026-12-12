@@ -17,7 +17,6 @@ services:
     build:
       context: ../../../../..
       dockerfile: БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway.Dockerfile
-    env_file: .env
     environment:
       PORT: "8081"
       EHC_IDENTITY_AUTHORITY_URL: https://identity.ehc.internal
