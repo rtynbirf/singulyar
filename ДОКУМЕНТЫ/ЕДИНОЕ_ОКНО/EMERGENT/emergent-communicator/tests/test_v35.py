@@ -9,7 +9,9 @@
 - understood — только явным действием человека; до доставки подтверждать нечего;
 - защита от повторов: дубликат — идемпотентный отказ; подделка с тем же
   idempotency_key — честный отказ;
-- честные границы: маршруты > 2 звеньев — отказ; журнал устройства цел, подделка видна.
+- v3.6: честная граница v3.5 «≤ 2 звеньев» снята — многозвенный маршрут ведётся
+  с реальными потерями переходов; структурно невозможная цепочка — отказ ДО
+  исполнения; журнал устройства цел, подделка видна.
 """
 import os, sys, subprocess
 from datetime import datetime, timezone
@@ -159,18 +161,42 @@ assert r_bad.status == "refused" and r_bad.refusal.startswith("REPLAY:")
 # подделка вскрывается раньше всего подписью (содержание уже не то, что подписано)
 assert "подпись" in r_bad.refusal.lower() or "idempotency_key" in r_bad.refusal
 
-# ---------- 9. Честные границы: маршрут > 2 звеньев — отказ ---------------------------------
+# ---------- 9. v3.6: многозвенный маршрут (3 звена) — ведётся честно ------------------------
+# (честная граница v3.5 «≤ 2 звеньев» снята в v3.6: ADR-017 уточнён; потери переходов
+# между представлениями РЕАЛЬНЫ и измеряются движком верности)
 dev3 = HumanCommunicatorDevice("vasya")
 dev3.add_person("vasya"); dev3.add_person("masha")
 dev3.grant_capability("microphone", "распознавание речи", "vasya")
-dev3.install(manifest_asr(), LossyASRAdapter)                 # audio → text
-dev3.install(manifest_text("text", "text2"), PlainTextAdapter)  # text → text2
-dev3.install(manifest_text("text2", "user"), PlainTextAdapter)  # text2 → user
+dev3.install(manifest_asr(), LossyASRAdapter)                 # audio → text (decode)
+dev3.install(manifest_text("text", "text2"), PlainTextAdapter)  # text → text2 (decode+encode)
+dev3.install(manifest_text("text2", "user"), PlainTextAdapter)  # text2 → user (decode+encode)
 dev3.grant_consent("vasya", "recognize", "convey")
 dev3.grant_consent("masha", "recognize", "convey", recipient="vasya")
 r = dev3.send("vasya", {"audio_tokens": ["w_greet"]}, counterparty="masha",
               chosen_by_person=True, now=NOW)
-assert r.status == "refused" and "UNSUPPORTED_ROUTE" in r.refusal and "≤ 2 звеньев" in r.refusal
+# «привет» (0.9) → представление text2 → повторная интерпретация (0.6) →
+# честная пометка неуверенности «[привет?]» в выдаче получателю:
+assert r.status == "delivered", (r.status, r.refusal)
+assert "[привет?]" in r.delivery["payload"]["text"], r.delivery["payload"]
+assert r.warning and "порога предупреждения" in r.warning
+assert [h["op"] for h in r.delivery["hops"]] == ["interpret", "render", "interpret", "render"]
+
+# честный отказ остаётся для структурно невозможной цепочки: промежуточное звено
+# умеет только decode — ядро нечем отобразить, устройство отказывает до исполнения
+dev4 = HumanCommunicatorDevice("vasya")
+dev4.add_person("vasya"); dev4.add_person("masha")
+dev4.grant_capability("microphone", "распознавание речи", "vasya")
+dev4.install(manifest_asr(), LossyASRAdapter)                 # audio → text (decode)
+m_noenc = manifest_text("text", "text2")
+m_noenc["sdk_contract"]["directions"] = ["decode"]            # намеренно без encode
+dev4.install(m_noenc, PlainTextAdapter)                       # text → text2 (только decode)
+dev4.install(manifest_text("text2", "user"), PlainTextAdapter)
+dev4.grant_consent("vasya", "recognize", "convey")
+dev4.grant_consent("masha", "recognize", "convey", recipient="vasya")
+r = dev4.send("vasya", {"audio_tokens": ["w_greet"]}, counterparty="masha",
+              chosen_by_person=True, now=NOW)
+assert r.status == "refused" and "UNSUPPORTED_ROUTE" in r.refusal
+assert "цепочка невозможна" in r.refusal, r.refusal
 
 # ---------- 10. Журнал устройства цел; подделка видна ---------------------------------------
 assert dev.journal_ok()

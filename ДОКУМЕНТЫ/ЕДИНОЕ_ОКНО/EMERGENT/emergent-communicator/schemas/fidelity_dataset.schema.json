@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ehc/fidelity_dataset/3.6.json",
+  "title": "FidelityDataset (v3.6)",
+  "description": "Эталонный датасет верности с участием людей (ADR-022): минимизированные сигналы, голоса разметчиков по таксономии категорий движка, ссылки на информированное согласие, целостность по хешам. Референсная схема; реальных датасетов в пакете нет — протокол сбора см. docs/DATASETS.md.",
+  "type": "object",
+  "required": ["name", "version", "source", "protocol_id", "items"],
+  "properties": {
+    "name": {"type": "string", "minLength": 1},
+    "version": {"type": "string", "minLength": 1},
+    "source": {"type": "string", "enum": ["human", "synthetic"]},
+    "protocol_id": {"type": "string", "minLength": 1,
+                    "description": "идентификатор протокола сбора/разметки (docs/DATASETS.md)"},
+    "note": {"type": "string"},
+    "digest": {"type": "string",
+               "description": "sha256 отсортированных digest элементов; подделка задним числом видна"},
+    "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/item"}}
+  },
+  "$defs": {
+    "vote": {
+      "type": "object",
+      "required": ["by", "distorted"],
+      "properties": {
+        "by": {"type": "string", "minLength": 1,
+               "description": "псевдоним разметчика; реальное имя хранится вне датасета (минимизация)"},
+        "distorted": {"type": "boolean",
+                      "description": "true — категория искажена на маршруте, false — сохранена"},
+        "note": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "item": {
+      "type": "object",
+      "required": ["item_id", "split", "votes"],
+      "properties": {
+        "item_id": {"type": "string", "minLength": 1},
+        "split": {"type": "string", "enum": ["train", "calibration", "holdout"]},
+        "signal": {"type": "string",
+                   "description": "минимизированный исходный сигнал (только необходимое; персональные данные не хранить)"},
+        "context": {"type": "string"},
+        "votes": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "array", "minItems": 1,
+            "items": {"$ref": "#/$defs/vote"}
+          }
+        },
+        "consent_ids": {
+          "type": "array", "items": {"type": "string", "minLength": 1},
+          "minItems": 1,
+          "description": "ссылки на записи информированного согласия; для source=human обязательно"
+        },
+        "digest": {"type": "string"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

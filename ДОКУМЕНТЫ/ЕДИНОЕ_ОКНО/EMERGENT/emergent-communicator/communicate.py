@@ -1,4 +1,4 @@
-"""communicate.py — пульт устройства Коммуникатора Человека v3.5.
+"""communicate.py — пульт устройства Коммуникатора Человека v3.6.
 
 Запуск:
     python3 communicate.py --demo          # полный scripted-прогон механизма
@@ -6,7 +6,8 @@
 
 Демо показывает ВСЮ механику честно: маршруты и их потери, согласия, подпись и
 защиту от повторов, предупреждения верности, уточняющий диалог, безопасную форму,
-журнал понимания (understood — только явным действием человека).
+журнал понимания (understood — только явным действием человека), многозвенный
+маршрут и офлайн-очередь (v3.6 «КОНВОЙ»).
 """
 import argparse, json, os, sys
 
@@ -37,6 +38,22 @@ def manifest_text():
     return {"id": "text-reference", "version": "1.0.0",
             "edges": [{"from": "text", "to": "user", "latency_p50_ms": 2,
                        "latency_p95_ms": 10, "accuracy_estimate": 1.0,
+                       "consent_of": ["self"], "loses": []}],
+            "permissions": [], "privacy_class": "local",
+            "sdk_contract": {
+                "deterministic": True, "directions": ["decode", "encode"],
+                "uncertainty_policy": "flag_or_refuse",
+                "conformance_probes": {
+                    "unknown": {"text": "zxqjkwфрагмент", "language": "ru-RU"},
+                    "ok": {"text": "Я приду в 18:00, Анна", "language": "ru-RU"},
+                    "malformed": [{"text": 5}, "строка"]}}}
+
+
+def manifest_relay(from_node, to_node):
+    """Промежуточное звено (v3.6): представление → представление."""
+    return {"id": f"text-relay-{from_node}-{to_node}", "version": "1.0.0",
+            "edges": [{"from": from_node, "to": to_node, "latency_p50_ms": 3,
+                       "latency_p95_ms": 12, "accuracy_estimate": 1.0,
                        "consent_of": ["self"], "loses": []}],
             "permissions": [], "privacy_class": "local",
             "sdk_contract": {
@@ -90,7 +107,7 @@ def show_result(r, label=""):
 
 
 def run_demo():
-    print("УСТРОЙСТВО КОММУНИКАТОРА ЧЕЛОВЕКА v3.5 — демо-прогон механизма")
+    print("УСТРОЙСТВО КОММУНИКАТОРА ЧЕЛОВЕКА v3.6 «КОНВОЙ» — демо-прогон механизма")
     dev = build_device()
     print(f"устройство: {dev.name}; участники: vasya, masha; "
           f"адаптеры: {', '.join(dev.adapters)}")
@@ -131,9 +148,50 @@ def run_demo():
     show_result(r5, "подделка с тем же ключом идемпотентности")
     assert r5.status == "refused"
 
+    # --- v3.6 КОНВОЙ: многозвенный маршрут и офлайн-очередь ---
+    print("\n=== КОНВОЙ v3.6: многозвенный маршрут (3 звена) ===")
+    dev3 = HumanCommunicatorDevice("vasya")
+    dev3.add_person("vasya"); dev3.add_person("masha")
+    dev3.grant_capability("microphone", "распознавание речи", "vasya")
+    dev3.install(manifest_asr(), LossyASRAdapter)          # audio → text
+    dev3.install(manifest_relay("text", "relay"), PlainTextAdapter)   # text → relay
+    dev3.install(manifest_relay("relay", "user"), PlainTextAdapter)   # relay → user
+    dev3.grant_consent("vasya", "recognize", "convey")
+    dev3.grant_consent("masha", "recognize", "convey", recipient="vasya")
+    rc = dev3.send("vasya", {"audio_tokens": ["w_ya", "w_ne", "w_15", "w_come"]},
+                   counterparty="masha", chosen_by_person=True)
+    show_result(rc, "vasya → masha через relay: [я, не/но, пятнадцать/пятьдесят, прийти]")
+    assert rc.status == "needs_clarification", (rc.status, rc.refusal)
+    print("    >>> верность по ВСЕЙ цепочке: промежуточное звено не спрятало неоднозначность")
+    rd = dev3.answer_clarification(rc.message_id, {"negation": "не", "number": "пятнадцать"},
+                                   answered_by="vasya")
+    show_result(rd, "vasya ответил; оставшаяся цепочка довезла")
+    assert rd.status == "delivered"
+    dev3.confirm_understood(rd.message_id, by="masha")
+    print("    masha ПОДТВЕРДИЛА ПОНИМАНИЕ явно (многозвенный маршрут)")
+
+    print("\n=== КОНВОЙ v3.6: офлайн-очередь (outbox) ===")
+    from route_planner import Edge
+    dev2 = build_device()
+    dev2.graph.edges = [Edge(**{**e.__dict__, "available": False})
+                        if e.adapter_id == "asr-reference-lossy" else e
+                        for e in dev2.graph.edges]           # ASR «ушёл офлайн»
+    q = dev2.send("vasya", {"audio_tokens": ["w_greet", "w_time18"]}, counterparty="masha",
+                  chosen_by_person=True, queue_if_unavailable=True)
+    show_result(q, "vasya → masha: маршрут недоступен, человек ЯВНО попросил очередь")
+    assert q.status == "queued" and "в очереди" in (q.warning or "")
+    dev2.graph.edges = [Edge(**{**e.__dict__, "available": True})
+                        if e.adapter_id == "asr-reference-lossy" else e
+                        for e in dev2.graph.edges]           # ASR вернулся
+    flushed = dev2.flush_outbox()
+    for fr in flushed:
+        show_result(fr, "сброс очереди: согласия перепроверены при доставке")
+        assert fr.status == "delivered", (fr.status, fr.refusal)
+    print("    ДОСТАВЛЕНО ИЗ ОЧЕРЕДИ: " + str(dev2.outbox.stats()))
+
     # --- итоги механизма ---
     print("\n=== СОСТОЯНИЕ МЕХАНИЗМА ===")
-    print(f"журналы целы (устройство/согласия/брокер): {dev.journal_ok()}")
+    print(f"журналы целы (устройство/согласия/брокер/очередь): {dev3.journal_ok() and dev2.journal_ok()}")
     print(f"perceived записан: {dev.ledger.perceived_confirmed(r1.message_id) and dev.ledger.perceived_confirmed(r2.message_id)}")
     print(f"understood только явно: {dev.ledger.understood_confirmed(r1.message_id) and dev.ledger.understood_confirmed(r3.message_id)}")
     try:
@@ -184,7 +242,7 @@ def run_interactive():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Устройство Коммуникатора Человека v3.5")
+    ap = argparse.ArgumentParser(description="Устройство Коммуникатора Человека v3.6")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--demo", action="store_true", help="scripted-прогон всего механизма")
     g.add_argument("--interactive", action="store_true", help="живой диалог с уточнениями")
