@@ -21,7 +21,7 @@ export async function добавитьСобытиеСвидетельства(r
   if(!isObj(event)||typeof event.type!=='string'||!iso(event.at)) throw new TypeError('событие требует type и ISO-8601 at');
   if(!NEXT[receipt.state]?.has(event.type)) throw new Error(`недопустимый переход ${receipt.state} → ${event.type}`);
   if(receipt.events.length&&Date.parse(event.at)<Date.parse(receipt.events.at(-1).at)) throw new Error('время события не может идти назад');
-  if(!isObj(event.evidence)||typeof event.evidence.ref!=='string'||!event.evidence.ref) throw new Error('событие требует ссылку на evidence');
+  if(!isObj(event.evidence)||typeof event.evidence.kind!=='string'||!event.evidence.kind||typeof event.evidence.ref!=='string'||!event.evidence.ref) throw new Error('событие требует тип и ссылку на evidence');
   const kinds={transport_accepted:'transport-receipt',delivered:'device-receipt',perceived:'human-perception',understood:'human-understanding'};
   if(kinds[event.type]&&event.evidence.kind!==kinds[event.type]) throw new Error(`${event.type} требует ${kinds[event.type]}`);
   if(event.type==='perceived'||event.type==='understood') {
