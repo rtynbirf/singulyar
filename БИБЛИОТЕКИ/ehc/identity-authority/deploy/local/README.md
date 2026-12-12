@@ -1,0 +1,67 @@
+# EHC-150 zero-cost local acceptance stack
+
+This stack is self-hosted on one machine with Docker Compose. It creates no Railway project, cloud resource, paid service, or external account. It binds HTTPS ingress only to `127.0.0.1:443`; the Docker network is internal and the two stateful services each use a named persistent volume. It is a local integration environment, not public production hosting.
+
+## Requirements
+
+- Docker Engine with Compose plugin
+- OpenSSL
+- A browser on the same machine
+
+## 1. Create local-only issuer credentials
+
+From this directory:
+
+```sh
+umask 077
+openssl genpkey -algorithm Ed25519 -out issuer-private.pem
+openssl pkey -in issuer-private.pem -pubout -out issuer-public.pem
+openssl rand -hex 32 > enrollment-token.txt
+cp .env.example .env
+```
+
+Edit `.env`: paste the complete PEM contents into the corresponding variables, preserving newlines as literal `\\n` sequences inside the quoted values; paste the token file contents into `EHC_ENROLLMENT_TOKEN`. Do not commit `.env`, private keys, or the token. These are disposable LOCAL TEST keys, not production trust anchors.
+
+## 2. Start the stack
+
+```sh
+docker compose up --build -d
+```
+
+Caddy creates a local internal CA and certificates for `*.ehc.localhost`. Install/trust Caddy's local root CA in the test machine/browser using the official Caddy local-CA instructions, then open `https://client.ehc.localhost`. Do not disable browser certificate verification. The local CA private key is in the `caddy-data` volume.
+
+Health checks:
+
+```sh
+curl --cacert /path/to/caddy-local-root.crt https://identity.ehc.localhost/health
+```
+
+## 3. Enroll a physical test device
+
+Provision a fresh Ed25519 device key on the test device. Keep its private key non-extractable in the browser's IndexedDB key vault; export only its public SPKI PEM. From the host, use the local enrollment token to call the Identity Authority enrollment endpoint. The exact JSON schema and browser vault record are documented in the browser-client README. Never copy the enrollment token into browser storage or client assets.
+
+## 4. Acceptance and persistence checks
+
+Run the browser's explicit user-confirmation flow and TTS. Then restart both stateful services without deleting volumes:
+
+```sh
+docker compose restart identity gateway
+docker compose logs --tail=100 identity gateway
+```
+
+Verify the same device credential remains resolvable, replayed challenges/proofs are rejected, and consent/execution journal records remain present. Preserve the journal files and hashes as test evidence. Browser-reported TTS start/end is client telemetry only; it is not proof that sound was audible or understood. Human presence remains NOT_ATTESTED.
+
+## 5. Stop and clean up
+
+```sh
+docker compose down
+# Destructive: removes all local test identity, consent, replay and execution data
+docker compose down -v
+```
+
+## Constraints
+
+- No external spend or cloud dependency is required.
+- This compose stack is for one-machine/local-browser acceptance. A second physical device on a LAN requires a trusted LAN DNS name and certificates trusted by that device; the current loopback-only ingress deliberately does not expose services to the LAN.
+- Do not use the generated local issuer key for production. A future production deployment must use an operator-controlled hardware-backed or otherwise protected issuer key and documented rotation/revocation.
+- Identity Authority and Gateway are single-instance because their current file-backed state is not a distributed database.
