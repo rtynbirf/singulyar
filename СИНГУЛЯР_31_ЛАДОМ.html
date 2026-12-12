@@ -1239,18 +1239,22 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)end
 const $=id=>document.getElementById(id);
 const status=$('neonAccessStatus');if(!status)return;
 const say=s=>status.textContent=s;
-function toggle(id,fn){const b=$(id);if(!b)return;b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));fn(on)})}
-toggle('neonContrastToggle',on=>document.body.classList.toggle('neon-access-high',on));
-toggle('neonLargeToggle',on=>document.body.classList.toggle('neon-access-large',on));
+const PREF_KEY='ladom.neon.access.v1';
+let prefs={contrast:false,large:false,speak:false,vibe:false};
+try{const saved=JSON.parse(localStorage.getItem(PREF_KEY)||'{}');if(saved&&typeof saved==='object')prefs=Object.assign(prefs,saved)}catch(e){}
+function savePrefs(){try{localStorage.setItem(PREF_KEY,JSON.stringify(prefs))}catch(e){}}
+function toggle(id,fn,key){const b=$(id);if(!b)return;const initial=!!prefs[key];b.setAttribute('aria-pressed',String(initial));fn(initial);b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));prefs[key]=on;savePrefs();fn(on)})}
+toggle('neonContrastToggle',on=>document.body.classList.toggle('neon-access-high',on),'contrast');
+toggle('neonLargeToggle',on=>document.body.classList.toggle('neon-access-large',on),'large');
 let speak=false,lastText='';
-toggle('neonSpeakToggle',on=>{speak=on;if(!on&&window.speechSynthesis)window.speechSynthesis.cancel();say(on?'Озвучивание строк включено.':'Озвучивание строк выключено.');if(on)readLine()});
+toggle('neonSpeakToggle',on=>{speak=on;if(!on&&window.speechSynthesis)window.speechSynthesis.cancel();say(on?'Озвучивание строк включено.':'Озвучивание строк выключено.');if(on)readLine()},'speak');
 function readLine(){if(!speak||!window.speechSynthesis)return;const el=$('lyrics');const txt=el?el.innerText.trim():'';if(!txt||txt===lastText)return;lastText=txt;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='ru-RU';u.rate=1;window.speechSynthesis.speak(u)}
 const lyrics=$('lyrics');if(lyrics&&window.MutationObserver){const mo=new MutationObserver(()=>readLine());mo.observe(lyrics,{subtree:true,childList:true,characterData:true})}
 let recognition=null,voiceOn=false;
 function voiceStart(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){say('Распознавание речи в этом браузере недоступно.');$('neonVoiceToggle').setAttribute('aria-pressed','false');return}if(recognition)return;recognition=new R();recognition.lang='ru-RU';recognition.continuous=true;recognition.interimResults=false;recognition.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.toLowerCase();say('Команда: '+t);if(/пауза|останови|стоп/.test(t)){$('btnPlay')?.click()}else if(/запусти|играй|плей|продолжай/.test(t)){$('btnPlay')?.click()}else if(/сначала|с начала|заново/.test(t)){$('btnRestart')?.click()}else if(/хлопок|хлопни/.test(t)){$('btnClap')?.click()}else if(/дальше|следующ/.test(t)){const b=document.querySelector('[data-next],#btnNext');if(b)b.click();else say('Команда «дальше» пока недоступна в этой сцене.')}};recognition.onerror=e=>say('Голосовое управление: '+e.error);recognition.onend=()=>{recognition=null;if(voiceOn){setTimeout(()=>{if(voiceOn)voiceStart()},350)}};try{recognition.start();say('Слушаю команды: «запусти», «пауза», «с начала», «хлопок».')}catch(e){recognition=null;say('Не удалось запустить распознавание речи.')}}
 function voiceStop(){voiceOn=false;if(recognition){const r=recognition;recognition=null;r.onend=null;try{r.stop()}catch(e){}}say('Голосовые команды выключены.')}
 toggle('neonVoiceToggle',on=>{voiceOn=on;if(on)voiceStart();else voiceStop()});
-let vibe=false;toggle('neonVibeToggle',on=>{vibe=on;say(on?'Виброотклик включён.':'Виброотклик выключен.');if(on&&navigator.vibrate)navigator.vibrate(25)});
+let vibe=false;toggle('neonVibeToggle',on=>{vibe=on;say(on?'Виброотклик включён.':'Виброотклик выключен.');if(on&&navigator.vibrate)navigator.vibrate(25)},'vibe');
 ['btnClap','btnPlay','btnRestart'].forEach(id=>{const b=$(id);if(b)b.addEventListener('click',()=>{if(vibe&&navigator.vibrate)navigator.vibrate(id==='btnClap'?[35,30,35]:20)})});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recognition){voiceOn=false;voiceStop()}if(window.speechSynthesis)window.speechSynthesis.cancel()}});
 })();
