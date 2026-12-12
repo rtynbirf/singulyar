@@ -103,11 +103,12 @@ jobs:
           sudo install -D -m 0644 /tmp/ehc-local-root.crt /usr/local/share/ca-certificates/ehc-local.crt
           sudo update-ca-certificates
           sudo apt-get update
-          sudo apt-get install -y libnss3-tools
+          sudo apt-get install -y libnss3-tools speech-dispatcher espeak-ng
           mkdir -p "$HOME/.pki/nssdb"
           certutil -N --empty-password -d sql:"$HOME/.pki/nssdb" 2>/dev/null || true
           certutil -D -d sql:"$HOME/.pki/nssdb" -n EHC-Local-CA 2>/dev/null || true
           certutil -A -d sql:"$HOME/.pki/nssdb" -t "C,," -n EHC-Local-CA -i /tmp/ehc-local-root.crt
+          spd-say --wait "EHC browser speech acceptance test" || echo "speech-dispatcher audio probe unavailable; browser test remains authoritative"
           diagnose_ehc_stack() {
             status=$?
             if [ "$status" -ne 0 ]; then
