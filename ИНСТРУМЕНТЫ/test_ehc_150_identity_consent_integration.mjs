@@ -37,7 +37,7 @@ test('IdentityProvider is wired into durable ConsentAuthority for real signed hu
  const consent=createConsentAuthority({path:join(dir,'consent','journal.json'),clock:()=>now,verifyHumanAction:identity.verifyHumanAction});
  const granted=await consent.grant({subjectId:'person:bob',subjectDeviceId:'device:bob',recipientId:'person:alice',
   purpose:'speech-output',resource:'message:ehc-150-1',scopes:['speech'],humanActionProof:proof('speech-output','grant_own_consent')});
- assert.equal(granted.humanActionProofRef,'ehc-action:proof:speech-output:1');
+ assert.equal(granted.humanActionProofRef,'ehc-action:proof:speech-output:2');
  let executions=0;
  const result=await consent.authorizeAndRun({subjectId:'person:bob',recipientId:'person:alice',purpose:'speech-output',resource:'message:ehc-150-1',scopes:['speech']},async evidence=>{
   executions++;assert.deepEqual(evidence.records.map(x=>x.subjectId),['person:bob']);return {executed:true};
@@ -72,7 +72,7 @@ test('production composition root loads signed adapter trust and wires IdentityP
  const payload={protocol:'EHC-HUMAN-ACTION/1.0',challengeId:'challenge:runtime-1',proofId:'runtime-proof-1',actorId:'person:bob',deviceId:'device:bob',
   action:'grant_own_consent',planDigest:'sha256:'+'b'.repeat(64),recipientId:'person:alice',purpose:'speech-output',
   scopes:['speech'],nonce:'runtime-human-nonce-123456789',issuedAt:'2026-12-12T12:59:00.000Z',
-  expiresAt:'2026-12-12T13:04:00.000Z',verifier:'ehc-human-action-verifier/1.0',verificationRef:'identity-key:bob-key'};
+  expiresAt:'2026-12-12T13:04:00.000Z',verifier:'ehc-human-action-verifier/1.0',verificationRef:'device-key:bob-key'};
  const humanActionProof={...payload,signature:{algorithm:'Ed25519',keyId:'bob-key',value:b64(sign(null,Buffer.from(canonical(payload)),keys.privateKey))}};
  const proofCheck=await runtime.identityProvider.verifyHumanAction(humanActionProof,{actorId:'person:bob',recipientId:'person:alice',purpose:'speech-output',action:'grant_own_consent',scopes:['speech']});
  assert.equal(proofCheck.status,'VALID',JSON.stringify(proofCheck));
