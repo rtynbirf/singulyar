@@ -1,0 +1,33 @@
+{
+  "id": "ehc.adapter.text-to-braille-ueb",
+  "version": "1.0.0",
+  "edges": [
+    {
+      "from": "text-ru",
+      "to": "braille-ru",
+      "latency_p50_ms": 20,
+      "latency_p95_ms": 60,
+      "accuracy_estimate": 0.995,
+      "cost": 0.1,
+      "languages": [
+        "ru-RU"
+      ],
+      "loses": [],
+      "consent_of": []
+    }
+  ],
+  "permissions": [
+    {
+      "capability": "braille_display",
+      "purpose": "вывод сообщений"
+    }
+  ],
+  "privacy_class": "local",
+  "model_card_ref": "docs/model-card.md",
+  "signature": {
+    "alg": "ed25519",
+    "key_id": "vendor-key-1",
+    "value": "base64:...",
+    "cert_chain": []
+  }
+}

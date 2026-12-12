@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ehc/consent/3.2.json",
+  "title": "ConsentRecord",
+  "type": "object",
+  "required": [
+    "id",
+    "version",
+    "subject",
+    "scope",
+    "purpose",
+    "granted_at"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "subject": {
+      "type": "string",
+      "description": "чьё согласие"
+    },
+    "scope": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "record",
+          "recognize",
+          "store",
+          "transmit",
+          "analyze",
+          "cloud",
+          "affect",
+          "model_training"
+        ]
+      }
+    },
+    "purpose": {
+      "type": "string"
+    },
+    "recipient": {
+      "type": "string",
+      "description": "конкретный получатель или * для своих данных"
+    },
+    "granted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "revoked_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "revocation_effect": {
+      "enum": [
+        "stop_future",
+        "stop_and_delete_derived"
+      ],
+      "default": "stop_future"
+    },
+    "checked_before_processing": {
+      "const": true,
+      "description": "проверка действует непосредственно перед каждой обработкой"
+    }
+  }
+}

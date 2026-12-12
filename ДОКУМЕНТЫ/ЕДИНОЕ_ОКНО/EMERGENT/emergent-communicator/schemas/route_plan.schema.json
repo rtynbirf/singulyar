@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ehc/route_plan/3.2.json",
+  "title": "RoutePlan",
+  "type": "object",
+  "required": [
+    "candidates",
+    "chosen",
+    "decided_by"
+  ],
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "status",
+          "latency_p50_ms",
+          "latency_p95_ms",
+          "estimated_confidence"
+        ],
+        "properties": {
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "estimated_confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "privacy_class": {
+            "enum": [
+              "local",
+              "trusted-edge",
+              "cloud"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "enum": [
+              "within_policy",
+              "needs_consent",
+              "outside_preferences",
+              "unavailable"
+            ]
+          },
+          "latency_p50_ms": {
+            "type": "number"
+          },
+          "latency_p95_ms": {
+            "type": "number"
+          },
+          "confidence_model": {
+            "enum": [
+              "uncalibrated_product",
+              "partially_calibrated_product",
+              "calibrated_product",
+              "end_to_end_calibrated"
+            ]
+          },
+          "loses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "consent_needed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "chosen": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "decided_by": {
+      "enum": [
+        "person",
+        "policy"
+      ]
+    },
+    "signs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "consequence": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "Правила как указатели: показываются человеку, не блокируют выбор для самого себя"
+    }
+  }
+}

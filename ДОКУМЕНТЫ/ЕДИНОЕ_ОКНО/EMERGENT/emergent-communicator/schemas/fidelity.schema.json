@@ -1,0 +1,304 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ehc/fidelity/3.3.json",
+  "title": "FidelityAssessment (v3.3)",
+  "description": "Артефакты Semantic Fidelity Engine: оценка сохранения намерения, SemanticCore, provenance, уточняющий диалог, события понимания. Референсная схема; веса и пороги — эвристические значения по умолчанию, не валидированы.",
+  "type": "object",
+  "required": [
+    "message_id",
+    "route_id",
+    "categories",
+    "overall_risk",
+    "risk_model",
+    "decision",
+    "decision_reasons",
+    "requires_human_confirmation"
+  ],
+  "properties": {
+    "message_id": { "type": "string" },
+    "route_id": { "type": "string", "description": "маршрут в виде path>path>path или пусто" },
+    "categories": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/CategoryRisk" }
+    },
+    "overall_risk": { "type": "number", "minimum": 0, "maximum": 1 },
+    "risk_model": {
+      "enum": [
+        "uncalibrated_weighted_mean",
+        "calibrated_weighted_mean"
+      ],
+      "description": "Взвешенное среднее — эвристика (ADR-011); модель имени честно указывает на отсутствие калибровки"
+    },
+    "decision": {
+      "enum": [
+        "proceed",
+        "proceed_with_warning",
+        "require_clarification"
+      ],
+      "description": "require_clarification включает уточняющий диалог; критически неоднозначное не выдаётся как однозначное"
+    },
+    "decision_reasons": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "requires_human_confirmation": {
+      "type": "boolean",
+      "const": true,
+      "description": "understood устанавливается только явным действием человека"
+    },
+    "confirmation_reason": { "type": "string" },
+    "alternatives_shown": {
+      "type": "array",
+      "description": "альтернативные гипотезы, видимые пользователю (принцип 6)",
+      "items": {
+        "type": "object",
+        "required": ["category", "value", "alternatives"],
+        "properties": {
+          "category": { "$ref": "#/$defs/CategoryKey" },
+          "surface": { "type": "string" },
+          "value": { "type": "string" },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["value", "confidence"],
+              "properties": {
+                "value": { "type": "string" },
+                "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "thresholds": { "$ref": "#/$defs/Thresholds" },
+    "clarification": { "$ref": "#/$defs/Clarification" },
+    "safe_form": { "$ref": "#/$defs/SafeForm" },
+    "semantic_core": { "$ref": "#/$defs/SemanticCore" },
+    "provenance": { "$ref": "#/$defs/Provenance" },
+    "back_translation_diffs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/CoreDiff" }
+    }
+  },
+  "$defs": {
+    "CategoryKey": {
+      "enum": [
+        "negation",
+        "number",
+        "person",
+        "time",
+        "place",
+        "name",
+        "omission",
+        "modality",
+        "emotion",
+        "prosody",
+        "gesture",
+        "addition",
+        "other"
+      ],
+      "description": "Таксономия v3.3. Соответствие старому enum Fidelity.risks (message/3.2): time ~ time_expression, person ~ pronoun_ambiguity, emotion ~ emotional_context"
+    },
+    "Thresholds": {
+      "type": "object",
+      "required": ["proceed_below", "clarify_above", "critical_clarify_above"],
+      "properties": {
+        "proceed_below": { "type": "number", "minimum": 0, "maximum": 1 },
+        "clarify_above": { "type": "number", "minimum": 0, "maximum": 1 },
+        "critical_clarify_above": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "CategoryRisk": {
+      "type": "object",
+      "required": ["category", "risk", "basis"],
+      "properties": {
+        "category": { "$ref": "#/$defs/CategoryKey" },
+        "risk": { "type": "number", "minimum": 0, "maximum": 1 },
+        "basis": {
+          "enum": [
+            "declared_loses",
+            "interpretation_uncertainty",
+            "back_translation",
+            "calibrated"
+          ]
+        },
+        "notes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "все основания оценки с пояснениями, не только итоговое"
+        }
+      }
+    },
+    "CoreItem": {
+      "type": "object",
+      "required": ["category", "value"],
+      "properties": {
+        "category": { "$ref": "#/$defs/CategoryKey" },
+        "value": { "type": "string", "description": "нормализованное значение" },
+        "surface": { "type": "string", "description": "исходный фрагмент (цитата или ссылка)" },
+        "certainty": { "type": "number", "minimum": 0, "maximum": 1 },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": [
+              { "type": "string" },
+              { "type": "number", "minimum": 0, "maximum": 1 }
+            ],
+            "description": "[значение, уверенность] — альтернативная гипотеза"
+          }
+        }
+      }
+    },
+    "SemanticCore": {
+      "type": "object",
+      "required": ["message_id", "representation_ref", "items"],
+      "properties": {
+        "message_id": { "type": "string" },
+        "representation_ref": { "type": "string" },
+        "language": { "type": ["string", "null"] },
+        "modality": { "type": ["string", "null"] },
+        "model_version": { "type": ["string", "null"] },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CoreItem" }
+        }
+      }
+    },
+    "ProvenanceStep": {
+      "type": "object",
+      "required": ["stage", "output_ref"],
+      "properties": {
+        "stage": {
+          "enum": ["source", "interpretation", "transform", "representation"]
+        },
+        "output_ref": { "type": "string" },
+        "input_ref": { "type": ["string", "null"] },
+        "adapter_id": { "type": ["string", "null"] },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "model_version": { "type": ["string", "null"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "Provenance": {
+      "type": "object",
+      "description": "Цепочка «исходный фрагмент → интерпретация → преобразование → итоговое представление»; целостность — хеш-цепочкой",
+      "required": ["steps"],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["step", "prev", "hash"],
+            "properties": {
+              "step": { "$ref": "#/$defs/ProvenanceStep" },
+              "prev": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+              "hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+            }
+          }
+        },
+        "chain_ok": { "type": "boolean" }
+      }
+    },
+    "CoreDiff": {
+      "type": "object",
+      "required": ["category", "kind"],
+      "properties": {
+        "category": { "$ref": "#/$defs/CategoryKey" },
+        "kind": {
+          "enum": ["match", "changed", "missing", "added"]
+        },
+        "original": { "type": ["string", "null"] },
+        "back": { "type": ["string", "null"] }
+      }
+    },
+    "Clarification": {
+      "type": "object",
+      "description": "Уточняющий диалог: вопросы по категориям, пересёкшим порог",
+      "required": ["message_id", "questions"],
+      "properties": {
+        "message_id": { "type": "string" },
+        "route_id": { "type": "string" },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["category", "question"],
+            "properties": {
+              "category": { "$ref": "#/$defs/CategoryKey" },
+              "surface": { "type": "string" },
+              "question": { "type": "string" },
+              "options": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "SafeForm": {
+      "type": "object",
+      "description": "Безопасная деградация: показывается только установленное; неоднозначное не выдаётся как однозначное",
+      "required": ["message_id", "statements", "uncertain", "note"],
+      "properties": {
+        "message_id": { "type": "string" },
+        "statements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["category", "value"],
+            "properties": {
+              "category": { "$ref": "#/$defs/CategoryKey" },
+              "value": { "type": "string" }
+            }
+          }
+        },
+        "uncertain": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["category", "value"],
+            "properties": {
+              "category": { "$ref": "#/$defs/CategoryKey" },
+              "surface": { "type": "string" },
+              "value": { "type": "string" },
+              "certainty": { "type": "number", "minimum": 0, "maximum": 1 },
+              "alternatives": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        },
+        "overall_risk": { "type": "number", "minimum": 0, "maximum": 1 },
+        "decision": {
+          "enum": ["proceed", "proceed_with_warning", "require_clarification"]
+        },
+        "note": { "type": "string" }
+      }
+    },
+    "UnderstandingEvent": {
+      "type": "object",
+      "description": "delivered, perceived и understood — три разных события; understood — только явное действие человека",
+      "required": ["message_id", "kind", "by", "at", "method"],
+      "properties": {
+        "message_id": { "type": "string" },
+        "kind": {
+          "enum": ["perceived", "understood"]
+        },
+        "by": { "type": ["string", "null"], "description": "для understood — идентификатор человека; null недопустим" },
+        "at": { "type": "string", "format": "date-time" },
+        "method": {
+          "enum": ["explicit", "explicit_choice", "sensor", "behavioral", "auto", "inferred", "automatic"],
+          "description": "для understood значения auto/inferred/automatic запрещены движком"
+        },
+        "evidence": { "type": "string" }
+      }
+    }
+  }
+}

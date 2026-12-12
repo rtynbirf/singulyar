@@ -1,0 +1,73 @@
+{
+  "id": "0192f5a0-7b3c-7000-8000-0000000000a1",
+  "schema_version": "3.1.0",
+  "conversation_id": "c-001",
+  "sender": "person:anna",
+  "recipients": [
+    "person:boris"
+  ],
+  "sequence": 1,
+  "urgency": "normal",
+  "source_payloads": [
+    {
+      "type": "audio",
+      "encoding": "opus",
+      "ref": "blob://a1",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 48211,
+      "consent_ref": "consent:2026-12-12-01"
+    }
+  ],
+  "representations": [
+    {
+      "modality": "text",
+      "language": "ru-RU",
+      "content": "Я приду в шесть.",
+      "is_machine_generated": true,
+      "segments": [
+        {
+          "range": [
+            0,
+            4
+          ],
+          "confidence": 0.98
+        },
+        {
+          "range": [
+            5,
+            10
+          ],
+          "confidence": 0.61,
+          "uncertain": true,
+          "alternatives": [
+            "в шесть",
+            "в шесть тридцать"
+          ]
+        }
+      ]
+    }
+  ],
+  "languages": [
+    "ru-RU"
+  ],
+  "timestamps": {
+    "captured": "2026-12-12T10:00:00Z"
+  },
+  "delivery": {
+    "events": [
+      {
+        "state": "queued",
+        "at": "2026-12-12T10:00:01Z"
+      }
+    ]
+  },
+  "idempotency_key": "anna-c001-0001",
+  "nonce": "n-7f3a9c",
+  "fidelity": {
+    "intent_preserved_score": 0.72,
+    "risks": [
+      "time_expression"
+    ],
+    "verified_by": "none"
+  }
+}

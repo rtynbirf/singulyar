@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ehc/person_profile/3.2.json",
+  "title": "PersonProfile",
+  "description": "Принадлежит человеку; хранится у него, шифруется; собеседнику раскрывается минимум.",
+  "type": "object",
+  "required": [
+    "person_id"
+  ],
+  "properties": {
+    "person_id": {
+      "type": "string"
+    },
+    "preferred_channels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "fallback_policy": {
+      "type": "object",
+      "properties": {
+        "ordered_channels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timeout_ms": {
+          "type": "integer"
+        },
+        "escalation": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "languages": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "reading_level": {
+      "type": "string"
+    },
+    "cognitive_load_limits": {
+      "type": "object"
+    },
+    "enabled_processing": {
+      "type": "object",
+      "properties": {
+        "cloud": {
+          "type": "boolean"
+        },
+        "affect_recognition": {
+          "type": "boolean"
+        },
+        "summaries": {
+          "type": "boolean"
+        },
+        "model_training": {
+          "type": "boolean"
+        }
+      },
+      "description": "Все варианты доступны; включает человек сам"
+    },
+    "consents": {
+      "type": "array",
+      "items": {
+        "$ref": "https://example.org/ehc/consent/3.2.json"
+      }
+    },
+    "profile_version": {
+      "type": "integer"
+    },
+    "personal_lexicon": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "confirmation_methods": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "персональные способы подтверждения понимания"
+    },
+    "temporary_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "context_profiles": {
+      "type": "object"
+    },
+    "portable": {
+      "type": "boolean",
+      "default": true
+    }
+  }
+}
