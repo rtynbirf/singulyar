@@ -35,7 +35,7 @@ jobs:
       - name: Install Playwright Chromium
         run: |
           npm install --no-save playwright@1.57.0
-          npx playwright install chromium
+          npx playwright install --with-deps chromium
       - name: Syntax and existing protocol tests
         run: |
           npm run check
