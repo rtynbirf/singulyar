@@ -1,3 +1,4 @@
+import { createEHCPlanMessage, verifyEHCPlanMessage } from "./ehc-binding.js";
 import { createIdentity, fingerprint, encryptMessage, decryptMessage, signIdentity, verifyIdentitySignature, signEnvelope, verifyEnvelope, createSessionOffer, acceptSessionOffer, finishSessionOffer, verifySessionConfirmation, createSessionFinishAck, verifySessionFinishAck, encryptSessionRecord, decryptSessionRecord, securityStatus } from "./sucp-crypto.js";
 
 const $ = id => document.getElementById(id);
@@ -173,8 +174,15 @@ class SUCPClient {
         // Legacy static-ECDH envelopes are deliberately rejected after session rollout.
         throw new Error("Статический ECDH envelope запрещён: требуется SUCP session");
       }
-      await this.vault.put("message:"+envelope.event_id,{text,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id});
-      this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderMessage(peer.name,text,false);
+      let displayText=text;
+      if(envelope.content_type==="application/ehc+json"){
+        const bound=await verifyEHCPlanMessage(text,envelope.event_id);
+        if(!bound.valid)throw new Error("EHC binding rejected: "+bound.reason);
+        displayText=bound.message.text;
+        await this.vault.put("ehc-provenance:"+envelope.event_id,{protocol:"EHC-SUCP-PROVENANCE/1.0",eventId:envelope.event_id,messageId:bound.message.messageId,planDigest:bound.planDigest,verifiedAt:new Date().toISOString(),senderDevice:envelope.sender_device});
+      }
+      await this.vault.put("message:"+envelope.event_id,{text:displayText,from:peer.name,at:envelope.created_at||Date.now(),id:envelope.event_id});
+      this.seenEvents.add(envelope.event_id);this.cursor=Math.max(this.cursor,cursor||0);await this.vault.put("cursor:"+this.conversationId,this.cursor);this.renderMessage(peer.name,displayText,false);
     }catch{this.status("Не удалось расшифровать: ключ/метаданные не совпадают");}
   }
 
@@ -266,6 +274,22 @@ class SUCPClient {
     if(via==="relay")this.status("Сообщение поставлено в Relay · ожидание подтверждения");else this.status("Сообщение отправлено по P2P и поставлено в Relay для гарантии доставки");
     await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
     this.renderMessage("Вы",text,true);$("sucpText").value="";
+  }
+  async sendEHCPlan(plan,text){
+    const peer=[...this.peers.values()].find(p=>p.verified);
+    if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
+    const session=this.sessions.get(peer.device);
+    if(!session)throw new Error("Защищённая сессия ещё не установлена");
+    const meta={...this.baseMeta("message"),content_type:"application/ehc+json",created_at:Date.now()};
+    const serialized=await createEHCPlanMessage(plan,text,meta.event_id);
+    const envelope=await encryptSessionRecord(session,meta,serialized);
+    const via=this.transmitEnvelope(envelope,peer);
+    const local={protocol:"EHC-SUCP-PROVENANCE/1.0",eventId:envelope.event_id,messageId:plan.messageRef.id,planDigest:plan.planDigest,verifiedAt:new Date().toISOString(),senderDevice:this.device};
+    await this.vault.put("ehc-provenance:"+envelope.event_id,local);
+    await this.vault.put("message:"+envelope.event_id,{text,from:"Вы",at:meta.created_at,id:envelope.event_id});
+    this.renderMessage("Вы",text,true);
+    this.status(via==="relay"?"EHCPlan привязан к SUCP-сообщению и поставлен в Relay":"EHCPlan привязан к SUCP-сообщению; отправлено P2P и продублировано в Relay");
+    return {eventId:envelope.event_id,messageId:plan.messageRef.id,planDigest:plan.planDigest,transport:via};
   }
   async restore(){
     this.cursor=await this.vault.get("cursor:"+this.conversationId)||0;
