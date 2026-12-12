@@ -62,9 +62,12 @@ export function createAdapterTrustProvider({trustAnchors, revocationPublicKey, r
       try { previous = JSON.parse(await readFile(revocationStatePath,'utf8')); }
       catch (e) { if (e.code !== 'ENOENT') throw e; }
       if (snapshot.epoch < previous.epoch) throw new Error('revocation rollback rejected');
+      const snapshotDigest=sha256(Buffer.from(canonical(payload)));
+      if (snapshot.epoch === previous.epoch && previous.snapshotDigest && previous.snapshotDigest!==snapshotDigest)
+        throw new Error('revocation epoch equivocation rejected');
       if (snapshot.epoch === previous.epoch && canonical(snapshot.revokedKeyIds.slice().sort()) !== canonical((previous.revokedKeyIds||[]).slice().sort()))
         throw new Error('revocation epoch equivocation rejected');
-      await atomicJson(revocationStatePath,{epoch:snapshot.epoch,revokedKeyIds:[...new Set(snapshot.revokedKeyIds)].sort(),snapshotDigest:sha256(Buffer.from(canonical(payload)))});
+      await atomicJson(revocationStatePath,{epoch:snapshot.epoch,revokedKeyIds:[...new Set(snapshot.revokedKeyIds)].sort(),snapshotDigest});
       return {epoch:snapshot.epoch,revokedKeyIds:new Set(snapshot.revokedKeyIds)};
     });
   }
