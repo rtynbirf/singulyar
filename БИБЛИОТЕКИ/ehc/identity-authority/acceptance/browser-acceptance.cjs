@@ -104,7 +104,7 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
   check(consentBefore.events.some(e=>e.type==='consent_record'&&e.record.decision==='granted'),'ConsentAuthority persisted exact grant');
   const challengesBefore=readJson('identity','/data/challenges.json');
   check(!challengesBefore[executeRequest.proof.challengeId],'Identity Authority consumed the one-time HumanActionProof challenge');
-  const replayHash=createHash('sha256').update(actorId+'\\0'+deviceId+'\\0'+executeRequest.proof.nonce).digest('hex');
+  const replayHash=createHash('sha256').update(actorId+'\0'+deviceId+'\0'+executeRequest.proof.nonce).digest('hex');
   const replayMarkerPath='/data/replay/'+replayHash+'.used';
   const replayMarker=readJson('gateway',replayMarkerPath);
   check(replayMarker.proofId===executeRequest.proof.proofId,'Gateway persisted the proof-specific one-time replay marker');
