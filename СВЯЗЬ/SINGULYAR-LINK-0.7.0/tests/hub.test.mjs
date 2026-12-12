@@ -220,10 +220,11 @@ test("SUCP: два независимых узла обмениваются то
   a.ws.close(); b.ws.close(); await app.close();
 });
 
-test("SUCP: двухсторонний сигналинг WebRTC проходит через LINK и ограничен комнатой", async () => {
+test("SUCP: двухсторонний сигналинг WebRTC проходит через LINK и ограничен комнатой", async t => {
   const app = createApp({ bridgesConfig: [] });
   const port = await app.listen(0, "127.0.0.1");
   const a = client(port), b = client(port);
+  t.after(async () => { a.ws.close(); b.ws.close(); await app.close(); });
   await a.open(); await b.open();
   a.send({ type: "join", room: ROOM, name: "RTC-A" });
   await a.until(m => m.type === "joined");
@@ -236,7 +237,6 @@ test("SUCP: двухсторонний сигналинг WebRTC проходи�
   b.send({ type: "signal", to: ja.peer.id, payload: { sucpRtc: { kind: "answer", description: { type: "answer", sdp: "test-answer" } } } });
   const answer = await a.until(m => m.type === "signal" && m.payload?.sucpRtc?.kind === "answer");
   assert.equal(answer.from, jb.id);
-  a.ws.close(); b.ws.close(); await app.close();
 });
 
 test("SUCP: opaque envelope relay обеспечивает dedup между повторной доставкой P2P/Relay", async () => {

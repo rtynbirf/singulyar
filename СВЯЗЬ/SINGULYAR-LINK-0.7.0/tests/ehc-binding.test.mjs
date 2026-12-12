@@ -7,7 +7,7 @@ import { createEHCPlan, verifyEHCPlan } from "../../../БИБЛИОТЕКИ/ehc/
 globalThis.crypto ||= webcrypto;
 
 const basePlan=async()=>{
- const payload={protocol:"EHC-PLAN/1.0",planId:"plan:160",createdAt:"2026-12-12T10:00:00.000Z",expiresAt:"2026-12-12T10:05:00.000Z",messageRef:{protocol:"SNG-MSG/1",id:"message:160"},senderId:"alice",recipientId:"bob",purpose:"communication",capabilitySnapshotRefs:["cap:1"],adapterTrustEvidenceRefs:[],routePlan:{protocol:"SNG-COMM-PLAN/0.1",routes:[]},selectedRouteId:null,consentRecordRefs:[],humanActionProofRef:null,policyDigest:"sha256:"+"a".repeat(64),digestAlgorithm:"sha-256+jcs-rfc8785"};
+ const payload={protocol:"EHC-PLAN/1.0",planId:"plan:160",createdAt:"2026-12-12T10:00:00.000Z",expiresAt:"2026-12-12T10:05:00.000Z",messageRef:{protocol:"SNG-MSG/1",id:"message:160"},senderId:"alice",recipientId:"bob",purpose:"communication",capabilitySnapshotRefs:["cap:1"],adapterTrustEvidenceRefs:[],routePlan:{protocol:"SNG-COMM-PLAN/0.1",source:"alice",target:"bob",purpose:"communication",messageRef:{protocol:"SNG-MSG/1",id:"message:160"},routes:[],diagnostics:[],truncated:false,constraints:{maxHops:1,maxRoutes:1},fidelityPolicy:"UNKNOWN_UNTIL_VERIFIED"},selectedRouteId:null,consentRecordRefs:[],humanActionProofRef:null,policyDigest:"sha256:"+"a".repeat(64),digestAlgorithm:"sha-256+jcs-rfc8785"};
  const digest=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonicalize(payload))))].map(x=>x.toString(16).padStart(2,"0")).join("");
  return {...payload,planDigest:"sha256:"+digest};
 };
