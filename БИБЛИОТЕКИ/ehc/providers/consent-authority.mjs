@@ -120,7 +120,20 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
     return authorizeAndRunMany([query],sideEffect);
   }
   async function revoke(consentId,expectedVersion,humanActionProof) {
-    const proof=await verifyHumanAction(humanActionProof,{purpose:'consent-revoke',consentId});
+    // Resolve the current subject/recipient binding before checking the human proof.
+    // The version is checked again under the write lock to close the TOCTOU window.
+    const initial=await readState(path), initialLatest=new Map();
+    for(const event of initial.events) if(event.type==='consent_record') {
+      const old=initialLatest.get(event.record.consentId);
+      if(!old||event.record.version>old.version) initialLatest.set(event.record.consentId,event.record);
+    }
+    const initialRecord=initialLatest.get(consentId);
+    if(!initialRecord) throw new Error('CONSENT_NOT_FOUND');
+    if(initialRecord.version!==expectedVersion) throw new Error('CONSENT_VERSION_CONFLICT');
+    const proof=await verifyHumanAction(humanActionProof,{
+      actorId:initialRecord.subjectId,recipientId:initialRecord.recipientId,
+      purpose:'consent-revoke',action:'revoke_own_consent',consentId
+    });
     if(!proof||proof.status!=='VALID') throw new Error('EHC_ACTION_INVALID');
     return withLock(path,async()=>{
       const state=await readState(path), records=new Map();
@@ -128,6 +141,8 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
       const old=records.get(consentId);
       if(!old) throw new Error('CONSENT_NOT_FOUND');
       if(old.version!==expectedVersion) throw new Error('CONSENT_VERSION_CONFLICT');
+      if(old.subjectId!==initialRecord.subjectId||old.recipientId!==initialRecord.recipientId)
+        throw new Error('CONSENT_SUBJECT_BINDING_CHANGED');
       if(old.decision==='revoked') return old;
       const record={...old,version:old.version+1,decision:'revoked',revokedAt:now(),humanActionProofRef:proof.proofRef||null,auditEventRef:'pending'};
       record.auditEventRef='consent-event:'+randomUUID();
