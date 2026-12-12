@@ -131,6 +131,10 @@ jobs:
               echo "::group::EHC local stack diagnostics"
               docker compose -f "$LOCAL_DIR/docker-compose.yml" ps -a || true
               docker compose -f "$LOCAL_DIR/docker-compose.yml" logs --no-color --tail=160 || true
+            echo "::group::Linux speech backend diagnostics"
+            find "$HOME/.speech-dispatcher" "$RUNNER_TEMP/xdg-runtime" -maxdepth 4 -type f -print -exec tail -n 100 {} \; 2>/dev/null || true
+            pulseaudio --check && echo "PulseAudio daemon is running" || true
+            echo "::endgroup::"
               echo "::endgroup::"
             fi
             docker compose -f "$LOCAL_DIR/docker-compose.yml" down -v || true
