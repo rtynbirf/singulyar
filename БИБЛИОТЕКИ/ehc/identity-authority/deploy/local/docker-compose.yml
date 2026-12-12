@@ -56,7 +56,7 @@ services:
       ehc:
         aliases:
           - identity.ehc.internal
-    depends_on: [identity, gateway, client]
+    depends_on: [identity, client]
     restart: unless-stopped
 volumes:
   identity-data:
