@@ -330,6 +330,15 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
 .nm-actions{display:flex;gap:10px;flex-wrap:wrap}.nm-actions button{flex:1;min-width:130px;border-radius:12px;padding:12px;border:1px solid #58c8ec;background:#12334a;color:#e9faff;font-weight:800;cursor:pointer}.nm-actions button:disabled{opacity:.45;cursor:default}
 #neonMicOpen{margin-top:10px;border-color:rgba(100,220,255,.65)}
 @media(max-width:700px){#neonMicDialog{padding:20px 16px}.nm-actions{flex-direction:column}}
+/* Нативные средства доступности из функционального наследия v11.82 */
+body.neon-access-high{filter:contrast(1.22)}body.neon-access-high .panel,body.neon-access-high .screen{border-color:#fff!important}
+body.neon-access-large button,body.neon-access-large input{font-size:1.16em!important;min-height:44px}
+#neonAccessPanel{margin-top:12px;padding:14px;border:1px solid rgba(104,211,255,.25);border-radius:16px;background:rgba(7,15,37,.78)}
+#neonAccessPanel h3{margin:0 0 10px;color:#8ce8ff;font-size:13px;letter-spacing:1px}
+.na-row{display:flex;gap:8px;flex-wrap:wrap;margin:7px 0}
+.na-row button{flex:1;min-width:125px;padding:9px 10px;border:1px solid rgba(125,194,225,.35);border-radius:10px;background:#111d38;color:#e8f7ff;font-size:11px;font-weight:700;cursor:pointer}
+.na-row button[aria-pressed=true]{border-color:#70e7c2;background:#123d3b;color:#b9ffe8}
+#neonAccessStatus{min-height:28px;color:#aabbd2;font-size:11px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -434,6 +443,12 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
           <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
           Стоп</button>
         <button class="ctl" id="neonMicOpen" type="button">🎙 ДЕРЖИ НОТУ</button>
+        <section id="neonAccessPanel" aria-label="Доступность и управление">
+          <h3>ДЛЯ КАЖДОГО</h3>
+          <div class="na-row"><button type="button" id="neonVoiceToggle" aria-pressed="false">ГОЛОСОВЫЕ КОМАНДЫ</button><button type="button" id="neonSpeakToggle" aria-pressed="false">ОЗВУЧИВАТЬ СТРОКУ</button></div>
+          <div class="na-row"><button type="button" id="neonContrastToggle" aria-pressed="false">ВЫСОКИЙ КОНТРАСТ</button><button type="button" id="neonLargeToggle" aria-pressed="false">КРУПНЫЕ КНОПКИ</button><button type="button" id="neonVibeToggle" aria-pressed="false">ВИБРООТКЛИК</button></div>
+          <div id="neonAccessStatus" role="status" aria-live="polite">Голосовые функции включаются только по твоему нажатию.</div>
+        </section>
       </div>
       <div class="panel vol">
         <h3 style="font-size:15px">Громкость</h3>
@@ -1215,6 +1230,29 @@ open.addEventListener('click',()=>{showBest();if(typeof dlg.showModal==='functio
 close.addEventListener('click',()=>{end();dlg.close()});start.addEventListener('click',begin);stop.addEventListener('click',end);
 dlg.addEventListener('cancel',e=>{e.preventDefault();end();dlg.close()});dlg.addEventListener('close',end);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)end()});window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});showBest();
+})();
+</script>
+<script>
+/* Доступность и голосовое управление: локальные Web APIs, включение только по согласию. */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const status=$('neonAccessStatus');if(!status)return;
+const say=s=>status.textContent=s;
+function toggle(id,fn){const b=$(id);if(!b)return;b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));fn(on)})}
+toggle('neonContrastToggle',on=>document.body.classList.toggle('neon-access-high',on));
+toggle('neonLargeToggle',on=>document.body.classList.toggle('neon-access-large',on));
+let speak=false,lastText='';
+toggle('neonSpeakToggle',on=>{speak=on;if(!on&&window.speechSynthesis)window.speechSynthesis.cancel();say(on?'Озвучивание строк включено.':'Озвучивание строк выключено.');if(on)readLine()});
+function readLine(){if(!speak||!window.speechSynthesis)return;const el=$('lyrics');const txt=el?el.innerText.trim():'';if(!txt||txt===lastText)return;lastText=txt;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='ru-RU';u.rate=1;window.speechSynthesis.speak(u)}
+const lyrics=$('lyrics');if(lyrics&&window.MutationObserver){const mo=new MutationObserver(()=>readLine());mo.observe(lyrics,{subtree:true,childList:true,characterData:true})}
+let recognition=null,voiceOn=false;
+function voiceStart(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){say('Распознавание речи в этом браузере недоступно.');$('neonVoiceToggle').setAttribute('aria-pressed','false');return}if(recognition)return;recognition=new R();recognition.lang='ru-RU';recognition.continuous=true;recognition.interimResults=false;recognition.onresult=e=>{const t=e.results[e.results.length-1][0].transcript.toLowerCase();say('Команда: '+t);if(/пауза|останови|стоп/.test(t)){$('btnPlay')?.click()}else if(/запусти|играй|плей|продолжай/.test(t)){$('btnPlay')?.click()}else if(/сначала|с начала|заново/.test(t)){$('btnRestart')?.click()}else if(/хлопок|хлопни/.test(t)){$('btnClap')?.click()}else if(/дальше|следующ/.test(t)){const b=document.querySelector('[data-next],#btnNext');if(b)b.click();else say('Команда «дальше» пока недоступна в этой сцене.')}};recognition.onerror=e=>say('Голосовое управление: '+e.error);recognition.onend=()=>{recognition=null;if(voiceOn){setTimeout(()=>{if(voiceOn)voiceStart()},350)}};try{recognition.start();say('Слушаю команды: «запусти», «пауза», «с начала», «хлопок».')}catch(e){recognition=null;say('Не удалось запустить распознавание речи.')}}
+function voiceStop(){voiceOn=false;if(recognition){const r=recognition;recognition=null;r.onend=null;try{r.stop()}catch(e){}}say('Голосовые команды выключены.')}
+toggle('neonVoiceToggle',on=>{voiceOn=on;if(on)voiceStart();else voiceStop()});
+let vibe=false;toggle('neonVibeToggle',on=>{vibe=on;say(on?'Виброотклик включён.':'Виброотклик выключен.');if(on&&navigator.vibrate)navigator.vibrate(25)});
+['btnClap','btnPlay','btnRestart'].forEach(id=>{const b=$(id);if(b)b.addEventListener('click',()=>{if(vibe&&navigator.vibrate)navigator.vibrate(id==='btnClap'?[35,30,35]:20)})});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(recognition){voiceOn=false;voiceStop()}if(window.speechSynthesis)window.speechSynthesis.cancel()}});
 })();
 </script>
 </body>
