@@ -8,6 +8,16 @@ This stack is self-hosted on one machine with Docker Compose. It creates no Rail
 - OpenSSL
 - A browser on the same machine
 
+## Standalone Identity Authority acceptance slice
+
+Before bringing up Docker Compose, the Identity Authority can be exercised without Docker or npm dependencies:
+
+```sh
+node БИБЛИОТЕКИ/ehc/identity-authority/acceptance/local-identity-acceptance.mjs
+```
+
+This runner creates throwaway Ed25519 issuer/device keys and a temporary data directory, starts the actual Identity Authority server, checks enrollment authorization, signed credentials, challenge-bound proof verification, tamper/replay rejection, revocation, and persistence across process restarts. It prints one PASS line per assertion and a final JSON result. It tests Identity Authority only; it does not exercise browser confirmation, ConsentAuthority, Execution Gateway, or TTS, and it does not close EHC-150.
+
 ## 1. Create local-only issuer credentials
 
 From this directory:
