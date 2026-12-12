@@ -5,6 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {createAdapterManifestStore} from '../БИБЛИОТЕКИ/adapter-os/src/manifest-store.mjs';
+import {AdapterRegistry} from '../БИБЛИОТЕКИ/adapter-os/src/core.mjs';
+import {createCommunicationBridge} from '../БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs';
 
 const hash=bytes=>'sha256:'+createHash('sha256').update(bytes).digest('hex');
 async function fixture(t,adapterId='output.tts'){
@@ -56,4 +58,19 @@ test('manifest store fails closed when any trust artifact is absent',async t=>{
  await rm(join(dir,'revocation-snapshot.json'));
  const store=createAdapterManifestStore({directory:f.root});
  await assert.rejects(store.resolve('output.tts'),/REVOCATION_MISSING/);
+});
+
+test('Adapter OS bridge awaits manifest policy and only plans digest-bound verified routes',async t=>{
+ const f=await fixture(t),store=createAdapterManifestStore({directory:f.root});
+ const registry=new AdapterRegistry();
+ registry.register({id:'output.tts',kind:'output',status:()=>({state:'READY',privacy:'local'})});
+ const provider={async verify(evidence){return {status:'verified',trusted:true,manifestDigest:evidence.manifestDigest,adapterId:evidence.adapterId};}};
+ const bridge=createCommunicationBridge({registry,adapterTrustProvider:provider,adapterManifestStore:store});
+ const refreshed=await bridge.refreshTrust();
+ assert.equal(refreshed.verified,1);
+ const result=bridge.plan({senderId:'alice',recipientId:'bob',counterpartyId:'bob',purpose:'communication',now:'2026-12-12T12:00:00.000Z',source:'text',target:'speech'});
+ const route=result.routes.find(x=>x.adapterIds.includes('output.tts'));
+ assert.ok(route);
+ assert.equal(route.status,'needs_consent');
+ assert.equal(route.adapterRequirements[0].manifestDigest,hash(f.bytes));
 });
