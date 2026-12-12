@@ -16,6 +16,7 @@ on:
       - 'ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs'
       - 'ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs'
       - 'ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs'
+      - 'ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs'
       - 'tools/ehc-adapter-release.mjs'
       - 'БИБЛИОТЕКИ/ehc/providers/**'
       - 'docs/EHC_SNG_INTEGRATION.md'
@@ -43,4 +44,4 @@ jobs:
           node --check БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs
           node --check БИБЛИОТЕКИ/adapter-os/src/manifest-store.mjs
           node --check tools/ehc-adapter-release.mjs
-          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs
+          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs
