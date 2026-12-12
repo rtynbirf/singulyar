@@ -126,6 +126,9 @@ jobs:
           docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T identity node -e "fetch('http://127.0.0.1:8080/health').then(async r=>{if(!r.ok)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T gateway node -e "fetch('http://127.0.0.1:8081/health').then(async r=>{if(!r.ok)process.exit(1);process.stdout.write(await r.text())}).catch(()=>process.exit(1))"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" exec -T gateway node -e "fetch('https://identity.ehc.internal/health').then(async r=>{if(!r.ok)process.exit(1);process.stdout.write('Gateway-to-Identity HTTPS trust PASS: '+await r.text())}).catch(e=>{console.error(e);process.exit(1)})"
+          EDGE_PORT="$(docker compose -f "$LOCAL_DIR/docker-compose.yml" port edge 443)"
+          printf 'Published EHC HTTPS ingress: %s\n' "$EDGE_PORT"
+          test "$EDGE_PORT" = "127.0.0.1:443"
           for i in $(seq 1 60); do
             if curl --connect-timeout 2 --cacert /tmp/ehc-local-root.crt --resolve identity.ehc.localhost:443:127.0.0.1 -sf https://identity.ehc.localhost/health >/dev/null && curl --connect-timeout 2 --cacert /tmp/ehc-local-root.crt --resolve gateway.ehc.localhost:443:127.0.0.1 -sf https://gateway.ehc.localhost/health >/dev/null; then break; fi
             sleep 2
