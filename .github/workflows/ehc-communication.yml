@@ -108,7 +108,7 @@ jobs:
           certutil -N --empty-password -d sql:"$HOME/.pki/nssdb" 2>/dev/null || true
           certutil -D -d sql:"$HOME/.pki/nssdb" -n EHC-Local-CA 2>/dev/null || true
           certutil -A -d sql:"$HOME/.pki/nssdb" -t "C,," -n EHC-Local-CA -i /tmp/ehc-local-root.crt
-          spd-say --wait "EHC browser speech acceptance test" || echo "speech-dispatcher audio probe unavailable; browser test remains authoritative"
+          timeout 10s spd-say --wait "EHC browser speech acceptance test" || echo "speech-dispatcher audio probe unavailable or timed out; browser test remains authoritative"
           diagnose_ehc_stack() {
             status=$?
             if [ "$status" -ne 0 ]; then
