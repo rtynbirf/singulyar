@@ -63,7 +63,10 @@ jobs:
           node --check БИБЛИОТЕКИ/ehc/providers/signed-http-human-action-challenge-verifier.mjs
           node --check БИБЛИОТЕКИ/ehc/identity-authority/server.mjs
           node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/app.mjs
-          node --check БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway-server.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.test.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.test.mjs
           node --check БИБЛИОТЕКИ/ehc/client/human-action-proof-client.mjs
           node --check БИБЛИОТЕКИ/ehc/client/webcrypto-device-signer.mjs
           node --check БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs
