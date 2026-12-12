@@ -75,4 +75,13 @@ test("UNDERSTOOD is an explicit recipient assertion, not inferred from RECEIVED"
   const signed = await signReceipt(identity, payload);
   assert.equal(signed.payload.state, "UNDERSTOOD");
   assert.notEqual(signed.payload.state, "RECEIVED");
+  assert.equal(await verifyReceipt(signed, {
+    peer: { device: "device_receiver", signingPublicKey: identity.signingPublicKey },
+    localDevice: "device_sender", conversationId: "conv_test_02",
+    messageId: "evt_message_02", expectedState: "UNDERSTOOD"
+  }), true);
+  assert.deepEqual(toSngCommReceiptEvent(signed), {
+    type: "understood", at: payload.at, actorId: "device_receiver",
+    evidence: { kind: "human-understanding", ref: "ed25519:" + signed.proof.signature }
+  });
 });
