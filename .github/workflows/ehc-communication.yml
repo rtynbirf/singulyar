@@ -80,14 +80,14 @@ jobs:
           LOCAL_DIR="БИБЛИОТЕКИ/ehc/identity-authority/deploy/local"
           openssl genpkey -algorithm Ed25519 -out /tmp/ehc-issuer-private.pem
           openssl pkey -in /tmp/ehc-issuer-private.pem -pubout -out /tmp/ehc-issuer-public.pem
-          PRIVATE_ESCAPED="$(awk '{printf "%s\\\\n", $0}' /tmp/ehc-issuer-private.pem)"
-          PUBLIC_ESCAPED="$(awk '{printf "%s\\\\n", $0}' /tmp/ehc-issuer-public.pem)"
+          PRIVATE_ESCAPED="$(awk '{printf "%s\\n", $0}' /tmp/ehc-issuer-private.pem)"
+          PUBLIC_ESCAPED="$(awk '{printf "%s\\n", $0}' /tmp/ehc-issuer-public.pem)"
           TOKEN="$(openssl rand -hex 32)"
           {
-            printf 'EHC_IDENTITY_ISSUER_KEY_ID=ehc-ci-issuer\\n'
-            printf 'EHC_IDENTITY_ISSUER_PRIVATE_KEY_PEM="%s"\\n' "$PRIVATE_ESCAPED"
-            printf 'EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM="%s"\\n' "$PUBLIC_ESCAPED"
-            printf 'EHC_ENROLLMENT_TOKEN=%s\\n' "$TOKEN"
+            printf 'EHC_IDENTITY_ISSUER_KEY_ID=ehc-ci-issuer\n'
+            printf 'EHC_IDENTITY_ISSUER_PRIVATE_KEY_PEM="%s"\n' "$PRIVATE_ESCAPED"
+            printf 'EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM="%s"\n' "$PUBLIC_ESCAPED"
+            printf 'EHC_ENROLLMENT_TOKEN=%s\n' "$TOKEN"
           } > "$LOCAL_DIR/.env"
           echo "EHC_ENROLLMENT_TOKEN=$TOKEN" >> "$GITHUB_ENV"
           docker compose -f "$LOCAL_DIR/docker-compose.yml" up --build -d
