@@ -34,12 +34,17 @@ export function createAdapterManifestStore({directory}={}){
     const dir=join(root,adapterId);
     const dirReal=await realpath(dir);
     if(dirReal!==rootReal&&!dirReal.startsWith(rootReal+sep))throw new Error('EHC_MANIFEST_PATH_ESCAPE');
-    const [manifest,signature,chain,revocation]=await Promise.all([
+    const [manifest,signature,chain,localRevocation,globalRevocation]=await Promise.all([
       readJson(join(dirReal,'manifest.json'),'BODY'),
       readJson(join(dirReal,'manifest.signature.json'),'SIGNATURE'),
       readJson(join(dirReal,'certificate-chain.json'),'CERTIFICATE_CHAIN'),
-      readJson(join(dirReal,'revocation-snapshot.json'),'REVOCATION')
+      readJson(join(dirReal,'revocation-snapshot.json'),'REVOCATION'),
+      readJson(join(rootReal,'revocation-snapshot.json'),'GLOBAL_REVOCATION').catch(error=>{
+        if(error.message==='EHC_MANIFEST_GLOBAL_REVOCATION_MISSING')return null;
+        throw error;
+      })
     ]);
+    const revocation=globalRevocation||localRevocation;
     const m=manifest.value,s=signature.value,c=chain.value,r=revocation.value;
     if(!m||m.protocol!=='EHC-ADAPTER-MANIFEST/1.0'||m.adapterId!==adapterId||
        typeof m.adapterVersion!=='string'||typeof m.publisherId!=='string')
