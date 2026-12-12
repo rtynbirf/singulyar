@@ -90,8 +90,15 @@
             ]
           },
           "trustEvidenceRef": {
-            "type": "string",
-            "minLength": 1
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "privacyClass": {
             "enum": [
