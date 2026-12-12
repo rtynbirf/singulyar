@@ -242,5 +242,15 @@ migration_rollback:
 - PR #222: documentation PR based on #221; CodeQL ещё был in progress на snapshot, остальные наблюдаемые checks — PASS.
 - Существенные SUCP/identity/semantic branches diverged от main; сначала reconciliation/rebase, затем exact-head CI.
 
-**Открытие независимых потоков:** задачи EHC-110/120 (adapter trust/capability), EHC-140 (identity Gate 2 reconciliation), EHC-160/170 (consent authority design/race semantics), EHC-310/320/330 (SUCP executor/mailbox/replay reconciliation) могут исследоваться параллельно, но изменять общие контракты можно только после EHC-004. Любая реализация обязана работать на отдельной ветке от актуального main и иметь свой exact-head CI.
+**Открытые агентские work packages:**
+- [EHC-001/002 diagrams + threat model (#229)](https://github.com/rtynbirf/singulyar/issues/229)
+- [EHC-110/120 Adapter OS trust/revocation (#223)](https://github.com/rtynbirf/singulyar/issues/223)
+- [EHC-140/150 Gate 2 identity + human-action proof (#224)](https://github.com/rtynbirf/singulyar/issues/224)
+- [EHC-160/170 consent authority + revoke race (#225)](https://github.com/rtynbirf/singulyar/issues/225)
+- [EHC-310/320/330 SUCP executor/mailbox/replay (#226)](https://github.com/rtynbirf/singulyar/issues/226)
+- [EHC-410 durable receipt verifier (#227)](https://github.com/rtynbirf/singulyar/issues/227)
+- [EHC-440/450 semantic fidelity evidence (#228)](https://github.com/rtynbirf/singulyar/issues/228)
+- [EHC-510/520/530 provenance and deletion (#230)](https://github.com/rtynbirf/singulyar/issues/230)
+
+Эти потоки можно исследовать параллельно. Изменять общие контракты/канонические файлы можно только после EHC-004 и согласования интегратора. Любая реализация обязана работать на отдельной ветке от актуального main и иметь свой exact-head CI.
 
