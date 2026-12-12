@@ -117,6 +117,13 @@ jobs:
           export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
           echo "PULSE_SERVER=$PULSE_SERVER" >> "$GITHUB_ENV"
           speech-dispatcher --run-daemon
+          for i in $(seq 1 20); do
+            if test -S "$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock"; then break; fi
+            sleep 0.25
+          done
+          test -S "$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock"
+          export SPEECHD_ADDRESS="unix_socket:$XDG_RUNTIME_DIR/speech-dispatcher/speechd.sock"
+          echo "SPEECHD_ADDRESS=$SPEECHD_ADDRESS" >> "$GITHUB_ENV"
           ldconfig -p | grep -q 'libspeechd.so.2'
           SPD_MODULES="$(timeout 10s spd-say --list-output-modules)"
           SPD_VOICES="$(timeout 10s spd-say --list-synthesis-voices)"
