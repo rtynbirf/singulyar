@@ -93,3 +93,28 @@ const bridge=createCommunicationBridge({registry,adapterManifestStore,adapterTru
 Trust anchors and revocation signing keys remain operator-managed out-of-band secrets/configuration. This code supplies the concrete filesystem adapter, not production key provisioning or signed releases. The prototype repository currently has no canonical release pipeline that populates this directory with real signed artifacts, so end-to-end live adapter trust remains blocked until such artifacts are provisioned and tested. A test fixture or mock verifier is not proof of a production trust chain.
 
 A new `ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs` covers exact-byte digest, manifest-derived policy, identity/path traversal rejection, missing-artifact denial, and the asynchronous manifest-store → trust-provider → Adapter OS planning path. It is included in the EHC workflow.
+
+
+## Offline signed-release pipeline and production composition root
+
+The follow-up adds `tools/ehc-adapter-release.mjs`:
+
+- `init <authority-dir> [root-key-id] [revocation-key-id]` generates independent Ed25519 root-signing and revocation-authority keypairs. Private keys are written with owner-only permissions; only public trust material is emitted separately.
+- `issue <manifest.json> <authority-dir> <manifest-store-dir> [root-key-id]` creates a short-lived adapter signing keypair, signs a publisher certificate with the offline root, signs the exact manifest bytes with the adapter key, signs a revocation snapshot with the revocation authority, and installs the four files consumed by AdapterManifestStore.
+- The ephemeral adapter private signing key is not written to the manifest store or retained by the tool. A later release uses a fresh key/certificate.
+- The tool emits the computed exact-byte manifest digest. The manifest does not contain its own digest.
+
+Example operator workflow (run in a protected release workstation, not in CI and not in the repository):
+
+```bash
+node tools/ehc-adapter-release.mjs init /secure/ehc-authority
+node tools/ehc-adapter-release.mjs issue release-manifests/output.tts.json /secure/ehc-authority /srv/singulyar/adapter-manifests
+```
+
+The `init` command creates root and revocation private keys. Back them up under the organization's offline key-custody process; never commit them. Configure runtime with the generated `trust-anchors.json`, `revocation-public.pem`, the installed manifest directory, and durable state paths.
+
+A production composition root is now available as `createEhcProductionSecurityRuntime()` in `БИБЛИОТЕКИ/ehc/providers/production-runtime.mjs`. It loads operator-managed trust anchors and revocation public key, constructs the manifest store and cryptographic trust verifier, constructs IdentityProvider from the deployment's canonical `identityResolveCredential`, and passes that verifier directly into the durable ConsentAuthority. The canonical credential resolver is intentionally an explicit required dependency: this repository cannot manufacture real person/device identities or private signing keys.
+
+A live browser adapter present in Adapter OS is `output.tts` (`БИБЛИОТЕКИ/adapter-os/adapters/basic.mjs`). A release manifest for it must be based on the deployed implementation/version and the actual supported language/capability contract; a sample test fixture is not a production release. The current browser prototype still uses its bundled local-trust demo wiring and is not silently switched to production trust: deployment must explicitly instantiate the composition root and pass its providers to `createCommunicationBridge`.
+
+The release pipeline is executable and covered by tests that generate real Ed25519 keys, install a release bundle, verify the certificate chain and exact manifest signature, and reject post-release manifest tampering. Identity/consent integration tests also sign human-action proofs with an Ed25519 device key and exercise grant → authorized operation → subject-bound revoke. These are local integration tests using ephemeral test keys, not production identity enrollment or a production key ceremony.
