@@ -6,6 +6,9 @@ import {join} from 'node:path';
 import {createAdapterManifestStore} from '../БИБЛИОТЕКИ/adapter-os/src/manifest-store.mjs';
 import {createAdapterTrustProvider} from '../БИБЛИОТЕКИ/ehc/providers/adapter-trust-provider.mjs';
 import {initializeEhcReleaseAuthority,issueAdapterRelease} from '../tools/ehc-adapter-release.mjs';
+import {AdapterRegistry} from '../БИБЛИОТЕКИ/adapter-os/src/core.mjs';
+import {ttsOutput} from '../БИБЛИОТЕКИ/adapter-os/adapters/basic.mjs';
+import {createEhcProductionCommunicationBridge} from '../БИБЛИОТЕКИ/ehc/providers/production-runtime.mjs';
 
 test('offline release → installed manifest store → production trust verifier accepts a real Ed25519 chain',async t=>{
  const root=await mkdtemp(join(tmpdir(),'ehc-release-e2e-'));
@@ -54,4 +57,27 @@ test('tampering with installed manifest after release fails cryptographic verifi
  const result=await trust.verify({...evidence,adapterId:'output.braille'});
  assert.notEqual(result.status,'verified');
  assert.equal(result.trusted,false);
+});
+
+test('production bridge verifies the signed release against the actual Adapter OS TTS adapter identity',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'ehc-live-adapter-binding-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const authorityDirectory=join(root,'authority'),storeDirectory=join(root,'manifest-store');
+ const authority=await initializeEhcReleaseAuthority({directory:authorityDirectory});
+ await issueAdapterRelease({manifest:{adapterId:'output.tts',adapterVersion:'adapter-os-basic-1',publisherId:'singulyar-adapter-publisher',languages:[],loses:[],consent:[]},authorityDirectory,outputDirectory:storeDirectory});
+ const registry=new AdapterRegistry();registry.register(ttsOutput);
+ const runtime=await createEhcProductionCommunicationBridge({
+  registry,manifestDirectory:storeDirectory,trustAnchorsPath:authority.trustAnchorsPath,
+  revocationPublicKeyPath:authority.revocationPublicKeyPath,revocationStatePath:join(root,'runtime','revocations.json'),
+  identityReplayDirectory:join(root,'runtime','nonces'),consentJournalPath:join(root,'runtime','consent.json'),
+  identityResolveCredential:async()=>null
+ });
+ const refreshed=await runtime.communication.refreshTrust();
+ assert.equal(refreshed.checked,1);
+ assert.equal(refreshed.verified,1);
+ const state=runtime.communication.getAdapterState('output.tts');
+ assert.equal(state.trustState,'verified');
+ // Node CI has no browser SpeechSynthesis API: the real adapter must remain unavailable,
+ // not be promoted to READY by its signed manifest.
+ assert.equal(state.status,'UNAVAILABLE');
+ assert.equal(state.available,true);
 });
