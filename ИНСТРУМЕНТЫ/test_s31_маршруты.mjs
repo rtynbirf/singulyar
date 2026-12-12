@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {создатьСообщение} from '../БИБЛИОТЕКИ/ткань/ткань.mjs';
 import {перечислитьМаршруты,планироватьСообщение,авторизоватьМаршрут,исполнитьМаршрут} from '../БИБЛИОТЕКИ/ткань/маршруты.mjs';
 import {создатьСвидетельствоКоммуникации,добавитьСобытиеСвидетельства} from '../БИБЛИОТЕКИ/ткань/свидетельство-коммуникации.mjs';
+import {createCommunicationBridge} from '../БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs';
 
 const now='2026-12-12T12:00:00.000Z';
 const edge=(id,from,to,extra={})=>({id,from,to,adapterId:id,status:'READY',trustState:'bundled',privacyClass:'local',latencyP50Ms:10,latencyP95Ms:20,accuracyEstimate:.98,languages:['ru'],loses:[],consent:[],...extra});
@@ -158,4 +159,31 @@ test('авторизация отвергает поддельный и десе
 test('свидетельство нельзя подделать сериализованным state understood', async () => {
   const forged = {protocol:'SNG-COMM-RECEIPT/0.1',messageId:'m-forged',recipientId:'bob',state:'perceived',events:[]};
   await assert.rejects(() => добавитьСобытиеСвидетельства(forged,{type:'understood',at:now,actorId:'bob',evidence:{kind:'human-understanding',ref:'fake'}},{verifyHumanEvidence:async()=>true}),/доверенным runtime/);
+});
+
+
+test('Adapter OS bridge строит маршруты из live registry и исполняет локальное представление отдельно от доставки', async () => {
+  const adapter={id:'output.tts',status:()=>({state:'READY',privacy:'device'}),speak:()=>{}};
+  const registry={get:id=>id==='output.tts'?adapter:null};
+  const bridge=createCommunicationBridge({registry});
+  const message=создатьСообщение({body:{kind:'text',text:'Привет',language:'ru'}});
+  const plan=await bridge.planMessage({...common,source:'text',target:'speech',message});
+  assert.equal(plan.routes.length,1);
+  assert.equal(plan.routes[0].status,'within_policy');
+  const result=await bridge.execute(plan.routes[0],common,async()=>({status:'executed',adapterId:'output.tts'}));
+  assert.equal(result.status,'executed');
+  assert.equal(result.status==='delivered',false);
+});
+
+test('Adapter OS bridge fail-closed для browser-dependent privacy и permission-required устройств', () => {
+  const registry={get:id=>{
+    if(id==='input.browser-speech')return {status:()=>({state:'BROWSER_DEPENDENT',privacy:'browser-dependent'})};
+    if(id==='input.microphone')return {status:()=>({state:'PERMISSION_REQUIRED',privacy:'local-if-used'})};
+    return null;
+  }};
+  const bridge=createCommunicationBridge({registry});
+  const speech=bridge.plan({...common,source:'speech',target:'text'});
+  assert.equal(speech.routes[0].status,'unavailable');
+  const mic=bridge.plan({...common,source:'microphone',target:'audio'});
+  assert.equal(mic.routes[0].status,'needs_consent');
 });
