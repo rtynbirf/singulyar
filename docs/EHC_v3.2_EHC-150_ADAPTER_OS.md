@@ -139,3 +139,20 @@ This command must be run by the revocation authority custodian. The snapshot has
 The consent revocation path now loads the exact consent record, requires a signed proof whose actor is that record's subject and whose recipient/action/consent ID match, then rechecks the record version and subject binding under the journal lock before committing the revocation.
 
 The release pipeline tests cover the global revocation publisher, strict epoch progression, one-shot authority initialization, immutable release targets, tamper rejection, and the actual Adapter OS TTS adapter identity. In Node CI, the browser-dependent TTS adapter remains UNAVAILABLE; signed metadata is never allowed to promote it to READY.
+
+
+### EHC-150 identity credential and client proof contracts
+
+The production runtime now sets `requireIssuerVerified: true` on IdentityProvider. A production credential resolver must return only credentials whose issuer signature has been checked against a pinned Ed25519 identity-authority public key. `createSignedHttpIdentityCredentialResolver()` implements this contract over HTTPS:
+
+- request: `{actorId, deviceId}`;
+- response: `{credential, signature}`, where the signature covers canonical JSON of the complete credential;
+- credential protocol: `EHC-DEVICE-CREDENTIAL/1.0`;
+- required binding: exact actor ID, device ID, key ID, Ed25519 public key, active status, issued-at and expiry;
+- redirect following is disabled, response size and request time are bounded, and invalid/expired signatures fail closed.
+
+The identity authority must expose this response contract and protect its signing key. The repository does not provision that authority, enroll users/devices, or provide its operational database. Tests use an ephemeral issuer and a mock HTTPS response; this verifies the signature contract but is not a connection to a deployed identity service.
+
+The client-side `createHumanActionProofClient()` is platform-portable and requires three injected capabilities: an authenticated one-time challenge provider, a real user-confirmation callback, and a device signer. It refuses to emit a proof if the human declines or if the challenge does not bind the exact actor, device, action, plan digest, recipient, purpose and scopes. `createWebCryptoEd25519Signer()` accepts only a non-extractable Ed25519 WebCrypto private key. The application/platform must still provision that key, establish user presence, and protect the challenge channel. The Node test signer exists only in test code.
+
+**Not yet a real human/device attestation:** a JavaScript confirmation callback proves that the application asked for and received a positive response; it does not, by itself, prove biometric verification, OS user-presence attestation, hardware-backed key custody or resistance to a compromised browser. Those require a platform-specific credential ceremony and a deployed challenge service. A production deployment must not wire a plain boolean, browser event flag or mock callback as its HumanActionVerifier.
