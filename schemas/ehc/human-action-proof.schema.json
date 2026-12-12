@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rtynbirf.github.io/singulyar/schemas/ehc/human-action-proof.schema.json",
+  "title": "EHC HumanActionProof/1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "proofId",
+    "actorId",
+    "deviceId",
+    "action",
+    "planDigest",
+    "recipientId",
+    "purpose",
+    "scopes",
+    "nonce",
+    "issuedAt",
+    "expiresAt",
+    "verifier",
+    "verificationRef"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "EHC-HUMAN-ACTION/1.0"
+    },
+    "proofId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "actorId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "deviceId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "action": {
+      "enum": [
+        "confirm_plan",
+        "choose_route",
+        "grant_own_consent",
+        "revoke_consent",
+        "stop_processing",
+        "request_deletion"
+      ]
+    },
+    "planDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "recipientId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "purpose": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 16
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "verifier": {
+      "type": "string",
+      "minLength": 1
+    },
+    "verificationRef": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}
