@@ -74,7 +74,10 @@ export function createConsentAuthority({path,providerId='ehc-consent-authority/1
       scopes.every(s=>r.scopes.includes(s))&&r.decision==='granted'&&(!r.expiresAt||Date.parse(r.expiresAt)>clock()));
   }
   async function grant(input) {
-    const proof=await verifyHumanAction(input.humanActionProof,{actorId:input.subjectId,recipientId:input.recipientId,purpose:input.purpose,action:'grant_own_consent',scopes:input.scopes});
+    if(input.planDigest!==undefined&&!/^sha256:[0-9a-f]{64}$/.test(input.planDigest)) throw new TypeError('valid planDigest required');
+    if(typeof input.resource!=='string'||!input.resource) throw new TypeError('exact consent resource required');
+    if(input.planDigest!==undefined&&input.resource!=='ehc-plan:'+input.planDigest) throw new Error('CONSENT_RESOURCE_PLAN_BINDING_MISMATCH');
+    const proof=await verifyHumanAction(input.humanActionProof,{actorId:input.subjectId,deviceId:input.subjectDeviceId,recipientId:input.recipientId,purpose:input.purpose,action:'grant_own_consent',planDigest:input.planDigest,scopes:input.scopes});
     if(!proof||proof.status!=='VALID') throw new Error('EHC_ACTION_INVALID');
     if(input.subjectDeviceId&&proof.deviceId!==input.subjectDeviceId) throw new Error('EHC_ACTION_DEVICE_MISMATCH');
     return withLock(path,async()=>{
