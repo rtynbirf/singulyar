@@ -53,3 +53,10 @@ test('EHCPlan verifier fails closed on absent or malformed digest',()=>{
  const plan=createEHCPlan(base());
  assert.equal(verifyEHCPlan({...plan,planDigest:'not-a-digest'}).valid,false);
 });
+
+test('EHCPlan enforces v1 required fields and rejects unknown fields before digesting',()=>{
+ const incomplete=base();delete incomplete.recipientId;
+ assert.throws(()=>createEHCPlan(incomplete),/EHC_PLAN_REQUIRED_FIELD_MISSING/);
+ assert.throws(()=>createEHCPlan({...base(),surprise:true}),/EHC_PLAN_UNKNOWN_FIELD/);
+ assert.throws(()=>createEHCPlan({...base(),expiresAt:'2026-12-12T08:59:00.000Z'}),/EHC_PLAN_INVALID_LIFETIME/);
+});
