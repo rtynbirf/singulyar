@@ -81,7 +81,7 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
   check(confirmSeen,'real browser window.confirm accepted by Playwright dialog handler');
   const result=await page.locator('#result').textContent();
   check(result.includes('UNTRUSTED_CLIENT_TELEMETRY')||result.includes('CLIENT_REPORTED_ONLY_NOT_INDEPENDENTLY_ATTESTED'),'TTS evidence explicitly classified as client telemetry');
-  check(errors.length===0,'no uncaught browser exceptions');
+  check(errors.length===0,'no uncaught browser exceptions: '+errors.join(' | '));
   check(executeRequest?.proof?.challengeId,'browser submitted challenge-bound HumanActionProof');
   await page.reload({waitUntil:'networkidle'});
   const persistedKey=await page.evaluate(async keyId=>{
