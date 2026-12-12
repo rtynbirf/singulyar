@@ -162,5 +162,46 @@
       "type": "string",
       "minLength": 1
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "complete"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provenanceClosure": {
+            "properties": {
+              "status": {
+                "const": "complete"
+              }
+            }
+          },
+          "targets": {
+            "items": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "deleted",
+                    "crypto_erased"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
