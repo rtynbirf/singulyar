@@ -10,7 +10,8 @@ const capabilities = new CapabilityModel({ preferences: { output: { preferred: [
 capabilities.setCapability('display', true); capabilities.setCapability('speechSynthesis', 'speechSynthesis' in globalThis); capabilities.setCapability('vibration', 'vibrate' in navigator); capabilities.setCapability('speechRecognition', !!(globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition)); capabilities.setCapability('camera', !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)); capabilities.setCapability('microphone', !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia));
 const registry = new AdapterRegistry(); [...browserAdapters, ...allOptionalContracts].forEach(a => registry.register(a));
 const router = new MeaningRouter({ capabilities, registry });
-const communication = createCommunicationBridge({ registry });
+const bundledAdapters = new Map([...browserAdapters, ...allOptionalContracts].map(adapter => [adapter.id, adapter]));
+const communication = createCommunicationBridge({ registry, verifyAdapterTrust: (adapter,id) => bundledAdapters.get(id) === adapter });
 const LOCAL_SENDER = 'local-person';
 const LOCAL_RECIPIENT = 'local-device';
 const LOCAL_PURPOSE = 'local-representation';
