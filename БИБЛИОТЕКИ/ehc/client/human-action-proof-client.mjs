@@ -1,5 +1,3 @@
-import {randomUUID,sign as signEd25519} from 'node:crypto';
-
 const canonical=value=>value===null||typeof value!=='object'?JSON.stringify(value):Array.isArray(value)?'['+value.map(canonical).join(',')+']':'{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
 const b64=value=>Buffer.from(value).toString('base64');
 
@@ -27,7 +25,7 @@ export function createHumanActionProofClient({
   const accepted=await confirmAction(Object.freeze({...actionContext,actorId,deviceId,challengeId:challenge.challengeId}));
   if(accepted!==true)throw new Error('EHC_HUMAN_ACTION_NOT_CONFIRMED');
   const payload={
-   protocol:'EHC-HUMAN-ACTION/1.0',proofId:'ehc-proof:'+randomUUID(),actorId,deviceId,
+   protocol:'EHC-HUMAN-ACTION/1.0',proofId:'ehc-proof:'+globalThis.crypto.randomUUID(),actorId,deviceId,
    action:actionContext.action,planDigest:actionContext.planDigest,recipientId:actionContext.recipientId,
    purpose:actionContext.purpose,scopes:[...new Set(actionContext.scopes)].sort(),
    ...(actionContext.consentId?{consentId:actionContext.consentId}:{}),
@@ -41,8 +39,3 @@ export function createHumanActionProofClient({
  return Object.freeze({createProof});
 }
 
-/** Adapter for a Node crypto KeyObject held by an OS keystore wrapper in tests only. */
-export function createEd25519TestSigner({privateKey,keyId}={}){
- if(!privateKey||!keyId)throw new TypeError('privateKey and keyId required');
- return async bytes=>({algorithm:'Ed25519',keyId,value:b64(signEd25519(null,bytes,privateKey))});
-}
