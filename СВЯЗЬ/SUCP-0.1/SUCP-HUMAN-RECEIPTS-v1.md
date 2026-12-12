@@ -27,7 +27,7 @@ No state is inferred from a timer, relay acceptance, opening a chat, a P2P ACK, 
 
 The recipient signs the canonical payload with its existing Ed25519 identity key. The sender verifies the signature against the independently pinned peer signing key, verifies device direction and conversation/message binding, and rejects state skips. A duplicate receipt is idempotent; a stale `RECEIVED` cannot downgrade `UNDERSTOOD`.
 
-The adapter maps `RECEIVED` to the existing EHC witness event `delivered` with `device-receipt` evidence, and `UNDERSTOOD` to `understood` with `human-understanding` evidence. The existing `SNG-COMM-RECEIPT/0.1` state machine remains authoritative for the broader communication genealogy; the SUCP wire payload is not a second schema for that object.
+The adapter maps `RECEIVED` to the existing EHC witness event `delivered` with `device-receipt` evidence. `UNDERSTOOD` remains a valid signed SUCP fact, but is stored as pending witness evidence until the EHC chain has a separate explicit `perceived` event. The adapter deliberately refuses to synthesize `perceived` from `understood`. The existing `SNG-COMM-RECEIPT/0.1` state machine remains authoritative for the broader communication genealogy; the SUCP wire payload is not a second schema for that object.
 
 ## Persistence and retry
 
