@@ -286,6 +286,14 @@ try {
   await alice.waitForFunction(async id =>
     (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
     firstEventId, { timeout: 15000 });
+  const witness = await alice.evaluate(async id => ({
+    delivered: await window.__singulyarSUCP.vault.get("sng-receipt-event:" + id + ":RECEIVED"),
+    pendingUnderstood: await window.__singulyarSUCP.vault.get("sng-pending-understanding:" + id)
+  }), firstEventId);
+  check(witness.delivered?.type === "delivered" && witness.delivered?.evidence?.kind === "device-receipt",
+    "RECEIVED becomes the existing EHC delivered witness event");
+  check(witness.pendingUnderstood?.payload?.state === "UNDERSTOOD",
+    "UNDERSTOOD proof is preserved without fabricating a separate perceived event");
   console.log("PASS: explicit recipient action produces a signed UNDERSTOOD receipt; SENT, RECEIVED and UNDERSTOOD remain separate");
 
   // Fault injection: close the real DataChannel, then send through the same production path.
