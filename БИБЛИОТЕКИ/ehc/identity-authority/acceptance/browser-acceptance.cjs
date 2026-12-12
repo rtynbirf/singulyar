@@ -20,6 +20,7 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
   const page=await context.newPage();
   const errors=[],failedModules=[];
   page.on('pageerror',e=>errors.push(String(e)));
+  page.on('console',message=>{if(message.type()==='error')errors.push('console: '+message.text());});
   page.on('response',response=>{if(response.url().startsWith(origin)&&response.url().endsWith('.mjs')&&response.status()>=400)failedModules.push(response.url()+' HTTP '+response.status());});
   const clientResponse=await page.goto(origin,{waitUntil:'networkidle'});
   check(clientResponse?.status()===200,'browser client page served over trusted HTTPS');
@@ -56,7 +57,13 @@ if(!enrollmentToken)throw new Error('EHC_ENROLLMENT_TOKEN required');
   page.on('request',request=>{if(request.url()===gateway+'/v1/ehc/execute'&&request.method()==='POST'){executeRequest=request.postDataJSON();executionRequestCount++;}});
   page.on('dialog',async dialog=>{if(dialog.type()==='confirm'){if(acceptConfirmation){confirmSeen=true;await dialog.accept();}else{declineSeen=true;await dialog.dismiss();}}else await dialog.dismiss();});
   await page.locator('#run').click();
-  check(await page.waitForFunction(()=>document.querySelector('#result')?.textContent.includes('tts_completed'),null,{timeout:30000}).then(()=>true).catch(()=>false),'browser speechSynthesis start and completion reported');
+  const ttsCompleted=await page.waitForFunction(()=>document.querySelector('#result')?.textContent.includes('tts_completed'),null,{timeout:30000}).then(()=>true).catch(()=>false);
+  if(!ttsCompleted){
+   const resultText=await page.locator('#result').textContent();
+   const browserSpeech=await page.evaluate(()=>({supported:'speechSynthesis'in window,voices:('speechSynthesis'in window)?speechSynthesis.getVoices().map(v=>({name:v.name,lang:v.lang,voiceURI:v.voiceURI,default:v.default,localService:v.localService})):[],speaking:('speechSynthesis'in window)?speechSynthesis.speaking:false,pending:('speechSynthesis'in window)?speechSynthesis.pending:false,paused:('speechSynthesis'in window)?speechSynthesis.paused:false}));
+   console.error('TTS_DIAGNOSTIC '+JSON.stringify({resultText,browserSpeech,confirmSeen,executeRequestReceived:!!executeRequest,executionRequestCount,errors},null,2));
+  }
+  check(ttsCompleted,'browser speechSynthesis start and completion reported');
   check(confirmSeen,'real browser window.confirm accepted by Playwright dialog handler');
   const result=await page.locator('#result').textContent();
   check(result.includes('UNTRUSTED_CLIENT_TELEMETRY')||result.includes('CLIENT_REPORTED_ONLY_NOT_INDEPENDENTLY_ATTESTED'),'TTS evidence explicitly classified as client telemetry');
