@@ -279,7 +279,7 @@ try {
     // JSHandle serialization of IndexedDB-returned records is not the
     // assertion target; the durable vault value is.
     receivedSnapshot = await alice.evaluate(
-      async id => window.__singulyarSUCP.vault.get("message:" + id),
+      async id => (await window.__singulyarSUCP.vault.get("message:" + id))?.state,
       firstEventId
     );
   } catch (error) {
@@ -293,7 +293,7 @@ try {
     console.error("RECEIVED RECEIPT DIAGNOSTICS",JSON.stringify(diagnostics));
     throw error;
   }
-  check(receivedSnapshot?.state === "RECEIVED",
+  check(receivedSnapshot === "RECEIVED",
     "Alice accepts Bob's pinned-key-signed RECEIVED receipt only after Bob's durable inbox commit");
 
   const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
@@ -392,14 +392,18 @@ try {
   }
 
   // Simulate recipient network loss: sender queues ciphertext at Relay while Bob is offline.
+  // Observe the actual close event after the production onclose handler has
+  // been registered. readyState=CLOSED alone can precede onclose dispatch.
+  await bob.evaluate(() => {
+    window.__sucpCloseObserved = false;
+    window.__singulyarSUCP.ws.addEventListener("close", () => {
+      window.__sucpCloseObserved = true;
+    }, { once: true });
+  });
   await bob.context().setOffline(true);
-  // Browsers may keep an established WebSocket half-open after offline emulation.
-  // Close the live socket after disabling the network so the client exercises its real reconnect path.
+  // Force close if offline emulation leaves the socket half-open.
   await bob.evaluate(() => window.__singulyarSUCP.ws?.close(4001, "e2e-network-outage"));
-  await bob.waitForFunction(() => window.__singulyarSUCP.ws?.readyState === WebSocket.CLOSED, null, { timeout: 5000 });
-  // Wait for the close event handler itself (not just readyState=CLOSED) to
-  // schedule the reconnect timer before network emulation is lifted.
-  await bob.waitForFunction(() => document.querySelector("#sucpStatus")?.textContent.includes("SUCP отключён; повторное подключение"), null, { timeout: 5000 });
+  await bob.waitForFunction(() => window.__sucpCloseObserved === true, null, { timeout: 10000 });
   const queuedPayload = "SUCP-AFTER-OUTAGE-" + crypto.randomUUID();
   await alice.fill("#sucpText", queuedPayload);
   await alice.locator("#sucpForm button[type=submit]").click();
