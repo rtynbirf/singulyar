@@ -263,3 +263,18 @@ migration_rollback:
 - Both documents explicitly distinguish confirmed main components from PR-only and missing providers.
 - G0 remains OPEN: design artifacts exist; owner/deployment inventory, threat review and EHC-004 contract freeze are not yet completed.
 
+
+
+## 11. EHC-004 — contracts and first executable vertical slice
+
+**Implementation branch:** `feat/ehc-004-versioned-contracts`  
+**Stacked PR:** [#231](https://github.com/rtynbirf/singulyar/pull/231), based on PR #221 (planner/receipt runtime).
+
+- Eight v1.0 JSON Schema contracts are added under `schemas/ehc/`: AdapterTrustEvidence, CapabilitySnapshot, ConsentRecord, HumanActionProof, EHCPlan, TransportReceipt, FidelityReport, DeletionReceipt.
+- Existing `SNG-COMM-PLAN/0.1` and `SNG-COMM-RECEIPT/0.1` are reused, not forked.
+- [EHC-004 contract/API specification](./EHC_v3.2_EHC-004_CONTRACTS.md) defines digest binding, state/fail-closed rules, provider interfaces and error taxonomy.
+- `ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs` checks the eight contract invariants.
+- `ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs` exercises SNG-MSG creation → route planning → explicit human action → injected counterparty-consent provider → authorization → route execution → delivery receipt verification → receipt state advancement.
+- Test providers are deterministic in-memory doubles. This is not production identity/consent/trust, durable storage, or real two-device transport.
+- **Status:** implementation committed to stacked PR #231; exact-head CI result pending. Do not merge before the base PR #221 is reviewed and integrated.
+
