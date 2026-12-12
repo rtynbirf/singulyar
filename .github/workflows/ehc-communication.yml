@@ -138,9 +138,9 @@ jobs:
           curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve gateway.ehc.localhost:443:127.0.0.1 -sf https://gateway.ehc.localhost/health
           CLIENT_HTML="$(curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf https://client.ehc.localhost/)"
           printf '%s' "$CLIENT_HTML" | grep -q '<form id="acceptance">'
-          curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf https://client.ehc.localhost/app.mjs >/dev/null
-          for module in human-action-proof-client.mjs webcrypto-device-signer.mjs; do
-            curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf "https://client.ehc.localhost/client/$module" >/dev/null
+          for module in app.mjs client/human-action-proof-client.mjs client/webcrypto-device-signer.mjs; do
+            MODULE_TYPE="$(curl --connect-timeout 5 --cacert /tmp/ehc-local-root.crt --resolve client.ehc.localhost:443:127.0.0.1 -sf -o /dev/null -w '%{content_type}' "https://client.ehc.localhost/$module")"
+            case "$MODULE_TYPE" in application/javascript*) ;; *) echo "Unexpected MIME type for $module: $MODULE_TYPE"; exit 1 ;; esac
           done
           npm install --prefix /tmp/ehc-playwright playwright@1.58.2
           /tmp/ehc-playwright/node_modules/.bin/playwright install chromium --with-deps
