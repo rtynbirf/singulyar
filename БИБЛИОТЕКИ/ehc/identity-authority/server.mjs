@@ -37,6 +37,12 @@ const server=createServer(async(req,res)=>{try{
    records[key]=c;await writeAtomic(paths.credentials,records);return c;});
   send(res,201,signed(credential));return;
  }
+ if(req.method==='POST'&&url.pathname==='/v1/device-credentials/revoke'){
+  if(!bearer(req)){send(res,401,{error:'EHC_ENROLLMENT_UNAUTHORIZED'});return;}
+  const input=await body(req);if(!validId(input.actorId)||!validId(input.deviceId)){send(res,400,{error:'EHC_IDENTITY_QUERY_INVALID'});return;}
+  const credential=await locked(paths.credentials,async()=>{const records=await read(paths.credentials),key=input.actorId+'\\0'+input.deviceId,old=records[key];if(!old)throw Object.assign(Error('device credential not found'),{status:404});if(old.status==='revoked')return old;const next={...old,status:'revoked',revokedAt:new Date(now()).toISOString()};records[key]=next;await writeAtomic(paths.credentials,records);return next;});
+  send(res,200,signed(credential));return;
+ }
  if(req.method==='POST'&&url.pathname==='/v1/device-credentials/resolve'){
   const input=await body(req);if(!validId(input.actorId)||!validId(input.deviceId)){send(res,400,{error:'EHC_IDENTITY_QUERY_INVALID'});return;}
   const records=await read(paths.credentials),credential=records[input.actorId+'\0'+input.deviceId];
