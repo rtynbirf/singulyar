@@ -176,11 +176,9 @@ test('Adapter OS bridge строит маршруты из live registry и ис
 });
 
 test('Adapter OS bridge fail-closed для browser-dependent privacy и permission-required устройств', () => {
-  const registry={get:id=>{
-    if(id==='input.browser-speech')return {status:()=>({state:'BROWSER_DEPENDENT',privacy:'browser-dependent'})};
-    if(id==='input.microphone')return {status:()=>({state:'PERMISSION_REQUIRED',privacy:'local-if-used'})};
-    return null;
-  }};
+  const browserSpeech={status:()=>({state:'BROWSER_DEPENDENT',privacy:'browser-dependent'})};
+  const microphone={status:()=>({state:'PERMISSION_REQUIRED',privacy:'local-if-used'})};
+  const registry={get:id=>id==='input.browser-speech'?browserSpeech:id==='input.microphone'?microphone:null};
   const bridge=createCommunicationBridge({registry,verifyAdapterTrust:(candidate,id)=>candidate===registry.get(id)});
   const speech=bridge.plan({...common,source:'speech',target:'text'});
   assert.equal(speech.routes[0].status,'unavailable');
