@@ -1,5 +1,5 @@
-import {createHumanActionProofClient} from '../client/human-action-proof-client.mjs';
-import {createWebCryptoEd25519Signer} from '../client/webcrypto-device-signer.mjs';
+import {createHumanActionProofClient} from '../modules/human-action-proof-client.mjs';
+import {createWebCryptoEd25519Signer} from '../modules/webcrypto-device-signer.mjs';
 
 const $=id=>document.getElementById(id);
 function openKeyDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open('ehc-device-key-vault',1);req.onupgradeneeded=()=>req.result.createObjectStore('keys');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
