@@ -56,7 +56,7 @@ test('production composition root loads signed adapter trust and wires IdentityP
   identityReplayDirectory:join(dir,'runtime','nonces'),consentJournalPath:join(dir,'runtime','consent.json'),
   clock:()=>Date.parse('2026-12-12T13:00:00.000Z'),
   identityResolveCredential:async({actorId,deviceId})=>actorId==='person:bob'&&deviceId==='device:bob'
-   ?{actorId,deviceId,keyId:'bob-key',publicKeyPem,status:'active'}:null
+   ?{actorId,deviceId,keyId:'bob-key',publicKeyPem,status:'active',issuerVerified:true}:null
  });
  const trust=await runtime.adapterTrustProvider.verify({...await runtime.manifestStore.resolveTrustEvidence({id:'output.tts'},'output.tts'),adapterId:'output.tts'});
  assert.equal(trust.status,'verified');
