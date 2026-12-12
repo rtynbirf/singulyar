@@ -311,6 +311,21 @@ try {
     "RECEIVED becomes the existing EHC delivered witness event");
   check(witness.pendingUnderstood?.payload?.state === "UNDERSTOOD",
     "UNDERSTOOD proof is preserved without fabricating a separate perceived event");
+
+  const receiptCountBefore = await alice.evaluate(async () =>
+    (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length);
+  await bob.evaluate(async id => {
+    const peer = [...window.__singulyarSUCP.peers.values()].find(p => p.verified);
+    await window.__singulyarSUCP.queueReceipt(peer,id,"RECEIVED");
+    await window.__singulyarSUCP.flushPendingReceipts(peer);
+  }, firstEventId);
+  await alice.waitForFunction(async before =>
+    (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length > before,
+    receiptCountBefore, { timeout: 10000 });
+  const afterStaleReceipt = await alice.evaluate(async id =>
+    (await window.__singulyarSUCP.vault.get("message:"+id))?.state, firstEventId);
+  check(afterStaleReceipt === "UNDERSTOOD",
+    "late duplicate RECEIVED cannot roll back the newer UNDERSTOOD state");
   console.log("PASS: explicit recipient action produces a signed UNDERSTOOD receipt; SENT, RECEIVED and UNDERSTOOD remain separate");
 
   // Fault injection: close the real DataChannel, then send through the same production path.
