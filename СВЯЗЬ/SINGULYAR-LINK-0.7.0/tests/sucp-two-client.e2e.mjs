@@ -269,11 +269,14 @@ try {
   check(firstEventId, "sender recorded a stable event_id");
   console.log("PASS: receiver recorded the identical event_id");
 
+  let receivedSnapshot;
   try {
-    await alice.waitForFunction(async id => {
+    const receivedHandle = await alice.waitForFunction(async id => {
       const message = await window.__singulyarSUCP.vault.get("message:" + id);
-      return message?.state === "RECEIVED";
+      return message?.state === "RECEIVED" ? message : false;
     }, firstEventId, { timeout: 15000 });
+    receivedSnapshot = await receivedHandle.jsonValue();
+    await receivedHandle.dispose();
   } catch (error) {
     const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
       peer:index?"Bob":"Alice",
@@ -285,8 +288,7 @@ try {
     console.error("RECEIVED RECEIPT DIAGNOSTICS",JSON.stringify(diagnostics));
     throw error;
   }
-  check(await alice.evaluate(async id =>
-    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "RECEIVED", firstEventId),
+  check(receivedSnapshot?.state === "RECEIVED",
     "Alice accepts Bob's pinned-key-signed RECEIVED receipt only after Bob's durable inbox commit");
 
   const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
