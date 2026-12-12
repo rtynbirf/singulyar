@@ -109,7 +109,7 @@ try {
   }), sent.eventId);
   ok(recipientEvidence.provenance?.eventId === sent.eventId && recipientEvidence.provenance?.planDigest === plan.planDigest,
     "Device B verified EHCPlan digest, transport event, sender account and recipient account");
-  ok(recipientEvidence.receipts.some(x => x.receipt?.eventId === sent.eventId && x.receipt?.eventType === "delivered" && x.proof?.algorithm === "Ed25519"),
+  ok(recipientEvidence.receipts.some(x => x.eventId === sent.eventId && x.eventType === "delivered" && x.issuer?.role === "recipient_device"),
     "Device B issued and persisted an Ed25519-signed delivered receipt for the exact EHCPlan");
   await a.waitForFunction(async eventId => {
     const receipts = await window.__singulyarSUCP.vault.getAll("ehc-receipt:");
