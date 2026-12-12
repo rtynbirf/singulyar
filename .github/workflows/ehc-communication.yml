@@ -66,10 +66,10 @@ jobs:
           node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.mjs
           node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway-server.mjs
           node --check БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.test.mjs
-          node --check БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.test.mjs
+          node --check БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs
           node --check БИБЛИОТЕКИ/ehc/client/human-action-proof-client.mjs
           node --check БИБЛИОТЕКИ/ehc/client/webcrypto-device-signer.mjs
           node --check БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs
           node --check БИБЛИОТЕКИ/adapter-os/src/manifest-store.mjs
           node --check tools/ehc-adapter-release.mjs
-          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs
+          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs ИНСТРУМЕНТЫ/test_ehc_150_adapter_os_integration.mjs ИНСТРУМЕНТЫ/test_adapter_manifest_store.mjs ИНСТРУМЕНТЫ/test_ehc_adapter_release_pipeline.mjs ИНСТРУМЕНТЫ/test_ehc_150_identity_consent_integration.mjs БИБЛИОТЕКИ/ehc/identity-authority/test/identity-authority.test.mjs БИБЛИОТЕКИ/ehc/identity-authority/browser-client/execution-gateway.test.mjs
