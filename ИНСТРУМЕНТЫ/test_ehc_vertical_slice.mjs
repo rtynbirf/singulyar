@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {createEHCPlan,verifyEHCPlan} from '../БИБЛИОТЕКИ/ehc/providers/ehc-plan.mjs';
 import {создатьСообщение} from '../БИБЛИОТЕКИ/ткань/сообщение.mjs';
 import {планироватьСообщение, авторизоватьМаршрут, исполнитьМаршрут} from '../БИБЛИОТЕКИ/ткань/маршруты.mjs';
 import {создатьСвидетельствоКоммуникации, добавитьСобытиеСвидетельства} from '../БИБЛИОТЕКИ/ткань/свидетельство-коммуникации.mjs';
@@ -8,11 +9,6 @@ import {создатьСвидетельствоКоммуникации, доб
 const now = '2026-12-12T09:00:00.000Z';
 const later = '2026-12-12T09:05:00.000Z';
 const sha256 = value => 'sha256:' + createHash('sha256').update(value, 'utf8').digest('hex');
-const canonical = value => {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
-};
 
 test('EHC executable vertical slice: SNG-MSG → route plan → human action + consent → verified delivery receipt', async () => {
   // Deterministic fixtures only. These providers are explicit test doubles, not production authorities.
@@ -70,8 +66,10 @@ test('EHC executable vertical slice: SNG-MSG → route plan → human action + c
     policyDigest:sha256('ehc-test-policy-v1'),
     digestAlgorithm:'sha-256+jcs-rfc8785'
   };
-  const ehcPlan = {...planWithoutDigest,planDigest:sha256(canonical(planWithoutDigest))};
+  const ehcPlan = createEHCPlan(planWithoutDigest);
   assert.match(ehcPlan.planDigest,/^sha256:[0-9a-f]{64}$/);
+  assert.equal(verifyEHCPlan(ehcPlan).valid,true);
+  assert.equal(verifyEHCPlan({...ehcPlan,recipientId:'mallory'}).valid,false);
 
   const transportResult = await исполнитьМаршрут(route,{...providers,verifyDeliveryReceipt:async receipt=>receipt.planDigest===ehcPlan.planDigest},async selectedRoute=>({
     status:'delivered',

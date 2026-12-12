@@ -12,6 +12,7 @@ on:
       - 'ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs'
       - 'ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs'
       - 'ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs'
+      - 'ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs'
       - 'БИБЛИОТЕКИ/ehc/providers/**'
       - 'docs/EHC_SNG_INTEGRATION.md'
       - '.github/workflows/ehc-communication.yml'
@@ -33,4 +34,5 @@ jobs:
           node --version
           node --check БИБЛИОТЕКИ/adapter-os/src/communication-bridge.mjs
           node --check БИБЛИОТЕКИ/adapter-os/prototype/app.mjs
-          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs
+          node --check БИБЛИОТЕКИ/ehc/providers/ehc-plan.mjs
+          node --test ИНСТРУМЕНТЫ/test_s31_маршруты.mjs ИНСТРУМЕНТЫ/test_s31_schemas.mjs ИНСТРУМЕНТЫ/test_ehc_004_contracts.mjs ИНСТРУМЕНТЫ/test_ehc_vertical_slice.mjs ИНСТРУМЕНТЫ/test_ehc_110_120_providers.mjs ИНСТРУМЕНТЫ/test_ehc_130_identity_provider.mjs ИНСТРУМЕНТЫ/test_ehc_140_jcs_plan.mjs
