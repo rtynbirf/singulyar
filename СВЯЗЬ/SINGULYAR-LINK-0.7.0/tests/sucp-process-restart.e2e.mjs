@@ -14,7 +14,7 @@ const profiles=mkdtempSync(join(tmpdir(),"sucp-process-restart-"));
 const aliceDir=join(profiles,"alice"),bobDir=join(profiles,"bob");
 let aliceContext,bobContext,port;
 const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
-const wait=(page,predicate,message,timeout=30000)=>page.waitForFunction(predicate,null,{timeout}).then(()=>console.log("PASS: "+message));
+const wait=(page,predicate,message,timeout=30000,arg=null)=>page.waitForFunction(predicate,arg,{timeout}).then(()=>console.log("PASS: "+message));
 async function openProfile(dir,label,url,name){
   const context=await type.launchPersistentContext(dir,{headless:true});
   const page=context.pages()[0]||await context.newPage();
