@@ -31,6 +31,9 @@ test('IdentityProvider is wired into durable ConsentAuthority for real signed hu
    verifier:'ehc-human-action-verifier/1.0',verificationRef:'identity-key:bob-key'};
   return {...payload,signature:{algorithm:'Ed25519',keyId:'bob-key',value:b64(sign(null,Buffer.from(canonical(payload)),keys.privateKey))}};
  };
+ const wrongKeyReference=proof('speech-output','grant_own_consent');wrongKeyReference.verificationRef='device-key:attacker';
+ const wrongKeyResult=await identity.verifyHumanAction(wrongKeyReference,{actorId:'person:bob',recipientId:'person:alice',purpose:'speech-output',action:'grant_own_consent',scopes:['speech']});
+ assert.equal(wrongKeyResult.status,'INVALID');
  const consent=createConsentAuthority({path:join(dir,'consent','journal.json'),clock:()=>now,verifyHumanAction:identity.verifyHumanAction});
  const granted=await consent.grant({subjectId:'person:bob',subjectDeviceId:'device:bob',recipientId:'person:alice',
   purpose:'speech-output',resource:'message:ehc-150-1',scopes:['speech'],humanActionProof:proof('speech-output','grant_own_consent')});
