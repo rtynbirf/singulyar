@@ -2,6 +2,7 @@ import { canonicalize, signIdentity, verifyIdentitySignature } from "./sucp-cryp
 
 export const RECEIPT_PROTOCOL = "SUCP-RECEIPT/1";
 export const RECEIPT_STATES = Object.freeze(["RECEIVED", "UNDERSTOOD"]);
+const VERIFIED_RECEIPTS = new WeakSet();
 
 function required(value, field) {
   if (typeof value !== "string" || !value.trim() || value.length > 256) {
@@ -70,7 +71,9 @@ export async function verifyReceipt(receipt, {
     if (expectedState && p.state !== expectedState) return false;
     if (!peer?.signingPublicKey
       || canonicalize(receipt.proof.publicKey) !== canonicalize(peer.signingPublicKey)) return false;
-    return await verifyIdentitySignature(p, receipt.proof);
+    const valid = await verifyIdentitySignature(p, receipt.proof);
+    if (valid) VERIFIED_RECEIPTS.add(receipt);
+    return valid;
   } catch {
     return false;
   }
