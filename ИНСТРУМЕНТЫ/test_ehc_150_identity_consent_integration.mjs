@@ -9,6 +9,7 @@ import {createConsentAuthority} from '../БИБЛИОТЕКИ/ehc/providers/cons
 import {initializeEhcReleaseAuthority,issueAdapterRelease} from '../tools/ehc-adapter-release.mjs';
 import {createEhcProductionSecurityRuntime} from '../БИБЛИОТЕКИ/ehc/providers/production-runtime.mjs';
 import {createSignedHttpIdentityCredentialResolver} from '../БИБЛИОТЕКИ/ehc/providers/signed-http-identity-resolver.mjs';
+import {createSignedHttpHumanActionChallengeVerifier} from '../БИБЛИОТЕКИ/ehc/providers/signed-http-human-action-challenge-verifier.mjs';
 
 const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray(v)?'['+v.map(canonical).join(',')+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
 const b64=b=>Buffer.from(b).toString('base64');
@@ -77,4 +78,18 @@ test('production composition root loads signed adapter trust and wires IdentityP
  const granted=await runtime.consentAuthority.grant({subjectId:'person:bob',subjectDeviceId:'device:bob',recipientId:'person:alice',
   purpose:'speech-output',resource:'message:runtime',scopes:['speech'],humanActionProof:grantProof});
  assert.equal(granted.decision,'granted');
+});
+
+test('production challenge verifier consumes and checks exact server-issued action context',async()=>{
+ const proof={challengeId:'ehc-challenge:production-test',actorId:'person:bob',deviceId:'device:bob',action:'grant_own_consent',
+  planDigest:'sha256:'+'f'.repeat(64),recipientId:'person:alice',purpose:'speech-output',scopes:['speech'],
+  nonce:'server-issued-nonce-production-123',expiresAt:'2026-12-12T13:04:00.000Z'};
+ let calls=0;
+ const verifier=createSignedHttpHumanActionChallengeVerifier({endpoint:'https://identity.test/v1/human-action/challenges/consume',
+  clock:()=>Date.parse('2026-12-12T13:00:00.000Z'),fetchImpl:async(_url,options)=>{
+   calls++;assert.equal(options.redirect,'error');assert.deepEqual(JSON.parse(options.body),{challengeId:proof.challengeId});
+   return new Response(JSON.stringify({protocol:'EHC-HUMAN-ACTION-CHALLENGE/1.0',...proof,issuedAt:'2026-12-12T12:59:00.000Z'}),{status:200});
+  }});
+ assert.equal(await verifier(proof),true);assert.equal(calls,1);
+ assert.equal(await verifier({...proof,nonce:'invented-nonce-production-12345'}),false);assert.equal(calls,2);
 });
