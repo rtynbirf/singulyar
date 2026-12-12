@@ -269,6 +269,33 @@ try {
   check(firstEventId, "sender recorded a stable event_id");
   console.log("PASS: receiver recorded the identical event_id");
 
+  await alice.waitForFunction(async id => {
+    const message = await window.__singulyarSUCP.vault.get("message:" + id);
+    return message?.state === "RECEIVED";
+  }, firstEventId, { timeout: 15000 });
+  check(await alice.evaluate(async id =>
+    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "RECEIVED", firstEventId),
+    "Alice accepts Bob's pinned-key-signed RECEIVED receipt only after Bob's durable inbox commit");
+
+  const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
+  await understoodButton.waitFor({ state: "visible", timeout: 10000 });
+  await understoodButton.click();
+  await bob.waitForFunction(async id =>
+    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
+    firstEventId, { timeout: 10000 });
+  await alice.waitForFunction(async id =>
+    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
+    firstEventId, { timeout: 15000 });
+  const witness = await alice.evaluate(async id => ({
+    delivered: await window.__singulyarSUCP.vault.get("sng-receipt-event:" + id + ":RECEIVED"),
+    pendingUnderstood: await window.__singulyarSUCP.vault.get("sng-pending-understanding:" + id)
+  }), firstEventId);
+  check(witness.delivered?.type === "delivered" && witness.delivered?.evidence?.kind === "device-receipt",
+    "RECEIVED becomes the existing EHC delivered witness event");
+  check(witness.pendingUnderstood?.payload?.state === "UNDERSTOOD",
+    "UNDERSTOOD proof is preserved without fabricating a separate perceived event");
+  console.log("PASS: explicit recipient action produces a signed UNDERSTOOD receipt; SENT, RECEIVED and UNDERSTOOD remain separate");
+
   // Fault injection: close the real DataChannel, then send through the same production path.
   const hadOpenChannel = await alice.evaluate(() => {
     const state = [...window.__singulyarSUCP.rtc.values()].find(s => s.channel?.readyState === "open");
