@@ -18,7 +18,8 @@
     "issuedAt",
     "expiresAt",
     "verifier",
-    "verificationRef"
+    "verificationRef",
+    "signature"
   ],
   "properties": {
     "protocol": {
@@ -85,6 +86,29 @@
     "verificationRef": {
       "type": "string",
       "minLength": 1
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "keyId",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "keyId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 80
+        }
+      }
     }
   }
 }
