@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { createEHCPlanMessage, verifyEHCPlanMessage } from "../public/ehc-binding.js";
 import { canonicalize } from "../public/sucp-crypto.js";
+import { createEHCPlan, verifyEHCPlan } from "../../../БИБЛИОТЕКИ/ehc/providers/ehc-plan.mjs";
 globalThis.crypto ||= webcrypto;
 
 const basePlan=async()=>{
@@ -40,4 +41,13 @@ test("EHC-160 rejects non-I-JSON Unicode before digest verification",async()=>{
  const plan=await basePlan();
  plan.purpose="invalid-\uD800";
  assert.equal((await verifyEHCPlanMessage({protocol:"EHC-SUCP-MESSAGE/1.0",messageId:plan.messageRef.id,transportEventId:"evt_160",planDigest:plan.planDigest,plan,text:"hello"})).reason,"JCS_INVALID_UNICODE: $.purpose");
+});
+
+test("EHC-160 browser binding digest is byte-identical to the canonical Node EHCPlan provider",async()=>{
+ const plan=await basePlan();
+ const {planDigest,...payload}=plan;
+ const canonicalPlan=createEHCPlan(payload);
+ assert.equal(canonicalPlan.planDigest,planDigest);
+ assert.equal(verifyEHCPlan(canonicalPlan).valid,true);
+ assert.equal((await verifyEHCPlanMessage(await createEHCPlanMessage(canonicalPlan,"cross-runtime","evt_cross"))).valid,true);
 });
