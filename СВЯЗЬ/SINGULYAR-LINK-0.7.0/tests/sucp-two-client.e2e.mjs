@@ -269,10 +269,22 @@ try {
   check(firstEventId, "sender recorded a stable event_id");
   console.log("PASS: receiver recorded the identical event_id");
 
-  await alice.waitForFunction(async id => {
-    const message = await window.__singulyarSUCP.vault.get("message:" + id);
-    return message?.state === "RECEIVED";
-  }, firstEventId, { timeout: 15000 });
+  try {
+    await alice.waitForFunction(async id => {
+      const message = await window.__singulyarSUCP.vault.get("message:" + id);
+      return message?.state === "RECEIVED";
+    }, firstEventId, { timeout: 15000 });
+  } catch (error) {
+    const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
+      peer:index?"Bob":"Alice",
+      status:await page.locator("#sucpStatus").textContent().catch(()=>null),
+      message:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
+      pendingReceipts:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
+      sessions:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()])
+    })));
+    console.error("RECEIVED RECEIPT DIAGNOSTICS",JSON.stringify(diagnostics));
+    throw error;
+  }
   check(await alice.evaluate(async id =>
     (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "RECEIVED", firstEventId),
     "Alice accepts Bob's pinned-key-signed RECEIVED receipt only after Bob's durable inbox commit");
