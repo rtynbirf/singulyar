@@ -3,6 +3,9 @@ export const ВЕРСИЯ_ПЛАНА = 'SNG-COMM-PLAN/0.1';
 export const СТАТУСЫ_МАРШРУТА = Object.freeze(['within_policy','needs_consent','outside_preferences','unavailable']);
 const PRIVACY = { local:0, 'trusted-edge':1, cloud:2 };
 const TRUST = new Set(['bundled','verified']);
+// Only route objects emitted by this module instance can cross the authorization gate.
+// Serialized or caller-constructed plans must be re-planned from trusted manifests.
+const TRUSTED_ROUTES = new WeakSet();
 const READY = new Set(['READY','ready','available','готово','живое']);
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const isNum = x => typeof x === 'number' && Number.isFinite(x);
@@ -138,6 +141,7 @@ export function перечислитьМаршруты(input={}) {
   routes.sort((a,b)=>order[a.status]-order[b.status]||(a.metrics.latencyP95SumMs??Infinity)-(b.metrics.latencyP95SumMs??Infinity)||(a.metrics.cost??Infinity)-(b.metrics.cost??Infinity)||a.id.localeCompare(b.id));
   if(routeLimit)diagnostics.push({status:'truncated',reason:`maxRoutes=${maxRoutes}: перечисление остановлено`});
   if(hopLimit)diagnostics.push({status:'truncated',reason:`maxHops=${maxHops}: более длинные пути не перечислялись`});
+  for (const route of routes) TRUSTED_ROUTES.add(route);
   return freeze({protocol:ВЕРСИЯ_ПЛАНА,source,target,purpose:ctx.purpose,messageRef:input.message?{protocol:input.message.protocol,id:input.message.id}:null,routes,diagnostics,truncated:routeLimit||hopLimit,constraints:{maxHops,maxRoutes},fidelityPolicy:'UNKNOWN_UNTIL_VERIFIED'});
 }
 
@@ -150,7 +154,7 @@ export async function планироватьСообщение(input={}) {
 
 export async function авторизоватьМаршрут(route,ctx={}) {
   const deny=reason=>({authorized:false,reason});
-  if(!isObj(route)||!СТАТУСЫ_МАРШРУТА.includes(route.status)||route.status==='unavailable')return deny('маршрут некорректен или технически недоступен');
+  if(!isObj(route)||!TRUSTED_ROUTES.has(route)||!СТАТУСЫ_МАРШРУТА.includes(route.status)||route.status==='unavailable')return deny('маршрут не создан доверенным планировщиком или технически недоступен');
   if(route.senderId!==ctx.senderId||route.recipientId!==ctx.recipientId||route.counterpartyId!==ctx.counterpartyId||route.purpose!==ctx.purpose||!iso(ctx.now))return deny('контекст не совпадает с планом');
   if(typeof ctx.getAdapterState!=='function')return deny('нет актуальной проверки адаптеров');
   for(const a of route.adapterRequirements||[]){let s;try{s=await ctx.getAdapterState(a.id);}catch{return deny(`не удалось проверить адаптер ${a.id}`);}if(!isObj(s)||s.revoked===true||s.available===false||!TRUST.has(s.trustState))return deny(`адаптер ${a.id} отозван, недоступен или не доверен`);if(s.privacyClass!=null&&s.privacyClass!==a.privacyClass)return deny(`приватность ${a.id} изменилась после планирования`);if(a.manifestDigest&&s.manifestDigest!==a.manifestDigest)return deny(`манифест адаптера ${a.id} изменился после планирования`);if(!READY.has(s.status)&&!(s.status==='BROWSER_DEPENDENT'&&s.capabilityConfirmed===true)&&!(s.status==='PERMISSION_REQUIRED'&&(route.requiredPermissions||[]).includes(a.id)))return deny(`адаптер ${a.id} сейчас недоступен`);}
