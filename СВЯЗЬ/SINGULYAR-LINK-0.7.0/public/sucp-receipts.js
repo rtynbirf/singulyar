@@ -47,12 +47,15 @@ export function toSngCommReceiptEvent(receipt) {
   if (p.protocol !== RECEIPT_PROTOCOL || !RECEIPT_STATES.includes(p.state)) {
     throw new TypeError("unsupported SUCP receipt");
   }
+  if (p.state === "UNDERSTOOD") {
+    throw new Error("SNG witness requires a separate explicit perceived event before understood; do not synthesize it");
+  }
   return Object.freeze({
-    type: p.state === "RECEIVED" ? "delivered" : "understood",
+    type: "delivered",
     at: p.at,
     actorId: p.fromDevice,
     evidence: Object.freeze({
-      kind: p.state === "RECEIVED" ? "device-receipt" : "human-understanding",
+      kind: "device-receipt",
       ref: "ed25519:" + receipt.proof.signature
     })
   });
