@@ -12,12 +12,13 @@ import {createConsentAuthority} from './consent-authority.mjs';
  */
 export async function createEhcProductionSecurityRuntime({
   manifestDirectory,trustAnchorsPath,revocationPublicKeyPath,revocationStatePath,
-  identityReplayDirectory,identityResolveCredential,consentJournalPath,
+  identityReplayDirectory,identityResolveCredential,identityVerifyHumanActionChallenge,consentJournalPath,
   clock=()=>Date.now()
 }={}){
   for(const [name,value] of Object.entries({manifestDirectory,trustAnchorsPath,revocationPublicKeyPath,revocationStatePath,identityReplayDirectory,consentJournalPath}))
     if(typeof value!=='string'||!value)throw new TypeError(name+' is required');
   if(typeof identityResolveCredential!=='function')throw new TypeError('canonical identityResolveCredential is required');
+  if(typeof identityVerifyHumanActionChallenge!=='function')throw new TypeError('server-issued identityVerifyHumanActionChallenge is required');
   const [trustAnchors,revocationPublicKey]=await Promise.all([
     readFile(trustAnchorsPath,'utf8').then(JSON.parse),
     readFile(revocationPublicKeyPath,'utf8')
@@ -26,7 +27,7 @@ export async function createEhcProductionSecurityRuntime({
     throw new TypeError('trust anchor file must contain a non-empty key-id → public-key map');
   const manifestStore=createAdapterManifestStore({directory:manifestDirectory});
   const adapterTrustProvider=createAdapterTrustProvider({trustAnchors,revocationPublicKey,revocationStatePath,clock});
-  const identityProvider=createIdentityProvider({resolveCredential:identityResolveCredential,replayDirectory:identityReplayDirectory,clock,requireIssuerVerified:true});
+  const identityProvider=createIdentityProvider({resolveCredential:identityResolveCredential,replayDirectory:identityReplayDirectory,clock,requireIssuerVerified:true,verifyChallenge:identityVerifyHumanActionChallenge,requireChallengeVerified:true});
   const consentAuthority=createConsentAuthority({path:consentJournalPath,verifyHumanAction:identityProvider.verifyHumanAction,clock});
   return Object.freeze({manifestStore,adapterTrustProvider,identityProvider,consentAuthority});
 }
