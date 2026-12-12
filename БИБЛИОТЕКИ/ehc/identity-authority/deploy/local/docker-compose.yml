@@ -55,6 +55,7 @@ services:
     volumes:
       - ../../browser-client:/usr/share/nginx/html:ro
       - ../../../client:/usr/share/nginx/html/client:ro
+      - ./nginx-client.conf:/etc/nginx/conf.d/default.conf:ro
     networks: [ehc]
   edge:
     image: caddy:2-alpine
