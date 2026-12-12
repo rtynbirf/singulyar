@@ -20,18 +20,25 @@ services:
     env_file: .env
     environment:
       PORT: "8081"
-      EHC_IDENTITY_AUTHORITY_URL: https://identity.ehc.localhost
+      EHC_IDENTITY_AUTHORITY_URL: https://identity.ehc.internal
       EHC_IDENTITY_ISSUER_KEY_ID: ${EHC_IDENTITY_ISSUER_KEY_ID:?set local issuer key id}
       EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM: ${EHC_IDENTITY_ISSUER_PUBLIC_KEY_PEM:?set local issuer public key PEM}
+      NODE_EXTRA_CA_CERTS: /caddy/pki/authorities/local/root.crt
       EHC_IDENTITY_REPLAY_DIR: /data/replay
       EHC_CONSENT_JOURNAL_PATH: /data/consent.json
       EHC_EXECUTION_JOURNAL_PATH: /data/execution.json
       EHC_EXECUTION_ALLOWED_ORIGINS: https://client.ehc.localhost
     volumes:
       - gateway-data:/data
+      - caddy-data:/caddy:ro
     restart: unless-stopped
     networks: [ehc]
-    depends_on: [identity]
+    depends_on:
+      identity:
+        condition: service_started
+      edge:
+        condition: service_started
+    command: ["sh", "-c", "until test -s /caddy/pki/authorities/local/root.crt; do sleep 0.2; done; exec node БИБЛИОТЕКИ/ehc/identity-authority/browser-client/gateway-server.mjs"]
   client:
     image: nginx:1.27-alpine
     volumes:
@@ -45,7 +52,10 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    networks: [ehc]
+    networks:
+      ehc:
+        aliases:
+          - identity.ehc.internal
     depends_on: [identity, gateway, client]
     restart: unless-stopped
 volumes:
