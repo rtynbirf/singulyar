@@ -18,7 +18,7 @@ The page requests a one-time challenge, displays the complete action context in 
 
 A VALID receipt proves the authority accepted a signature from the enrolled device key over its challenge-bound action context. The browser confirmation prompt is a user gesture, but it is not cryptographic biometric/WebAuthn attestation and the service does not establish civil identity or independently attest physical presence.
 
-This first browser slice does **not** call ConsentAuthority, does not execute TTS, and does not produce a TransportReceipt or end-to-end execution receipt. Therefore it is not the complete REAL DEVICE ACCEPTANCE TEST and does not close EHC-150. The next integration is a same-origin authenticated execution gateway that verifies the proof, writes durable ConsentAuthority state, and authorizes a browser-side TTS invocation without exposing server secrets.
+The initial proof-only browser slice has since been extended with the consent-gated Execution Gateway described below. The current gateway authorizes a browser-side TTS invocation, but it does not produce a TransportReceipt and cannot independently prove that sound reached a speaker or was heard. Therefore it is not the complete REAL DEVICE ACCEPTANCE TEST and does not close EHC-150.
 
 
 ## Consent-gated browser TTS execution gateway
