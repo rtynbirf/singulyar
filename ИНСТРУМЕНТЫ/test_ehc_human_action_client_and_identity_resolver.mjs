@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign,verify} from 'node:crypto';
 import {createSignedHttpIdentityCredentialResolver} from '../БИБЛИОТЕКИ/ehc/providers/signed-http-identity-resolver.mjs';
+import {createSignedHttpHumanActionChallengeVerifier} from '../БИБЛИОТЕКИ/ehc/providers/signed-http-human-action-challenge-verifier.mjs';
 import {createHumanActionProofClient} from '../БИБЛИОТЕКИ/ehc/client/human-action-proof-client.mjs';
 import {createWebCryptoEd25519Signer} from '../БИБЛИОТЕКИ/ehc/client/webcrypto-device-signer.mjs';
 const createTestSigner=({privateKey,keyId})=>async bytes=>({algorithm:'Ed25519',keyId,value:b64(sign(null,bytes,privateKey))});
@@ -69,4 +70,17 @@ test('WebCrypto signer refuses extractable keys and signs with non-extractable E
   subtle:{sign:async(algorithm,key,data)=>{assert.equal(algorithm.name,'Ed25519');assert.equal(key.extractable,false);assert.equal(Buffer.from(data).toString(),'payload');return new Uint8Array([1,2,3]);}},
   encode:x=>Buffer.from(x,'binary').toString('base64')});
  assert.deepEqual(await signer(Buffer.from('payload')),{algorithm:'Ed25519',keyId:'k1',value:'AQID'});
+});
+
+test('server challenge verifier consumes and checks exact proof-bound challenge',async()=>{
+ const proof={challengeId:'ehc-challenge:1',actorId:'person:bob',deviceId:'device:bob',action:'grant_own_consent',
+  planDigest:'sha256:'+'e'.repeat(64),recipientId:'person:alice',purpose:'speech-output',scopes:['speech'],
+  nonce:'server-issued-nonce-123456789',expiresAt:'2026-12-12T13:04:00.000Z'};
+ let called=0;
+ const verifier=createSignedHttpHumanActionChallengeVerifier({endpoint:'https://identity.test/v1/human-action/challenges/consume',
+  clock:()=>Date.parse('2026-12-12T13:00:00.000Z'),
+  fetchImpl:async(_url,options)=>{called++;assert.equal(options.redirect,'error');assert.deepEqual(JSON.parse(options.body),{challengeId:proof.challengeId});
+   return new Response(JSON.stringify({protocol:'EHC-HUMAN-ACTION-CHALLENGE/1.0',...proof,issuedAt:'2026-12-12T12:59:00.000Z'}),{status:200});}});
+ assert.equal(await verifier(proof),true);assert.equal(called,1);
+ assert.equal(await verifier({...proof,nonce:'attacker-chosen-nonce-123456'}),false);assert.equal(called,2);
 });
