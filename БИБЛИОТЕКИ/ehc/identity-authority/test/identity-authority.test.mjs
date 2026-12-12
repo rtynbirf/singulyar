@@ -13,12 +13,12 @@ const canonical=v=>v===null||typeof v!=='object'?JSON.stringify(v):Array.isArray
 test('identity authority enrolls, signs, resolves, issues one-time challenge and revokes device',async()=>{
  const issuer=generateKeyPairSync('ed25519'),device=generateKeyPairSync('ed25519'),dir=await mkdtemp(join(tmpdir(),'ehc-idp-'));
  const port=18000+Math.floor(Math.random()*20000),token='test-enrollment-token-'+ 'x'.repeat(32);
- const child=spawn(process.execPath,[join(here,'..','server.mjs')],{env:{...process.env,PORT:String(port),EHC_DATA_DIR:dir,EHC_IDENTITY_ISSUER_KEY_ID:'test-root',EHC_IDENTITY_ISSUER_PRIVATE_KEY_PEM:issuer.privateKey.export({type:'pkcs8',format:'pem'}),EHC_ENROLLMENT_TOKEN:token},stdio:'ignore'});
+ const child=spawn(process.execPath,[join(here,'..','server.mjs')],{env:{...process.env,PORT:String(port),EHC_DATA_DIR:dir,EHC_IDENTITY_ISSUER_KEY_ID:'test-root',EHC_IDENTITY_ISSUER_PRIVATE_KEY_PEM:issuer.privateKey.export({type:'pkcs8',format:'pem'}),EHC_ENROLLMENT_TOKEN:token,EHC_ALLOWED_ORIGINS:'https://rtynbirf.github.io'},stdio:'ignore'});
  const base='http://127.0.0.1:'+port;
  async function call(path,body,auth=true){return fetch(base+path,{method:'POST',headers:{'content-type':'application/json',...(auth?{authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});}
  try{
   let ready=false;for(let i=0;i<80;i++){try{const r=await fetch(base+'/health');if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,50));}
-  assert.equal(ready,true,'service did not start');
+  assert.equal(ready,true,'service did not start');\n  const preflight=await fetch(base+'/v1/human-action/challenges',{method:'OPTIONS',headers:{origin:'https://rtynbirf.github.io','access-control-request-method':'POST'}});\n  assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-origin'),'https://rtynbirf.github.io');
   const publicKeyPem=device.publicKey.export({type:'spki',format:'pem'});
   const denied=await call('/v1/device-credentials/enroll',{actorId:'person:test',deviceId:'device:test',keyId:'device-key',publicKeyPem},false);
   assert.equal(denied.status,401);
