@@ -50,7 +50,7 @@ export async function initializeEhcReleaseAuthority({directory,rootKeyId='ehc-ad
   await writeAtomic(join(directory,'revocation-private.pem'),revocationPrivate,0o600);
   await writeAtomic(join(directory,'trust-anchors.json'),JSON.stringify({[rootKeyId]:rootPublic},null,2)+'\n',0o644);
   await writeAtomic(join(directory,'revocation-public.pem'),revocationPublic,0o644);
-  await writeAtomic(join(directory,'revocation-authority.json'),JSON.stringify({protocol:'EHC-REVOCATION-AUTHORITY/1.0',keyId:revocationKeyId,publicKey:revocationPublic},null,2)+'\\n',0o644);
+  await writeAtomic(join(directory,'revocation-authority.json'),JSON.stringify({protocol:'EHC-REVOCATION-AUTHORITY/1.0',keyId:revocationKeyId,publicKey:revocationPublic},null,2)+'\n',0o644);
   return {rootKeyId,revocationKeyId,trustAnchorsPath:join(directory,'trust-anchors.json'),revocationPublicKeyPath:join(directory,'revocation-public.pem'),privateKeysDirectory:directory};
 }
 
