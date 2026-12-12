@@ -73,7 +73,7 @@ test('EHC executable vertical slice: SNG-MSG → route plan → human action + c
   const ehcPlan = {...planWithoutDigest,planDigest:sha256(canonical(planWithoutDigest))};
   assert.match(ehcPlan.planDigest,/^sha256:[0-9a-f]{64}$/);
 
-  const transportResult = await исполнитьМаршрут(route,providers,async selectedRoute=>({
+  const transportResult = await исполнитьМаршрут(route,{...providers,verifyDeliveryReceipt:async receipt=>receipt.planDigest===ehcPlan.planDigest},async selectedRoute=>({
     status:'delivered',
     receipt:{id:'transport-receipt:test-001',eventId:message.eventId,messageId:message.id,planDigest:ehcPlan.planDigest,recipientId:'bob',routeId:selectedRoute.id}
   }));
