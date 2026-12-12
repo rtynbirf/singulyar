@@ -28,6 +28,10 @@ const choices = {
 let selectedChoice = null;
 const Core = window.SingulyarCore;
 const Adapters = window.SingulyarAdapters;
+const IntentEngine = window.SingulyarIntentEngine;
+if (!IntentEngine) throw new Error('SNG-INTENT-ENGINE/1 is not loaded');
+const intentEngine = IntentEngine.createIntentEngine();
+function runtimeCapabilities(){return {modalities:{text:true},adapters:{}};}
 const classMap={face:'in-person',phone:'telephony',messenger:'messaging',video:'video-call',mail:'email',social:'social-network',media:'media-file',forum:'forum',broadcast:'broadcast',collab:'collaboration',access:'accessibility',value:'value-transfer',machine:'human-machine'};
 const modalityLabels={text:'текст',speech:'речь/диктовка',audio:'аудио',video:'видео',image:'изображение', 'sign-manual':'жесты вручную',braille:'Брайль',tactile:'тактильный вывод',aac:'AAC',file:'файл','value-transfer':'передача ценности'};
 function readForm(){return {intent:$('intent').value,recipient:$('recipient').value.trim()||null,urgency:$('urgency').value,text:$('message').value,fromModality:$('from').value,toModality:$('to').value,choiceId:selectedChoice?selectedChoice.id:null,choiceLabel:selectedChoice?selectedChoice.label:null,classes:selectedChoice?selectedChoice.classes:[],capabilityId:selectedChoice?selectedChoice.capabilityId:'local-draft',capabilityStatus:selectedChoice?selectedChoice.capabilityStatus:'available',consentToSend:false};}
@@ -37,9 +41,35 @@ function renderCapabilities(){const list=Adapters.list();$('capabilities').textC
 function recommend(){
  const input=readForm(), intent=input.intent, from=input.fromModality, to=input.toModality, urgency=input.urgency;
  const items=(choices[intent]||choices.message).map((it,i)=>({id:`${intent}-${i}`,label:it[0],description:it[1],rawClasses:it[2].split(' '),classes:it[2].split(' ').map(k=>classMap[k]||k)}));
- const ranked=Core.rankChoices({intent:input.intent,content:{fromModality:from,toModality:to},urgency},items,{fromModality:from,toModality:to,urgency,privacy:'normal'}).map(it=>{let aid='local-draft';if(it.classes.includes('messaging'))aid='matrix';else if(it.classes.includes('social-network')||it.classes.includes('broadcast'))aid='activitypub';else if(it.classes.includes('value-transfer'))aid='payment-link';else if(it.classes.includes('accessibility')&&(to==='speech'||to==='audio'))aid='system-tts';const a=Adapters.get(aid);return {...it,capabilityId:aid,capabilityStatus:a?a.status:'unsupported',capabilityLabel:a?a.label:'Нет адаптера',capabilityDescription:a?a.description:'Реестр не содержит адаптера для исполнения этого варианта.'};});
- $('options').innerHTML='';ranked.forEach((it,i)=>{const el=document.createElement('article');el.className='option';el.innerHTML='<span class="tag"></span><h3></h3><p></p><p class="muted"></p><p class="muted score"></p><button class="secondary choose" type="button">Выбрать для черновика</button>';el.querySelector('.tag').textContent=`Вариант ${i+1}`;el.querySelector('h3').textContent=it.label;el.querySelectorAll('p')[0].textContent=it.description;el.querySelectorAll('p')[1].textContent='Классы: '+it.rawClasses.join(', ');el.querySelector('.score').textContent=`Оценка соответствия: ${it.score}. Исполнитель: ${it.capabilityLabel} (${it.capabilityStatus}). ${it.capabilityDescription} Внешняя доставка: не выполнялась.`;el.querySelector('button').addEventListener('click',()=>{selectedChoice=it;$('status').textContent='Выбран вариант: '+it.label+' · '+it.capabilityStatus+' · ещё не отправлено';trace([`Намерение: ${intent}`,`Предпочтительный ввод: ${modalityLabels[from]||from}`,`Предпочтительное восприятие: ${modalityLabels[to]||to}`,`Срочность: ${urgency}`,`Выбор человека: ${it.label}`,`Оценка соответствия: ${it.score}`,`Доставка: не выполнялась`]);});$('options').append(el);});
- trace([`Намерение: ${intent}`,`Ввод: ${modalityLabels[from]||from}`,`Восприятие адресата: ${modalityLabels[to]||to}`,`Срочность: ${urgency}`,`Показано вариантов: ${ranked.length}`,`Ранжирование: детерминированная эвристика; внешние сервисы не опрашивались`,`Автоматическая отправка: отключена`]);
+ const baseIntent=Core.createIntent({intent:input.intent,recipient:input.recipient,urgency:input.urgency,text:input.text,fromModality:input.fromModality,toModality:input.toModality,consentToSend:false});
+ const capabilityByChoice=it=>{let aid='local-draft';if(it.classes.includes('messaging'))aid='matrix';else if(it.classes.includes('social-network')||it.classes.includes('broadcast'))aid='activitypub';else if(it.classes.includes('value-transfer'))aid='payment-link';else if(it.classes.includes('accessibility')&&(to==='speech'||to==='audio'))aid='system-tts';return aid;};
+ const ranked=Core.rankChoices(baseIntent,items,{fromModality:from,toModality:to,urgency,privacy:'normal'});
+ const evaluated=ranked.map(it=>{
+  const adapterId=capabilityByChoice(it), adapter=Adapters.get(adapterId);
+  const choice={...it,adapterId,capabilityId:adapterId};
+  const plan=intentEngine.resolve({intent:baseIntent,choices:[choice],capabilities:runtimeCapabilities(),preferences:{allowTextFallback:true},context:{fromModality:from,toModality:to,urgency,privacy:'normal'}});
+  return {...choice,plan,capabilityStatus:adapter?adapter.status:'unsupported',capabilityLabel:adapter?adapter.label:'Нет адаптера',capabilityDescription:adapter?adapter.description:'Реестр не содержит адаптера для исполнения этого варианта.'};
+ });
+ $('options').innerHTML='';
+ evaluated.forEach((it,i)=>{
+  const el=document.createElement('article');el.className='option';
+  el.innerHTML='<span class="tag"></span><h3></h3><p></p><p class="muted"></p><p class="muted score"></p><button class="secondary choose" type="button">Выбрать план</button>';
+  el.querySelector('.tag').textContent=`Вариант ${i+1}`;
+  el.querySelector('h3').textContent=it.label;
+  el.querySelectorAll('p')[0].textContent=it.description;
+  el.querySelectorAll('p')[1].textContent='Классы: '+it.rawClasses.join(', ');
+  const p=it.plan;
+  const routeText=p.status==='ready'?`Маршрут подготовлен: ${p.adapterId} · ${p.representation.modality}. Отправка не выполнялась.`:p.status==='draft'?`Доступен только локальный текстовый черновик. Исходный адаптер ${it.adapterId} не выбран для доставки.`:`Маршрут заблокирован: ${p.reason||'нет подтверждённого представления или преобразования'}.`;
+  const traceText=(p.trace||[]).map(x=>x.reason||x.step).join(' → ');
+  el.querySelector('.score').textContent=`Оценка соответствия: ${it.score}. Адаптер: ${it.capabilityLabel} (${it.capabilityStatus}). ${routeText} Проверка: ${traceText}`;
+  el.querySelector('button').addEventListener('click',()=>{
+   selectedChoice={...it,capabilityId:p.adapterId||it.adapterId,capabilityStatus:p.status==='blocked'?'unavailable':'available',plan:p};
+   $('status').textContent='Выбран план: '+it.label+' · '+(p.status==='draft'?'локальный черновик':p.status==='ready'?'маршрут подготовлен':'маршрут недоступен')+' · не отправлено';
+   trace([`Намерение: ${intent}`,`Предпочтительный ввод: ${modalityLabels[from]||from}`,`Предпочтительное восприятие: ${modalityLabels[to]||to}`,`Срочность: ${urgency}`,`Выбор человека: ${it.label}`,...((p.trace||[]).map(x=>JSON.stringify(x))),`План: ${p.status}`,`Доставка: не выполнялась`]);
+  });
+  $('options').append(el);
+ });
+ trace([`Намерение: ${intent}`,`Ввод: ${modalityLabels[from]||from}`,`Восприятие адресата: ${modalityLabels[to]||to}`,`Срочность: ${urgency}`,`Вариантов оценено движком: ${evaluated.length}`,...evaluated.flatMap(x=>(x.plan.trace||[]).map(t=>JSON.stringify(t))),`Автоматическая отправка: отключена`]);
 }
 $('recommend').addEventListener('click',recommend);
 $('compose').addEventListener('click',()=>{try{const e=makeEvent();const errors=Core.validateIntent(e);if(errors.length)throw new Error(errors.join(', '));localStorage.setItem('singulyar.emergent.draft',JSON.stringify(e));$('status').textContent='Текущий черновик сохранён локально · не отправлен';trace(['Сохранено актуальное состояние формы в localStorage этого браузера.','Контракт события прошёл встроенную проверку.','Серверной отправки нет.']);}catch(e){$('status').textContent='Не удалось сохранить: '+e.message;}});

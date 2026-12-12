@@ -266,7 +266,10 @@ html.уд-тихо{scroll-behavior:auto}
       <a href="СИНГУЛЯР_22_СВЯЗЬ.html">Связь</a>
     </div>
     <a class="home-access" href="#двериНаверх">Все направления <span aria-hidden="true">↓</span></a>
+    <button type="button" id="sngInstallButton" class="home-access" style="border:1px solid currentColor;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:8px 12px;border-radius:999px" hidden>Установить СИНГУЛЯР</button>
+    <a class="home-access" href="./ИНСТРУКЦИЯ_УСТАНОВКИ.html">Как установить</a>
   </nav>
+  <p id="sngInstallStatus" role="status" aria-live="polite" class="тихо-подсказка" style="max-width:70ch;margin:8px auto;padding:8px 16px" hidden></p>
   <!-- Такт v1.53.0 «ДОМ ПОЛОН» (вопрос владельца: «ТАМ СКОЛЬКО ПО ФАКТУ ДВЕРЕЙ? ГДЕ
        КВАРТИРНИК? ГДЕ ДРУГИЕ ДВЕРИ?»): 7 живых страниц вошли дверями ·57–·63 — КВАРТИРНИК,
        ЛАКОРНИЯ, МЕТА-МЕГА, КАРТА КАНАЛОВ, ЛАДОМ v0.1, ЛАДОМ v0.2, ПРОГОН ЯДРА; дом —
@@ -508,6 +511,56 @@ html.уд-тихо{scroll-behavior:auto}
   })();
   </script>
 <script>
+/* УСТАНОВКА СИНГУЛЯРА: используем нативный install prompt, если браузер его предоставляет.
+   На iOS и неподдерживаемых браузерах оставляем прямую инструкцию — без ложного обещания. */
+(function(){
+  var btn=document.getElementById('sngInstallButton');
+  var status=document.getElementById('sngInstallStatus');
+  if(!btn||!status) return;
+  var promptEvent=null;
+  var standalone=false;
+  try{
+    standalone=window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true;
+  }catch(e){}
+  if(standalone){
+    status.hidden=false;
+    status.textContent='СИНГУЛЯР уже установлен на этом устройстве.';
+    return;
+  }
+  window.addEventListener('beforeinstallprompt',function(e){
+    e.preventDefault();
+    promptEvent=e;
+    btn.hidden=false;
+    status.hidden=false;
+    status.textContent='Можно установить СИНГУЛЯР как приложение на это устройство.';
+  });
+  btn.addEventListener('click',async function(){
+    if(!promptEvent){
+      status.hidden=false;
+      status.textContent='Откройте меню браузера и выберите «Установить приложение» или «Добавить на экран Домой». Подробная инструкция — по ссылке «Как установить».';
+      return;
+    }
+    btn.disabled=true;
+    try{
+      promptEvent.prompt();
+      var choice=await promptEvent.userChoice;
+      status.textContent=choice&&choice.outcome==='accepted'
+        ?'Запрос установки принят браузером. Завершите установку в системном окне.'
+        :'Установка пока не выполнена. Вы можете повторить её позже.';
+    }catch(err){
+      status.textContent='Браузер не завершил установку. Используйте инструкцию установки.';
+    }finally{
+      promptEvent=null;
+      btn.disabled=false;
+      btn.hidden=true;
+    }
+  });
+  window.addEventListener('appinstalled',function(){
+    status.hidden=false;
+    status.textContent='СИНГУЛЯР установлен. Теперь его можно запускать с главного экрана устройства.';
+    btn.hidden=true;
+  });
+})();
 /* PWA: регистрация только при хостинге; на file:// офлайн и так полный */
 try{
   var h = location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
@@ -899,6 +952,13 @@ if(location.hash==='#sg65doors'){ setTimeout(sg65раскрыть, 700); window.
     <span class="уд-имя">Спокойное движение<small>кристалл собран без спектакля</small></span>
     <button type="button" class="уд-вкл" id="удТихо" aria-pressed="false">выкл</button>
   </div>
+  <div class="уд-ряд">
+    <span class="уд-имя">Голосовое чтение<small>Выделите фрагмент или прочитайте страницу по запросу</small></span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button type="button" class="уд-вкл" id="удГолосЧитать" aria-label="Прочитать выделенный текст или страницу">Читать</button>
+      <button type="button" class="уд-вкл" id="удГолосСтоп" aria-label="Остановить голосовое чтение">Стоп</button>
+    </div>
+  </div>
   <p class="уд-статус" id="удСтатус" aria-live="polite"></p>
   <div class="уд-хвост">
     <button type="button" id="удСброс" class="уд-вкл" title="Забыть мой выбор на этом устройстве">Забыть</button>
@@ -1079,6 +1139,41 @@ if(location.hash==='#sg65doors'){ setTimeout(sg65раскрыть, 700); window.
     if(был) setTimeout(function(){ location.reload() }, 600);
   });
   document.addEventListener('keydown', function(e){ if((e.key==='Escape'||e.key==='Esc')&&!п.hidden) закрыть(); });
+  /* Голосовой вывод — системная возможность браузера, только по явному нажатию.
+     Сначала читается выделение; без выделения — основной текст страницы с ограничением длины.
+     Нет автоматического микрофона, сетевой отправки или фонового воспроизведения. */
+  var читать=document.getElementById('удГолосЧитать');
+  var стоп=document.getElementById('удГолосСтоп');
+  function голосСтатус(t){ if(статус) статус.textContent=t; }
+  if(читать) читать.addEventListener('click',function(){
+    var synth=window.speechSynthesis;
+    if(!synth || typeof window.SpeechSynthesisUtterance!=='function'){
+      голосСтатус('Голосовой вывод не поддерживается этим браузером. Используйте системное чтение с экрана.');
+      return;
+    }
+    var selected='';
+    try{ selected=String(window.getSelection?window.getSelection():'').trim(); }catch(e){}
+    var source=selected || (document.querySelector('main')||document.body).innerText || '';
+    source=source.replace(/\\s+/g,' ').trim();
+    if(!source){ голосСтатус('Нет текста для чтения.'); return; }
+    var clipped=source.length>3500;
+    if(clipped) source=source.slice(0,3500);
+    synth.cancel();
+    var utterance=new window.SpeechSynthesisUtterance(source);
+    utterance.lang='ru-RU';
+    utterance.rate=0.95;
+    utterance.onstart=function(){голосСтатус('Идёт чтение голосом устройства.'+(clipped?' Прочитана начальная часть текста.':''));};
+    utterance.onend=function(){голосСтатус('Чтение завершено.');};
+    utterance.onerror=function(){голосСтатус('Браузер не смог воспроизвести речь. Проверьте голосовые службы устройства.');};
+    synth.speak(utterance);
+  });
+  if(стоп) стоп.addEventListener('click',function(){
+    if(window.speechSynthesis) window.speechSynthesis.cancel();
+    голосСтатус('Голосовое чтение остановлено.');
+  });
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden && window.speechSynthesis) window.speechSynthesis.cancel();
+  });
   /* фокус-ловушка диалога (ARIA APG): Tab не убегает за панель */
   document.addEventListener('keydown', function(e){
     if(e.key!=='Tab'||п.hidden) return;

@@ -12,6 +12,7 @@ const htmlSource = fs.readFileSync(path.join(root,'prototype/index.html'),'utf8'
   .replace('<link rel="stylesheet" href="style.css">', '<style>'+fs.readFileSync(path.join(root,'prototype/style.css'),'utf8')+'</style>')
   .replace('<script src="../src/core.js"></script>', '<script>'+fs.readFileSync(path.join(root,'src/core.js'),'utf8')+'</script>')
   .replace('<script src="../src/adapters.js"></script>', '<script>'+fs.readFileSync(path.join(root,'src/adapters.js'),'utf8')+'</script>')
+  .replace('<script src="../src/intent-engine.js"></script>', '<script>'+fs.readFileSync(path.join(root,'src/intent-engine.js'),'utf8')+'</script>')
   .replace('<script src="app.js"></script>', '<script>'+fs.readFileSync(path.join(root,'prototype/app.js'),'utf8')+'</script>');
 const port = 9333;
 const chromiumBin = process.env.CHROMIUM_BIN || '/usr/bin/chromium';
@@ -35,13 +36,13 @@ async function main(){
     await cdp('Page.navigate',{url:'about:blank'});
     const bootstrap = `window.__e2eStorage = window.__e2eStorage || (()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),clear:()=>m.clear()}})(); Object.defineProperty(window,'localStorage',{configurable:true,value:window.__e2eStorage}); document.open(); document.write(${JSON.stringify(htmlSource)}); document.close();`;
     await ev(bootstrap);
-    await waitFor(async()=>await ev(`document.readyState==='complete' && !!window.SingulyarCore && !!window.SingulyarAdapters`));
+    await waitFor(async()=>await ev(`document.readyState==='complete' && !!window.SingulyarCore && !!window.SingulyarAdapters && !!window.SingulyarIntentEngine`));
     pass('Prototype loads in Chromium without missing core/adapters');
     await ev(`document.querySelector('#intent').value='message'; document.querySelector('#urgency').value='urgent'; document.querySelector('#from').value='speech'; document.querySelector('#to').value='text'; document.querySelector('#recipient').value='Тестовый получатель'; document.querySelector('#message').value='E2E актуальное содержание'; document.querySelector('#recommend').click()`);
     await waitFor(async()=>Number(await ev(`document.querySelectorAll('#options article').length`))>=3);
     const rank=await ev(`({count:document.querySelectorAll('#options article').length, trace:document.querySelector('#trace').innerText})`);
-    assert(rank.count>=3); assert(rank.trace.includes('Срочность: urgent')); assert(rank.trace.includes('речь/диктовка'));
-    pass('Recommendation UI renders alternatives and traces live urgency/modality');
+    assert(rank.count>=3); assert(rank.trace.includes('Срочность: urgent')); assert(rank.trace.includes('речь/диктовка')); assert(rank.trace.includes('transformation-unavailable'));
+    pass('Recommendation UI uses SNG-INTENT-ENGINE/1, preserves alternatives and explains unavailable speech-to-text conversion');
     await ev(`document.querySelector('#compose').click()`);
     const saved=await ev(`JSON.parse(localStorage.getItem('singulyar.emergent.draft'))`);
     assert.equal(saved.recipient,'Тестовый получатель'); assert.equal(saved.content.text,'E2E актуальное содержание'); assert.equal(saved.urgency,'urgent'); assert.equal(saved.content.fromModality,'speech');
