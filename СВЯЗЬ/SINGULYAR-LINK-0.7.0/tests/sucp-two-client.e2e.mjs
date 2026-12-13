@@ -319,6 +319,13 @@ try {
   const payload = "SUCP-E2E-" + crypto.randomUUID();
   await alice.fill("#sucpText", payload);
   await alice.locator("#sucpForm button[type=submit]").click();
+  const relayAccepted = await alice.waitForFunction(async id => {
+    const item = (await window.__singulyarSUCP.vault.getAll("outbox:"))
+      .find(record => record.envelope?.event_id === id);
+    return item?.relayAcceptedSessionId === window.__singulyarSUCP.sessions.values().next().value?.sessionId
+      && Number.isSafeInteger(item?.relayCursor) && item.relayCursor > 0;
+  }, await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1)), { timeout: 12000 });
+  check(!!relayAccepted, "sender durably records matching Relay ACK and cursor before peer receipt");
   await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
   console.log("PASS: Bob decrypts Alice's SUCP message");
   const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
