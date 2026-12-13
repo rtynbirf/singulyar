@@ -1019,10 +1019,16 @@ class SUCPClient {
       via=accepted.via;
       const latest=await this.vault.advanceMessageState(logicalId,"SENT");
       this.outgoingStateCache.set(logicalId,latest.state);
+      // Keep the DOM projection inside the same per-message critical section
+      // as the durable SENT compare-and-set. A RECEIVED handler queued behind
+      // this lock must be the next writer; updating the DOM after releasing
+      // the lock lets this stale SENT continuation overwrite its newer UI.
+      this.updateMessageStatus(logicalId,latest.state,peer);
       return latest.state;
     });
-    this.updateMessageStatus(logicalId,finalState,peer);
-    if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
+    if(finalState==="SENT"){
+      if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
+    }
     $("sucpText").value="";
   }
   async restore(){
