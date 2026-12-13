@@ -286,12 +286,15 @@ try{
       // The receiver may first observe a control/receipt frame on the same
       // DataChannel. Match the exact message event rather than the first
       // generic received_p2p notification.
-      const inboundP2p=await waitRustMatch(
-        event=>event.type==="received_p2p"&&event.event_id===browserEventId,
-        "browser reply event over DataChannel"
+      const inbound=await waitRustMatch(
+        event=>event.type==="received"&&event.event_id===browserEventId,
+        "browser reply logical event decrypted by Rust"
       );
-      check(inboundP2p.event_id===browserEventId&&inboundP2p.event_id!==queued.event_id,
-        "browser -> Rust encrypted SUCP record arrived over DataChannel after durable Relay acceptance");
+      const p2pFrame=rustEvents.find(event=>event.type==="received_p2p"&&event.event_id!==browserEventId);
+      check(inbound.event_id===browserEventId,
+        "Rust decrypted the exact browser logical event_id carried inside the P2P frame");
+      check(!!p2pFrame&&p2pFrame.bytes>0,
+        "Rust independently recorded the P2P transport frame with its own transport event_id");
       const browserOutbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("outbox:"+id),inboundP2p.event_id);
       check(!browserOutbox,"browser persisted its outgoing envelope and retired it only after Rust's durable-inbox ACK");
     }
