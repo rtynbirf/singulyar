@@ -219,6 +219,14 @@ impl DurableLinkSession {
         Ok(self.store.pending_transport_acks()?)
     }
 
+    /// Retire a pending ACK only after the sender confirms that its matching
+    /// outbox attempt was durably acknowledged.
+    pub fn confirm_transport_ack(
+        &mut self, transport_event_id: &str, event_id: &str,
+    ) -> Result<bool, DurableError> {
+        Ok(self.store.confirm_transport_ack(transport_event_id,event_id)?)
+    }
+
     /// Resolve a peer ACK to the exact persisted ciphertext attempt using its
     /// transport_event_id. A logical event_id alone is never sufficient.
     pub fn acknowledge_transport(
