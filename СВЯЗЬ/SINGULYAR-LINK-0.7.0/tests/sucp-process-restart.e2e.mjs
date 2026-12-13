@@ -109,11 +109,15 @@ try{
   check(!!recovered,"outbox recovery re-encrypts under the new session with a fresh transport event_id and stable logical_message_id");
   const bobMessage=await bob.evaluate(id=>window.__singulyarSUCP.vault.get("message:"+id),logicalId);
   check(bobMessage?.text===queuedText,"recipient stores the original message exactly once after process restart");
+  await wait(alice,async id=>{
+    const records=await window.__singulyarSUCP.vault.getAll("outbox:");
+    return records.filter(item=>item.kind==="message"&&item.logical?.logicalId===id).length===0;
+  },"verified RECEIVED durably retires the recovered logical message from sender outbox",15000,logicalId);
   const remaining=await alice.evaluate(async id=>{
     const records=await window.__singulyarSUCP.vault.getAll("outbox:");
     return records.filter(item=>item.kind==="message"&&item.logical?.logicalId===id).length;
   },logicalId);
-  check(remaining===0,"verified RECEIVED retires the recovered logical message from sender outbox");
+  check(remaining===0,"sender outbox remains empty after durable receipt processing");
   console.log("SUCP FULL PROCESS RESTART E2E: PASS");
 }finally{
   if(bobContext)await bobContext.close().catch(()=>{});
