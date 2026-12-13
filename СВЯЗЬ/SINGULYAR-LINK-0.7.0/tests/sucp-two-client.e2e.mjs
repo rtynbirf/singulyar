@@ -108,6 +108,20 @@ try {
     client.__e2eReceived = [];
     client.__receiptTrace = [];
     const trace = (stage, detail = {}) => client.__receiptTrace.push({ at: performance.now(), stage, ...detail });
+    const advanceMessageState = client.vault.advanceMessageState.bind(client.vault);
+    const getMessage = client.vault.get.bind(client.vault);
+    client.vault.advanceMessageState = async (messageId, nextState) => {
+      const before = await getMessage("message:" + messageId);
+      trace("state:advance-start", { messageId, nextState, before: before?.state });
+      try {
+        const result = await advanceMessageState(messageId, nextState);
+        trace("state:advance-committed", { messageId, nextState, after: result?.state });
+        return result;
+      } catch (error) {
+        trace("state:advance-error", { messageId, nextState, before: before?.state, error: String(error) });
+        throw error;
+      }
+    };
     const transmit = client.transmitEnvelope.bind(client);
     client.transmitEnvelope = (envelope, peer) => {
       client.__e2eSent.push(envelope.event_id);
@@ -410,6 +424,7 @@ try {
       transport:await page.evaluate(()=>window.__singulyarSUCP.transport),
       sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()]),
       receiptTrace:await page.evaluate(()=>window.__singulyarSUCP.__receiptTrace),
+      durableMessage:await page.evaluate(async id=>await window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
       receiptFlushLocks:await page.evaluate(()=>[...window.__singulyarSUCP.receiptFlushLocks.keys()]),
       outboxFlushLocks:await page.evaluate(()=>[...window.__singulyarSUCP.outboxFlushLocks.keys()])
     })));
