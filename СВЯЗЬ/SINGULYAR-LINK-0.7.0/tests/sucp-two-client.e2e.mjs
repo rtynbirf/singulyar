@@ -141,8 +141,46 @@ try {
         throw error;
       }
     };
+    const flushPendingReceiptsOnce = client.flushPendingReceiptsOnce.bind(client);
+    client.flushPendingReceiptsOnce = async peer => {
+      trace("receipt:flush-once-enter", {
+        peerDevice: peer?.device,
+        verified: !!peer?.verified,
+        hasSession: client.sessions.has(peer?.device),
+        receiptLocks: client.receiptFlushLocks.size,
+        outboxLocks: client.outboxFlushLocks.size
+      });
+      try {
+        const result = await flushPendingReceiptsOnce(peer);
+        trace("receipt:flush-once-finished", { peerDevice: peer?.device, result });
+        return result;
+      } catch (error) {
+        trace("receipt:flush-once-error", { peerDevice: peer?.device, name: error?.name, message: error?.message, stack: error?.stack });
+        throw error;
+      }
+    };
+    const getAll = client.vault.getAll.bind(client.vault);
+    client.vault.getAll = async prefix => {
+      const watched = prefix === "outbox:" || prefix.startsWith("pending-receipt:");
+      if (watched) trace("vault:getAll-start", { prefix });
+      try {
+        const result = await getAll(prefix);
+        if (watched) trace("vault:getAll-finished", { prefix, count: result.length });
+        return result;
+      } catch (error) {
+        if (watched) trace("vault:getAll-error", { prefix, name: error?.name, message: error?.message });
+        throw error;
+      }
+    };
     const flushPendingReceipts = client.flushPendingReceipts.bind(client);
     client.flushPendingReceipts = async peer => {
+      trace("receipt:flush-call", {
+        peerDevice: peer?.device,
+        verified: !!peer?.verified,
+        hasSession: client.sessions.has(peer?.device),
+        receiptLocks: client.receiptFlushLocks.size,
+        outboxLocks: client.outboxFlushLocks.size
+      });
       const before = await client.vault.getAll("pending-receipt:" + peer.device + ":");
       trace("receipt:flush-start", { peerDevice: peer.device, pending: before.map(x => ({ state: x.state, messageId: x.messageId })) });
       try {
