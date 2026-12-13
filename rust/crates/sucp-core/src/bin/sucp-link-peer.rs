@@ -126,6 +126,16 @@ fn handle_envelope(
     }
     if envelope["event_type"] != "message" || envelope["protocol"] != "sucp-session" { return Ok(()); }
     let session=link.as_mut().ok_or("encrypted record arrived before session")?;
+    // Relay sync can replay ciphertext while a fresh post-restart handshake is
+    // still in progress. Never feed application records into a New/handshaking
+    // LinkSession: decrypt_once correctly returns Session(State) until active.
+    // Leave the relay event unconsumed; the active-handshake path requests a
+    // fresh sync so this envelope is retried under the negotiated session.
+    if !session.active() {
+        emit(json!({"type":"encrypted_record_deferred","event_id":event_id,
+            "reason":"session_handshake_incomplete"}));
+        return Ok(());
+    }
     let Some(plaintext)=session.decrypt_once(envelope)? else {
         emit(json!({"type":"duplicate_suppressed","event_id":event_id}));
         return Ok(());
@@ -456,6 +466,15 @@ fn main() -> Result<(), Box<dyn Error>> {
                                 send(&mut socket,json!({"type":"signal","to":route,"payload":{"sucpRtc":{"kind":"offer","description":offer}}}))?;
                                 webrtc_offer_sent=true;
                                 emit(json!({"type":"webrtc_offer_sent","to":route}));
+                            }
+                            // A sync response may have arrived before the new handshake
+                            // became active. Re-request after activation so deferred
+                            // old-session Relay records are retried against this session
+                            // (and durable inbox deduplication can suppress committed IDs).
+                            if !sync_requested {
+                                send(&mut socket,json!({"type":"sucp:sync","conversation_id":conversation,"after":0,"limit":100}))?;
+                                sync_requested=true;
+                                emit(json!({"type":"recovery_sync_requested","session_id":active_session}));
                             }
                             if journal_replayed_session.as_deref()!=Some(active_session.as_str()) {
                                 for pending in session.replay_pending_logical()? {
