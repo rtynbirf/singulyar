@@ -16,13 +16,13 @@ test("strict CSP hash-allows every static inline script without unsafe-inline", 
   const app = createApp({ bridgesConfig: [] });
   const port = await app.listen(0, "127.0.0.1");
   try {
-    const response = await fetch(\`http://127.0.0.1:\${port}/\`);
+    const response = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(response.status, 200);
     const policy = response.headers.get("content-security-policy") || "";
     const scriptDirective = policy.split(";").map(value => value.trim()).find(value => value.startsWith("script-src "));
     assert.ok(scriptDirective, "CSP must define an explicit script-src directive");
     assert.ok(!scriptDirective.includes("'unsafe-inline'"), "inline execution must remain hash-pinned");
-    for (const hash of inlineScripts) assert.ok(scriptDirective.includes(hash), \`missing CSP hash \${hash}\`);
+    for (const hash of inlineScripts) assert.ok(scriptDirective.includes(hash), `missing CSP hash ${hash}`);
   } finally {
     await app.close();
   }
