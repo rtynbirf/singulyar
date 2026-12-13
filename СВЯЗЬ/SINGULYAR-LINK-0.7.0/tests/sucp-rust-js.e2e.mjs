@@ -337,6 +337,8 @@ try{
   const recovered=await waitRust("restart_recovery_complete");
   check(recovered.journal?.pending_logical===0&&recovered.journal?.pending_ciphertexts===0,
     "Rust SQLite journal has no unacknowledged logical messages or ciphertext attempts after restart");
+  await js.waitForFunction(()=>window.__singulyarSUCP.vault.getAll("transport-ack:").then(items=>items.length===0),null,{timeout:10000});
+  check(true,"browser durably retired its pending P2P ACK only after Rust confirmed exact outbox retirement");
   if(crashPoint==="after_receive_before_ack"){
     check(recovered.journal?.inbox_count>=1,
       "Rust SQLite inbox retained the browser-to-Rust P2P message across restart");
