@@ -396,17 +396,23 @@ class SUCPClient {
   async flushPendingReceiptsOnce(peer){
     const pending=await this.vault.getAll("pending-receipt:"+peer.device+":");
     pending.sort((a,b)=>(a.state==="RECEIVED"?0:1)-(b.state==="RECEIVED"?0:1)||a.createdAt-b.createdAt);
+    const outbox=await this.vault.getAll("outbox:");
     let queued=0;
-    for(const item of pending){
-      const meta={...this.baseMeta("receipt"),content_type:"application/json; charset=utf-8",created_at:Date.now()};
-      // Persist the signed logical receipt as well as its envelope. A process
-      // restart creates a fresh session; ciphertext from the previous session
-      // must never be replayed under the replacement session.
-      await this.vault.put("outbox:"+meta.event_id,{
-        envelope:null,outboxId:meta.event_id,queuedAt:Date.now(),kind:"receipt",peerDevice:peer.device,
-        logical:{receipt:item.receipt,metadata:meta}
-      });
-      await this.vault.delete(item.key);
+    for(const receipt of pending){
+      // A pending signed receipt is the source record. Its outbox projection
+      // is idempotently created and linked back to that source record. Do not
+      // retire the source merely because a local queue write succeeded.
+      let item=outbox.find(candidate=>candidate.kind==="receipt"&&candidate.pendingReceiptKey===receipt.key);
+      if(!item){
+        const meta={...this.baseMeta("receipt"),content_type:"application/json; charset=utf-8",created_at:Date.now()};
+        item={
+          envelope:null,outboxId:meta.event_id,queuedAt:Date.now(),kind:"receipt",peerDevice:peer.device,
+          pendingReceiptKey:receipt.key,
+          logical:{receipt:receipt.receipt,metadata:meta}
+        };
+        await this.vault.put("outbox:"+meta.event_id,item);
+        outbox.push(item);
+      }
       queued++;
     }
     await this.flushPendingOutbox(peer);
@@ -468,7 +474,13 @@ class SUCPClient {
       // The relay ACK is sent only after the mailbox store's durable publish
       // succeeds. Keep message records until peer RECEIVED; a receipt record
       // can retire once its signed envelope is durably accepted by the relay.
-      if(item.kind==="receipt")await this.vault.delete("outbox:"+envelope.event_id);
+      if(item.kind==="receipt"){
+        // Retire the signed source record only after the matching Relay ACK
+        // has been durably recorded in this outbox item. A crash or lost ACK
+        // leaves both records available for idempotent retry.
+        if(item.pendingReceiptKey)await this.vault.delete(item.pendingReceiptKey);
+        await this.vault.delete("outbox:"+envelope.event_id);
+      }
       sent++;
     }
     if(sent)this.status("Исходящая очередь восстановлена · передано записей: "+sent);
