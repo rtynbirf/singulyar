@@ -122,7 +122,21 @@ impl DeliveryStore {
                 attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0)
              );
              CREATE INDEX IF NOT EXISTS application_effects_pending
-                ON application_effects(state, lease_until_ms);"
+                ON application_effects(state, lease_until_ms);
+             CREATE TABLE IF NOT EXISTS transport_events (
+                transport_event_id TEXT PRIMARY KEY NOT NULL,
+                event_id TEXT NOT NULL REFERENCES inbox(event_id),
+                session_id TEXT NOT NULL,
+                epoch INTEGER NOT NULL CHECK(epoch >= 0),
+                direction TEXT NOT NULL CHECK(direction IN ('a2b','b2a')),
+                sequence INTEGER NOT NULL CHECK(sequence >= 0),
+                ack_state TEXT NOT NULL DEFAULT 'pending' CHECK(ack_state IN ('pending','sent')),
+                created_at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+                ack_sent_at_ms INTEGER,
+                UNIQUE(event_id, session_id, epoch, direction, sequence)
+             );
+             CREATE INDEX IF NOT EXISTS transport_events_pending_ack
+                ON transport_events(ack_state, created_at_ms);
         )?;
         Ok(Self { connection })
     }
@@ -202,6 +216,51 @@ impl DeliveryStore {
         Ok(changed == 1)
     }
 
+    /// Atomically persist an authenticated inbox record and its independent
+    /// transport receipt. Replays are idempotent; ACK state survives restart.
+    pub fn accept_inbox_with_transport_event(
+        &mut self, transport_event_id: &str, event_id: &str, session_id: &str,
+        epoch: u32, direction: Direction, sequence: u32, payload: &str,
+    ) -> Result<bool, StoreError> {
+        validate_identifier(transport_event_id)?;
+        validate_identifier(event_id)?;
+        validate_identifier(session_id)?;
+        serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO inbox(event_id,session_id,epoch,direction,sequence,payload)
+             VALUES(?1,?2,?3,?4,?5,?6)",
+            params![event_id, session_id, epoch, direction.as_str(), sequence, payload],
+        )?;
+        let inserted = tx.execute(
+            "INSERT OR IGNORE INTO transport_events(transport_event_id,event_id,session_id,epoch,direction,sequence)
+             VALUES(?1,?2,?3,?4,?5,?6)",
+            params![transport_event_id,event_id,session_id,epoch,direction.as_str(),sequence],
+        )?;
+        tx.commit()?;
+        Ok(inserted == 1)
+    }
+
+    /// Mark ACK sent only after the transport reports a successful write.
+    pub fn mark_transport_ack_sent(&mut self, transport_event_id: &str) -> Result<bool, StoreError> {
+        validate_identifier(transport_event_id)?;
+        let changed = self.connection.execute(
+            "UPDATE transport_events SET ack_state='sent',
+                ack_sent_at_ms=CAST(unixepoch('subsec') * 1000 AS INTEGER)
+             WHERE transport_event_id=?1 AND ack_state='pending'",
+            params![transport_event_id],
+        )?;
+        Ok(changed == 1)
+    }
+
+    pub fn pending_transport_acks(&self) -> Result<Vec<(String, String)>, StoreError> {
+        let mut statement = self.connection.prepare(
+            "SELECT transport_event_id,event_id FROM transport_events
+             WHERE ack_state='pending' ORDER BY created_at_ms,transport_event_id"
+        )?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?,row.get(1)?)))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
     /// Atomically persist an accepted inbox record and its locally encrypted
     /// application-effect payload. A crash cannot leave an accepted inbox item
     /// without a recoverable effect record.
@@ -531,6 +590,31 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
+    #[test]
+    fn transport_event_and_ack_state_are_independent_and_survive_reopen() {
+        let path = db_path("transport-events");
+        let mut store = setup(&path);
+        let payload = r#"{"ciphertext":"AA=="}"#;
+        assert!(store.accept_inbox_with_transport_event(
+            "tx_evt_1", "evt_logical_1", "session_restart_test", 0,
+            Direction::BToA, 4, payload,
+        ).unwrap());
+        assert!(!store.accept_inbox_with_transport_event(
+            "tx_evt_1", "evt_logical_1", "session_restart_test", 0,
+            Direction::BToA, 4, payload,
+        ).unwrap());
+        assert_eq!(store.pending_transport_acks().unwrap().len(), 1);
+        drop(store);
+        let mut recovered = DeliveryStore::open(&path).unwrap();
+        assert_eq!(recovered.pending_transport_acks().unwrap().len(), 1);
+        assert!(recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
+        assert!(!recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
+        assert!(recovered.pending_transport_acks().unwrap().is_empty());
+        drop(recovered);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
     #[test]
     fn acknowledgements_and_inbox_replay_are_idempotent() {
         let path = db_path("idempotency");
