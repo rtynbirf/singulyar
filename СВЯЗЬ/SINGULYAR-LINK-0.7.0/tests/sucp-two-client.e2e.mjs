@@ -381,13 +381,14 @@ try {
       window.__sucpReceivedStablePolls = stable ? (window.__sucpReceivedStablePolls || 0) + 1 : 0;
       return window.__sucpReceivedStablePolls >= 2;
     }, firstEventId, { timeout: 15000 });
-    // Read the committed state in a fresh page evaluation. WebKit's
-    // JSHandle serialization of IndexedDB-returned records is not the
-    // assertion target; the durable vault value is.
-    receivedSnapshot = await alice.evaluate(
-      async id => (await window.__singulyarSUCP.vault.get("message:" + id))?.state,
-      firstEventId
-    );
+    // Return the state from the successful IndexedDB poll itself. A second
+    // page evaluation can observe an older snapshot in Firefox/WebKit even
+    // after the wait predicate has already observed the durable RECEIVED state.
+    const receivedState = await alice.waitForFunction(async id => {
+      const message = await window.__singulyarSUCP.vault.get("message:" + id);
+      return message?.state === "RECEIVED" ? message.state : false;
+    }, firstEventId, { timeout: 15000 });
+    receivedSnapshot = await receivedState.jsonValue();
   } catch (error) {
     const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
       peer:index?"Bob":"Alice",
@@ -407,7 +408,10 @@ try {
       pending:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
       outbox:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("outbox:")),
       transport:await page.evaluate(()=>window.__singulyarSUCP.transport),
-      sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()])
+      sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()]),
+      receiptTrace:await page.evaluate(()=>window.__singulyarSUCP.__receiptTrace),
+      receiptFlushLocks:await page.evaluate(()=>[...window.__singulyarSUCP.receiptFlushLocks.keys()]),
+      outboxFlushLocks:await page.evaluate(()=>[...window.__singulyarSUCP.outboxFlushLocks.keys()])
     })));
     console.error("RECEIVED SNAPSHOT RACE DIAGNOSTICS",JSON.stringify({receivedSnapshot,diagnostics}));
   }
