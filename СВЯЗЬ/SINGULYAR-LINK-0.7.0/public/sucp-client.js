@@ -411,8 +411,11 @@ class SUCPClient {
         item.envelope=envelope;
         item.outboxId=envelope.event_id;
         item.reencryptedAt=Date.now();
-        if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete("outbox:"+previousEventId);
+        // Commit the replacement envelope before retiring the previous key.
+        // A crash between these writes may leave two copies of one logical item;
+        // it must never leave the durable outbox empty.
         await this.vault.put("outbox:"+envelope.event_id,item);
+        if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete("outbox:"+previousEventId);
       }
       if(item.lastSentSessionId===session.sessionId)continue;
       this.transmitEnvelope(envelope,peer);
@@ -870,15 +873,20 @@ class SUCPClient {
       logical:{text,metadata:meta,logicalId}
     });
     this.renderMessage("Вы",text,true,logicalId,"PENDING_SEND",peer);
-    this.outgoingStateCache.set(logicalId,"SENT");
+    // Serialize the transport submission and SENT projection with receipt
+    // application. A fast RECEIVED receipt must never be overwritten by a
+    // late SENT write from this sendText continuation.
     let via;
-    try{via=this.transmitEnvelope(envelope,peer);}
-    catch(error){this.outgoingStateCache.delete(logicalId);throw error;}
-    if(this.outgoingStateCache.get(logicalId)==="SENT"){
-      message.state="SENT";
-      await this.vault.put("message:"+logicalId,message);
-    }
-    this.updateMessageStatus(logicalId,this.outgoingStateCache.get(logicalId)||"SENT",peer);
+    const finalState=await this.withReceiptLock(logicalId,async()=>{
+      via=this.transmitEnvelope(envelope,peer);
+      const latest=await this.vault.get("message:"+logicalId)||message;
+      const rank={PENDING_SEND:0,SENT:1,RECEIVED:2,UNDERSTOOD:3};
+      if((rank[latest.state]??0)<rank.SENT)latest.state="SENT";
+      await this.vault.put("message:"+logicalId,latest);
+      this.outgoingStateCache.set(logicalId,latest.state);
+      return latest.state;
+    });
+    this.updateMessageStatus(logicalId,finalState,peer);
     if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
     $("sucpText").value="";
   }
