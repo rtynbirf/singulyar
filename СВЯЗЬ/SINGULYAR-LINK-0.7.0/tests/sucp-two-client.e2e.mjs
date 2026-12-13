@@ -129,14 +129,31 @@ try {
       trace("receipt:signed-and-durable", { messageId, state, key, exists: !!(await client.vault.get(key)) });
       return key;
     };
+    const flushPendingOutbox = client.flushPendingOutbox.bind(client);
+    client.flushPendingOutbox = async peer => {
+      trace("outbox:flush-start", { peerDevice: peer?.device });
+      try {
+        const result = await flushPendingOutbox(peer);
+        trace("outbox:flush-finished", { peerDevice: peer?.device, result });
+        return result;
+      } catch (error) {
+        trace("outbox:flush-error", { peerDevice: peer?.device, name: error?.name, message: error?.message, stack: error?.stack });
+        throw error;
+      }
+    };
     const flushPendingReceipts = client.flushPendingReceipts.bind(client);
     client.flushPendingReceipts = async peer => {
       const before = await client.vault.getAll("pending-receipt:" + peer.device + ":");
       trace("receipt:flush-start", { peerDevice: peer.device, pending: before.map(x => ({ state: x.state, messageId: x.messageId })) });
-      const result = await flushPendingReceipts(peer);
-      const outbox = await client.vault.getAll("outbox:");
-      trace("receipt:flush-finished", { peerDevice: peer.device, result, outbox: outbox.filter(x => x.peerDevice === peer.device).map(x => ({ kind: x.kind, outboxId: x.outboxId, lastSentSessionId: x.lastSentSessionId, logicalState: x.logical?.receipt?.payload?.state })) });
-      return result;
+      try {
+        const result = await flushPendingReceipts(peer);
+        const outbox = await client.vault.getAll("outbox:");
+        trace("receipt:flush-finished", { peerDevice: peer.device, result, outbox: outbox.filter(x => x.peerDevice === peer.device).map(x => ({ kind: x.kind, outboxId: x.outboxId, lastSentSessionId: x.lastSentSessionId, logicalState: x.logical?.receipt?.payload?.state })) });
+        return result;
+      } catch (error) {
+        trace("receipt:flush-error", { peerDevice: peer.device, name: error?.name, message: error?.message, stack: error?.stack });
+        throw error;
+      }
     };
     const put = client.vault.put.bind(client.vault);
     client.vault.put = async (key, value) => {
@@ -147,6 +164,13 @@ try {
       const result = await put(key, value);
       if (witnessWrite) trace("witness:write-committed", { key, exists: !!(await client.vault.get(key)) });
       if (understoodMessageWrite) trace("message:understood-write-committed", { key, storedState: (await client.vault.get(key))?.state });
+      return result;
+    };
+    const del = client.vault.delete.bind(client.vault);
+    client.vault.delete = async key => {
+      if (key.startsWith("outbox:") || key.startsWith("pending-receipt:")) trace("vault:delete-start", { key });
+      const result = await del(key);
+      if (key.startsWith("outbox:") || key.startsWith("pending-receipt:")) trace("vault:delete-committed", { key });
       return result;
     };
   });
