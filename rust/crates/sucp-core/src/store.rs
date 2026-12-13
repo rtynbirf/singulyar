@@ -816,6 +816,8 @@ mod tests {
         assert!(recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
         assert!(!recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
         assert_eq!(recovered.pending_transport_acks().unwrap().len(),1);
+        assert!(!recovered.confirm_transport_ack("tx_evt_1","evt_wrong").unwrap());
+        assert_eq!(recovered.pending_transport_acks().unwrap().len(),1);
         assert!(recovered.confirm_transport_ack("tx_evt_1","evt_logical_1").unwrap());
         assert!(!recovered.confirm_transport_ack("tx_evt_1","evt_logical_1").unwrap());
         assert!(recovered.pending_transport_acks().unwrap().is_empty());
