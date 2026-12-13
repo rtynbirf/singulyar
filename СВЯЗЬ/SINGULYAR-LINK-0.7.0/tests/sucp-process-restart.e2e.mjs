@@ -1,0 +1,127 @@
+// Full browser-process restart test for durable SUCP identity, peer pins and logical outbox.
+import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp } from "../server/index.mjs";
+const require=createRequire(import.meta.url);
+const pw=require(process.env.PLAYWRIGHT_PATH||"playwright");
+const engine=process.env.SG_ENGINE||"chromium";
+const type=pw[engine];
+if(!type?.launchPersistentContext)throw new Error("Persistent browser contexts unavailable for "+engine);
+const app=createApp({bridgesConfig:[],env:{STUN_URL:"stun:127.0.0.1:9"}});
+const profiles=mkdtempSync(join(tmpdir(),"sucp-process-restart-"));
+const aliceDir=join(profiles,"alice"),bobDir=join(profiles,"bob");
+let aliceContext,bobContext,port;
+const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
+const wait=(page,predicate,message,timeout=30000,arg=null)=>page.waitForFunction(predicate,arg,{timeout}).then(()=>console.log("PASS: "+message));
+async function openProfile(dir,label,url,name){
+  const context=await type.launchPersistentContext(dir,{headless:true});
+  const page=context.pages()[0]||await context.newPage();
+  await page.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
+  page.on("pageerror",error=>console.error("PAGE ERROR",label,error.message));
+  await page.goto(url);
+  await page.fill("#name",name);
+  await page.click("#btnJoin");
+  await page.waitForSelector("#view-room:not(.hidden)");
+  await wait(page,()=>!!window.__singulyarSUCP?.fingerprint&&!!window.__singulyarSUCP?.linkId,label+" SUCP identity and LINK route initialized");
+  return {context,page};
+}
+try{
+  port=await app.listen(0,"127.0.0.1");
+  const base="http://127.0.0.1:"+port;
+  aliceContext=await type.launchPersistentContext(aliceDir,{headless:true});
+  let alice=aliceContext.pages()[0]||await aliceContext.newPage();
+  await alice.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
+  await alice.goto(base);
+  await alice.fill("#title","SUCP process restart");
+  await alice.click("#btnCreate");
+  await alice.fill("#name","Restart Alice");
+  await alice.click("#btnJoin");
+  await alice.waitForSelector("#view-room:not(.hidden)");
+  await wait(alice,()=>!!window.__singulyarSUCP?.fingerprint&&!!window.__singulyarSUCP?.linkId,"Alice initial identity initialized");
+  const invite=await alice.evaluate(()=>location.href);
+  bobContext=await type.launchPersistentContext(bobDir,{headless:true});
+  let bob=bobContext.pages()[0]||await bobContext.newPage();
+  await bob.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
+  await bob.goto(invite);
+  await bob.fill("#name","Restart Bob");
+  await bob.click("#btnJoin");
+  await bob.waitForSelector("#view-room:not(.hidden)");
+  await wait(bob,()=>!!window.__singulyarSUCP?.fingerprint&&!!window.__singulyarSUCP?.linkId,"Bob initial identity initialized");
+  const initial=await Promise.all([alice,bob].map(page=>page.evaluate(()=>({
+    device:window.__singulyarSUCP.device,fingerprint:window.__singulyarSUCP.fingerprint
+  }))));
+  await wait(alice,()=>window.__singulyarSUCP.peers.size===1,"Alice discovers Bob");
+  await wait(bob,()=>window.__singulyarSUCP.peers.size===1,"Bob discovers Alice");
+  await alice.fill("#sucpCompare",initial[1].fingerprint);await alice.click("#sucpVerify");
+  await bob.fill("#sucpCompare",initial[0].fingerprint);await bob.click("#sucpVerify");
+  await wait(alice,()=>window.__singulyarSUCP.sessions.size===1,"initial Alice authenticated session");
+  await wait(bob,()=>window.__singulyarSUCP.sessions.size===1,"initial Bob authenticated session");
+
+  // Stop Bob's entire browser process, not merely its network connection.
+  await bobContext.close();bobContext=null;
+  await wait(alice,()=>[...window.__singulyarSUCP.rtc.values()].every(s=>!s.channel||s.channel.readyState!=="open"),
+    "Bob process termination observed by Alice",10000).catch(()=>{});
+  const queuedText="SUCP-PROCESS-RESTART-"+crypto.randomUUID();
+  await alice.fill("#sucpText",queuedText);
+  await alice.locator("#sucpForm button[type=submit]").click();
+  await wait(alice,async value=>(await window.__singulyarSUCP.vault.getAll("outbox:"))
+    .some(item=>item.kind==="message"&&item.logical?.text===value),
+    "sender durably commits the queued logical message",15000,queuedText);
+  const queued=await alice.evaluate(async value=>{
+    const records=await window.__singulyarSUCP.vault.getAll("outbox:");
+    return records.find(item=>item.kind==="message"&&item.logical?.text===value);
+  },queuedText);
+  check(!!queued?.logical?.logicalId&&!!queued?.envelope?.event_id,"sender committed a logical message and encrypted outbox before process termination");
+  const logicalId=queued.logical.logicalId,oldTransportId=queued.envelope.event_id;
+  const conversationId=await alice.evaluate(()=>window.__singulyarSUCP.conversationId);
+  let beforeStop=[];
+  const relayDeadline=Date.now()+10000;
+  while(Date.now()<relayDeadline){
+    beforeStop=app.sucp.sync(conversationId,0,100);
+    if(beforeStop.some(item=>item.envelope?.event_id===oldTransportId))break;
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  check(beforeStop.some(item=>item.envelope?.event_id===oldTransportId),"Relay durably stored the pre-restart ciphertext");
+  await aliceContext.close();aliceContext=null;
+
+  // Relaunch two distinct browser processes with the exact same persistent profiles.
+  ({context:aliceContext,page:alice}=await openProfile(aliceDir,"Alice restarted",invite,"Restart Alice"));
+  ({context:bobContext,page:bob}=await openProfile(bobDir,"Bob restarted",invite,"Restart Bob"));
+  const restored=await Promise.all([alice,bob].map(page=>page.evaluate(()=>({
+    device:window.__singulyarSUCP.device,fingerprint:window.__singulyarSUCP.fingerprint
+  }))));
+  check(restored[0].device===initial[0].device&&restored[0].fingerprint===initial[0].fingerprint,
+    "Alice identity survives full browser-process restart");
+  check(restored[1].device===initial[1].device&&restored[1].fingerprint===initial[1].fingerprint,
+    "Bob identity survives full browser-process restart");
+  await wait(alice,()=>[...window.__singulyarSUCP.peers.values()].some(p=>p.verified),"Alice restores Bob's independently pinned identity");
+  await wait(bob,()=>[...window.__singulyarSUCP.peers.values()].some(p=>p.verified),"Bob restores Alice's independently pinned identity");
+  await wait(alice,()=>window.__singulyarSUCP.sessions.size===1,"Alice completes a fresh authenticated session after process restart",45000);
+  await wait(bob,()=>window.__singulyarSUCP.sessions.size===1,"Bob completes a fresh authenticated session after process restart",45000);
+
+  await wait(bob,async id=>!!(await window.__singulyarSUCP.vault.get("message:"+id)), "Bob durably receives the queued logical message",30000,logicalId);
+  await wait(alice,async id=>(await window.__singulyarSUCP.vault.get("message:"+id))?.state==="RECEIVED",
+    "Alice receives the signed RECEIVED receipt for the restored logical message",30000,logicalId);
+  const relayed=app.sucp.sync(await alice.evaluate(()=>window.__singulyarSUCP.conversationId),0,100).map(item=>item.envelope);
+  const recovered=relayed.find(item=>item.logical_message_id===logicalId&&item.event_id!==oldTransportId);
+  check(!!recovered,"outbox recovery re-encrypts under the new session with a fresh transport event_id and stable logical_message_id");
+  const bobMessage=await bob.evaluate(id=>window.__singulyarSUCP.vault.get("message:"+id),logicalId);
+  check(bobMessage?.text===queuedText,"recipient stores the original message exactly once after process restart");
+  await wait(alice,async id=>{
+    const records=await window.__singulyarSUCP.vault.getAll("outbox:");
+    return records.filter(item=>item.kind==="message"&&item.logical?.logicalId===id).length===0;
+  },"verified RECEIVED durably retires the recovered logical message from sender outbox",15000,logicalId);
+  const remaining=await alice.evaluate(async id=>{
+    const records=await window.__singulyarSUCP.vault.getAll("outbox:");
+    return records.filter(item=>item.kind==="message"&&item.logical?.logicalId===id).length;
+  },logicalId);
+  check(remaining===0,"sender outbox remains empty after durable receipt processing");
+  console.log("SUCP FULL PROCESS RESTART E2E: PASS");
+}finally{
+  if(bobContext)await bobContext.close().catch(()=>{});
+  if(aliceContext)await aliceContext.close().catch(()=>{});
+  if(port!==undefined)await app.close();
+  rmSync(profiles,{recursive:true,force:true});
+}

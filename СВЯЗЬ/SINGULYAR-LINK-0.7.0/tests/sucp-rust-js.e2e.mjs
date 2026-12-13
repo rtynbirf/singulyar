@@ -51,6 +51,13 @@ const waitRust=(type,timeout=20000)=>new Promise((resolve,reject)=>{
   const poll=()=>{const item=rustEvents.find(x=>x.type===type);if(item){clearTimeout(timer);resolve(item);}else if(rust?.exitCode!==null&&rust?.exitCode!==undefined){clearTimeout(timer);reject(new Error("Rust peer exited before "+type));}else setTimeout(poll,30);};
   poll();
 });
+const waitRustMatch=(predicate,label,timeout=20000)=>new Promise((resolve,reject)=>{
+  const found=rustEvents.find(predicate);
+  if(found)return resolve(found);
+  const timer=setTimeout(()=>reject(new Error("Timed out waiting for Rust event "+label+"; got "+JSON.stringify(rustEvents))),timeout);
+  const poll=()=>{const item=rustEvents.find(predicate);if(item){clearTimeout(timer);resolve(item);}else if(rust?.exitCode!==null&&rust?.exitCode!==undefined){clearTimeout(timer);reject(new Error("Rust peer exited before "+label));}else setTimeout(poll,30);};
+  poll();
+});
 try{
   port=await app.listen(0,"127.0.0.1");
   const base=`http://127.0.0.1:${port}`;
@@ -285,8 +292,14 @@ try{
         };
       });
       await js.evaluate(()=>window.__singulyarSUCP.sendText("Browser P2P reply").then(()=>true));
-      const inboundP2p=await waitRust("received_p2p");
       const droppedRelay=await js.evaluate(()=>window.__singulyarSUCP.__e2eDroppedRelayEventId);
+      // The receiver may first observe a control/receipt frame on the same
+      // DataChannel. Match the exact message event rather than the first
+      // generic received_p2p notification.
+      const inboundP2p=await waitRustMatch(
+        event=>event.type==="received_p2p"&&event.event_id===droppedRelay,
+        "browser reply event over DataChannel"
+      );
       check(inboundP2p.event_id===droppedRelay&&inboundP2p.event_id!==queued.event_id,
         "browser -> Rust encrypted SUCP record arrived over DataChannel while its Relay publish was deliberately withheld");
       const browserOutbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("outbox:"+id),inboundP2p.event_id);

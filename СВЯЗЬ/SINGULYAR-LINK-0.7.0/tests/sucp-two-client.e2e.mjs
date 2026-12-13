@@ -106,15 +106,72 @@ try {
     const client = window.__singulyarSUCP;
     client.__e2eSent = [];
     client.__e2eReceived = [];
+    client.__receiptTrace = [];
+    const trace = (stage, detail = {}) => client.__receiptTrace.push({ at: performance.now(), stage, ...detail });
     const transmit = client.transmitEnvelope.bind(client);
     client.transmitEnvelope = (envelope, peer) => {
       client.__e2eSent.push(envelope.event_id);
+      trace("transport:transmit-call", { eventType: envelope.event_type, eventId: envelope.event_id, sessionId: envelope.session_id });
       return transmit(envelope, peer);
     };
     const receive = client.receive.bind(client);
     client.receive = async (envelope, cursor) => {
       if (envelope?.event_type === "message") client.__e2eReceived.push(envelope.event_id);
-      return receive(envelope, cursor);
+      if (envelope?.event_type === "receipt") trace("receive:receipt-start", { eventId: envelope.event_id, cursor });
+      const result = await receive(envelope, cursor);
+      if (envelope?.event_type === "receipt") trace("receive:receipt-result", { eventId: envelope.event_id, result });
+      return result;
+    };
+    const queueReceipt = client.queueReceipt.bind(client);
+    client.queueReceipt = async (peer, messageId, state) => {
+      trace("receipt:sign-start", { messageId, state, peerDevice: peer?.device });
+      const key = await queueReceipt(peer, messageId, state);
+      trace("receipt:signed-and-durable", { messageId, state, key, exists: !!(await client.vault.get(key)) });
+      return key;
+    };
+    const flushPendingOutbox = client.flushPendingOutbox.bind(client);
+    client.flushPendingOutbox = async peer => {
+      trace("outbox:flush-start", { peerDevice: peer?.device });
+      try {
+        const result = await flushPendingOutbox(peer);
+        trace("outbox:flush-finished", { peerDevice: peer?.device, result });
+        return result;
+      } catch (error) {
+        trace("outbox:flush-error", { peerDevice: peer?.device, name: error?.name, message: error?.message, stack: error?.stack });
+        throw error;
+      }
+    };
+    const flushPendingReceipts = client.flushPendingReceipts.bind(client);
+    client.flushPendingReceipts = async peer => {
+      const before = await client.vault.getAll("pending-receipt:" + peer.device + ":");
+      trace("receipt:flush-start", { peerDevice: peer.device, pending: before.map(x => ({ state: x.state, messageId: x.messageId })) });
+      try {
+        const result = await flushPendingReceipts(peer);
+        const outbox = await client.vault.getAll("outbox:");
+        trace("receipt:flush-finished", { peerDevice: peer.device, result, outbox: outbox.filter(x => x.peerDevice === peer.device).map(x => ({ kind: x.kind, outboxId: x.outboxId, lastSentSessionId: x.lastSentSessionId, logicalState: x.logical?.receipt?.payload?.state })) });
+        return result;
+      } catch (error) {
+        trace("receipt:flush-error", { peerDevice: peer.device, name: error?.name, message: error?.message, stack: error?.stack });
+        throw error;
+      }
+    };
+    const put = client.vault.put.bind(client.vault);
+    client.vault.put = async (key, value) => {
+      const witnessWrite = key.startsWith("sng-pending-understanding:");
+      const understoodMessageWrite = key.startsWith("message:") && value?.state === "UNDERSTOOD";
+      if (witnessWrite) trace("witness:write-start", { key, messageId: value?.payload?.messageId, state: value?.payload?.state });
+      if (understoodMessageWrite) trace("message:understood-write-start", { key, messageId: value?.id });
+      const result = await put(key, value);
+      if (witnessWrite) trace("witness:write-committed", { key, exists: !!(await client.vault.get(key)) });
+      if (understoodMessageWrite) trace("message:understood-write-committed", { key, storedState: (await client.vault.get(key))?.state });
+      return result;
+    };
+    const del = client.vault.delete.bind(client.vault);
+    client.vault.delete = async key => {
+      if (key.startsWith("outbox:") || key.startsWith("pending-receipt:")) trace("vault:delete-start", { key });
+      const result = await del(key);
+      if (key.startsWith("outbox:") || key.startsWith("pending-receipt:")) trace("vault:delete-committed", { key });
+      return result;
     };
   });
 
@@ -262,12 +319,120 @@ try {
   const payload = "SUCP-E2E-" + crypto.randomUUID();
   await alice.fill("#sucpText", payload);
   await alice.locator("#sucpForm button[type=submit]").click();
+  const relayAccepted = await alice.waitForFunction(async () => {
+    const id = window.__singulyarSUCP.__e2eSent.at(-1);
+    if (!id) return false;
+    const item = (await window.__singulyarSUCP.vault.getAll("outbox:"))
+      .find(record => record.envelope?.event_id === id);
+    return item?.relayAcceptedSessionId === window.__singulyarSUCP.sessions.values().next().value?.sessionId
+      && Number.isSafeInteger(item?.relayCursor) && item.relayCursor > 0;
+  }, null, { timeout: 12000 });
+  check(!!relayAccepted, "sender durably records matching Relay ACK and cursor before peer receipt");
   await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
   console.log("PASS: Bob decrypts Alice's SUCP message");
   const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
   await bob.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), firstEventId, { timeout: 10000 });
   check(firstEventId, "sender recorded a stable event_id");
   console.log("PASS: receiver recorded the identical event_id");
+
+  let receivedSnapshot;
+  try {
+    await alice.waitForFunction(async id => {
+      const message = await window.__singulyarSUCP.vault.get("message:" + id);
+      const stable = message?.state === "RECEIVED";
+      window.__sucpReceivedStablePolls = stable ? (window.__sucpReceivedStablePolls || 0) + 1 : 0;
+      return window.__sucpReceivedStablePolls >= 2;
+    }, firstEventId, { timeout: 15000 });
+    // Read the committed state in a fresh page evaluation. WebKit's
+    // JSHandle serialization of IndexedDB-returned records is not the
+    // assertion target; the durable vault value is.
+    receivedSnapshot = await alice.evaluate(
+      async id => (await window.__singulyarSUCP.vault.get("message:" + id))?.state,
+      firstEventId
+    );
+  } catch (error) {
+    const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
+      peer:index?"Bob":"Alice",
+      status:await page.locator("#sucpStatus").textContent().catch(()=>null),
+      message:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
+      pendingReceipts:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
+      sessions:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()])
+    })));
+    console.error("RECEIVED RECEIPT DIAGNOSTICS",JSON.stringify(diagnostics));
+    throw error;
+  }
+  if (receivedSnapshot !== "RECEIVED") {
+    const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
+      peer:index?"Bob":"Alice",
+      status:await page.locator("#sucpStatus").textContent().catch(()=>null),
+      message:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
+      pending:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
+      outbox:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("outbox:")),
+      transport:await page.evaluate(()=>window.__singulyarSUCP.transport),
+      sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()])
+    })));
+    console.error("RECEIVED SNAPSHOT RACE DIAGNOSTICS",JSON.stringify({receivedSnapshot,diagnostics}));
+  }
+  check(receivedSnapshot === "RECEIVED",
+    "Alice accepts Bob's pinned-key-signed RECEIVED receipt only after Bob's durable inbox commit");
+
+  const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
+  await understoodButton.waitFor({ state: "visible", timeout: 10000 });
+  await understoodButton.click();
+  await bob.waitForFunction(async id =>
+    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
+    firstEventId, { timeout: 10000 });
+  try {
+    await alice.waitForFunction(async id =>
+      (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
+      firstEventId, { timeout: 15000 });
+  } catch (error) {
+    const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
+      peer:index?"Bob":"Alice",
+      status:await page.locator("#sucpStatus").textContent().catch(()=>null),
+      message:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
+      pending:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
+      outbox:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("outbox:")),
+      witness:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("sng-pending-understanding:"+id),firstEventId),
+      transport:await page.evaluate(()=>window.__singulyarSUCP.transport),
+      sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()])
+    })));
+    console.error("UNDERSTOOD RECEIPT PATH DIAGNOSTICS",JSON.stringify(diagnostics));
+    throw error;
+  }
+  const receiptTrace = await Promise.all([alice,bob].map(async (page,index)=>({
+    peer:index?"Bob":"Alice",
+    trace:await page.evaluate(()=>window.__singulyarSUCP.__receiptTrace)
+  })));
+  console.log("HUMAN RECEIPT STAGE TRACE", JSON.stringify(receiptTrace));
+  const witness = await alice.evaluate(async id => ({
+    message: await window.__singulyarSUCP.vault.get("message:" + id),
+    delivered: await window.__singulyarSUCP.vault.get("sng-receipt-event:" + id + ":RECEIVED"),
+    pendingUnderstood: await window.__singulyarSUCP.vault.get("sng-pending-understanding:" + id),
+    pendingKeys: await window.__singulyarSUCP.vault.getAll("sng-pending-understanding:")
+  }), firstEventId);
+  console.log("RECEIPT WITNESS DIAGNOSTICS", JSON.stringify(witness));
+  check(witness.delivered?.type === "delivered" && witness.delivered?.evidence?.kind === "device-receipt",
+    "RECEIVED becomes the existing EHC delivered witness event");
+  check(witness.pendingUnderstood?.payload?.state === "UNDERSTOOD" ||
+    witness.pendingKeys?.some(item => item.payload?.messageId === firstEventId && item.payload?.state === "UNDERSTOOD"),
+    "UNDERSTOOD proof is preserved without fabricating a separate perceived event");
+
+  const receiptCountBefore = await alice.evaluate(async () =>
+    (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length);
+  await bob.evaluate(async id => {
+    const peer = [...window.__singulyarSUCP.peers.values()].find(p => p.verified);
+    await window.__singulyarSUCP.queueReceipt(peer,id,"RECEIVED");
+    await window.__singulyarSUCP.flushPendingReceipts(peer);
+  }, firstEventId);
+  await alice.waitForFunction(async before =>
+    (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length > before,
+    receiptCountBefore, { timeout: 10000 });
+  const afterStaleReceipt = await alice.evaluate(async id =>
+    (await window.__singulyarSUCP.vault.get("message:"+id))?.state, firstEventId);
+  check(afterStaleReceipt === "UNDERSTOOD",
+    "late duplicate RECEIVED cannot roll back the newer UNDERSTOOD state");
+  console.log("PASS: explicit recipient action produces a signed UNDERSTOOD receipt; SENT, RECEIVED and UNDERSTOOD remain separate");
 
   // Fault injection: close the real DataChannel, then send through the same production path.
   const hadOpenChannel = await alice.evaluate(() => {
@@ -281,6 +446,19 @@ try {
   } else {
     check(await alice.evaluate(() => window.__singulyarSUCP.transport === "relay"),
       "Relay remains the active transport when browser ICE cannot establish P2P");
+  }
+  // Keep the receiver's signed RECEIVED receipt pending until the replay
+  // assertion. Otherwise a correctly accepted ACK retires the sender's
+  // message outbox before this test inspects an "unacknowledged" item.
+  if (hadOpenChannel && requireP2P) {
+    await bob.evaluate(() => {
+      const client=window.__singulyarSUCP;
+      client.__e2eOriginalFlushPendingReceipts=client.flushPendingReceipts.bind(client);
+      client.__e2eHoldReceiptFlush=true;
+      client.flushPendingReceipts=async peer => client.__e2eHoldReceiptFlush
+        ? 0
+        : client.__e2eOriginalFlushPendingReceipts(peer);
+    });
   }
   const fallbackPayload = "SUCP-RELAY-FALLBACK-" + crypto.randomUUID();
   await alice.fill("#sucpText", fallbackPayload);
@@ -324,17 +502,28 @@ try {
     check(replayCount===1 && replayInbox?.envelope?.event_id===fallbackEventId,
       "same event_id replayed after P2P recovery is durably deduplicated before ACK");
     console.log("PASS: P2P recovered and replay ledger prevented a second application");
+    await bob.evaluate(async () => {
+      const client=window.__singulyarSUCP;
+      client.__e2eHoldReceiptFlush=false;
+      client.flushPendingReceipts=client.__e2eOriginalFlushPendingReceipts;
+      const peer=[...client.peers.values()].find(p=>p.verified);
+      await client.flushPendingReceipts(peer);
+    });
   }
 
   // Simulate recipient network loss: sender queues ciphertext at Relay while Bob is offline.
+  // Observe the actual close event after the production onclose handler has
+  // been registered. readyState=CLOSED alone can precede onclose dispatch.
+  await bob.evaluate(() => {
+    window.__sucpCloseObserved = false;
+    window.__singulyarSUCP.ws.addEventListener("close", () => {
+      window.__sucpCloseObserved = true;
+    }, { once: true });
+  });
   await bob.context().setOffline(true);
-  // Browsers may keep an established WebSocket half-open after offline emulation.
-  // Close the live socket after disabling the network so the client exercises its real reconnect path.
+  // Force close if offline emulation leaves the socket half-open.
   await bob.evaluate(() => window.__singulyarSUCP.ws?.close(4001, "e2e-network-outage"));
-  await bob.waitForFunction(() => window.__singulyarSUCP.ws?.readyState === WebSocket.CLOSED, null, { timeout: 5000 });
-  // Wait for the close event handler itself (not just readyState=CLOSED) to
-  // schedule the reconnect timer before network emulation is lifted.
-  await bob.waitForFunction(() => document.querySelector("#sucpStatus")?.textContent.includes("SUCP отключён; повторное подключение"), null, { timeout: 5000 });
+  await bob.waitForFunction(() => window.__sucpCloseObserved === true, null, { timeout: 10000 });
   const queuedPayload = "SUCP-AFTER-OUTAGE-" + crypto.randomUUID();
   await alice.fill("#sucpText", queuedPayload);
   await alice.locator("#sucpForm button[type=submit]").click();
