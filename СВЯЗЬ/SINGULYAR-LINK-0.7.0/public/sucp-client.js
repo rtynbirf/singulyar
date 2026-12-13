@@ -843,7 +843,7 @@ class SUCPClient {
     const transportEventId=await this.transportEventId(envelope);
     const key="transport-ack:"+transportEventId;
     await this.vault.put(key,{eventId:envelope.event_id,transportEventId,
-      originalSessionId:envelope.session_id,sessionId});
+      originalSessionId:envelope.session_id,sessionId,peerDevice:envelope.sender_device});
     if(dc.readyState==="open")dc.send(JSON.stringify({kind:"ack",session_id:sessionId,
       event_id:envelope.event_id,transport_event_id:transportEventId}));
   }
@@ -852,6 +852,7 @@ class SUCPClient {
     const session=this.sessions.get(state.peer.device);
     if(!session?.sessionId)return;
     for(const pending of await this.vault.getAll("transport-ack:")){
+      if(pending.peerDevice!==state.peer.device)continue;
       if(dc.readyState!=="open")return;
       dc.send(JSON.stringify({kind:"ack",session_id:session.sessionId,
         event_id:pending.eventId,transport_event_id:pending.transportEventId}));
@@ -895,6 +896,9 @@ class SUCPClient {
             this.sendP2PAck(dc,packet.envelope);
           }
         }else if(packet.kind==="ack"){
+          const activeSession=this.sessions.get(state.peer.device);
+          if(!activeSession?.sessionId||activeSession.sessionId!==packet.session_id)
+            throw new Error("ACK belongs to a different active SUCP session");
           const pending=await this.vault.get("outbox:"+packet.event_id);
           if(pending){
             const expected=await this.transportEventId(pending.envelope);
@@ -909,6 +913,9 @@ class SUCPClient {
             this.status("Собеседник подтвердил сохранение сообщения · "+packet.event_id);
           }
         }else if(packet.kind==="ack-confirm"){
+          const activeSession=this.sessions.get(state.peer.device);
+          if(!activeSession?.sessionId||activeSession.sessionId!==packet.session_id)
+            throw new Error("ACK confirmation belongs to a different active SUCP session");
           const key="transport-ack:"+packet.transport_event_id;
           const pending=await this.vault.get(key);
           if(pending?.eventId===packet.event_id)await this.vault.delete(key);
