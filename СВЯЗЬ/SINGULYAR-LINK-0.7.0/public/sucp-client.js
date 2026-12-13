@@ -158,6 +158,8 @@ class SUCPClient {
     ws.onopen=()=>ws.send(JSON.stringify({type:"join",room:this.room,name:this.name+" · SUCP",needs:{}}));
     ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch{return}this.onMessage(m).catch(e=>this.status("Обработка: "+e.message));};
     ws.onclose=()=>{
+      for(const [eventId,p] of this.pending){clearTimeout(p.timer);p.reject(new Error("Relay connection closed before ACK for "+eventId));}
+      this.pending.clear();
       this.status("SUCP отключён; повторное подключение…");
       const retry=()=>{
         if(this.ws!==ws)return;
@@ -185,8 +187,18 @@ class SUCPClient {
       return;
     }
     if(m.type==="sucp:sync-result"){for(const item of m.events||[])await this.receive(item.envelope,item.cursor);this.status("SUCP готов · "+this.peers.size+" ключ(ей) обнаружено");return;}
-    if(m.type==="sucp:accepted"){const p=this.pending.get(m.event_id);if(p){this.pending.delete(m.event_id);this.status("Зашифрованное событие принято релеем · курсор "+m.cursor);}}
-    if(m.type==="sucp:error"||m.type==="error")this.status("SUCP: "+(m.error||m.message));
+    if(m.type==="sucp:accepted"){
+      const p=this.pending.get(m.event_id);
+      if(p){this.pending.delete(m.event_id);clearTimeout(p.timer);p.resolve({eventId:m.event_id,cursor:m.cursor,duplicate:!!m.duplicate});}
+      this.status("Зашифрованное событие долговременно принято релеем · курсор "+m.cursor);
+      return;
+    }
+    if(m.type==="sucp:error"||m.type==="error"){
+      const pendingId=m.event_id;
+      const p=pendingId?this.pending.get(pendingId):null;
+      if(p){this.pending.delete(pendingId);clearTimeout(p.timer);p.reject(new Error(m.error||m.message||"Relay rejected publish"));}
+      this.status("SUCP: "+(m.error||m.message));
+    }
   }
   baseMeta(type,scope="group"){
     return {conversation_id:this.conversationId,event_id:"evt_"+randomId(20),sender_account:this.account,sender_device:this.device,
@@ -438,16 +450,25 @@ class SUCPClient {
         item.envelope=envelope;
         item.outboxId=envelope.event_id;
         item.reencryptedAt=Date.now();
+        item.relayAcceptedSessionId=null;
+        item.relayAcceptedAt=null;
+        item.relayCursor=null;
         // Commit the replacement envelope before retiring the previous key.
         // A crash between these writes may leave two copies of one logical item;
         // it must never leave the durable outbox empty.
         await this.vault.put("outbox:"+envelope.event_id,item);
         if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete("outbox:"+previousEventId);
       }
-      if(item.lastSentSessionId===session.sessionId)continue;
-      this.transmitEnvelope(envelope,peer);
-      item.lastSentSessionId=session.sessionId;
+      if(item.relayAcceptedSessionId===session.sessionId)continue;
+      const accepted=await this.transmitEnvelope(envelope,peer);
+      item.relayAcceptedSessionId=session.sessionId;
+      item.relayAcceptedAt=Date.now();
+      item.relayCursor=accepted.cursor;
       await this.vault.put("outbox:"+envelope.event_id,item);
+      // The relay ACK is sent only after the mailbox store's durable publish
+      // succeeds. Keep message records until peer RECEIVED; a receipt record
+      // can retire once its signed envelope is durably accepted by the relay.
+      if(item.kind==="receipt")await this.vault.delete("outbox:"+envelope.event_id);
       sent++;
     }
     if(sent)this.status("Исходящая очередь восстановлена · передано записей: "+sent);
@@ -832,16 +853,27 @@ class SUCPClient {
       for(const candidate of state.iceQueue.splice(0)){try{await state.pc.addIceCandidate(candidate);}catch(error){this.status("ICE candidate rejected: "+error.message);}}
     }
   }
-  transmitEnvelope(envelope,peer){
-    // Commit the event to the existing Relay path first. A successful return
-    // means the WebSocket accepted the publish frame for transmission.
-    this.send({type:"sucp:publish",envelope});
+  async transmitEnvelope(envelope,peer){
+    // Register before send: a fast Relay ACK may arrive in the next task.
+    const accepted=await new Promise((resolve,reject)=>{
+      const eventId=envelope.event_id;
+      if(this.pending.has(eventId)){reject(new Error("Relay publish already pending for "+eventId));return;}
+      const timer=setTimeout(()=>{
+        this.pending.delete(eventId);
+        reject(new Error("Relay ACK timeout for "+eventId));
+      },10000);
+      this.pending.set(eventId,{resolve,reject,timer});
+      try{this.send({type:"sucp:publish",envelope});}
+      catch(error){clearTimeout(timer);this.pending.delete(eventId);reject(error);}
+    });
+    // Relay ACK is the durable mailbox acceptance boundary. P2P is an
+    // opportunistic duplicate path and cannot replace or downgrade that ACK.
     const state=this.rtc.get(peer.device);let p2p=false;
     if(state?.channel?.readyState==="open"){
       try{state.channel.send(JSON.stringify({kind:"envelope",envelope}));p2p=true;}
       catch{state.channel=null;}
     }
-    return p2p?"p2p+relay":"relay";
+    return {...accepted,via:p2p?"p2p+relay":"relay"};
   }
   renderPeers(){
     const el=$("sucpPeers");if(!el)return;
@@ -905,7 +937,14 @@ class SUCPClient {
     // late SENT write from this sendText continuation.
     let via;
     const finalState=await this.withReceiptLock(logicalId,async()=>{
-      via=this.transmitEnvelope(envelope,peer);
+      const accepted=await this.transmitEnvelope(envelope,peer);
+      const queued=await this.vault.get("outbox:"+envelope.event_id);
+      if(!queued)throw new Error("Исходящая запись исчезла до Relay ACK");
+      queued.relayAcceptedSessionId=session.sessionId;
+      queued.relayAcceptedAt=Date.now();
+      queued.relayCursor=accepted.cursor;
+      await this.vault.put("outbox:"+envelope.event_id,queued);
+      via=accepted.via;
       const latest=await this.vault.get("message:"+logicalId)||message;
       const rank={PENDING_SEND:0,SENT:1,RECEIVED:2,UNDERSTOOD:3};
       if((rank[latest.state]??0)<rank.SENT)latest.state="SENT";
