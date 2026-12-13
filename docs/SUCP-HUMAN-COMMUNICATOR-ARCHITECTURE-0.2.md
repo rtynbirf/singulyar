@@ -299,3 +299,143 @@ No overall "100%" status is allowed while any gate is open. Report each gate sep
 8. Run threat review and crypto-profile selection before changing session cryptography.
 
 **Product definition:** a communicator is complete only when a human action can be represented as an authenticated logical event, transported through untrusted infrastructure, durably witnessed by the recipient, explicitly acknowledged at the human layer where applicable, and recovered with the same verifiable history after faults—without conflating delivery, understanding or consent.
+
+
+## 14. Explicit product scope for the first interoperable release
+
+The first acceptance target is deliberately narrow:
+- one-to-one human-to-human communication;
+- text events and signed human receipts;
+- two independently provisioned devices, with multi-device account expansion only after device-manifest semantics are tested;
+- one configured Relay deployment, treated as untrusted;
+- manually verified contact identity (QR or safety-number comparison);
+- asynchronous store-and-forward delivery;
+- Chromium, Firefox and WebKit browser clients where the required cryptographic/storage capabilities are available.
+
+Explicitly out of scope for this gate: groups, channels, federation, public username/phone-number discovery, contact-book synchronization, presence/typing indicators, push notifications, attachments/media, voice/video calls, edits/reactions/threads, encrypted search, remote wipe, and economic/billing design. These are product extensions, not hidden assumptions. The UI and marketing MUST NOT imply support for them until their protocols and acceptance tests exist.
+
+## 15. Threat model and security claims
+
+### 15.1 Protected assets
+- plaintext message and attachment content;
+- account root and device private keys;
+- contact/device bindings and trust decisions;
+- signed receipt and causal history;
+- local database, backup and recovery material;
+- routing metadata and relationship graph.
+
+### 15.2 Adversaries and limits
+The baseline protects message authenticity and confidentiality against a passive or active network attacker and an honest-but-curious or malicious Relay, assuming endpoint devices and verified keys are not compromised. It aims to detect replay, envelope substitution, key changes and identity collisions.
+
+It does NOT claim protection against a compromised endpoint, malicious browser extension, XSS executing in the trusted origin, OS-level malware, coercion of a user, traffic analysis by an observer with sufficient metadata, or a malicious update that bypasses signature verification. These are residual risks requiring endpoint hardening, operational controls and user-visible warnings.
+
+### 15.3 Required abuse cases
+- active MITM during first contact and key change;
+- replay, reordering, truncation, duplicate and cross-conversation event injection;
+- same-ID/different-bytes collision attempts;
+- malicious Relay cursor rollback, omission and equivocation;
+- resource exhaustion through oversized envelopes, fan-out and retry storms;
+- account/device enumeration and relationship-graph inference;
+- malicious or stale backup restore and database rollback;
+- downgrade to a weaker protocol/capability profile;
+- compromised signing key and delayed revocation propagation.
+
+Every security claim must name its assumptions, evidence and residual risks. "E2EE" alone is not a threat model.
+
+## 16. Discovery and trust establishment
+
+Discovery is intentionally separated from authentication:
+1. A contact invitation carries a high-entropy, short-lived, single-use invitation token or QR payload. It MUST NOT itself be treated as proof of identity.
+2. The invitation resolves to a signed account/device manifest and supported protocol capabilities.
+3. The receiving person compares a QR fingerprint or safety number through an independent channel, or the UI clearly marks the contact as unverified.
+4. The verified fingerprint is pinned locally and recorded as a signed trust-decision event.
+5. Any manifest/key change creates a visible security event; policy may pause delivery until re-verification.
+6. Revoked devices are excluded only after validating a newer authenticated manifest/revocation state. Stale or unavailable revocation data is shown as UNKNOWN, not silently trusted.
+
+TOFU may be offered only as an explicitly labelled convenience mode. It is not equivalent to independent verification and MUST show a warning on first contact and on every subsequent key change.
+
+For the first release, no public directory or phone-number lookup is implied. QR/invitation exchange is the supported discovery mechanism.
+
+## 17. Ordering, causality and conflict handling
+
+Each sender device maintains a monotonic sequence per conversation. Events include:
+- `sender_device_id`;
+- `sender_sequence`;
+- `causal_parent_ids[]`;
+- optional `reply_to` and `supersedes`;
+- immutable canonical payload digest.
+
+The receiver deduplicates by logical event identity, validates sequence and causal references, and preserves gaps as gaps. It MUST NOT infer missing events or rewrite history to create a contiguous sequence. Concurrent events from different devices remain concurrent unless a causal edge proves an order. UI may sort by a documented display policy (e.g. local receive time) but must distinguish display order from causal order.
+
+Lamport/vector clocks are not required for the initial two-device-per-person gate. If multi-device concurrent authoring is enabled, revisit this decision with explicit convergence tests.
+
+## 18. Human-visible failure taxonomy
+
+The protocol and UI share stable machine-readable failure codes, at minimum:
+- `NETWORK_UNAVAILABLE`;
+- `RELAY_REJECTED`;
+- `DELIVERY_PENDING`;
+- `PEER_DEVICE_UNAVAILABLE`;
+- `IDENTITY_UNVERIFIED`;
+- `IDENTITY_CHANGED`;
+- `IDENTITY_REVOKED`;
+- `SIGNATURE_INVALID`;
+- `EVENT_ID_CONFLICT`;
+- `ACK_MISMATCH`;
+- `STORAGE_UNAVAILABLE`;
+- `RECOVERY_REQUIRED`;
+- `PROTOCOL_VERSION_UNSUPPORTED`;
+- `RATE_LIMITED`.
+
+Each code defines retryability, whether user action is required, whether content is safe to display, and the exact truthful status shown to the person. A retry never changes the meaning of the event. An unavailable status is not converted into "sent" or "delivered".
+
+## 19. Operational and abuse controls
+
+Before a Relay is exposed to public traffic it MUST implement:
+- authenticated publisher/device scope;
+- per-account, per-device, per-conversation and global byte/event quotas;
+- bounded envelope sizes, queue depth and retention;
+- retry backoff with jitter and server-directed retry limits;
+- abuse reporting/blocking policy and contact-request throttling;
+- structured metrics for queue age, accepted/rejected events, duplicate/conflict rates, ACK lag, storage errors and recovery backlog;
+- privacy-preserving logs that exclude plaintext, private keys, raw invitation tokens and unnecessary contact identifiers;
+- documented backup/restore and incident response procedures.
+
+SLOs must be set from measured pilot traffic; do not invent availability or latency guarantees before measurement.
+
+## 20. Backup, migration, deletion and revocation semantics
+
+Backup and migration are separate operations:
+- a backup is an authenticated, encrypted snapshot and does not authorize a new device;
+- migration provisions a new device key, adds it to the signed account manifest, and transfers only policy-authorized history;
+- restoring an old snapshot MUST detect stale manifest/version state and MUST NOT roll back revocations;
+- recovery keys are distinct from messaging keys and have their own rotation/revocation policy.
+
+Deletion is represented as a signed tombstone/control event with explicit scope: local-only, request-to-peer, or account-level removal. A tombstone does not erase copies already exported, screenshotted, backed up or retained by an offline peer. Local cryptographic erasure is only claimed when key destruction and storage behavior are verified. Evidence retention, legal holds and user deletion rights require a documented retention policy; do not promise global erasure from a distributed system.
+
+Remote wipe is not a substitute for revocation. Revocation prevents future authorization; wipe is a best-effort command that may never reach an offline or compromised device.
+
+## 21. Protocol version and capability negotiation
+
+Every session handshake MUST authenticate:
+- protocol family and version range;
+- supported cipher/signature suites;
+- required feature flags;
+- device identity/manifest version;
+- downgrade-resistant transcript of the negotiated parameters.
+
+Unknown critical fields or unsupported mandatory capabilities fail closed with `PROTOCOL_VERSION_UNSUPPORTED`. Optional capabilities may be omitted only when both sides agree. Compatibility is tested with a version matrix and golden transcript fixtures. A Relay cannot rewrite negotiated capabilities without signature/transcript failure.
+
+## 22. Product extension gates
+
+The following extensions require separate specifications and acceptance suites:
+- groups/channels: MLS-based group membership, per-member receipt semantics and moderator roles;
+- push: opaque wake-up hints, provider metadata minimization and opt-in privacy controls;
+- attachments: chunked authenticated encryption, per-object keys, resumable transfer, quotas and retention;
+- presence: explicit privacy policy and metadata minimization;
+- edits/reactions/threads: immutable follow-up events with causal links, never mutation of signed history;
+- federation: server discovery, cross-relay identity verification, abuse controls and failure semantics;
+- voice/video: WebRTC media security and independent call-state/consent model;
+- local search: encrypted local index with explicit backup and deletion behavior.
+
+None of these is a prerequisite for the narrow 1:1 text-and-receipt acceptance gate, but none may be represented as already supported.
