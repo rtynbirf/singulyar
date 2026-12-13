@@ -141,8 +141,12 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), vibrate=(self)");
     const wsConnectSources = env.NODE_ENV === "production" ? "'self' wss:" : "'self' ws: wss:";
+    // Hash-pin the three reviewed inline scripts in index.html. WebKit enforces
+    // default-src for inline scripts when script-src is absent; the explicit
+    // allowlist keeps strict CSP while allowing those exact static scripts.
+    const inlineScriptHashes = ["'sha256-g4gJcvmd5SyTPt1xejFAfddHjAZq1WrNJ/P0ihhA7+8='","'sha256-om1Ihh+A24tFhCpj1AkT3xsM/so/iUnjTsLMMKajdgA='","'sha256-YUGqsZyZiFzZ64zgw9kNn9eBCL6DWb++nbpxm/2GN3g='"];
     res.setHeader("Content-Security-Policy",
-      `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src ${wsConnectSources}; frame-ancestors 'none'`);
+      `default-src 'self'; script-src 'self' ${inlineScriptHashes.join(" ")}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src ${wsConnectSources}; frame-ancestors 'none'`);
     if (env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000");
 
     if (url.pathname === "/health") {
