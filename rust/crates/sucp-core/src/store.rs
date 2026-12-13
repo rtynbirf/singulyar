@@ -797,9 +797,9 @@ mod tests {
         let path = db_path("attempt-ack-binding");
         let mut store = setup(&path);
         let seq = store.reserve_sequence("session_restart_test", 0, Direction::AToB).unwrap();
-        let metadata = r#"{\"event_id\":\"evt_attempt_ack\",\"event_type\":\"message\"}"#;
+        let metadata = r#"{"event_id":"evt_attempt_ack","event_type":"message"}"#;
         assert!(store.enqueue_logical("evt_attempt_ack", metadata, &[3u8;12], b"protected").unwrap());
-        let payload = r#"{\"event_id\":\"evt_attempt_ack\",\"session_id\":\"session_restart_test\",\"epoch\":0,\"direction\":\"a2b\",\"sequence\":0}"#;
+        let payload = r#"{"event_id":"evt_attempt_ack","session_id":"session_restart_test","epoch":0,"direction":"a2b","sequence":0}"#;
         assert!(store.enqueue_outbox_attempt(
             "evt_attempt_ack", "attempt_exact_1", "session_restart_test", 0,
             Direction::AToB, seq, payload
