@@ -150,17 +150,6 @@ impl DurableLinkSession {
         self.ensure_registered()?;
         let session_id = record["session_id"].as_str().ok_or(DurableError::InvalidRecord)?;
         let event_id = record["event_id"].as_str().ok_or(DurableError::InvalidRecord)?;
-        // The inbox key is the stable logical event ID, not the per-session
-        // ciphertext identity. After a process restart the peer establishes a
-        // fresh session, while Relay may still replay the old-session envelope.
-        // If this exact logical event was already authenticated and durably
-        // committed before the crash, suppress it before consulting the new
-        // session state; decrypt_record would otherwise fail with State because
-        // the old session keys intentionally do not survive restart.
-        if self.store.inbox_contains(event_id)? {
-            return Ok(None);
-        }
-        let plaintext = self.session.decrypt_record(record)?;
         let epoch = record["epoch"].as_u64().filter(|n| *n <= u32::MAX as u64)
             .ok_or(DurableError::InvalidRecord)? as u32;
         let sequence = record["sequence"].as_u64().filter(|n| *n <= u32::MAX as u64)
@@ -172,6 +161,17 @@ impl DurableLinkSession {
         };
         let payload = serde_json::to_string(record).map_err(|_| DurableError::InvalidRecord)?;
         let transport_event_id = Self::transport_event_id(record)?;
+
+        // A byte-identical envelope already present in the durable inbox was
+        // authenticated on an earlier run. Restore a missing ACK journal row
+        // without requiring old session keys (which must not survive restart).
+        // A different attempt is authenticated below with the active session.
+        if self.store.restore_ack_for_exact_replay(
+            &transport_event_id,event_id,session_id,epoch,direction,sequence,&payload,
+        )? {
+            return Ok(None);
+        }
+        let plaintext = self.session.decrypt_record(record)?;
         let accepted = if let Some(key) = self.journal_key {
             let mut nonce = [0u8; 12];
             OsRng.fill_bytes(&mut nonce);
