@@ -41,6 +41,31 @@ class LocalVault {
     if (!this.db) return;
     await new Promise((resolve,reject)=>{const t=this.db.transaction("records","readwrite");t.objectStore("records").delete(key);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||new Error("IndexedDB delete aborted"));});
   }
+  // State projection is a monotonic compare-and-set in one IndexedDB
+  // transaction. A late SENT continuation can never overwrite RECEIVED or
+  // UNDERSTOOD, even when independent async paths race.
+  async advanceMessageState(messageId,nextState) {
+    if (!this.db) throw new Error("Persistent SUCP state requires IndexedDB");
+    const ranks={PENDING_SEND:0,SENT:1,RECEIVED:2,UNDERSTOOD:3};
+    if (!(nextState in ranks)) throw new Error("Unknown SUCP state "+nextState);
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
+      const key="message:"+messageId,q=store.get(key);
+      let result=null,error=null;
+      q.onsuccess=()=>{
+        const record=q.result;
+        if(!record){error=new Error("Сообщение не найдено");return;}
+        const message=record.value;
+        const currentRank=ranks[message.state]??-1;
+        if(ranks[nextState]>currentRank){message.state=nextState;store.put({key,value:message});}
+        result=message;
+      };
+      q.onerror=()=>{error=q.error;};
+      t.oncomplete=()=>error?reject(error):resolve(result);
+      t.onerror=()=>reject(t.error||error);
+      t.onabort=()=>reject(t.error||error||new Error("SUCP state transaction aborted"));
+    });
+  }
   // Inbox item, rendered message and replay identity are committed in ONE
   // IndexedDB transaction. A P2P ACK is sent only after this promise resolves.
   async acceptInbox(envelope, message) {
@@ -221,7 +246,11 @@ class SUCPClient {
     const previous=this.receiveLocks.get(eventId)||Promise.resolve();
     const current=previous.catch(()=>{}).then(async()=>{
       const logicalId=envelope.logical_message_id||eventId;
-      if(this.seenEvents.has(eventId)||await this.vault.get("inbox:"+logicalId))return true;
+      if(this.seenEvents.has(eventId))return true;
+      // A receipt's inbox marker may have committed just before a process
+      // crash interrupted its message-state/witness projection. Re-run the
+      // idempotent receipt projection on recovery instead of skipping it.
+      if(envelope.event_type!=="receipt"&&await this.vault.get("inbox:"+logicalId))return true;
       return this.receiveOnce(envelope,cursor);
     });
     this.receiveLocks.set(eventId,current);
@@ -244,7 +273,7 @@ class SUCPClient {
         await this.vault.put("cursor:"+this.conversationId,this.cursor);
         return true;
       }
-    }else if(this.seenEvents.has(envelope.event_id)||await this.vault.get("inbox:"+(envelope.logical_message_id||envelope.event_id))){
+    }else if(envelope.event_type!=="receipt"&&(this.seenEvents.has(envelope.event_id)||await this.vault.get("inbox:"+(envelope.logical_message_id||envelope.event_id)))){
       return true;
     }
     if(envelope.event_type==="key-package"){
@@ -307,17 +336,15 @@ class SUCPClient {
           if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
           // The same event can arrive from live transport and sync replay.
           // IndexedDB's atomic inbox result is the final cross-path arbiter.
-          if(accepted==="duplicate"){
-            this.seenEvents.add(envelope.event_id);
-            return true;
-          }
+          // A duplicate inbox marker is not a completed projection: a prior
+          // process may have crashed after acceptInbox() and before witness,
+          // message state, or cursor were committed. Continue idempotently.
           // A duplicate or stale receipt preserves the newest state from the
           // in-memory projection; never write an older snapshot over it.
-          original.state=incomingRank>currentRank?payload.state:current;
+          const projected=await this.vault.advanceMessageState(payload.messageId,payload.state);
           if(witnessEvent)await this.vault.put("sng-receipt-event:"+payload.messageId+":"+payload.state,witnessEvent);
           else await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
-          this.outgoingStateCache.set(payload.messageId,original.state);
-          await this.vault.put("message:"+payload.messageId,original);
+          this.outgoingStateCache.set(payload.messageId,projected.state);
           // Retire only after the signed receipt and its replay marker are
           // durable and the monotonic projection has been committed.
           if(payload.state==="RECEIVED"||payload.state==="UNDERSTOOD"){
@@ -331,7 +358,7 @@ class SUCPClient {
           this.seenEvents.add(envelope.event_id);
           this.cursor=Math.max(this.cursor,cursor||0);
           await this.vault.put("cursor:"+this.conversationId,this.cursor);
-          this.updateMessageStatus(payload.messageId,original.state,peer);
+          this.updateMessageStatus(payload.messageId,projected.state,peer);
           return accepted==="accepted"||accepted==="duplicate";
         });
       }catch(error){this.status("Квитанция отклонена: "+error.message);return false;}
@@ -493,9 +520,7 @@ class SUCPClient {
     const current=message.state||"UNKNOWN";
     const allowed=(current==="SENT"&&nextState==="RECEIVED")||(current==="RECEIVED"&&nextState==="UNDERSTOOD");
     if(!allowed&&current!==nextState)throw new Error("Недопустимый переход "+current+" → "+nextState);
-    message.state=nextState;
-    await this.vault.put("message:"+messageId,message);
-    return message;
+    return this.vault.advanceMessageState(messageId,nextState);
   }
 
   async confirmUnderstood(messageId,peer,button){
@@ -957,10 +982,7 @@ class SUCPClient {
       queued.relayCursor=accepted.cursor;
       await this.vault.put("outbox:"+envelope.event_id,queued);
       via=accepted.via;
-      const latest=await this.vault.get("message:"+logicalId)||message;
-      const rank={PENDING_SEND:0,SENT:1,RECEIVED:2,UNDERSTOOD:3};
-      if((rank[latest.state]??0)<rank.SENT)latest.state="SENT";
-      await this.vault.put("message:"+logicalId,latest);
+      const latest=await this.vault.advanceMessageState(logicalId,"SENT");
       this.outgoingStateCache.set(logicalId,latest.state);
       return latest.state;
     });
