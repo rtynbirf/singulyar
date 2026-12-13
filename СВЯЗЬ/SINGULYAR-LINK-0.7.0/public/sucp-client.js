@@ -422,15 +422,22 @@ class SUCPClient {
 
   async queueReceipt(peer,messageId,state){
     if(!peer?.verified)throw new Error("Квитанция возможна только проверенному устройству");
-    const key="pending-receipt:"+peer.device+":"+messageId+":"+state;
-    if(await this.vault.get(key))return key;
-    const payload=createReceiptPayload({
-      conversationId:this.conversationId,messageId,fromDevice:this.device,toDevice:peer.device,
-      state,at:new Date().toISOString()
+    // The IndexedDB get→sign→put sequence is not atomic. Live receive, Relay
+    // replay and explicit human confirmation can request the same receipt in
+    // parallel. Serialize by the full receipt identity so only one signed
+    // source record can be created for (peer, message, state).
+    const lockKey="receipt-source:"+peer.device+":"+messageId+":"+state;
+    return this.withReceiptLock(lockKey,async()=>{
+      const key="pending-receipt:"+peer.device+":"+messageId+":"+state;
+      if(await this.vault.get(key))return key;
+      const payload=createReceiptPayload({
+        conversationId:this.conversationId,messageId,fromDevice:this.device,toDevice:peer.device,
+        state,at:new Date().toISOString()
+      });
+      const receipt=await signReceipt(this.identity,payload);
+      await this.vault.put(key,{key,peerDevice:peer.device,messageId,state,receipt,createdAt:Date.now()});
+      return key;
     });
-    const receipt=await signReceipt(this.identity,payload);
-    await this.vault.put(key,{key,peerDevice:peer.device,messageId,state,receipt,createdAt:Date.now()});
-    return key;
   }
 
   async flushPendingReceipts(peer){
