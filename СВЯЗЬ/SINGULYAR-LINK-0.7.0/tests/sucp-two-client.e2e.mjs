@@ -330,7 +330,9 @@ try {
   try {
     await alice.waitForFunction(async id => {
       const message = await window.__singulyarSUCP.vault.get("message:" + id);
-      return message?.state === "RECEIVED";
+      const stable = message?.state === "RECEIVED";
+      window.__sucpReceivedStablePolls = stable ? (window.__sucpReceivedStablePolls || 0) + 1 : 0;
+      return window.__sucpReceivedStablePolls >= 2;
     }, firstEventId, { timeout: 15000 });
     // Read the committed state in a fresh page evaluation. WebKit's
     // JSHandle serialization of IndexedDB-returned records is not the
