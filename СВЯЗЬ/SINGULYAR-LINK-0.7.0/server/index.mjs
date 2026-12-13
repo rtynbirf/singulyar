@@ -223,19 +223,19 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
         case "sucp:publish": {
           if (now - c.sucpPublishT0 >= 10_000) { c.sucpPublishT0 = now; c.sucpPublishN = 0; }
           if (++c.sucpPublishN > 20) return send(ws, { type: "sucp:error", error: "publish rate limit" });
-          if (!room) return;
+          if (!room) return send(ws, { type: "sucp:error", event_id: m.envelope?.event_id, error: "client has not joined a relay room" });
           const conversationId = String(m.envelope?.conversation_id || "");
           const persistentBinding = sucp.getRoom(conversationId);
           const ephemeralBinding = sucpRooms.get(conversationId);
           const boundRoom = persistentBinding || ephemeralBinding;
-          if (boundRoom && boundRoom !== c.room) return send(ws, { type: "sucp:error", error: "conversation room mismatch" });
-          if (sucp.validateEnvelope(m.envelope)) return send(ws, { type: "sucp:error", error: sucp.validateEnvelope(m.envelope) });
+          if (boundRoom && boundRoom !== c.room) return send(ws, { type: "sucp:error", event_id: m.envelope?.event_id, error: "conversation room mismatch" });
+          if (sucp.validateEnvelope(m.envelope)) return send(ws, { type: "sucp:error", event_id: m.envelope?.event_id, error: sucp.validateEnvelope(m.envelope) });
           const createdBinding = !persistentBinding;
-          if (!sucp.bindRoom(conversationId, c.room)) return send(ws, { type: "sucp:error", error: "conversation room binding failed" });
+          if (!sucp.bindRoom(conversationId, c.room)) return send(ws, { type: "sucp:error", event_id: m.envelope?.event_id, error: "conversation room binding failed" });
           const result = sucp.publish(m.envelope);
           if (!result.ok) {
             if (createdBinding) sucp.unbindRoom(conversationId, c.room);
-            return send(ws, { type: "sucp:error", error: result.error });
+            return send(ws, { type: "sucp:error", event_id: m.envelope?.event_id, error: result.error });
           }
           sucpRooms.set(conversationId, c.room);
           // Relay opaque ciphertext only; never decode or append it to legacy plaintext history.
