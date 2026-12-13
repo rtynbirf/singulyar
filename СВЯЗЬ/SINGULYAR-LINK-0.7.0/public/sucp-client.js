@@ -460,6 +460,10 @@ class SUCPClient {
     const session=this.sessions.get(peer?.device);
     if(!peer?.verified||!session)return 0;
     const records=await this.vault.getAll("outbox:");
+    // Human receipts are latency-critical evidence. Never let an older
+    // message retry (which may wait for a Relay ACK timeout) head-of-line
+    // block RECEIVED/UNDERSTOOD receipts for the same peer.
+    records.sort((a,b)=>(a.kind==="receipt"?0:1)-(b.kind==="receipt"?0:1)||a.queuedAt-b.queuedAt);
     let sent=0;
     for(const item of records){
       if(item.peerDevice!==peer.device)continue;
@@ -492,7 +496,16 @@ class SUCPClient {
         await this.vault.put("outbox:"+envelope.event_id,item);
         if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete("outbox:"+previousEventId);
       }
-      if(item.relayAcceptedSessionId===session.sessionId)continue;
+      if(item.relayAcceptedSessionId===session.sessionId){
+        // A crash can happen after the ACK metadata is committed but before
+        // receipt-source cleanup. Finish that cleanup on the next flush; do
+        // not strand an already-accepted signed receipt forever.
+        if(item.kind==="receipt"){
+          if(item.pendingReceiptKey)await this.vault.delete(item.pendingReceiptKey);
+          await this.vault.delete("outbox:"+envelope.event_id);
+        }
+        continue;
+      }
       const accepted=await this.transmitEnvelope(envelope,peer);
       item.relayAcceptedSessionId=session.sessionId;
       item.relayAcceptedAt=Date.now();
