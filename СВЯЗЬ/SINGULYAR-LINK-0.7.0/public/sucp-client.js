@@ -34,10 +34,16 @@ class LocalVault {
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readonly");
       const q=t.objectStore("records").get(key);
-      let settled=false;
+      let settled=false, value=null, requestDone=false;
       const fail=error=>{if(settled)return;settled=true;reject(error||new Error("IndexedDB read transaction failed"));};
-      q.onsuccess=()=>{if(settled)return;settled=true;resolve(q.result?.value ?? null);};
+      q.onsuccess=()=>{value=q.result?.value ?? null;requestDone=true;};
       q.onerror=()=>fail(q.error);
+      t.oncomplete=()=>{
+        if(settled)return;
+        if(!requestDone)return fail(new Error("IndexedDB read transaction completed without its request result"));
+        settled=true;
+        resolve(value);
+      };
       t.onerror=()=>fail(t.error);
       t.onabort=()=>fail(t.error||new Error("IndexedDB read transaction aborted"));
     });
