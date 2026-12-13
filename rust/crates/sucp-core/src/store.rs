@@ -344,7 +344,7 @@ impl DeliveryStore {
         let changed = self.connection.execute(
             "UPDATE transport_events SET ack_state='sent',
                 ack_sent_at_ms=CAST(unixepoch('subsec') * 1000 AS INTEGER)
-             WHERE transport_event_id=?1 AND ack_state='pending'",
+             WHERE transport_event_id=?1 AND ack_confirmed_at_ms IS NULL",
             params![transport_event_id],
         )?;
         Ok(changed == 1)
@@ -368,7 +368,9 @@ impl DeliveryStore {
     pub fn pending_transport_acks(&self) -> Result<Vec<(String, String)>, StoreError> {
         let mut statement = self.connection.prepare(
             "SELECT transport_event_id,event_id FROM transport_events
-             WHERE ack_confirmed_at_ms IS NULL ORDER BY created_at_ms,transport_event_id"
+             WHERE ack_confirmed_at_ms IS NULL
+               AND (ack_sent_at_ms IS NULL OR ack_sent_at_ms <= CAST(unixepoch('subsec') * 1000 AS INTEGER) - 1000)
+             ORDER BY created_at_ms,transport_event_id"
         )?;
         let rows = statement.query_map([], |row| Ok((row.get(0)?,row.get(1)?)))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -756,6 +758,8 @@ mod tests {
             vec![("tx_restart_ack_1".to_owned(),"evt_received_1".to_owned())]
         );
         assert!(recovered.mark_transport_ack_sent("tx_restart_ack_1").unwrap());
+        assert!(recovered.pending_transport_acks().unwrap().is_empty());
+        std::thread::sleep(Duration::from_millis(1050));
         assert_eq!(recovered.pending_transport_acks().unwrap(),
             vec![("tx_restart_ack_1".to_owned(),"evt_received_1".to_owned())]);
         assert!(recovered.confirm_transport_ack("tx_restart_ack_1","evt_received_1").unwrap());
@@ -814,7 +818,8 @@ mod tests {
         let mut recovered = DeliveryStore::open(&path).unwrap();
         assert_eq!(recovered.pending_transport_acks().unwrap().len(), 1);
         assert!(recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
-        assert!(!recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
+        assert!(recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
+        std::thread::sleep(Duration::from_millis(1050));
         assert_eq!(recovered.pending_transport_acks().unwrap().len(),1);
         assert!(!recovered.confirm_transport_ack("tx_evt_1","evt_wrong").unwrap());
         assert_eq!(recovered.pending_transport_acks().unwrap().len(),1);
