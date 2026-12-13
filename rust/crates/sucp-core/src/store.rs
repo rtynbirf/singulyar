@@ -255,15 +255,16 @@ impl DeliveryStore {
             params![transport_event_id],
             |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
         ).optional()?;
-        let by_coordinates: Option<(String,String,u32,String,u32)> = tx.query_row(
-            "SELECT event_id,session_id,epoch,direction,sequence FROM transport_events
+        let by_coordinates: Option<(String,String,String,u32,String,u32)> = tx.query_row(
+            "SELECT transport_event_id,event_id,session_id,epoch,direction,sequence FROM transport_events
              WHERE event_id=?1 AND session_id=?2 AND epoch=?3 AND direction=?4 AND sequence=?5",
             params![event_id,session_id,epoch,direction.as_str(),sequence],
-            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?)),
         ).optional()?;
         let expected=(event_id.to_owned(),session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence);
+        let expected_coordinates=(transport_event_id.to_owned(),expected.0.clone(),expected.1.clone(),expected.2,expected.3.clone(),expected.4);
         if by_id.as_ref().is_some_and(|row| row != &expected)
-            || by_coordinates.as_ref().is_some_and(|row| row != &expected) {
+            || by_coordinates.as_ref().is_some_and(|row| row != &expected_coordinates) {
             return Err(StoreError::LogicalConflict);
         }
         let inserted = if by_id.is_some() || by_coordinates.is_some() { 0 } else {
@@ -304,13 +305,13 @@ impl DeliveryStore {
             params![transport_event_id],
             |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
         ).optional()?;
-        let coords: Option<(String,String,u32,String,u32)> = tx.query_row(
-            "SELECT event_id,session_id,epoch,direction,sequence FROM transport_events
+        let coords: Option<(String,String,String,u32,String,u32)> = tx.query_row(
+            "SELECT transport_event_id,event_id,session_id,epoch,direction,sequence FROM transport_events
              WHERE event_id=?1 AND session_id=?2 AND epoch=?3 AND direction=?4 AND sequence=?5",
             params![event_id,session_id,epoch,direction.as_str(),sequence],
-            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?)),
         ).optional()?;
-        let expected_coords=(event_id.to_owned(),session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence);
+        let expected_coords=(transport_event_id.to_owned(),event_id.to_owned(),session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence);
         if by_id.as_ref().is_some_and(|row| row != &expected_coords)
             || coords.as_ref().is_some_and(|row| row != &expected_coords) {
             return Err(StoreError::LogicalConflict);
