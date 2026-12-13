@@ -832,8 +832,30 @@ class SUCPClient {
       }
     },250);
   }
-  sendP2PAck(dc,envelope){
-    dc.send(JSON.stringify({kind:"ack",session_id:envelope.session_id,event_id:envelope.event_id}));
+  async transportEventId(envelope){
+    const material=["sucp-transport-v1\\0",envelope.session_id,String(envelope.epoch),
+      envelope.direction,String(envelope.sequence),envelope.event_id].join("\\0");
+    const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(material)));
+    const suffix=[...digest.slice(0,16)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+    return "tx_"+suffix;
+  }
+  async sendP2PAck(dc,envelope,sessionId=envelope.session_id){
+    const transportEventId=await this.transportEventId(envelope);
+    const key="transport-ack:"+transportEventId;
+    await this.vault.put(key,{eventId:envelope.event_id,transportEventId,
+      originalSessionId:envelope.session_id,sessionId});
+    if(dc.readyState==="open")dc.send(JSON.stringify({kind:"ack",session_id:sessionId,
+      event_id:envelope.event_id,transport_event_id:transportEventId}));
+  }
+  async flushPendingP2PAcks(state,dc){
+    if(dc.readyState!=="open")return;
+    const session=this.sessions.get(state.peer.device);
+    if(!session?.sessionId)return;
+    for(const pending of await this.vault.getAll("transport-ack:")){
+      if(dc.readyState!=="open")return;
+      dc.send(JSON.stringify({kind:"ack",session_id:session.sessionId,
+        event_id:pending.eventId,transport_event_id:pending.transportEventId}));
+    }
   }
 
   attachDataChannel(state,dc){
@@ -842,7 +864,8 @@ class SUCPClient {
     // and decode both ArrayBuffer and Blob so mixed Rust/browser frames take
     // the same authenticated receive path as browser text frames.
     try{dc.binaryType="arraybuffer";}catch{}
-    dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");};
+    dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");
+      this.flushPendingP2PAcks(state,dc).catch(error=>this.status("P2P ACK recovery: "+error.message));};
     dc.onclose=()=>{state.channel=null;this.scheduleRtcRecovery(state);};
     dc.onerror=()=>{state.channel=null;this.scheduleRtcRecovery(state);};
     dc.onmessage=async e=>{
@@ -873,10 +896,22 @@ class SUCPClient {
           }
         }else if(packet.kind==="ack"){
           const pending=await this.vault.get("outbox:"+packet.event_id);
-          if(pending && pending.envelope?.session_id===packet.session_id){
+          if(pending){
+            const expected=await this.transportEventId(pending.envelope);
+            if(expected!==packet.transport_event_id)throw new Error("ACK transport_event_id does not match the persisted attempt");
             await this.vault.delete("outbox:"+packet.event_id);
+            // The sender's outbox retirement is durable before confirming it to
+            // the receiver. A lost confirmation is recovered by the receiver's
+            // periodic ACK replay; duplicate ACKs remain idempotent.
+            if(dc.readyState==="open")dc.send(JSON.stringify({kind:"ack-confirm",
+              session_id:packet.session_id,event_id:packet.event_id,
+              transport_event_id:packet.transport_event_id}));
             this.status("Собеседник подтвердил сохранение сообщения · "+packet.event_id);
           }
+        }else if(packet.kind==="ack-confirm"){
+          const key="transport-ack:"+packet.transport_event_id;
+          const pending=await this.vault.get(key);
+          if(pending?.eventId===packet.event_id)await this.vault.delete(key);
         }
       }catch(error){this.status("P2P SUCP frame: "+error.message);}
     };
