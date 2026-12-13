@@ -580,7 +580,7 @@ impl DeliveryStore {
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut statement = tx.prepare(
             "SELECT attempt_id,session_id,epoch,direction,sequence
-             FROM outbox_attempts WHERE event_id=?1"
+             FROM outbox_attempts WHERE event_id=?1 AND acknowledged=0"
         )?;
         let rows = statement.query_map(params![event_id], |row| Ok((
             row.get::<_,String>(0)?, row.get::<_,String>(1)?, row.get::<_,u32>(2)?,
