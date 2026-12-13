@@ -127,7 +127,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();this.receiveLocks=new Map();
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();this.receiveLocks=new Map();this.receiptFlushLocks=new Map();this.outboxFlushLocks=new Map();
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -293,6 +293,12 @@ class SUCPClient {
           // A crash before this commit must leave the logical message recoverable.
           const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
           if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
+          // The same event can arrive from live transport and sync replay.
+          // IndexedDB's atomic inbox result is the final cross-path arbiter.
+          if(accepted==="duplicate"){
+            this.seenEvents.add(envelope.event_id);
+            return true;
+          }
           // A duplicate or stale receipt preserves the newest state from the
           // in-memory projection; never write an older snapshot over it.
           original.state=incomingRank>currentRank?payload.state:current;
@@ -368,6 +374,14 @@ class SUCPClient {
 
   async flushPendingReceipts(peer){
     if(!peer?.verified||!this.sessions.has(peer.device))return 0;
+    const previous=this.receiptFlushLocks.get(peer.device)||Promise.resolve();
+    const current=previous.catch(()=>{}).then(()=>this.flushPendingReceiptsOnce(peer));
+    this.receiptFlushLocks.set(peer.device,current);
+    try{return await current;}
+    finally{if(this.receiptFlushLocks.get(peer.device)===current)this.receiptFlushLocks.delete(peer.device);}
+  }
+
+  async flushPendingReceiptsOnce(peer){
     const pending=await this.vault.getAll("pending-receipt:"+peer.device+":");
     pending.sort((a,b)=>(a.state==="RECEIVED"?0:1)-(b.state==="RECEIVED"?0:1)||a.createdAt-b.createdAt);
     let queued=0;
@@ -388,6 +402,16 @@ class SUCPClient {
   }
 
   async flushPendingOutbox(peer){
+    const session=this.sessions.get(peer?.device);
+    if(!peer?.verified||!session)return 0;
+    const previous=this.outboxFlushLocks.get(peer.device)||Promise.resolve();
+    const current=previous.catch(()=>{}).then(()=>this.flushPendingOutboxOnce(peer));
+    this.outboxFlushLocks.set(peer.device,current);
+    try{return await current;}
+    finally{if(this.outboxFlushLocks.get(peer.device)===current)this.outboxFlushLocks.delete(peer.device);}
+  }
+
+  async flushPendingOutboxOnce(peer){
     const session=this.sessions.get(peer?.device);
     if(!peer?.verified||!session)return 0;
     const records=await this.vault.getAll("outbox:");
