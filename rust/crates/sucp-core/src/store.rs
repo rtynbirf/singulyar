@@ -691,7 +691,10 @@ mod tests {
         assert_eq!(sequence,0);
         let payload = r#"{"protocol":"sucp-session","sequence":0,"ciphertext":"AA=="}"#;
         assert!(store.enqueue_outbox("evt_restart_1","session_restart_test",0,Direction::AToB,0,payload).unwrap());
-        assert!(store.accept_inbox("evt_received_1","session_restart_test",0,Direction::BToA,0,payload).unwrap());
+        assert!(store.accept_inbox_with_transport_event(
+            "tx_restart_ack_1","evt_received_1","session_restart_test",0,
+            Direction::BToA,0,payload
+        ).unwrap());
         // Simulate a logical message durably queued before any network send.
         let metadata = r#"{"event_id":"evt_logical_crash_1","event_type":"message"}"#;
         assert!(store.enqueue_logical("evt_logical_crash_1",metadata,&[4u8;12],b"protected logical payload").unwrap());
@@ -722,6 +725,12 @@ mod tests {
         let mut recovered = DeliveryStore::open(&path).unwrap();
         assert_eq!(recovered.pending_outbox().unwrap().len(),1);
         assert!(recovered.inbox_contains("evt_received_1").unwrap());
+        assert_eq!(
+            recovered.pending_transport_acks().unwrap(),
+            vec![("tx_restart_ack_1".to_owned(),"evt_received_1".to_owned())]
+        );
+        assert!(recovered.mark_transport_ack_sent("tx_restart_ack_1").unwrap());
+        assert!(recovered.pending_transport_acks().unwrap().is_empty());
         let logical = recovered.pending_logical().unwrap();
         assert_eq!(logical.len(),1);
         assert_eq!(logical[0].0,"evt_logical_crash_1");
