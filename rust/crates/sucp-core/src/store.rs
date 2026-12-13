@@ -300,10 +300,10 @@ impl DeliveryStore {
             tx.commit()?;
             return Ok(false);
         }
-        let by_id: Option<(String,String,u32,String,u32)> = tx.query_row(
-            "SELECT event_id,session_id,epoch,direction,sequence FROM transport_events WHERE transport_event_id=?1",
+        let by_id: Option<(String,String,String,u32,String,u32)> = tx.query_row(
+            "SELECT transport_event_id,event_id,session_id,epoch,direction,sequence FROM transport_events WHERE transport_event_id=?1",
             params![transport_event_id],
-            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?)),
         ).optional()?;
         let coords: Option<(String,String,String,u32,String,u32)> = tx.query_row(
             "SELECT transport_event_id,event_id,session_id,epoch,direction,sequence FROM transport_events
