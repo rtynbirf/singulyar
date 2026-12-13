@@ -169,6 +169,7 @@ fn handle_native_data(
                 return Err("P2P record belongs to a different or invalid SUCP session".into());
             }
             let event_id = envelope["event_id"].as_str().ok_or("P2P record event_id missing")?.to_owned();
+            let transport_event_id = DurableLinkSession::transport_event_id(envelope)?;
             let plaintext = session.decrypt_once(envelope)?;
             if let Some(plaintext) = plaintext {
                 emit(json!({"type":"received_p2p","event_id":event_id,"bytes":plaintext.len()}));
@@ -177,8 +178,14 @@ fn handle_native_data(
             }
             // decrypt_once commits the authenticated inbox + replay identity in
             // SQLite before returning. ACKs are idempotent and may be repeated.
-            let ack = json!({"kind":"ack","session_id":session.session_id(),"event_id":event_id});
+            let ack = json!({"kind":"ack","session_id":session.session_id(),
+                "event_id":event_id,"transport_event_id":transport_event_id});
             runtime.block_on(channel.send(serde_json::to_string(&ack)?.as_bytes()))?;
+            // Record the successful ACK write only after the DataChannel confirms it.
+            // A crash between send and this update causes a safe duplicate ACK on replay.
+            let ack_journaled = session.mark_transport_ack_sent(&transport_event_id)?;
+            emit(json!({"type":"transport_ack_sent","event_id":event_id,
+                "transport_event_id":transport_event_id,"journaled":ack_journaled}));
         }
         Some("ack") => {
             let session = link.as_mut().ok_or("P2P ACK arrived before SUCP session")?;
