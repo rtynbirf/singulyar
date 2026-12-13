@@ -193,12 +193,47 @@ fn handle_native_data(
                 return Err("P2P ACK belongs to a different SUCP session".into());
             }
             let event_id = frame["event_id"].as_str().ok_or("P2P ACK event_id missing")?;
-            let newly_acked = session.acknowledge(event_id)?;
-            emit(json!({"type":"outbox_acknowledged_p2p","event_id":event_id,"newly_acked":newly_acked}));
+            let transport_event_id = frame["transport_event_id"].as_str()
+                .ok_or("P2P ACK transport_event_id missing")?;
+            let matched_attempt_id = session.acknowledge_transport(event_id, transport_event_id)?
+                .ok_or("P2P ACK does not match a persisted ciphertext attempt")?;
+            emit(json!({"type":"outbox_acknowledged_p2p","event_id":event_id,
+                "transport_event_id":transport_event_id,"attempt_id":matched_attempt_id}));
         }
         _ => return Err("unsupported P2P DataChannel frame".into()),
     }
     Ok(())
+}
+
+/// Replay every SQLite-persisted ACK after the authenticated DataChannel
+/// becomes available. The outer session_id authenticates this channel; the
+/// transport_event_id continues to identify the original received attempt.
+fn flush_pending_transport_acks(
+    link: &mut Option<DurableLinkSession>,
+    channel: &WebRtcDataChannel,
+    runtime: &tokio::runtime::Runtime,
+) -> Result<usize, Box<dyn Error>> {
+    if !channel.is_open() { return Ok(0); }
+    let Some(session) = link.as_mut().filter(|session| session.active()) else {
+        return Ok(0);
+    };
+    let session_id = session.session_id().ok_or("active session id missing")?.to_owned();
+    let pending = session.pending_transport_acks()?;
+    let mut sent = 0;
+    for (transport_event_id, event_id) in pending {
+        let frame = json!({
+            "kind":"ack",
+            "session_id":session_id,
+            "event_id":event_id,
+            "transport_event_id":transport_event_id
+        });
+        runtime.block_on(channel.send(serde_json::to_string(&frame)?.as_bytes()))?;
+        let journaled = session.mark_transport_ack_sent(&transport_event_id)?;
+        emit(json!({"type":"transport_ack_replayed","event_id":event_id,
+            "transport_event_id":transport_event_id,"journaled":journaled}));
+        sent += 1;
+    }
+    Ok(sent)
 }
 
 fn validate_link_url(url: &str, require_wss: bool) -> Result<(), &'static str> {
@@ -292,6 +327,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                     Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => break,
                 }
             }
+        }
+        if let Some(channel)=native_webrtc.as_ref() {
+            flush_pending_transport_acks(&mut link, channel, &async_runtime)?;
         }
         // Queue only after the authenticated SUCP session is active. This
         // lives in the main pump (not the handshake-message handler): ICE/SCTP
