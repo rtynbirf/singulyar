@@ -117,7 +117,12 @@ try{
     const records=await window.__singulyarSUCP.vault.getAll("outbox:");
     return records.filter(item=>item.kind==="message"&&item.logical?.logicalId===id).length;
   },logicalId);
-  check(remaining===0,"sender outbox remains empty after durable receipt processing");
+  if(remaining!==0){
+    const residual=await alice.evaluate(async id=>(await window.__singulyarSUCP.vault.getAll("outbox:"))
+      .filter(item=>item.kind==="message"&&item.logical?.logicalId===id),logicalId);
+    throw new Error("FAIL: sender outbox remains empty after durable receipt processing; residual="+JSON.stringify(residual));
+  }
+  check(true,"sender outbox remains empty after durable receipt processing");
   console.log("SUCP FULL PROCESS RESTART E2E: PASS");
 }finally{
   if(bobContext)await bobContext.close().catch(()=>{});
