@@ -290,6 +290,37 @@ impl DeliveryStore {
         Ok(changed == 1)
     }
 
+    /// Atomically commit inbox, recoverable application effect, and transport ACK journal.
+    pub fn accept_inbox_with_effect_and_transport_event(
+        &mut self, transport_event_id: &str, event_id: &str, session_id: &str,
+        epoch: u32, direction: Direction, sequence: u32, payload: &str,
+        effect_nonce: &[u8; 12], protected_effect: &[u8],
+    ) -> Result<bool, StoreError> {
+        validate_identifier(transport_event_id)?;
+        validate_identifier(event_id)?;
+        validate_identifier(session_id)?;
+        serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
+        if protected_effect.is_empty() { return Err(StoreError::InvalidPayload); }
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed = tx.execute(
+            "INSERT OR IGNORE INTO inbox(event_id,session_id,epoch,direction,sequence,payload)
+             VALUES(?1,?2,?3,?4,?5,?6)",
+            params![event_id, session_id, epoch, direction.as_str(), sequence, payload],
+        )?;
+        if changed == 1 {
+            tx.execute(
+                "INSERT INTO application_effects(event_id,nonce,protected_payload) VALUES(?1,?2,?3)",
+                params![event_id, effect_nonce.as_slice(), protected_effect],
+            )?;
+        }
+        tx.execute(
+            "INSERT OR IGNORE INTO transport_events(transport_event_id,event_id,session_id,epoch,direction,sequence)
+             VALUES(?1,?2,?3,?4,?5,?6)",
+            params![transport_event_id,event_id,session_id,epoch,direction.as_str(),sequence],
+        )?;
+        tx.commit()?;
+        Ok(changed == 1)
+    }
     /// Lease an effect for one worker. Expired leases are reclaimable after a
     /// crash. The downstream effect MUST use event_id as its idempotency key:
     /// a crash after the external commit but before complete() can cause retry.
