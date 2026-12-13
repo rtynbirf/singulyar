@@ -288,6 +288,11 @@ class SUCPClient {
           const rank={SENT:0,RECEIVED:1,UNDERSTOOD:2};
           const currentRank=rank[current],incomingRank=rank[payload.state];
           if(currentRank===undefined||incomingRank===undefined||incomingRank>currentRank+1)throw new Error("Нарушен порядок SENT → RECEIVED → UNDERSTOOD");
+          // Commit the signed receipt to the durable replay/inbox ledger
+          // before changing the message projection or retiring its outbox item.
+          // A crash before this commit must leave the logical message recoverable.
+          const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
+          if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
           // A duplicate or stale receipt preserves the newest state from the
           // in-memory projection; never write an older snapshot over it.
           original.state=incomingRank>currentRank?payload.state:current;
@@ -295,8 +300,8 @@ class SUCPClient {
           else await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
           this.outgoingStateCache.set(payload.messageId,original.state);
           await this.vault.put("message:"+payload.messageId,original);
-          // A verified peer receipt proves durable inbox acceptance or the
-          // later explicit understanding action; retire the logical message.
+          // Retire only after the signed receipt and its replay marker are
+          // durable and the monotonic projection has been committed.
           if(payload.state==="RECEIVED"||payload.state==="UNDERSTOOD"){
             const queued=await this.vault.getAll("outbox:");
             for(const item of queued){
@@ -305,8 +310,6 @@ class SUCPClient {
               }
             }
           }
-          const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
-          if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
           this.seenEvents.add(envelope.event_id);
           this.cursor=Math.max(this.cursor,cursor||0);
           await this.vault.put("cursor:"+this.conversationId,this.cursor);
