@@ -210,6 +210,22 @@ impl DurableLinkSession {
     pub fn mark_transport_ack_sent(&mut self, transport_event_id: &str) -> Result<bool, DurableError> {
         Ok(self.store.mark_transport_ack_sent(transport_event_id)?)
     }
+
+    /// Return durable transport ACKs that have not yet been written to a
+    /// transport. This is intentionally independent of the current session:
+    /// after a restart they are sent inside the newly authenticated channel,
+    /// while retaining the original transport_event_id.
+    pub fn pending_transport_acks(&self) -> Result<Vec<(String, String)>, DurableError> {
+        Ok(self.store.pending_transport_acks()?)
+    }
+
+    /// Resolve a peer ACK to the exact persisted ciphertext attempt using its
+    /// transport_event_id. A logical event_id alone is never sufficient.
+    pub fn acknowledge_transport(
+        &mut self, event_id: &str, transport_event_id: &str,
+    ) -> Result<Option<String>, DurableError> {
+        Ok(self.store.acknowledge_outbox_transport(event_id, transport_event_id)?)
+    }
     /// Recover a previously accepted application effect after restart. The
     /// plaintext is decrypted from the local AEAD-protected effect journal.
     /// Pass event_id unchanged to the external sink as its idempotency key.
