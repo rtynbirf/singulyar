@@ -187,6 +187,18 @@ fn handle_native_data(
             emit(json!({"type":"transport_ack_sent","event_id":event_id,
                 "transport_event_id":transport_event_id,"journaled":ack_journaled}));
         }
+        Some("ack-confirm") => {
+            let session = link.as_mut().ok_or("P2P ACK confirmation arrived before SUCP session")?;
+            if frame["session_id"].as_str() != session.session_id() {
+                return Err("P2P ACK confirmation belongs to a different SUCP session".into());
+            }
+            let event_id = frame["event_id"].as_str().ok_or("P2P ACK confirmation event_id missing")?;
+            let transport_event_id = frame["transport_event_id"].as_str()
+                .ok_or("P2P ACK confirmation transport_event_id missing")?;
+            let confirmed = session.confirm_transport_ack(transport_event_id,event_id)?;
+            emit(json!({"type":"transport_ack_confirmed","event_id":event_id,
+                "transport_event_id":transport_event_id,"confirmed":confirmed}));
+        }
         Some("ack") => {
             let session = link.as_mut().ok_or("P2P ACK arrived before SUCP session")?;
             if frame["session_id"].as_str() != session.session_id() {
@@ -197,8 +209,15 @@ fn handle_native_data(
                 .ok_or("P2P ACK transport_event_id missing")?;
             let matched_attempt_id = session.acknowledge_transport(event_id, transport_event_id)?
                 .ok_or("P2P ACK does not match a persisted ciphertext attempt")?;
+            // The outbox retirement above is committed before this response.
+            // If this confirmation is lost, the receiver replays its ACK and
+            // this branch idempotently confirms it again.
+            let confirmation = json!({"kind":"ack-confirm","session_id":session.session_id(),
+                "event_id":event_id,"transport_event_id":transport_event_id});
+            runtime.block_on(channel.send(serde_json::to_string(&confirmation)?.as_bytes()))?;
             emit(json!({"type":"outbox_acknowledged_p2p","event_id":event_id,
-                "transport_event_id":transport_event_id,"attempt_id":matched_attempt_id}));
+                "transport_event_id":transport_event_id,"attempt_id":matched_attempt_id,
+                "peer_confirmation_sent":true}));
         }
         _ => return Err("unsupported P2P DataChannel frame".into()),
     }
