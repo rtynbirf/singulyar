@@ -845,4 +845,46 @@ mod tests {
         let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
         let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
     }
+
+    #[test]
+    fn exact_inbox_replay_restores_missing_pending_transport_ack() {
+        let path = db_path("restore-exact-ack");
+        let mut store = setup(&path);
+        let payload = r#"{"event_id":"evt_restore","ciphertext":"AA=="}"#;
+        assert!(store.accept_inbox(
+            "evt_restore","session_restart_test",0,Direction::BToA,9,payload,
+        ).unwrap());
+        assert!(store.restore_ack_for_exact_replay(
+            "tx_restore","evt_restore","session_restart_test",0,Direction::BToA,9,payload,
+        ).unwrap());
+        assert!(!store.restore_ack_for_exact_replay(
+            "tx_restore","evt_restore","session_restart_test",0,Direction::BToA,9,payload,
+        ).unwrap() || store.pending_transport_acks().unwrap().len()==1);
+        assert_eq!(store.pending_transport_acks().unwrap(),vec![("tx_restore".to_owned(),"evt_restore".to_owned())]);
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
+    #[test]
+    fn transport_event_identity_and_coordinate_conflicts_fail_closed() {
+        let path = db_path("transport-conflicts");
+        let mut store = setup(&path);
+        let payload = r#"{"ciphertext":"AA=="}"#;
+        assert!(store.accept_inbox_with_transport_event(
+            "tx_conflict","evt_conflict","session_restart_test",0,Direction::BToA,10,payload,
+        ).unwrap());
+        assert!(matches!(store.accept_inbox_with_transport_event(
+            "tx_conflict","evt_other","session_restart_test",0,Direction::BToA,11,payload,
+        ),Err(StoreError::LogicalConflict)));
+        assert!(matches!(store.accept_inbox_with_transport_event(
+            "tx_other","evt_conflict","session_restart_test",0,Direction::BToA,10,payload,
+        ),Err(StoreError::LogicalConflict)));
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
 }
