@@ -222,7 +222,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       switch (m.type) {
         case "sucp:publish": {
           if (now - c.sucpPublishT0 >= 10_000) { c.sucpPublishT0 = now; c.sucpPublishN = 0; }
-          if (++c.sucpPublishN > 20) return send(ws, { type: "sucp:error", error: "publish rate limit" });
+          if (++c.sucpPublishN > 20) return send(ws, { type: "sucp:error", event_id: m.envelope?.event_id, error: "publish rate limit" });
           if (!room) return send(ws, { type: "sucp:error", event_id: m.envelope?.event_id, error: "client has not joined a relay room" });
           const conversationId = String(m.envelope?.conversation_id || "");
           const persistentBinding = sucp.getRoom(conversationId);
