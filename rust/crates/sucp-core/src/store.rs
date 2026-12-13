@@ -227,18 +227,103 @@ impl DeliveryStore {
         validate_identifier(session_id)?;
         serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+
+        // event_id is the logical identity: a re-encrypted attempt may have new
+        // session coordinates. A coordinate collision, however, may never be
+        // silently treated as a duplicate belonging to another logical event.
+        let coordinate_owner: Option<String> = tx.query_row(
+            "SELECT event_id FROM inbox
+             WHERE session_id=?1 AND epoch=?2 AND direction=?3 AND sequence=?4",
+            params![session_id, epoch, direction.as_str(), sequence],
+            |row| row.get(0),
+        ).optional()?;
+        if coordinate_owner.as_deref().is_some_and(|owner| owner != event_id) {
+            return Err(StoreError::LogicalConflict);
+        }
         tx.execute(
             "INSERT OR IGNORE INTO inbox(event_id,session_id,epoch,direction,sequence,payload)
              VALUES(?1,?2,?3,?4,?5,?6)",
             params![event_id, session_id, epoch, direction.as_str(), sequence, payload],
         )?;
-        let inserted = tx.execute(
-            "INSERT OR IGNORE INTO transport_events(transport_event_id,event_id,session_id,epoch,direction,sequence)
-             VALUES(?1,?2,?3,?4,?5,?6)",
-            params![transport_event_id,event_id,session_id,epoch,direction.as_str(),sequence],
-        )?;
+
+        // Check both unique identities before INSERT OR IGNORE. This prevents a
+        // conflicting transport ID or coordinate tuple from masquerading as
+        // an idempotent retry.
+        let by_id: Option<(String,String,u32,String,u32)> = tx.query_row(
+            "SELECT event_id,session_id,epoch,direction,sequence FROM transport_events
+             WHERE transport_event_id=?1",
+            params![transport_event_id],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+        ).optional()?;
+        let by_coordinates: Option<(String,String,u32,String,u32)> = tx.query_row(
+            "SELECT event_id,session_id,epoch,direction,sequence FROM transport_events
+             WHERE event_id=?1 AND session_id=?2 AND epoch=?3 AND direction=?4 AND sequence=?5",
+            params![event_id,session_id,epoch,direction.as_str(),sequence],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+        ).optional()?;
+        let expected=(event_id.to_owned(),session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence);
+        if by_id.as_ref().is_some_and(|row| row != &expected)
+            || by_coordinates.as_ref().is_some_and(|row| row != &expected) {
+            return Err(StoreError::LogicalConflict);
+        }
+        let inserted = if by_id.is_some() || by_coordinates.is_some() { 0 } else {
+            tx.execute(
+                "INSERT INTO transport_events(transport_event_id,event_id,session_id,epoch,direction,sequence)
+                 VALUES(?1,?2,?3,?4,?5,?6)",
+                params![transport_event_id,event_id,session_id,epoch,direction.as_str(),sequence],
+            )?
+        };
         tx.commit()?;
         Ok(inserted == 1)
+    }
+
+    /// Restore the pending transport ACK for a byte-identical frame that was
+    /// already authenticated and committed to inbox before a process restart.
+    /// Returns false when this is not the exact previously committed frame;
+    /// callers must then authenticate it through the active session.
+    pub fn restore_ack_for_exact_replay(
+        &mut self, transport_event_id: &str, event_id: &str, session_id: &str,
+        epoch: u32, direction: Direction, sequence: u32, payload: &str,
+    ) -> Result<bool, StoreError> {
+        validate_identifier(transport_event_id)?;
+        validate_identifier(event_id)?;
+        validate_identifier(session_id)?;
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let stored: Option<(String,u32,String,u32,String)> = tx.query_row(
+            "SELECT session_id,epoch,direction,sequence,payload FROM inbox WHERE event_id=?1",
+            params![event_id],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+        ).optional()?;
+        let expected=(session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence,payload.to_owned());
+        if stored.as_ref() != Some(&expected) {
+            tx.commit()?;
+            return Ok(false);
+        }
+        let by_id: Option<(String,String,u32,String,u32)> = tx.query_row(
+            "SELECT event_id,session_id,epoch,direction,sequence FROM transport_events WHERE transport_event_id=?1",
+            params![transport_event_id],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+        ).optional()?;
+        let coords: Option<(String,String,u32,String,u32)> = tx.query_row(
+            "SELECT event_id,session_id,epoch,direction,sequence FROM transport_events
+             WHERE event_id=?1 AND session_id=?2 AND epoch=?3 AND direction=?4 AND sequence=?5",
+            params![event_id,session_id,epoch,direction.as_str(),sequence],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+        ).optional()?;
+        let expected_coords=(event_id.to_owned(),session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence);
+        if by_id.as_ref().is_some_and(|row| row != &expected_coords)
+            || coords.as_ref().is_some_and(|row| row != &expected_coords) {
+            return Err(StoreError::LogicalConflict);
+        }
+        if by_id.is_none() && coords.is_none() {
+            tx.execute(
+                "INSERT INTO transport_events(transport_event_id,event_id,session_id,epoch,direction,sequence)
+                 VALUES(?1,?2,?3,?4,?5,?6)",
+                params![transport_event_id,event_id,session_id,epoch,direction.as_str(),sequence],
+            )?;
+        }
+        tx.commit()?;
+        Ok(true)
     }
 
     /// Mark ACK sent only after the transport reports a successful write.
