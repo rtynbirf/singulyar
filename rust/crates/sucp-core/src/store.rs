@@ -569,6 +569,57 @@ impl DeliveryStore {
         Ok(changed==1)
     }
 
+    /// Accept a transport ACK only when its transport identity resolves to one
+    /// persisted ciphertext attempt for this logical event. A valid ACK retires
+    /// the logical message and all superseded attempts in one SQLite transaction.
+    pub fn acknowledge_outbox_transport(
+        &mut self, event_id: &str, transport_event_id: &str,
+    ) -> Result<Option<String>, StoreError> {
+        validate_identifier(event_id)?;
+        validate_identifier(transport_event_id)?;
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut statement = tx.prepare(
+            "SELECT attempt_id,session_id,epoch,direction,sequence
+             FROM outbox_attempts WHERE event_id=?1"
+        )?;
+        let rows = statement.query_map(params![event_id], |row| Ok((
+            row.get::<_,String>(0)?, row.get::<_,String>(1)?, row.get::<_,u32>(2)?,
+            row.get::<_,String>(3)?, row.get::<_,u32>(4)?
+        )))?;
+        let attempts = rows.collect::<Result<Vec<_>, _>>()?;
+        drop(statement);
+        let mut matched: Option<String> = None;
+        for (attempt_id, session_id, epoch, direction, sequence) in attempts {
+            let material = format!("sucp-transport-v1\\0{session_id}\\0{epoch}\\0{direction}\\0{sequence}\\0{event_id}");
+            let digest = Sha256::digest(material.as_bytes());
+            let suffix = digest[..16].iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+            let expected = format!("tx_{suffix}");
+            if expected == transport_event_id {
+                if matched.replace(attempt_id).is_some() {
+                    return Err(StoreError::LogicalConflict);
+                }
+            }
+        }
+        let Some(attempt_id) = matched else {
+            tx.commit()?;
+            return Ok(None);
+        };
+        tx.execute(
+            "UPDATE outbox_attempts SET acknowledged=1 WHERE event_id=?1",
+            params![event_id],
+        )?;
+        tx.execute(
+            "UPDATE logical_outbox SET acknowledged=1 WHERE event_id=?1",
+            params![event_id],
+        )?;
+        tx.execute(
+            "UPDATE outbox SET acknowledged=1 WHERE event_id=?1",
+            params![event_id],
+        )?;
+        tx.commit()?;
+        Ok(Some(attempt_id))
+    }
+
     /// ACKs are idempotent across all ciphertext attempts and the logical message.
     pub fn acknowledge_outbox(&mut self, event_id: &str) -> Result<bool, StoreError> {
         let tx=self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -732,6 +783,40 @@ mod tests {
         let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
         let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
     }
+    #[test]
+    fn transport_ack_must_match_the_exact_persisted_attempt() {
+        let path = db_path("attempt-ack-binding");
+        let mut store = setup(&path);
+        let seq = store.reserve_sequence("session_restart_test", 0, Direction::AToB).unwrap();
+        let metadata = r#"{\"event_id\":\"evt_attempt_ack\",\"event_type\":\"message\"}"#;
+        assert!(store.enqueue_logical("evt_attempt_ack", metadata, &[3u8;12], b"protected").unwrap());
+        let payload = r#"{\"event_id\":\"evt_attempt_ack\",\"session_id\":\"session_restart_test\",\"epoch\":0,\"direction\":\"a2b\",\"sequence\":0}"#;
+        assert!(store.enqueue_outbox_attempt(
+            "evt_attempt_ack", "attempt_exact_1", "session_restart_test", 0,
+            Direction::AToB, seq, payload
+        ).unwrap());
+        let envelope: serde_json::Value = serde_json::from_str(payload).unwrap();
+        let transport_id = crate::durable::DurableLinkSession::transport_event_id(&envelope).unwrap();
+        assert_eq!(
+            store.acknowledge_outbox_transport("evt_attempt_ack", "tx_wrong_attempt").unwrap(),
+            None
+        );
+        assert_eq!(store.pending_logical_count().unwrap(), 1);
+        assert_eq!(
+            store.acknowledge_outbox_transport("evt_attempt_ack", &transport_id).unwrap(),
+            Some("attempt_exact_1".to_owned())
+        );
+        assert_eq!(store.pending_logical_count().unwrap(), 0);
+        assert_eq!(
+            store.acknowledge_outbox_transport("evt_attempt_ack", &transport_id).unwrap(),
+            None
+        );
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
     #[test]
     fn acknowledgements_and_inbox_replay_are_idempotent() {
         let path = db_path("idempotency");
