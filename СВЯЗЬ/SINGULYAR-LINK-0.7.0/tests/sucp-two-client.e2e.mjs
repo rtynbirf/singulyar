@@ -436,6 +436,19 @@ try {
     check(await alice.evaluate(() => window.__singulyarSUCP.transport === "relay"),
       "Relay remains the active transport when browser ICE cannot establish P2P");
   }
+  // Keep the receiver's signed RECEIVED receipt pending until the replay
+  // assertion. Otherwise a correctly accepted ACK retires the sender's
+  // message outbox before this test inspects an "unacknowledged" item.
+  if (hadOpenChannel && requireP2P) {
+    await bob.evaluate(() => {
+      const client=window.__singulyarSUCP;
+      client.__e2eOriginalFlushPendingReceipts=client.flushPendingReceipts.bind(client);
+      client.__e2eHoldReceiptFlush=true;
+      client.flushPendingReceipts=async peer => client.__e2eHoldReceiptFlush
+        ? 0
+        : client.__e2eOriginalFlushPendingReceipts(peer);
+    });
+  }
   const fallbackPayload = "SUCP-RELAY-FALLBACK-" + crypto.randomUUID();
   await alice.fill("#sucpText", fallbackPayload);
   await alice.locator("#sucpForm button[type=submit]").click();
@@ -478,6 +491,13 @@ try {
     check(replayCount===1 && replayInbox?.envelope?.event_id===fallbackEventId,
       "same event_id replayed after P2P recovery is durably deduplicated before ACK");
     console.log("PASS: P2P recovered and replay ledger prevented a second application");
+    await bob.evaluate(async () => {
+      const client=window.__singulyarSUCP;
+      client.__e2eHoldReceiptFlush=false;
+      client.flushPendingReceipts=client.__e2eOriginalFlushPendingReceipts;
+      const peer=[...client.peers.values()].find(p=>p.verified);
+      await client.flushPendingReceipts(peer);
+    });
   }
 
   // Simulate recipient network loss: sender queues ciphertext at Relay while Bob is offline.
