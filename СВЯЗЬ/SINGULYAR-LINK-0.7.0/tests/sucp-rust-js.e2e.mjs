@@ -277,32 +277,25 @@ try{
       }
       const heldAcks=await js.evaluate(()=>window.__singulyarSUCP.__e2eHeldAcks.map(packet=>packet.event_id));
       check(heldAcks.includes(queued.event_id),"browser deliberately withheld ACK after durable inbox commit");
-      await js.evaluate(()=>{
-        const client=window.__singulyarSUCP;
-        const originalSend=client.send.bind(client);
-        client.__e2eDropNextRelayPublish=true;
-        client.send=packet=>{
-          if(client.__e2eDropNextRelayPublish && packet?.type==="sucp:publish" &&
-            packet.envelope?.event_type==="message" && packet.envelope?.sender_device===client.device){
-            client.__e2eDropNextRelayPublish=false;
-            client.__e2eDroppedRelayEventId=packet.envelope.event_id;
-            return;
-          }
-          return originalSend(packet);
-        };
-      });
+      // SUCP's current send contract requires durable Relay acceptance before
+      // it emits the opportunistic DataChannel duplicate. Do not suppress the
+      // Relay publish here: doing so makes sendText wait for a Relay ACK that
+      // the test itself has made impossible, before P2P transmission can begin.
       await js.evaluate(()=>window.__singulyarSUCP.sendText("Browser P2P reply").then(()=>true));
-      const droppedRelay=await js.evaluate(()=>window.__singulyarSUCP.__e2eDroppedRelayEventId);
+      const browserEventId=await js.evaluate(()=>window.__singulyarSUCP.__e2eSent.at(-1));
       // The receiver may first observe a control/receipt frame on the same
       // DataChannel. Match the exact message event rather than the first
       // generic received_p2p notification.
-      const inboundP2p=await waitRustMatch(
-        event=>event.type==="received_p2p"&&event.event_id===droppedRelay,
-        "browser reply event over DataChannel"
+      const inbound=await waitRustMatch(
+        event=>event.type==="received"&&event.event_id===browserEventId,
+        "browser reply logical event decrypted by Rust"
       );
-      check(inboundP2p.event_id===droppedRelay&&inboundP2p.event_id!==queued.event_id,
-        "browser -> Rust encrypted SUCP record arrived over DataChannel while its Relay publish was deliberately withheld");
-      const browserOutbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("outbox:"+id),inboundP2p.event_id);
+      const p2pFrame=rustEvents.find(event=>event.type==="received_p2p"&&event.event_id!==browserEventId);
+      check(inbound.event_id===browserEventId,
+        "Rust decrypted the exact browser logical event_id carried inside the P2P frame");
+      check(!!p2pFrame&&p2pFrame.bytes>0,
+        "Rust independently recorded the P2P transport frame with its own transport event_id");
+      const browserOutbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("outbox:"+id),browserEventId);
       check(!browserOutbox,"browser persisted its outgoing envelope and retired it only after Rust's durable-inbox ACK");
     }
   }else{

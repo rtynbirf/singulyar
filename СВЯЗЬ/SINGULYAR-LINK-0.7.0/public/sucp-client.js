@@ -31,11 +31,33 @@ class LocalVault {
   }
   async get(key) {
     if (!this.db) return null;
-    return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").get(key);q.onsuccess=()=>resolve(q.result?.value ?? null);q.onerror=()=>reject(q.error);});
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readonly");
+      const q=t.objectStore("records").get(key);
+      let settled=false;
+      const fail=error=>{if(settled)return;settled=true;reject(error||new Error("IndexedDB read transaction failed"));};
+      q.onsuccess=()=>{if(settled)return;settled=true;resolve(q.result?.value ?? null);};
+      q.onerror=()=>fail(q.error);
+      t.onerror=()=>fail(t.error);
+      t.onabort=()=>fail(t.error||new Error("IndexedDB read transaction aborted"));
+    });
   }
   async getAll(prefix) {
     if (!this.db) return [];
-    return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").getAll();q.onsuccess=()=>resolve(q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value));q.onerror=()=>reject(q.error);});
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readonly");
+      const q=t.objectStore("records").getAll();
+      let settled=false;
+      const fail=error=>{if(settled)return;settled=true;reject(error||new Error("IndexedDB getAll transaction failed for "+prefix));};
+      q.onsuccess=()=>{
+        if(settled)return;
+        settled=true;
+        resolve(q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value));
+      };
+      q.onerror=()=>fail(q.error);
+      t.onerror=()=>fail(t.error);
+      t.onabort=()=>fail(t.error||new Error("IndexedDB getAll transaction aborted for "+prefix));
+    });
   }
   async delete(key) {
     if (!this.db) return;
@@ -400,15 +422,22 @@ class SUCPClient {
 
   async queueReceipt(peer,messageId,state){
     if(!peer?.verified)throw new Error("Квитанция возможна только проверенному устройству");
-    const key="pending-receipt:"+peer.device+":"+messageId+":"+state;
-    if(await this.vault.get(key))return key;
-    const payload=createReceiptPayload({
-      conversationId:this.conversationId,messageId,fromDevice:this.device,toDevice:peer.device,
-      state,at:new Date().toISOString()
+    // The IndexedDB get→sign→put sequence is not atomic. Live receive, Relay
+    // replay and explicit human confirmation can request the same receipt in
+    // parallel. Serialize by the full receipt identity so only one signed
+    // source record can be created for (peer, message, state).
+    const lockKey="receipt-source:"+peer.device+":"+messageId+":"+state;
+    return this.withReceiptLock(lockKey,async()=>{
+      const key="pending-receipt:"+peer.device+":"+messageId+":"+state;
+      if(await this.vault.get(key))return key;
+      const payload=createReceiptPayload({
+        conversationId:this.conversationId,messageId,fromDevice:this.device,toDevice:peer.device,
+        state,at:new Date().toISOString()
+      });
+      const receipt=await signReceipt(this.identity,payload);
+      await this.vault.put(key,{key,peerDevice:peer.device,messageId,state,receipt,createdAt:Date.now()});
+      return key;
     });
-    const receipt=await signReceipt(this.identity,payload);
-    await this.vault.put(key,{key,peerDevice:peer.device,messageId,state,receipt,createdAt:Date.now()});
-    return key;
   }
 
   async flushPendingReceipts(peer){
@@ -997,10 +1026,16 @@ class SUCPClient {
       via=accepted.via;
       const latest=await this.vault.advanceMessageState(logicalId,"SENT");
       this.outgoingStateCache.set(logicalId,latest.state);
+      // Keep the DOM projection inside the same per-message critical section
+      // as the durable SENT compare-and-set. A RECEIVED handler queued behind
+      // this lock must be the next writer; updating the DOM after releasing
+      // the lock lets this stale SENT continuation overwrite its newer UI.
+      this.updateMessageStatus(logicalId,latest.state,peer);
       return latest.state;
     });
-    this.updateMessageStatus(logicalId,finalState,peer);
-    if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
+    if(finalState==="SENT"){
+      if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
+    }
     $("sucpText").value="";
   }
   async restore(){

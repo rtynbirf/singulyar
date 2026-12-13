@@ -108,6 +108,20 @@ try {
     client.__e2eReceived = [];
     client.__receiptTrace = [];
     const trace = (stage, detail = {}) => client.__receiptTrace.push({ at: performance.now(), stage, ...detail });
+    const advanceMessageState = client.vault.advanceMessageState.bind(client.vault);
+    const getMessage = client.vault.get.bind(client.vault);
+    client.vault.advanceMessageState = async (messageId, nextState) => {
+      const before = await getMessage("message:" + messageId);
+      trace("state:advance-start", { messageId, nextState, before: before?.state });
+      try {
+        const result = await advanceMessageState(messageId, nextState);
+        trace("state:advance-committed", { messageId, nextState, after: result?.state });
+        return result;
+      } catch (error) {
+        trace("state:advance-error", { messageId, nextState, before: before?.state, error: String(error) });
+        throw error;
+      }
+    };
     const transmit = client.transmitEnvelope.bind(client);
     client.transmitEnvelope = (envelope, peer) => {
       client.__e2eSent.push(envelope.event_id);
@@ -141,8 +155,46 @@ try {
         throw error;
       }
     };
+    const flushPendingReceiptsOnce = client.flushPendingReceiptsOnce.bind(client);
+    client.flushPendingReceiptsOnce = async peer => {
+      trace("receipt:flush-once-enter", {
+        peerDevice: peer?.device,
+        verified: !!peer?.verified,
+        hasSession: client.sessions.has(peer?.device),
+        receiptLocks: client.receiptFlushLocks.size,
+        outboxLocks: client.outboxFlushLocks.size
+      });
+      try {
+        const result = await flushPendingReceiptsOnce(peer);
+        trace("receipt:flush-once-finished", { peerDevice: peer?.device, result });
+        return result;
+      } catch (error) {
+        trace("receipt:flush-once-error", { peerDevice: peer?.device, name: error?.name, message: error?.message, stack: error?.stack });
+        throw error;
+      }
+    };
+    const getAll = client.vault.getAll.bind(client.vault);
+    client.vault.getAll = async prefix => {
+      const watched = prefix === "outbox:" || prefix.startsWith("pending-receipt:");
+      if (watched) trace("vault:getAll-start", { prefix });
+      try {
+        const result = await getAll(prefix);
+        if (watched) trace("vault:getAll-finished", { prefix, count: result.length });
+        return result;
+      } catch (error) {
+        if (watched) trace("vault:getAll-error", { prefix, name: error?.name, message: error?.message });
+        throw error;
+      }
+    };
     const flushPendingReceipts = client.flushPendingReceipts.bind(client);
     client.flushPendingReceipts = async peer => {
+      trace("receipt:flush-call", {
+        peerDevice: peer?.device,
+        verified: !!peer?.verified,
+        hasSession: client.sessions.has(peer?.device),
+        receiptLocks: client.receiptFlushLocks.size,
+        outboxLocks: client.outboxFlushLocks.size
+      });
       const before = await client.vault.getAll("pending-receipt:" + peer.device + ":");
       trace("receipt:flush-start", { peerDevice: peer.device, pending: before.map(x => ({ state: x.state, messageId: x.messageId })) });
       try {
@@ -343,13 +395,14 @@ try {
       window.__sucpReceivedStablePolls = stable ? (window.__sucpReceivedStablePolls || 0) + 1 : 0;
       return window.__sucpReceivedStablePolls >= 2;
     }, firstEventId, { timeout: 15000 });
-    // Read the committed state in a fresh page evaluation. WebKit's
-    // JSHandle serialization of IndexedDB-returned records is not the
-    // assertion target; the durable vault value is.
-    receivedSnapshot = await alice.evaluate(
-      async id => (await window.__singulyarSUCP.vault.get("message:" + id))?.state,
-      firstEventId
-    );
+    // Return the state from the successful IndexedDB poll itself. A second
+    // page evaluation can observe an older snapshot in Firefox/WebKit even
+    // after the wait predicate has already observed the durable RECEIVED state.
+    const receivedState = await alice.waitForFunction(async id => {
+      const message = await window.__singulyarSUCP.vault.get("message:" + id);
+      return message?.state === "RECEIVED" ? message.state : false;
+    }, firstEventId, { timeout: 15000 });
+    receivedSnapshot = await receivedState.jsonValue();
   } catch (error) {
     const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
       peer:index?"Bob":"Alice",
@@ -369,7 +422,11 @@ try {
       pending:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
       outbox:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("outbox:")),
       transport:await page.evaluate(()=>window.__singulyarSUCP.transport),
-      sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()])
+      sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()]),
+      receiptTrace:await page.evaluate(()=>window.__singulyarSUCP.__receiptTrace),
+      durableMessage:await page.evaluate(async id=>await window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
+      receiptFlushLocks:await page.evaluate(()=>[...window.__singulyarSUCP.receiptFlushLocks.keys()]),
+      outboxFlushLocks:await page.evaluate(()=>[...window.__singulyarSUCP.outboxFlushLocks.keys()])
     })));
     console.error("RECEIVED SNAPSHOT RACE DIAGNOSTICS",JSON.stringify({receivedSnapshot,diagnostics}));
   }

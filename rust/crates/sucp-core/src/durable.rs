@@ -150,12 +150,17 @@ impl DurableLinkSession {
         self.ensure_registered()?;
         let session_id = record["session_id"].as_str().ok_or(DurableError::InvalidRecord)?;
         let event_id = record["event_id"].as_str().ok_or(DurableError::InvalidRecord)?;
-        let already_committed = self.store.inbox_contains(event_id)?;
-        let plaintext = match self.session.decrypt_record(record) {
-            Ok(plaintext) => plaintext,
-            Err(SessionError::Authentication) if already_committed => return Ok(None),
-            Err(error) => return Err(error.into()),
-        };
+        // The inbox key is the stable logical event ID, not the per-session
+        // ciphertext identity. After a process restart the peer establishes a
+        // fresh session, while Relay may still replay the old-session envelope.
+        // If this exact logical event was already authenticated and durably
+        // committed before the crash, suppress it before consulting the new
+        // session state; decrypt_record would otherwise fail with State because
+        // the old session keys intentionally do not survive restart.
+        if self.store.inbox_contains(event_id)? {
+            return Ok(None);
+        }
+        let plaintext = self.session.decrypt_record(record)?;
         let epoch = record["epoch"].as_u64().filter(|n| *n <= u32::MAX as u64)
             .ok_or(DurableError::InvalidRecord)? as u32;
         let sequence = record["sequence"].as_u64().filter(|n| *n <= u32::MAX as u64)
