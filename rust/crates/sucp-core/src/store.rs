@@ -138,6 +138,17 @@ impl DeliveryStore {
              CREATE INDEX IF NOT EXISTS transport_events_pending_ack
                 ON transport_events(ack_state, created_at_ms);"
         )?;
+        let has_ack_confirmation: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('transport_events') WHERE name='ack_confirmed_at_ms'",
+            [],
+            |row| row.get(0),
+        )?;
+        if has_ack_confirmation == 0 {
+            connection.execute(
+                "ALTER TABLE transport_events ADD COLUMN ack_confirmed_at_ms INTEGER",
+                [],
+            )?;
+        }
         Ok(Self { connection })
     }
 
@@ -339,10 +350,25 @@ impl DeliveryStore {
         Ok(changed == 1)
     }
 
+    /// Confirm that the peer durably retired the exact logical/transport ACK.
+    /// Until this arrives, the receiver keeps replaying the ACK after reconnect.
+    pub fn confirm_transport_ack(
+        &mut self, transport_event_id: &str, event_id: &str,
+    ) -> Result<bool, StoreError> {
+        validate_identifier(transport_event_id)?;
+        validate_identifier(event_id)?;
+        let changed = self.connection.execute(
+            "UPDATE transport_events SET ack_confirmed_at_ms=CAST(unixepoch('subsec') * 1000 AS INTEGER)
+             WHERE transport_event_id=?1 AND event_id=?2 AND ack_confirmed_at_ms IS NULL",
+            params![transport_event_id,event_id],
+        )?;
+        Ok(changed == 1)
+    }
+
     pub fn pending_transport_acks(&self) -> Result<Vec<(String, String)>, StoreError> {
         let mut statement = self.connection.prepare(
             "SELECT transport_event_id,event_id FROM transport_events
-             WHERE ack_state='pending' ORDER BY created_at_ms,transport_event_id"
+             WHERE ack_confirmed_at_ms IS NULL ORDER BY created_at_ms,transport_event_id"
         )?;
         let rows = statement.query_map([], |row| Ok((row.get(0)?,row.get(1)?)))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -580,7 +606,7 @@ impl DeliveryStore {
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut statement = tx.prepare(
             "SELECT attempt_id,session_id,epoch,direction,sequence
-             FROM outbox_attempts WHERE event_id=?1 AND acknowledged=0"
+             FROM outbox_attempts WHERE event_id=?1"
         )?;
         let rows = statement.query_map(params![event_id], |row| Ok((
             row.get::<_,String>(0)?, row.get::<_,String>(1)?, row.get::<_,u32>(2)?,
