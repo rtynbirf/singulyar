@@ -756,6 +756,9 @@ mod tests {
             vec![("tx_restart_ack_1".to_owned(),"evt_received_1".to_owned())]
         );
         assert!(recovered.mark_transport_ack_sent("tx_restart_ack_1").unwrap());
+        assert_eq!(recovered.pending_transport_acks().unwrap(),
+            vec![("tx_restart_ack_1".to_owned(),"evt_received_1".to_owned())]);
+        assert!(recovered.confirm_transport_ack("tx_restart_ack_1","evt_received_1").unwrap());
         assert!(recovered.pending_transport_acks().unwrap().is_empty());
         let logical = recovered.pending_logical().unwrap();
         assert_eq!(logical.len(),1);
@@ -812,6 +815,9 @@ mod tests {
         assert_eq!(recovered.pending_transport_acks().unwrap().len(), 1);
         assert!(recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
         assert!(!recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
+        assert_eq!(recovered.pending_transport_acks().unwrap().len(),1);
+        assert!(recovered.confirm_transport_ack("tx_evt_1","evt_logical_1").unwrap());
+        assert!(!recovered.confirm_transport_ack("tx_evt_1","evt_logical_1").unwrap());
         assert!(recovered.pending_transport_acks().unwrap().is_empty());
         drop(recovered);
         let _ = std::fs::remove_file(&path);
@@ -844,7 +850,7 @@ mod tests {
         assert_eq!(store.pending_logical_count().unwrap(), 0);
         assert_eq!(
             store.acknowledge_outbox_transport("evt_attempt_ack", &transport_id).unwrap(),
-            None
+            Some("attempt_exact_1".to_owned())
         );
         drop(store);
         let _ = std::fs::remove_file(&path);
