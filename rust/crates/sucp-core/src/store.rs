@@ -857,9 +857,9 @@ mod tests {
         assert!(store.restore_ack_for_exact_replay(
             "tx_restore","evt_restore","session_restart_test",0,Direction::BToA,9,payload,
         ).unwrap());
-        assert!(!store.restore_ack_for_exact_replay(
+        assert!(store.restore_ack_for_exact_replay(
             "tx_restore","evt_restore","session_restart_test",0,Direction::BToA,9,payload,
-        ).unwrap() || store.pending_transport_acks().unwrap().len()==1);
+        ).unwrap());
         assert_eq!(store.pending_transport_acks().unwrap(),vec![("tx_restore".to_owned(),"evt_restore".to_owned())]);
         drop(store);
         let _ = std::fs::remove_file(&path);
