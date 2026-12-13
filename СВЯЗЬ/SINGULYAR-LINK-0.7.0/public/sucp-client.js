@@ -633,6 +633,8 @@ class SUCPClient {
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
       this.signalPeer(peer,{kind:"finish-ack",acknowledgement});
       this.flushPendingReceipts(peer).catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
+      const rtc=this.rtc.get(peer.device);
+      if(rtc?.channel)this.flushPendingP2PAcks(rtc,rtc.channel).catch(error=>this.status("P2P ACK recovery: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
       return;
     }
@@ -641,6 +643,8 @@ class SUCPClient {
       if(!(await verifySessionFinishAck(pending.session,payload.acknowledgement)))throw new Error("Неверный FINISH_ACK");
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
       this.flushPendingReceipts(peer).catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
+      const rtc=this.rtc.get(peer.device);
+      if(rtc?.channel)this.flushPendingP2PAcks(rtc,rtc.channel).catch(error=>this.status("P2P ACK recovery: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
     }
   }
