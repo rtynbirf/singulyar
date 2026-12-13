@@ -131,12 +131,12 @@ impl DeliveryStore {
                 direction TEXT NOT NULL CHECK(direction IN ('a2b','b2a')),
                 sequence INTEGER NOT NULL CHECK(sequence >= 0),
                 ack_state TEXT NOT NULL DEFAULT 'pending' CHECK(ack_state IN ('pending','sent')),
-                created_at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+                created_at_ms INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER) * 1000),
                 ack_sent_at_ms INTEGER,
                 UNIQUE(event_id, session_id, epoch, direction, sequence)
              );
              CREATE INDEX IF NOT EXISTS transport_events_pending_ack
-                ON transport_events(ack_state, created_at_ms);
+                ON transport_events(ack_state, created_at_ms);"
         )?;
         Ok(Self { connection })
     }
