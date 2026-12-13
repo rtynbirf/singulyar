@@ -295,7 +295,7 @@ try{
         "Rust decrypted the exact browser logical event_id carried inside the P2P frame");
       check(!!p2pFrame&&p2pFrame.bytes>0,
         "Rust independently recorded the P2P transport frame with its own transport event_id");
-      const browserOutbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("outbox:"+id),inboundP2p.event_id);
+      const browserOutbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("outbox:"+id),browserEventId);
       check(!browserOutbox,"browser persisted its outgoing envelope and retired it only after Rust's durable-inbox ACK");
     }
   }else{
