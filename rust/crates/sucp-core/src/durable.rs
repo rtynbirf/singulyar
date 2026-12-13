@@ -171,6 +171,7 @@ impl DurableLinkSession {
             _ => return Err(DurableError::InvalidRecord),
         };
         let payload = serde_json::to_string(record).map_err(|_| DurableError::InvalidRecord)?;
+        let transport_event_id = Self::transport_event_id(record)?;
         let accepted = if let Some(key) = self.journal_key {
             let mut nonce = [0u8; 12];
             OsRng.fill_bytes(&mut nonce);
@@ -179,15 +180,36 @@ impl DurableLinkSession {
                 Nonce::from_slice(&nonce),
                 Payload { msg: &plaintext, aad: event_id.as_bytes() },
             ).map_err(|_| DurableError::InvalidRecord)?;
-            self.store.accept_inbox_with_effect(
-                event_id, session_id, epoch, direction, sequence, &payload, &nonce, &protected,
+            self.store.accept_inbox_with_effect_and_transport_event(
+                &transport_event_id, event_id, session_id, epoch, direction, sequence,
+                &payload, &nonce, &protected,
             )?
         } else {
-            self.store.accept_inbox(event_id, session_id, epoch, direction, sequence, &payload)?
+            self.store.accept_inbox_with_transport_event(
+                &transport_event_id, event_id, session_id, epoch, direction, sequence, &payload,
+            )?
         };
         Ok(if accepted { Some(plaintext) } else { None })
     }
 
+    /// Stable independent identifier for this authenticated transport frame.
+    /// It is derived from the logical event and transport coordinates, not used
+    /// as the logical inbox key.
+    pub fn transport_event_id(record: &Value) -> Result<String, DurableError> {
+        let event_id = record["event_id"].as_str().ok_or(DurableError::InvalidRecord)?;
+        let session_id = record["session_id"].as_str().ok_or(DurableError::InvalidRecord)?;
+        let epoch = record["epoch"].as_u64().ok_or(DurableError::InvalidRecord)?;
+        let direction = record["direction"].as_str().ok_or(DurableError::InvalidRecord)?;
+        let sequence = record["sequence"].as_u64().ok_or(DurableError::InvalidRecord)?;
+        let material = format!("sucp-transport-v1\\0{session_id}\\0{epoch}\\0{direction}\\0{sequence}\\0{event_id}");
+        let digest = Sha256::digest(material.as_bytes());
+        let suffix = digest[..16].iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        Ok(format!("tx_{suffix}"))
+    }
+
+    pub fn mark_transport_ack_sent(&mut self, transport_event_id: &str) -> Result<bool, DurableError> {
+        Ok(self.store.mark_transport_ack_sent(transport_event_id)?)
+    }
     /// Recover a previously accepted application effect after restart. The
     /// plaintext is decrypted from the local AEAD-protected effect journal.
     /// Pass event_id unchanged to the external sink as its idempotency key.
