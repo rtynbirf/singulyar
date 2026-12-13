@@ -31,11 +31,33 @@ class LocalVault {
   }
   async get(key) {
     if (!this.db) return null;
-    return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").get(key);q.onsuccess=()=>resolve(q.result?.value ?? null);q.onerror=()=>reject(q.error);});
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readonly");
+      const q=t.objectStore("records").get(key);
+      let settled=false;
+      const fail=error=>{if(settled)return;settled=true;reject(error||new Error("IndexedDB read transaction failed"));};
+      q.onsuccess=()=>{if(settled)return;settled=true;resolve(q.result?.value ?? null);};
+      q.onerror=()=>fail(q.error);
+      t.onerror=()=>fail(t.error);
+      t.onabort=()=>fail(t.error||new Error("IndexedDB read transaction aborted"));
+    });
   }
   async getAll(prefix) {
     if (!this.db) return [];
-    return new Promise((resolve,reject)=>{const t=this.db.transaction("records","readonly");const q=t.objectStore("records").getAll();q.onsuccess=()=>resolve(q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value));q.onerror=()=>reject(q.error);});
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readonly");
+      const q=t.objectStore("records").getAll();
+      let settled=false;
+      const fail=error=>{if(settled)return;settled=true;reject(error||new Error("IndexedDB getAll transaction failed for "+prefix));};
+      q.onsuccess=()=>{
+        if(settled)return;
+        settled=true;
+        resolve(q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value));
+      };
+      q.onerror=()=>fail(q.error);
+      t.onerror=()=>fail(t.error);
+      t.onabort=()=>fail(t.error||new Error("IndexedDB getAll transaction aborted for "+prefix));
+    });
   }
   async delete(key) {
     if (!this.db) return;
