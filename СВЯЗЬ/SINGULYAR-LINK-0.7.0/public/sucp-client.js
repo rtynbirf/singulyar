@@ -833,7 +833,7 @@ class SUCPClient {
     },250);
   }
   async transportEventId(envelope){
-    const material=["sucp-transport-v1\\0",envelope.session_id,String(envelope.epoch),
+    const material=["sucp-transport-v1",envelope.session_id,String(envelope.epoch),
       envelope.direction,String(envelope.sequence),envelope.event_id].join("\\0");
     const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(material)));
     const suffix=[...digest.slice(0,16)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
