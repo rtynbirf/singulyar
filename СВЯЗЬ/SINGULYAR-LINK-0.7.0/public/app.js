@@ -59,6 +59,16 @@ const humanSwitchboard = createHumanSwitchboard({
     }
   }]
 });
+
+// Channel choice is explicit. Selecting SUCP means SUCP only: never copy the
+// same message into the plaintext room as a convenience fallback.
+const sucpOnlyRoute = document.createElement("label");
+sucpOnlyRoute.style.cssText = "display:flex;align-items:center;gap:8px;margin:6px 0;font-size:.92em";
+const sucpOnlyCheckbox = document.createElement("input");
+sucpOnlyCheckbox.type = "checkbox";
+sucpOnlyCheckbox.id = "sucpOnlyRoute";
+sucpOnlyRoute.append(sucpOnlyCheckbox, document.createTextNode("Защищённый SUCP — отправлять только проверенному устройству"));
+$("chatForm").before(sucpOnlyRoute);
 let toastT;
 function toast(t) { const el = $("toast"); el.textContent = t; el.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add("hidden"), 3500); }
 function show(view) { for (const v of ["start", "join", "room"]) $("view-" + v).classList.toggle("hidden", v !== view); }
@@ -205,18 +215,18 @@ $("chatForm").onsubmit = async e => {
     body
   });
   try {
-    const result = await humanSwitchboard.deliver(message, { id: "room-participants" }, ["room", "sucp"]);
-    const roomResult = result.results.find(item => item.channel === "room");
-    const sucpResult = result.results.find(item => item.channel === "sucp");
-    if (roomResult?.status === "unavailable" && sucpResult?.status !== "queued") {
-      toast("Сообщение не отправлено: нет доступного выбранного канала");
+    const route = sucpOnlyCheckbox.checked ? "sucp" : "room";
+    const result = await humanSwitchboard.deliver(message, { id: "room-participants" }, [route]);
+    const delivery = result.results[0];
+    if (delivery?.status !== "queued" && delivery?.status !== "accepted") {
+      toast(route === "sucp"
+        ? "Защищённый SUCP не отправил сообщение: " + (delivery?.reason || "нет проверенного устройства и активной сессии")
+        : "Комнатный канал недоступен: сообщение не отправлено");
       return;
     }
     $("msg").value = "";
     wsSend({ type: "caption", text: "", final: true }); // RTT: строка набора гаснет — мысль ушла сообщением
-    if (sucpResult?.status === "unavailable") toast("Комната получила сообщение в очередь; SUCP недоступен: " + (sucpResult.reason || "нет проверенной сессии"));
-    else if (sucpResult?.status === "rejected") toast("SUCP отклонил отправку: " + (sucpResult.reason || "причина не указана"));
-    else if (roomResult?.status === "unavailable") toast("Сообщение поставлено в защищённый SUCP-канал; комната недоступна");
+    if (route === "sucp") toast("SUCP: конверт принят транспортом; получение и понимание ещё не подтверждены");
   } catch (error) {
     toast("Не удалось отправить: " + error.message);
   }
