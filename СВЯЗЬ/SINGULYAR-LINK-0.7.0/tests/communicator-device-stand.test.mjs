@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { once } from "node:events";
+import WebSocket from "ws";
+import { createApp } from "../server/index.mjs";
+
+function nextMessage(ws, predicate, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { ws.off("message", onMessage); reject(new Error("WebSocket message timeout")); }, timeoutMs);
+    function onMessage(raw) {
+      let value; try { value = JSON.parse(raw.toString()); } catch { return; }
+      if (!predicate(value)) return;
+      clearTimeout(timer); ws.off("message", onMessage); resolve(value);
+    }
+    ws.on("message", onMessage);
+  });
+}
+async function join(url, name) {
+  const ws = new WebSocket(url);
+  await once(ws, "open");
+  const joined = nextMessage(ws, m => m.type === "joined");
+  ws.send(JSON.stringify({ type: "join", room: "STAND01", name, needs: {} }));
+  return { ws, joined: await joined };
+}
+
+test("two independent browser clients exchange a logical message and history survives Relay restart", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "communicator-device-"));
+  const journal = path.join(dir, "room-evidence.jsonl");
+  let app;
+  const clients = [];
+  t.after(async () => {
+    for (const ws of clients) if (ws.readyState === WebSocket.OPEN) ws.close();
+    if (app) await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const start = async () => {
+    app = createApp({ env: { ...process.env, NODE_ENV: "test", ROOM_EVIDENCE_LEDGER_PATH: journal } });
+    const port = await app.listen(0, "127.0.0.1");
+    return `ws://127.0.0.1:${port}/ws`;
+  };
+  let url = await start();
+  const a = await join(url, "Alice"); clients.push(a.ws);
+  const b = await join(url, "Bob"); clients.push(b.ws);
+  await a.joined; await b.joined;
+  const aReceived = nextMessage(a.ws, m => m.type === "chat");
+  const bReceived = nextMessage(b.ws, m => m.type === "chat");
+  a.ws.send(JSON.stringify({ type: "chat", logicalMessageId: "stand-message-0001", text: "Проверка связи" }));
+  const [fromA, fromB] = await Promise.all([aReceived, bReceived]);
+  assert.equal(fromA.msg.id, "stand-message-0001");
+  assert.equal(fromB.msg.id, "stand-message-0001");
+  assert.equal(fromB.msg.text, "Проверка связи");
+
+  a.ws.close(); b.ws.close();
+  await app.close(); app = null;
+  url = await start();
+  const recovered = await join(url, "Alice после перезапуска"); clients.push(recovered.ws);
+  const joined = await recovered.joined;
+  assert.equal(joined.history.length, 1);
+  assert.equal(joined.history[0].id, "stand-message-0001");
+  assert.equal(joined.history[0].text, "Проверка связи");
+});
