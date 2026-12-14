@@ -171,6 +171,15 @@ const chatWait = async (B, re) => (await waitUntil(() => B.msgs.find(x => re.tes
   /* браузер говорит → телефон слышит ТЕ ЖЕ самые G.711-кадры (без перекодирования) */
   const tone = Buffer.alloc(160, 0x35);              // узнаваемый кадр
   const l1 = await leg(dad, callId, tone, 1111);
+  await waitUntil(() => dad.evidence.some(e => e.channel === "webrtc" && e.status === "MEDIA_CONNECTED"), 3000);
+  const mediaEvidence = dad.evidence.filter(e => e.channel === "webrtc");
+  t("WebRTC-нога использует тот же logical ID, но отдельное transport evidence", () => {
+    const e = mediaEvidence.find(x => x.status === "MEDIA_CONNECTED");
+    assert.ok(e);
+    assert.equal(e.messageId, dad.evidence.find(x => x.channel === "sip" && x.status === "CALL_CONNECTED").messageId);
+    assert.notEqual(e.sessionId, cid);
+    assert.ok(!dad.evidence.some(x => x.status === "HUMAN_ACKNOWLEDGED" || x.status === "HUMAN_UNDERSTOOD"));
+  });
   const heard = await phone.waitRTP(r => r.pt === 0 && r.payload.length === 160 && r.payload[0] === 0x35);
   t("звук комнаты течёт телефону — те же кадры PCMU насквозь", () => {
     assert.equal(heard.payload[0], 0x35, "кадр дошёл без перекодирования");
