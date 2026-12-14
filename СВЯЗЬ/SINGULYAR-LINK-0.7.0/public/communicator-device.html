@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101820"><title>СИНГУЛЯР · Коммуникатор</title>
+<link rel="stylesheet" href="/communicator-device.css">
+<script type="module" src="/communicator-device.js"></script>
+</head>
+<body>
+<header><div><strong>СИНГУЛЯР</strong><small> · коммуникатор человека</small></div><span id="connection" role="status">Не подключён</span></header>
+<main>
+<section id="entry" class="panel">
+<h1>Один разговор. Два устройства.</h1>
+<p>Открой эту страницу на двух устройствах. Введи одинаковый код комнаты и разные имена.</p>
+<form id="join-form">
+<label>Код разговора<input id="room" required minlength="6" maxlength="32" pattern="[A-Za-z0-9_-]+" autocomplete="off"></label>
+<label>Твоё имя<input id="name" required maxlength="48" autocomplete="name"></label>
+<button class="primary">Подключиться</button>
+</form>
+<p class="hint">Код комнаты — общий секрет приглашения только на уровне маршрутизации. Это не криптографическая идентификация.</p>
+</section>
+<section id="conversation" class="panel hidden">
+<div class="conversation-head"><div><h1 id="room-title">Разговор</h1><p id="members">Ожидаем второго участника</p></div><button id="copy-invite" type="button">Копировать приглашение</button></div>
+<div id="messages" aria-live="polite" aria-label="История сообщений"></div>
+<form id="send-form"><label class="sr" for="body">Сообщение</label><input id="body" maxlength="2000" placeholder="Написать сообщение…" autocomplete="off" required><button class="primary">Отправить</button></form>
+<p class="hint">Отправка и сохранение в журнале Relay не означают, что человек получил или понял сообщение.</p>
+</section>
+</main>
+<footer>Логический ID каждого сообщения сохраняется при повторной отправке в рамках текущей вкладки. История загружается с Relay.</footer>
+</body></html>
