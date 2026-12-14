@@ -272,7 +272,7 @@ test("three independent Relay processes durably exchange signed conflict evidenc
     const child = launchRelay({
       id: ["relay-a", "relay-b", "relay-c"][index], port: ports[index],
       directory: path.join(directory, ["relay-a", "relay-b", "relay-c"][index]),
-      rootPublicKey, initialManifest: v1, peers: peers[index]
+      rootPublicKey, initialManifest: v1, peers: []
     });
     children[index] = child;
     await waitForHealth(child);
@@ -300,23 +300,38 @@ test("three independent Relay processes durably exchange signed conflict evidenc
       device_id: "branch_b_device", signing_public_key: jwk(keyPair().publicKey), created_at: 111, revoked_at: null
     }] })];
     assert.notEqual(manifestDigest(branchA[1]), manifestDigest(branchB[1]));
-    const branches = [conflictBranch("partition-A", branchA), conflictBranch("partition-B", branchB)];
-    const evidence = { accountId, reason: "DIVERGENT_SIGNED_MANIFEST_HISTORY", commonPrefixLength: 1, branches };
-    const response = await fetch(children[0].baseUrl + "/internal/sucp/manifest-conflicts", {
-      method: "POST",
-      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-      body: JSON.stringify(evidence)
-    });
-    assert.equal(response.status, 200);
-    const accepted = await response.json();
-    assert.equal(accepted.ok, true);
-    assert.equal(accepted.duplicate, false);
-    const ledgers = await waitForConflictEverywhere(accepted.id);
+    // Each isolated Relay durably accepts its own independently signed branch.
+    await publish(children[0], branchA[1]);
+    await publish(children[1], branchB[1]);
+    assert.deepEqual(await getHistory(children[0]), branchA);
+    assert.deepEqual(await getHistory(children[1]), branchB);
+    assert.deepEqual(await getHistory(children[2]), [v1]);
+
+    // Reconfigure peer links only after all three independent histories are durable.
+    // Restarting the processes makes the partition boundary explicit and proves
+    // the reconciliation starts from each node's own on-disk state.
+    await Promise.all(children.map(child => stopRelay(child)));
+    for (let index = 0; index < 3; index++) {
+      const child = launchRelay({
+        id: ["relay-a-restored", "relay-b-restored", "relay-c-restored"][index],
+        port: ports[index],
+        directory: path.join(directory, ["relay-a", "relay-b", "relay-c"][index]),
+        rootPublicKey,
+        initialManifest: v1,
+        peers: peers[index]
+      });
+      children[index] = child;
+      await waitForHealth(child);
+    }
+    const ledgers = await waitForConflictEverywhere;
+    const allLedgers = await waitForConflictEverywhere
+    const conflictId = ledgers[0].find(item => item.status === "UNRESOLVED")?.id;
+    assert.ok(conflictId, "replication must create a durable conflict from divergent signed histories");
     for (const ledger of ledgers) {
-      const record = ledger.find(item => item.id === accepted.id);
+      const record = ledger.find(item => item.id === conflictId);
       assert.equal(record.status, "UNRESOLVED");
       assert.equal(record.commonPrefixLength, 1);
-      assert.deepEqual(record.branches.map(x => x.headHash).sort(), branches.map(x => x.headHash).sort());
+      assert.deepEqual(record.branches.map(x => x.headHash).sort(), [manifestDigest(branchA[1]), manifestDigest(branchB[1])].sort());
     }
     for (const child of children) {
       const blocked = await fetch(child.baseUrl + "/internal/sucp/device-manifests", {
@@ -340,7 +355,7 @@ test("three independent Relay processes durably exchange signed conflict evidenc
     });
     children[2] = recovered;
     await waitForHealth(recovered);
-    const recoveredLedgers = await waitForConflictEverywhere(accepted.id);
+    const recoveredLedgers = await waitForConflictEverywhere(conflictId);
     assert.equal(new Set(recoveredLedgers.map(items => canonicalJson(items))).size, 1,
       "all three durable conflict ledgers must be byte-equivalent after restart");
   } finally {
