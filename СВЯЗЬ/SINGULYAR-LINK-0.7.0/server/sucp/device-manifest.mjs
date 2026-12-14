@@ -264,7 +264,7 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
       const accountIds = registry.getAccountIds();
       // Exchange durable conflict evidence before enforcing the local freeze.
       for (const peerValue of peers) {
-        const peer = new URL(peerValue), conflictUrl = peer.href.replace(/\\/device-manifests\\/?$/, "/manifest-conflicts");
+        const peer = new URL(peerValue), conflictUrl = peer.href.endsWith("/device-manifests") ? peer.href.slice(0, -"/device-manifests".length) + "/manifest-conflicts" : peer.href + "/manifest-conflicts";
         const headers = { authorization: "Bearer " + token };
         for (const account of accountIds) {
           const response = await fetchImpl(conflictUrl + "?account_id=" + encodeURIComponent(account), { headers });
