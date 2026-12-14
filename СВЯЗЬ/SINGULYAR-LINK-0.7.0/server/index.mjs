@@ -379,7 +379,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           c.room = id; c.name = clean(m.name, 48) || "Гость"; c.needs = normNeeds(m.needs);
           const peers = [...r.members.keys()].map(pid => peerInfo([...clients.values()].find(x => x.id === pid)));
           r.members.set(c.id, ws);
-          send(ws, { type: "joined", room: id, id: c.id, peers, history: r.history, evidence: r.evidence, bridges: bridges.map(b => b.type), calls: bridges.flatMap(b => b.activeCalls?.() || []) });
+          send(ws, { type: "joined", room: id, id: c.id, peers, history: r.history, evidence: r.evidence, bridges: bridges.map(b => b.type), calls: [...webRTCCalls.active(id), ...bridges.flatMap(b => b.activeCalls?.() || [])] });
           broadcast(r, { type: "peer-joined", peer: peerInfo(c) }, c.id);
           membersChanged(id);
           return;
