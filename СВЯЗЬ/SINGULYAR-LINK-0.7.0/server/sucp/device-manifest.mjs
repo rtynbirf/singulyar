@@ -177,7 +177,7 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
   }
   let running = false;
   async function readPeerHistory(peer, accountId, headers) {
-    const response = await fetchImpl(peer.href.replace(/\\/$/, "") + "?account_id=" + encodeURIComponent(accountId), { headers });
+    const response = await fetchImpl(peer.href.replace(/\/$/, "") + "?account_id=" + encodeURIComponent(accountId), { headers });
     if (!response.ok) throw new Error("manifest peer export failed: HTTP " + response.status);
     const remote = await response.json();
     if (remote.account_id !== accountId || !Array.isArray(remote.manifests) ||
@@ -224,7 +224,7 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
             }
           } else if (local.length > remote.manifests.length) {
             for (const manifest of local.slice(remote.manifests.length)) {
-              const pushed = await fetchImpl(peer.href.replace(/\\/$/, ""), {
+              const pushed = await fetchImpl(peer.href.replace(/\/$/, ""), {
                 method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(manifest)
               });
               if (!pushed.ok) throw new Error("manifest peer import failed: HTTP " + pushed.status);
