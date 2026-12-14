@@ -229,7 +229,11 @@ function updateMsgChannelEvidence(evidence) {
     PROVIDER_ACCEPTED: "SMS · провайдер принял запрос (доставка телефону не подтверждена)",
     PROVIDER_REJECTED: "SMS · провайдер отклонил запрос",
     PROVIDER_DELIVERED: "SMS · оператор подтвердил доставку на телефон",
-    PROVIDER_UNDELIVERED: "SMS · оператор сообщил, что доставка не состоялась"
+    PROVIDER_UNDELIVERED: "SMS · оператор сообщил, что доставка не состоялась",
+    CALL_RINGING: "SIP · вызов идёт, ответа ещё нет",
+    CALL_CONNECTED: "SIP · соединение установлено (это не подтверждает понимание)",
+    CALL_ENDED: "SIP · звонок завершён",
+    CALL_FAILED: "SIP · вызов не состоялся"
   };
   row.textContent = labels[evidence.status] || (evidence.channel.toUpperCase() + " · " + String(evidence.status || "UNKNOWN"));
 }
