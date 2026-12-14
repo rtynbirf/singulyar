@@ -672,6 +672,13 @@ class SUCPClient {
         continue;
       }
       const accepted=await this.transmitEnvelope(envelope,peer);
+      // The peer may durably accept this exact attempt while the Relay
+      // transmission is still awaiting its response. Its ACK handler retires
+      // the outbox key. Never let this stale async continuation recreate it.
+      const currentProjection=await this.vault.get(item.storageKey||("outbox:"+envelope.event_id));
+      if(!currentProjection||JSON.stringify(currentProjection.envelope)!==JSON.stringify(envelope)){
+        continue;
+      }
       item.relayAcceptedSessionId=session.sessionId;
       item.relayAcceptedAt=Date.now();
       item.relayCursor=accepted.cursor;
