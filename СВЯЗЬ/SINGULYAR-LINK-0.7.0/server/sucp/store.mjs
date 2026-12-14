@@ -74,9 +74,20 @@ export function createSUCPStore({
   const itemBytes = item => Buffer.byteLength(item.envelope.ciphertext, "utf8");
 
   const logicalIdOf = envelope => envelope.logical_message_id || envelope.event_id;
+  function canonicalEnvelope(value) {
+    if (Array.isArray(value)) return value.map(canonicalEnvelope);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalEnvelope(value[key])]));
+    }
+    return value;
+  }
   function attemptRecord(envelope) {
     const logicalMessageId = logicalIdOf(envelope);
-    const fingerprint = createHash("sha256").update(envelope.ciphertext, "utf8").digest("hex");
+    // Bind every signed/transport field, not ciphertext alone. In particular,
+    // a nonce mutation must not masquerade as a byte-identical retry.
+    const fingerprint = createHash("sha256")
+      .update(JSON.stringify(canonicalEnvelope(envelope)), "utf8")
+      .digest("hex");
     const sessionAttempt = envelope.protocol === "sucp-session";
     const key = sessionAttempt
       ? ["session",envelope.session_id,envelope.epoch,envelope.direction,envelope.sequence].join(":")

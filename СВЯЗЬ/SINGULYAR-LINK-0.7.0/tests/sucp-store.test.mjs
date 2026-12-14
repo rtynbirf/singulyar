@@ -107,6 +107,27 @@ test("SUCP mailbox rejects ciphertext changes that reuse the same session coordi
   assert.equal(store.sync(envelope.conversation_id, 0, 100)[0].envelope.ciphertext, first.ciphertext);
 });
 
+test("SUCP mailbox rejects nonce mutation even when transport coordinates and ciphertext are reused", () => {
+  const store = createSUCPStore();
+  const first = {
+    ...envelope,
+    protocol: "sucp-session",
+    session_id: "session_attempt_0001",
+    epoch: 0,
+    direction: "a2b",
+    sequence: 4,
+    nonce: "nonce-00000001",
+    logical_message_id: envelope.event_id,
+    ciphertext: "UNCHANGED_CIPHERTEXT"
+  };
+  assert.equal(store.publish(first).ok, true);
+  const conflict = store.publish({ ...first, nonce: "nonce-00000002" });
+  assert.equal(conflict.ok, false);
+  assert.match(conflict.error, /transport coordinates collision|transport attempt collision/);
+  assert.equal(store.sync(envelope.conversation_id, 0, 100).length, 1);
+  assert.equal(store.sync(envelope.conversation_id, 0, 100)[0].envelope.nonce, first.nonce);
+});
+
 test("SUCP mailbox rejects reuse of transport coordinates across logical messages", () => {
   const store = createSUCPStore();
   const first = {
