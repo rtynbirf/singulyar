@@ -55,6 +55,27 @@ class LocalVault {
       t.onabort=()=>reject(t.error||new Error("IndexedDB conditional outbox write aborted"));
     });
   }
+  // Receipt outbox materialization is a cross-call read/modify/write.
+  // Use one IndexedDB readwrite transaction and a stable key derived from the
+  // signed pending receipt so concurrent flush paths cannot publish distinct
+  // envelopes for the same logical receipt.
+  async putReceiptOutboxIfAbsent(key,value) {
+    if (!this.db) throw new Error("Persistent SUCP receipt outbox requires IndexedDB");
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readwrite");
+      const store=t.objectStore("records");
+      const q=store.get(key);
+      let result=null;
+      q.onsuccess=()=>{
+        if(q.result?.value) result=q.result.value;
+        else { store.put({key,value}); result=value; }
+      };
+      q.onerror=()=>reject(q.error||new Error("IndexedDB receipt outbox lookup failed"));
+      t.oncomplete=()=>resolve(result);
+      t.onerror=()=>reject(t.error||new Error("IndexedDB receipt outbox write failed"));
+      t.onabort=()=>reject(t.error||new Error("IndexedDB receipt outbox write aborted"));
+    });
+  }
   async get(key) {
     if (!this.db) return null;
     return new Promise((resolve,reject)=>{
@@ -493,12 +514,13 @@ class SUCPClient {
       let item=outbox.find(candidate=>candidate.kind==="receipt"&&candidate.pendingReceiptKey===receipt.key);
       if(!item){
         const meta={...this.baseMeta("receipt"),content_type:"application/json; charset=utf-8",created_at:Date.now()};
-        item={
-          envelope:null,outboxId:meta.event_id,queuedAt:Date.now(),kind:"receipt",peerDevice:peer.device,
+        const storageKey="outbox:receipt:"+encodeURIComponent(receipt.key);
+        const candidate={
+          envelope:null,outboxId:meta.event_id,storageKey,queuedAt:Date.now(),kind:"receipt",peerDevice:peer.device,
           pendingReceiptKey:receipt.key,
           logical:{receipt:receipt.receipt,metadata:meta}
         };
-        await this.vault.put("outbox:"+meta.event_id,item);
+        item=await this.vault.putReceiptOutboxIfAbsent(storageKey,candidate);
         outbox.push(item);
       }
       queued++;
@@ -557,7 +579,7 @@ class SUCPClient {
         const projection=item.kind==="message"&&item.logical?.logicalId
           ? await this.vault.putOutboxUnlessAcknowledged("outbox:"+envelope.event_id,item,item.logical.logicalId)
           : (await this.vault.put("outbox:"+envelope.event_id,item),"stored");
-        if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete("outbox:"+previousEventId);
+        if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete(item.storageKey||("outbox:"+previousEventId));
         if(projection==="already-acknowledged")continue;
       }
       if(item.relayAcceptedSessionId===session.sessionId){
@@ -566,7 +588,7 @@ class SUCPClient {
         // not strand an already-accepted signed receipt forever.
         if(item.kind==="receipt"){
           if(item.pendingReceiptKey)await this.vault.delete(item.pendingReceiptKey);
-          await this.vault.delete("outbox:"+envelope.event_id);
+          await this.vault.delete(item.storageKey||("outbox:"+envelope.event_id));
         }
         continue;
       }
