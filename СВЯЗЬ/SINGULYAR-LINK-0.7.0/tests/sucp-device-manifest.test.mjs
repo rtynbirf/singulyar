@@ -11,8 +11,8 @@ const first = (root, device) => signed({
   devices: [{ device_id: "device_00000001", signing_public_key: jwk(device.publicKey), created_at: 90, revoked_at: null }]
 }, root.privateKey);
 const next = (root, prior, patch = {}) => {
-  const payload = { ...prior, ...patch, manifest_version: prior.manifest_version + 1,
-    previous_manifest_hash: manifestDigest(prior), issued_at: prior.issued_at + 10 };
+  const payload = { ...prior, manifest_version: prior.manifest_version + 1,
+    previous_manifest_hash: manifestDigest(prior), issued_at: prior.issued_at + 10, ...patch };
   delete payload.signature;
   return signed(payload, root.privateKey);
 };
