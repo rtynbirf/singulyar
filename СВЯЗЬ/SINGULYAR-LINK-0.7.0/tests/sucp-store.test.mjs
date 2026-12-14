@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { generateKeyPairSync, sign as signBytes } from "node:crypto";
 import { createSUCPStore } from "../server/sucp/store.mjs";
 import { backupSUCPMailbox, restoreSUCPMailbox, rotateSUCPBackups, rotateSUCPStoreKey } from "../server/sucp/snapshot-tools.mjs";
 
@@ -330,44 +331,61 @@ test("SUCP session envelope is accepted by the relay mailbox", () => {
 });
 
 
-test("SUCP logical identity deduplicates re-encrypted transport attempts and rejects content rebinding", t => {
+test("SUCP logical identity requires a trusted device key and deduplicates re-encrypted attempts", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-logical-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const filePath = path.join(dir, "mailbox.json");
-  const store = createSUCPStore({ filePath });
-  const logical = {
-    ...envelope,
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const signingPublicKey = publicKey.export({ format: "jwk" });
+  const commitment = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-1",
     logical_message_id: "logical_message_0000000001",
+    conversation_id: envelope.conversation_id,
+    sender_account: envelope.sender_account,
+    sender_device: envelope.sender_device,
+    event_type: envelope.event_type,
     content_commitment: "sha256:" + "a".repeat(64)
   };
+  const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
+    : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+    : "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
+  const proofFor = payload => ({
+    algorithm: "Ed25519", publicKey: signingPublicKey,
+    signature: signBytes(null, Buffer.from(canonical(payload)), privateKey).toString("base64")
+  });
+  const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
+    ? { status: "active", signingPublicKey, manifestVersion: 4 } : null;
+  const store = createSUCPStore({ filePath, resolveTrustedDevice: trusted });
+  const logical = { ...envelope, ...commitment, identity_proof: proofFor(commitment) };
+  assert.equal(store.publish({ ...logical, identity_proof: undefined }).ok, false);
   const first = store.publish(logical);
   assert.equal(first.ok, true);
   assert.equal(first.duplicate, false);
 
   const reencrypted = store.publish({
-    ...logical,
-    event_id: "event_persist_000000000002",
+    ...logical, event_id: "event_persist_000000000002",
     ciphertext: "NEW_CIPHERTEXT",
     crypto: { suite: "test-aead-v1", nonce: "nonce-00000002" }
   });
   assert.equal(reencrypted.ok, true);
-  assert.equal(reencrypted.duplicate, true);
   assert.equal(reencrypted.logical_duplicate, true);
   assert.equal(reencrypted.cursor, first.cursor);
   assert.equal(store.sync(envelope.conversation_id).length, 1);
 
+  const reboundPayload = { ...commitment, content_commitment: "sha256:" + "b".repeat(64) };
   const rebound = store.publish({
-    ...logical,
-    event_id: "event_persist_000000000003",
-    content_commitment: "sha256:" + "b".repeat(64)
+    ...logical, ...reboundPayload, event_id: "event_persist_000000000003",
+    identity_proof: proofFor(reboundPayload)
   });
   assert.equal(rebound.ok, false);
   assert.match(rebound.error, /identity conflict/);
 
-  const restarted = createSUCPStore({ filePath });
+  const revokedStore = createSUCPStore({ resolveTrustedDevice: () => ({ status: "revoked", signingPublicKey }) });
+  assert.match(revokedStore.publish(logical).error, /not trusted or has been revoked/);
+
+  const restarted = createSUCPStore({ filePath, resolveTrustedDevice: trusted });
   const replay = restarted.publish({
-    ...logical,
-    event_id: "event_persist_000000000004",
+    ...logical, event_id: "event_persist_000000000004",
     ciphertext: "AFTER_RESTART_CIPHERTEXT",
     crypto: { suite: "test-aead-v1", nonce: "nonce-00000004" }
   });
