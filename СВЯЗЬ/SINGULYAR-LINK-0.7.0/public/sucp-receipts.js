@@ -1,7 +1,7 @@
 import { canonicalize, signIdentity, verifyIdentitySignature } from "./sucp-crypto.js";
 
 export const RECEIPT_PROTOCOL = "SUCP-RECEIPT/1";
-export const RECEIPT_STATES = Object.freeze(["RECEIVED", "UNDERSTOOD"]);
+export const RECEIPT_STATES = Object.freeze(["RECEIVED", "ACKNOWLEDGED", "UNDERSTOOD"]);
 const VERIFIED_RECEIPTS = new WeakSet();
 
 function required(value, field) {
