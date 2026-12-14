@@ -8,7 +8,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { canonicalJson, manifestDigest } from "../server/sucp/device-manifest.mjs";
+import { canonicalJson, manifestDigest, verifyAccountDeviceManifest } from "../server/sucp/device-manifest.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = path.resolve(HERE, "..");
@@ -444,6 +444,26 @@ test("three independent Relay processes durably exchange signed conflict evidenc
       manifestDigest(a.at(-1)).localeCompare(manifestDigest(b.at(-1)))),
       [branchA, branchB].sort((a, b) => manifestDigest(a.at(-1)).localeCompare(manifestDigest(b.at(-1)))),
       "every durable conflict ledger must retain both full signed histories, not only their head hashes");
+
+    // Verify every persisted copy cryptographically after recovery. Equal JSON
+    // and matching hashes alone do not prove that the branch signatures remain valid.
+    for (const ledger of recoveredLedgers) {
+      const recoveredEvidence = ledger.find(item => item.id === conflictId);
+      for (const branch of recoveredEvidence.branches) {
+        assert.equal(branch.historyHash,
+          "sha256:" + createHash("sha256").update(canonicalJson(branch.manifests)).digest("hex"));
+        assert.equal(branch.headHash, manifestDigest(branch.manifests.at(-1)));
+        for (let index = 0; index < branch.manifests.length; index++) {
+          const manifest = branch.manifests[index];
+          assert.equal(verifyAccountDeviceManifest(manifest, rootPublicKey).ok, true,
+            "recovered conflict branch manifest signature must verify on every Relay");
+          if (index > 0) {
+            assert.equal(manifest.previous_manifest_hash, manifestDigest(branch.manifests[index - 1]),
+              "recovered signed branch must preserve its complete hash chain");
+          }
+        }
+      }
+    }
 
     // Restart A and B as well: each Relay must reconstruct its own complete
     // conflict ledger from disk, not merely receive it while another process lives.
