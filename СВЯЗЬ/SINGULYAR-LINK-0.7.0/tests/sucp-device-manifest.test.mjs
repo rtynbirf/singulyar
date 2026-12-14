@@ -159,3 +159,56 @@ test("production Relay WebSocket rejects forged Manifest identity and accepts th
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("two independent Relays converge on the same signed manifest chain and reject a fork", async () => {
+  const root = pair(), device = pair(), v1 = first(root, device);
+  const dirA = fs.mkdtempSync(nodePath.join(os.tmpdir(), "sucp-relay-a-"));
+  const dirB = fs.mkdtempSync(nodePath.join(os.tmpdir(), "sucp-relay-b-"));
+  const makeRelay = dir => createApp({ bridgesConfig: [], env: {
+    NODE_ENV: "production",
+    SUCP_STORE_PATH: nodePath.join(dir, "mailbox.json"),
+    SUCP_STORE_KEY: Buffer.alloc(32, 9).toString("base64"),
+    SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [v1.account_id]: jwk(root.publicKey) }),
+    SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([v1])
+  }});
+  const relayA = makeRelay(dirA), relayB = makeRelay(dirB);
+  try {
+    const portA = await relayA.listen(0, "127.0.0.1");
+    const portB = await relayB.listen(0, "127.0.0.1");
+    const urlA = "http://127.0.0.1:" + portA + "/internal/sucp/device-manifests";
+    const urlB = "http://127.0.0.1:" + portB + "/internal/sucp/device-manifests";
+    const v2 = next(root, v1, { devices: [...v1.devices, {
+      device_id: "device_00000002", signing_public_key: jwk(pair().publicKey), created_at: 110, revoked_at: null
+    }] });
+    const firstApply = await fetch(urlA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(v2) });
+    assert.equal(firstApply.status, 200);
+    const duplicateApply = await fetch(urlA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(v2) });
+    assert.equal(duplicateApply.status, 200);
+    assert.equal((await duplicateApply.json()).duplicate, true);
+    const exported = await fetch(urlA + "?account_id=" + encodeURIComponent(v1.account_id));
+    assert.equal(exported.status, 200);
+    const chain = await exported.json();
+    assert.equal(chain.latest_version, 2);
+    const imported = await fetch(urlB, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(chain.manifests[1]) });
+    assert.equal(imported.status, 200);
+    const [aHistory, bHistory] = await Promise.all([
+      (await fetch(urlA + "?account_id=" + encodeURIComponent(v1.account_id))).json(),
+      (await fetch(urlB + "?account_id=" + encodeURIComponent(v1.account_id))).json()
+    ]);
+    assert.deepEqual(aHistory.manifests, bHistory.manifests);
+    assert.equal(aHistory.latest_hash, bHistory.latest_hash);
+
+    const fork = next(root, v1, { devices: [...v1.devices, {
+      device_id: "device_00000003", signing_public_key: jwk(pair().publicKey), created_at: 110, revoked_at: null
+    }] });
+    const conflict = await fetch(urlB, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fork) });
+    assert.equal(conflict.status, 403, "a different signed child at the same version must fail closed");
+    const afterConflict = await (await fetch(urlB + "?account_id=" + encodeURIComponent(v1.account_id))).json();
+    assert.deepEqual(afterConflict.manifests, aHistory.manifests);
+  } finally {
+    await Promise.all([relayA.close(), relayB.close()]);
+    fs.rmSync(dirA, { recursive: true, force: true });
+    fs.rmSync(dirB, { recursive: true, force: true });
+  }
+});

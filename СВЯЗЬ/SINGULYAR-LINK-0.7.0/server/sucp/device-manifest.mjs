@@ -140,13 +140,19 @@ export function createDeviceManifestRegistry({
   }
   return Object.freeze({
     appendManifest(manifest) {
+      const digest = manifestDigest(manifest);
+      const current = histories.get(manifest?.account_id) || [];
+      if (current.some(saved => manifestDigest(saved) === digest)) {
+        return { ok: true, duplicate: true, accountId: manifest.account_id,
+          manifestVersion: manifest.manifest_version, manifestHash: digest };
+      }
       const candidate = new Map([...histories].map(([account, history]) => [account, [...history]]));
       validateAndApply(candidate, manifest);
       persist(candidate);
       histories.clear();
       for (const [account, history] of candidate) histories.set(account, history);
-      return { ok: true, accountId: manifest.account_id, manifestVersion: manifest.manifest_version,
-        manifestHash: manifestDigest(manifest) };
+      return { ok: true, duplicate: false, accountId: manifest.account_id, manifestVersion: manifest.manifest_version,
+        manifestHash: digest };
     },
     resolveTrustedDevice(account, device) {
       const history = histories.get(account);

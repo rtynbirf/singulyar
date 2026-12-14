@@ -154,6 +154,18 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       `default-src 'self'; script-src 'self' ${inlineScriptHashes.join(" ")}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src ${wsConnectSources}; frame-ancestors 'none'`);
     if (env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000");
 
+    if (url.pathname === "/internal/sucp/device-manifests" && req.method === "GET") {
+      const accountId = url.searchParams.get("account_id") || "";
+      if (!accountId || accountId.length > 128) {
+        res.writeHead(400, { "content-type": MIME[".json"], "cache-control": "no-store" });
+        return res.end(JSON.stringify({ error: "account_id is required" }));
+      }
+      const history = deviceRegistry.getHistory(accountId);
+      res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
+      return res.end(JSON.stringify({ account_id: accountId, manifests: history,
+        latest_version: history.length ? history[history.length - 1].manifest_version : null,
+        latest_hash: history.length ? manifestDigest(history[history.length - 1]) : null }));
+    }
     if (url.pathname === "/internal/sucp/device-manifests" && req.method === "POST") {
       let body = "";
       req.on("data", chunk => {
