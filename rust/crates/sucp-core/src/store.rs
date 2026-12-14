@@ -41,6 +41,46 @@ impl Direction {
 
 pub struct DeliveryStore { connection: Connection }
 
+fn validate_transport_event_identity(
+    tx: &rusqlite::Transaction<'_>,
+    transport_event_id: &str,
+    event_id: &str,
+    session_id: &str,
+    epoch: u32,
+    direction: Direction,
+    sequence: u32,
+) -> Result<(), StoreError> {
+    let coordinate_owner: Option<String> = tx.query_row(
+        "SELECT event_id FROM inbox
+         WHERE session_id=?1 AND epoch=?2 AND direction=?3 AND sequence=?4",
+        params![session_id, epoch, direction.as_str(), sequence],
+        |row| row.get(0),
+    ).optional()?;
+    if coordinate_owner.as_deref().is_some_and(|owner| owner != event_id) {
+        return Err(StoreError::LogicalConflict);
+    }
+
+    let by_id: Option<(String,String,u32,String,u32)> = tx.query_row(
+        "SELECT event_id,session_id,epoch,direction,sequence FROM transport_events
+         WHERE transport_event_id=?1",
+        params![transport_event_id],
+        |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+    ).optional()?;
+    let by_coordinates: Option<(String,String,String,u32,String,u32)> = tx.query_row(
+        "SELECT transport_event_id,event_id,session_id,epoch,direction,sequence FROM transport_events
+         WHERE event_id=?1 AND session_id=?2 AND epoch=?3 AND direction=?4 AND sequence=?5",
+        params![event_id,session_id,epoch,direction.as_str(),sequence],
+        |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?)),
+    ).optional()?;
+    let expected=(event_id.to_owned(),session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence);
+    let expected_coordinates=(transport_event_id.to_owned(),expected.0.clone(),expected.1.clone(),expected.2,expected.3.clone(),expected.4);
+    if by_id.as_ref().is_some_and(|row| row != &expected)
+        || by_coordinates.as_ref().is_some_and(|row| row != &expected_coordinates) {
+        return Err(StoreError::LogicalConflict);
+    }
+    Ok(())
+}
+
 impl DeliveryStore {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
         let connection = Connection::open_with_flags(
@@ -238,55 +278,21 @@ impl DeliveryStore {
         validate_identifier(session_id)?;
         serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-
-        // event_id is the logical identity: a re-encrypted attempt may have new
-        // session coordinates. A coordinate collision, however, may never be
-        // silently treated as a duplicate belonging to another logical event.
-        let coordinate_owner: Option<String> = tx.query_row(
-            "SELECT event_id FROM inbox
-             WHERE session_id=?1 AND epoch=?2 AND direction=?3 AND sequence=?4",
-            params![session_id, epoch, direction.as_str(), sequence],
-            |row| row.get(0),
-        ).optional()?;
-        if coordinate_owner.as_deref().is_some_and(|owner| owner != event_id) {
-            return Err(StoreError::LogicalConflict);
-        }
-        tx.execute(
+        validate_transport_event_identity(
+            &tx,transport_event_id,event_id,session_id,epoch,direction,sequence,
+        )?;
+        let changed = tx.execute(
             "INSERT OR IGNORE INTO inbox(event_id,session_id,epoch,direction,sequence,payload)
              VALUES(?1,?2,?3,?4,?5,?6)",
             params![event_id, session_id, epoch, direction.as_str(), sequence, payload],
         )?;
-
-        // Check both unique identities before INSERT OR IGNORE. This prevents a
-        // conflicting transport ID or coordinate tuple from masquerading as
-        // an idempotent retry.
-        let by_id: Option<(String,String,u32,String,u32)> = tx.query_row(
-            "SELECT event_id,session_id,epoch,direction,sequence FROM transport_events
-             WHERE transport_event_id=?1",
-            params![transport_event_id],
-            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
-        ).optional()?;
-        let by_coordinates: Option<(String,String,String,u32,String,u32)> = tx.query_row(
-            "SELECT transport_event_id,event_id,session_id,epoch,direction,sequence FROM transport_events
-             WHERE event_id=?1 AND session_id=?2 AND epoch=?3 AND direction=?4 AND sequence=?5",
-            params![event_id,session_id,epoch,direction.as_str(),sequence],
-            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?)),
-        ).optional()?;
-        let expected=(event_id.to_owned(),session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence);
-        let expected_coordinates=(transport_event_id.to_owned(),expected.0.clone(),expected.1.clone(),expected.2,expected.3.clone(),expected.4);
-        if by_id.as_ref().is_some_and(|row| row != &expected)
-            || by_coordinates.as_ref().is_some_and(|row| row != &expected_coordinates) {
-            return Err(StoreError::LogicalConflict);
-        }
-        let inserted = if by_id.is_some() || by_coordinates.is_some() { 0 } else {
-            tx.execute(
-                "INSERT INTO transport_events(transport_event_id,event_id,session_id,epoch,direction,sequence)
-                 VALUES(?1,?2,?3,?4,?5,?6)",
-                params![transport_event_id,event_id,session_id,epoch,direction.as_str(),sequence],
-            )?
-        };
+        tx.execute(
+            "INSERT OR IGNORE INTO transport_events(transport_event_id,event_id,session_id,epoch,direction,sequence)
+             VALUES(?1,?2,?3,?4,?5,?6)",
+            params![transport_event_id,event_id,session_id,epoch,direction.as_str(),sequence],
+        )?;
         tx.commit()?;
-        Ok(inserted == 1)
+        Ok(changed == 1)
     }
 
     /// Restore the pending transport ACK for a byte-identical frame that was
@@ -416,6 +422,12 @@ impl DeliveryStore {
         serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
         if protected_effect.is_empty() { return Err(StoreError::InvalidPayload); }
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // Both inbox paths share the same identity/conflict validation before
+        // any durable effect is inserted. Returning an error drops the whole
+        // transaction, so neither inbox nor application_effects can leak.
+        validate_transport_event_identity(
+            &tx,transport_event_id,event_id,session_id,epoch,direction,sequence,
+        )?;
         let changed = tx.execute(
             "INSERT OR IGNORE INTO inbox(event_id,session_id,epoch,direction,sequence,payload)
              VALUES(?1,?2,?3,?4,?5,?6)",
@@ -1015,6 +1027,44 @@ mod tests {
         assert!(matches!(store.accept_inbox_with_transport_event(
             "tx_other","evt_conflict","session_restart_test",0,Direction::BToA,10,payload,
         ),Err(StoreError::LogicalConflict)));
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
+    #[test]
+    fn effect_inbox_path_rejects_transport_conflicts_without_partial_commit() {
+        let path = db_path("effect-transport-conflicts");
+        let mut store = setup(&path);
+        let payload = r#"{"ciphertext":"AA=="}"#;
+        let nonce = [9u8; 12];
+        assert!(store.accept_inbox_with_effect_and_transport_event(
+            "tx_effect_conflict","evt_effect_conflict","session_restart_test",0,
+            Direction::BToA,10,payload,&nonce,b"protected-effect",
+        ).unwrap());
+        assert!(!store.accept_inbox_with_effect_and_transport_event(
+            "tx_effect_conflict","evt_effect_conflict","session_restart_test",0,
+            Direction::BToA,10,payload,&nonce,b"protected-effect",
+        ).unwrap());
+
+        // Reusing a transport ID for another logical event must fail before
+        // inbox/effect insertion, even when the sequence coordinates differ.
+        assert!(matches!(store.accept_inbox_with_effect_and_transport_event(
+            "tx_effect_conflict","evt_effect_other","session_restart_test",0,
+            Direction::BToA,11,payload,&nonce,b"other-effect",
+        ),Err(StoreError::LogicalConflict)));
+        // A second transport ID cannot claim the already-used coordinate tuple.
+        assert!(matches!(store.accept_inbox_with_effect_and_transport_event(
+            "tx_effect_other","evt_effect_conflict","session_restart_test",0,
+            Direction::BToA,10,payload,&nonce,b"other-effect",
+        ),Err(StoreError::LogicalConflict)));
+
+        assert_eq!(store.inbox_count().unwrap(),1);
+        assert_eq!(
+            store.pending_application_effects().unwrap(),
+            vec!["evt_effect_conflict".to_owned()],
+        );
         drop(store);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));

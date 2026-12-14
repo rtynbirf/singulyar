@@ -117,6 +117,49 @@ class LocalVault {
       t.onabort=()=>fail(t.error||new Error("IndexedDB getAll transaction aborted for "+prefix));
     });
   }
+  // Retire one exact outbound attempt and persist the ACK-confirmation tombstone
+  // in the SAME transaction. If ACK-CONFIRM is lost, a duplicate ACK finds the
+  // tombstone and can be confirmed again without resurrecting the outbox row.
+  async retireOutboxForTransportAck(eventId,transportEventId,sessionId,envelopeSnapshot=null) {
+    if (!this.db) throw new Error("Persistent SUCP ACK recovery requires IndexedDB");
+    const outboxKey="outbox:"+eventId;
+    const tombstoneKey="ack-confirmed:"+transportEventId;
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
+      const ackReq=store.get(tombstoneKey),outboxReq=store.get(outboxKey);
+      let ackReady=false,outboxReady=false,ackRecord=null,outboxRecord=null,result=null,error=null;
+      const decide=()=>{
+        if(!ackReady||!outboxReady)return;
+        if(ackRecord){
+          const prior=ackRecord.value;
+          if(prior?.eventId!==eventId||prior?.transportEventId!==transportEventId||prior?.sessionId!==sessionId){
+            error=new Error("ACK transport identity conflicts with its durable confirmation tombstone");
+            return;
+          }
+          result="duplicate";
+          return;
+        }
+        if(!outboxRecord){result="missing";return;}
+        if(!envelopeSnapshot){result="pending";return;}
+        const envelope=outboxRecord.value?.envelope;
+        if(!envelope||envelope.event_id!==eventId||envelope.session_id!==sessionId||
+          JSON.stringify(envelope)!==envelopeSnapshot){
+          result="stale";
+          return;
+        }
+        store.put({key:tombstoneKey,value:{eventId,transportEventId,sessionId,confirmedAt:Date.now()}});
+        store.delete(outboxKey);
+        result="accepted";
+      };
+      ackReq.onsuccess=()=>{ackRecord=ackReq.result||null;ackReady=true;decide();};
+      outboxReq.onsuccess=()=>{outboxRecord=outboxReq.result||null;outboxReady=true;decide();};
+      ackReq.onerror=()=>{error=ackReq.error;};
+      outboxReq.onerror=()=>{error=outboxReq.error;};
+      t.oncomplete=()=>error?reject(error):resolve(result);
+      t.onerror=()=>reject(t.error||error||new Error("IndexedDB ACK retirement failed"));
+      t.onabort=()=>reject(t.error||error||new Error("IndexedDB ACK retirement aborted"));
+    });
+  }
   async delete(key) {
     if (!this.db) return;
     await new Promise((resolve,reject)=>{const t=this.db.transaction("records","readwrite");t.objectStore("records").delete(key);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||new Error("IndexedDB delete aborted"));});
@@ -968,17 +1011,24 @@ class SUCPClient {
           if(!activeSession?.sessionId||activeSession.sessionId!==packet.session_id)
             throw new Error("ACK belongs to a different active SUCP session");
           const pending=await this.vault.get("outbox:"+packet.event_id);
+          let envelopeSnapshot=null;
           if(pending){
             const expected=await this.transportEventId(pending.envelope);
             if(expected!==packet.transport_event_id)throw new Error("ACK transport_event_id does not match the persisted attempt");
-            await this.vault.delete("outbox:"+packet.event_id);
-            // The sender's outbox retirement is durable before confirming it to
-            // the receiver. A lost confirmation is recovered by the receiver's
-            // periodic ACK replay; duplicate ACKs remain idempotent.
+            envelopeSnapshot=JSON.stringify(pending.envelope);
+          }
+          const retired=await this.vault.retireOutboxForTransportAck(
+            packet.event_id,packet.transport_event_id,packet.session_id,envelopeSnapshot
+          );
+          if(retired==="accepted"||retired==="duplicate"){
+            // A durable tombstone survives loss of this non-durable DataChannel
+            // write. A duplicate ACK re-enters this branch and sends confirmation.
             if(dc.readyState==="open")dc.send(JSON.stringify({kind:"ack-confirm",
               session_id:packet.session_id,event_id:packet.event_id,
               transport_event_id:packet.transport_event_id}));
             this.status("Собеседник подтвердил сохранение сообщения · "+packet.event_id);
+          }else if(retired==="stale"){
+            throw new Error("ACK no longer matches the persisted outbound attempt");
           }
         }else if(packet.kind==="ack-confirm"){
           const activeSession=this.sessions.get(state.peer.device);

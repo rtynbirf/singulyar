@@ -90,6 +90,31 @@ try {
     fingerprint: window.__singulyarSUCP.fingerprint
   }))));
   check(identities[0].device !== identities[1].device, "isolated clients have independent device identities");
+
+  // Simulate a lost first ACK-CONFIRM at the durable boundary: the sender
+  // retires the exact attempt, then a duplicate ACK must still be confirmable.
+  const ackRecovery = await alice.evaluate(async () => {
+    const vault=window.__singulyarSUCP.vault;
+    const eventId="evt_e2e_ack_recovery_0001";
+    const transportEventId="tx_e2e_ack_recovery_0001";
+    const sessionId="session_e2e_ack_recovery";
+    const envelope={event_id:eventId,session_id:sessionId,epoch:0,direction:"a2b",sequence:7,ciphertext:"AA=="};
+    await vault.put("outbox:"+eventId,{envelope});
+    const first=await vault.retireOutboxForTransportAck(eventId,transportEventId,sessionId,JSON.stringify(envelope));
+    // The first ACK-CONFIRM is intentionally not sent. Replaying the same ACK
+    // must find the durable tombstone and permit a second confirmation.
+    const replay=await vault.retireOutboxForTransportAck(eventId,transportEventId,sessionId,null);
+    return {
+      first,replay,
+      outbox:await vault.get("outbox:"+eventId),
+      tombstone:await vault.get("ack-confirmed:"+transportEventId)
+    };
+  });
+  check(ackRecovery.first==="accepted", "first ACK atomically retires exact outbox attempt");
+  check(ackRecovery.replay==="duplicate", "duplicate ACK recovers after simulated lost ACK-CONFIRM");
+  check(ackRecovery.outbox===null, "ACK recovery does not recreate retired outbox attempt");
+  check(ackRecovery.tombstone?.eventId==="evt_e2e_ack_recovery_0001", "ACK confirmation tombstone survives in IndexedDB");
+
   await waitFor(alice, () => window.__singulyarSUCP.peers.size === 1, "Alice discovers Bob through LINK signaling/relay");
   await waitFor(bob, () => window.__singulyarSUCP.peers.size === 1, "Bob discovers Alice through LINK signaling/relay");
 
