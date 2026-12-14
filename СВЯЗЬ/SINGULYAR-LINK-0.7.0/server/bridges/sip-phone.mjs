@@ -143,11 +143,12 @@ export function sipPhoneBridge(cfg, hub) {
   // A call has its own stable logical session record; SIP lifecycle evidence never
   // advances SUCP's human RECEIVED / ACKNOWLEDGED / UNDERSTOOD receipt states.
   const callLogicalId = id => "call-" + crypto.createHash("sha256").update(String(id)).digest("hex").slice(0, 32);
-  function recordCall(call, status) {
-    // SIP retransmissions and the admit/ACK race must not append duplicate lifecycle evidence.
+  function recordTransportEvidence(call, channel, status, sessionId) {
+    // A logical call is shared; transport receipts remain independently attributable and idempotent.
     call.recordedStatuses ||= new Set();
-    if (call.recordedStatuses.has(status)) return;
-    call.recordedStatuses.add(status);
+    const key = `${channel}:${sessionId}:${status}`;
+    if (call.recordedStatuses.has(key)) return;
+    call.recordedStatuses.add(key);
     if (!call.logicalMessageId) {
       call.logicalMessageId = callLogicalId(call.id);
       hub.post(room, {
@@ -156,10 +157,13 @@ export function sipPhoneBridge(cfg, hub) {
       });
     }
     hub.broadcast(room, { type: "channel-evidence", evidence: {
-      messageId: call.logicalMessageId, channel: "sip",
+      messageId: call.logicalMessageId, channel,
       recipientId: call.number || call.fromUser || call.name,
-      sessionId: call.id, status, observedAt: Date.now()
+      sessionId, status, observedAt: Date.now()
     } });
+  }
+  function recordCall(call, status) {
+    recordTransportEvidence(call, "sip", status, call.id);
   }
 
   const toLegs = (call, payload, pt) => {
@@ -195,7 +199,13 @@ export function sipPhoneBridge(cfg, hub) {
         leg.lastRtp = Date.now();
         if (rtp.header && fromId === effMixer(call) && !call.closed) toPhone(call, rtp.payload, call.pt);
       }));
-      pc.connectionStateChange.subscribe(s => { if (["failed", "closed"].includes(s)) { leg.lastRtp = 0; } });
+      pc.connectionStateChange.subscribe(state => {
+        if (state === "connected") recordTransportEvidence(call, "webrtc", "MEDIA_CONNECTED", `${call.id}:${fromId}`);
+        if (["failed", "closed"].includes(state)) {
+          leg.lastRtp = 0;
+          recordTransportEvidence(call, "webrtc", state === "failed" ? "MEDIA_FAILED" : "MEDIA_CLOSED", `${call.id}:${fromId}`);
+        }
+      });
       pc.onIceCandidate.subscribe(c => { if (c) hub.sendTo(room, fromId, { type: "signal", from: call.bridgeId, payload: { candidate: c.toJSON ? c.toJSON() : c } }); });
     }
     try {
