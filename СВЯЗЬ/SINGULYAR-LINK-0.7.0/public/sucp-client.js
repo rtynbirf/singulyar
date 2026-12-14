@@ -277,7 +277,9 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    const requestedNamespace=new URLSearchParams(location.search).get("sucpClient");
+    const queryNamespace=new URLSearchParams(location.search).get("sucpClient");
+    const tabNamespace=sessionStorage.getItem("sucpClientRoom")===room?sessionStorage.getItem("sucpClient"):null;
+    const requestedNamespace=queryNamespace||tabNamespace;
     this.clientNamespace=requestedNamespace&&/^[A-Za-z0-9_-]{1,64}$/.test(requestedNamespace)?requestedNamespace:"default";
     const localPrefix=this.clientNamespace==="default"?"sg:sucp:":"sg:sucp:"+this.clientNamespace+":";
     this.vault=new LocalVault(this.clientNamespace==="default"?"sucp":"sucp:"+this.clientNamespace); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();this.receiveLocks=new Map();this.receiptFlushLocks=new Map();this.outboxFlushLocks=new Map();

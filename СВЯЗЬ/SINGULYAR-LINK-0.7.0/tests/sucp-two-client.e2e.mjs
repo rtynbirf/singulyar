@@ -57,8 +57,13 @@ try {
   const sharedA = await pageInContext(sharedContext,"shared-a",base+"?sucpClient=shared-a");
   await sharedA.fill("#title", "SUCP Shared IndexedDB");
   await sharedA.click("#btnCreate");
-  const createdNamespace = await sharedA.evaluate(() => new URL(location.href).searchParams.get("sucpClient"));
-  check(createdNamespace==="shared-a", "room creation preserves the selected SUCP client namespace");
+  const createdNamespace = await sharedA.evaluate(() => ({
+    query:new URL(location.href).searchParams.get("sucpClient"),
+    tab:sessionStorage.getItem("sucpClient"),
+    room:sessionStorage.getItem("sucpClientRoom")
+  }));
+  check(createdNamespace.query===null&&createdNamespace.tab==="shared-a"&&createdNamespace.room,
+    "local client namespace survives room creation without leaking into invite URL");
   await sharedA.fill("#name", "Shared Client A");
   await sharedA.click("#btnJoin");
   await sharedA.waitForSelector("#view-room:not(.hidden)");
