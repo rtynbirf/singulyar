@@ -29,6 +29,32 @@ class LocalVault {
       t.onabort=()=>reject(t.error||new Error("IndexedDB write aborted"));
     });
   }
+  // Serialize the final outbox projection with the durable receipt state.
+  // A flush may finish transmitting after a RECEIVED/UNDERSTOOD receipt has
+  // already retired the logical message. Never let that stale continuation
+  // recreate the acknowledged outbox row.
+  async putOutboxUnlessAcknowledged(key,value,logicalMessageId) {
+    if (!this.db) throw new Error("Persistent SUCP outbox requires IndexedDB");
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readwrite");
+      const store=t.objectStore("records");
+      const q=store.get("message:"+logicalMessageId);
+      let result="stored";
+      q.onsuccess=()=>{
+        const state=q.result?.value?.state||"UNKNOWN";
+        if(state==="RECEIVED"||state==="UNDERSTOOD"){
+          store.delete(key);
+          result="already-acknowledged";
+        }else{
+          store.put({key,value});
+        }
+      };
+      q.onerror=()=>reject(q.error||new Error("IndexedDB outbox acknowledgement check failed"));
+      t.oncomplete=()=>resolve(result);
+      t.onerror=()=>reject(t.error||new Error("IndexedDB conditional outbox write failed"));
+      t.onabort=()=>reject(t.error||new Error("IndexedDB conditional outbox write aborted"));
+    });
+  }
   async get(key) {
     if (!this.db) return null;
     return new Promise((resolve,reject)=>{
@@ -528,8 +554,11 @@ class SUCPClient {
         // Commit the replacement envelope before retiring the previous key.
         // A crash between these writes may leave two copies of one logical item;
         // it must never leave the durable outbox empty.
-        await this.vault.put("outbox:"+envelope.event_id,item);
+        const projection=item.kind==="message"&&item.logical?.logicalId
+          ? await this.vault.putOutboxUnlessAcknowledged("outbox:"+envelope.event_id,item,item.logical.logicalId)
+          : (await this.vault.put("outbox:"+envelope.event_id,item),"stored");
         if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete("outbox:"+previousEventId);
+        if(projection==="already-acknowledged")continue;
       }
       if(item.relayAcceptedSessionId===session.sessionId){
         // A crash can happen after the ACK metadata is committed but before
@@ -545,7 +574,11 @@ class SUCPClient {
       item.relayAcceptedSessionId=session.sessionId;
       item.relayAcceptedAt=Date.now();
       item.relayCursor=accepted.cursor;
-      await this.vault.put("outbox:"+envelope.event_id,item);
+      if(item.kind==="message"&&item.logical?.logicalId){
+        await this.vault.putOutboxUnlessAcknowledged("outbox:"+envelope.event_id,item,item.logical.logicalId);
+      }else{
+        await this.vault.put("outbox:"+envelope.event_id,item);
+      }
       // The relay ACK is sent only after the mailbox store's durable publish
       // succeeds. Keep message records until peer RECEIVED; a receipt record
       // can retire once its signed envelope is durably accepted by the relay.
