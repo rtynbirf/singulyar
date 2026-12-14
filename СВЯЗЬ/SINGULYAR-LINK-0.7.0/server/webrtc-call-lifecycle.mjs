@@ -54,9 +54,19 @@ export function createWebRTCCallLifecycle({ ledger, hub }) {
     return true;
   }
 
+  function signal(logicalCallId, participantId, kind, data) {
+    const call = calls.get(logicalCallId);
+    if (!call || call.terminal || !call.participants.includes(participantId)) return false;
+    if (!["OFFER", "ANSWER", "ICE_CANDIDATE"].includes(kind)) return false;
+    const serialized = JSON.stringify(data ?? {});
+    if (serialized.length > 32_000) return false;
+    emit(call, `SIGNAL_${kind}`, { participantId, data });
+    return true;
+  }
+
   function replay(roomId) {
     return ledger.replay(roomId).filter(event => event.type === "call-evidence").map(event => ({ ...event.payload }));
   }
 
-  return { start, connected, end, replay, active: roomId => [...calls.values()].filter(c => c.roomId === roomId).map(c => ({ ...c })) };
+  return { start, connected, signal, end, replay, active: roomId => [...calls.values()].filter(c => c.roomId === roomId).map(c => ({ ...c })) };
 }
