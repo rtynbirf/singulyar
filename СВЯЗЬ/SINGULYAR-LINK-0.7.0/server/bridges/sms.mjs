@@ -92,7 +92,7 @@ export function smsBridge(cfg, hub) {
           "authorization": "Basic " + Buffer.from(`${user}:${pass}`).toString("base64")
         },
         body: JSON.stringify({ message: body, phoneNumbers: [to] })
-      }).then(r => r.ok).catch(() => false);
+      }).then(r => ({ accepted: r.ok, externalId: null })).catch(() => ({ accepted: false, externalId: null }));
     }
     // twilio: REST Messages.json, Basic base64(AccountSid:AuthToken), form-urlencoded
     const base = (cfg.apiBase || "https://api.twilio.com").replace(/\/$/, "");
@@ -131,7 +131,7 @@ export function smsBridge(cfg, hub) {
       req.on("data", c => { body += c; if (body.length > 16_384) req.destroy(); });
       req.on("end", () => {
         try {
-          if (isTwilio) {
+          if (isTwilio || isTwilioStatus) {
             const params = parseForm(body);
             const sig = req.headers["x-twilio-signature"] || "";
             const proto = req.headers["x-forwarded-proto"] || "http";
