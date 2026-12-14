@@ -129,7 +129,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       r = { id, members: new Map(), history: [], evidence: [], touched: Date.now() };
       for (const event of evidenceLedger.replay(id)) {
         if (event.type === "chat") r.history.push(event.payload);
-        else if (event.type === "channel-evidence") r.evidence.push(event.payload);
+        else if (event.type === "channel-evidence" || event.type === "call-evidence") r.evidence.push(event.payload);
       }
       r.history = r.history.slice(-HISTORY);
       rooms.set(id, r);
