@@ -536,6 +536,8 @@ try {
       && Number.isSafeInteger(item?.relayCursor) && item.relayCursor > 0;
   }, null, { timeout: 12000 });
   check(!!relayAccepted, "sender durably records matching Relay ACK and cursor before peer receipt");
+  const senderSharedSent = await alice.locator(`#messages [data-logical-message-id="${await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1))}"] [data-delivery-state]`).textContent();
+  check(senderSharedSent?.includes("Отправлено"), "SENT state is visible in the common human message timeline");
   await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
   console.log("PASS: Bob decrypts Alice's SUCP message");
   const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
@@ -561,6 +563,10 @@ try {
   }), firstEventId);
   check(receivedCommit.message?.state === "RECEIVED" && !!receivedCommit.witness,
     "Alice durably commits Bob's pinned-key-signed RECEIVED witness after Bob's inbox commit");
+  const senderSharedReceived = await alice.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  const receiverSharedReceived = await bob.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  check(senderSharedReceived?.includes("Принято устройством") && receiverSharedReceived?.includes("Принято устройством"),
+    "RECEIVED state is visible to both participants in the common timeline");
 
   const acknowledgementButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-acknowledge`);
   await acknowledgementButton.waitFor({ state: "visible", timeout: 10000 });
@@ -576,12 +582,23 @@ try {
       .some(item => item.kind === "message" && item.logical?.logicalId === id),
     firstEventId);
   check(!ackOutbox, "ACKNOWLEDGED receipt retires the original message outbox record");
+  const senderSharedAck = await alice.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  const receiverSharedAck = await bob.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  check(senderSharedAck?.includes("Получение подтверждено человеком") && receiverSharedAck?.includes("Получение подтверждено человеком"),
+    "ACKNOWLEDGED state is visible to both participants in the common timeline");
   const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
   await understoodButton.waitFor({ state: "visible", timeout: 10000 });
   await understoodButton.click();
   await bob.waitForFunction(async id =>
     (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
     firstEventId, { timeout: 10000 });
+  await alice.waitForFunction(async id =>
+    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
+    firstEventId, { timeout: 15000 });
+  const senderSharedUnderstood = await alice.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  const receiverSharedUnderstood = await bob.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  check(senderSharedUnderstood?.includes("Понимание подтверждено человеком") && receiverSharedUnderstood?.includes("Понимание подтверждено человеком"),
+    "UNDERSTOOD state is visible to both participants in the common timeline");
   try {
     await alice.waitForFunction(async id =>
       (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
