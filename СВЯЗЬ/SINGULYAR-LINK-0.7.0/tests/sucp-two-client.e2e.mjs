@@ -436,9 +436,10 @@ try {
     const client=window.__singulyarSUCP;
     const message=await client.vault.get("message:"+id);
     const witness=await client.vault.get("sng-receipt-event:"+id+":RECEIVED");
-    const completed=client.__receiptTrace?.some(entry =>
-      entry.stage==="receive:receipt-result" && entry.result===true);
-    return message?.state==="RECEIVED" && !!witness && completed;
+    // The durable witness is written inside receiveReceipt() before the
+    // handler resolves. Do not depend on a test-only trace property that the
+    // production client does not expose.
+    return message?.state==="RECEIVED" && !!witness;
   }, firstEventId, { timeout: 15000 });
   const receivedCommit = await alice.evaluate(async id => ({
     message: await window.__singulyarSUCP.vault.get("message:"+id),
