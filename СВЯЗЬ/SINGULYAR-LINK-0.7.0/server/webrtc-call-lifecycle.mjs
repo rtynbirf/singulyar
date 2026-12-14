@@ -11,7 +11,7 @@ export function createWebRTCCallLifecycle({ ledger, hub }) {
 
   // Rebuild non-terminal calls from the durable journal. A process restart
   // must not erase the active logical call or allow a second CALL_STARTED.
-  for (const event of ledger.replay().filter(item => item.type === "call-evidence")) {
+  for (const event of ledger.replayAll().filter(item => item.type === "call-evidence")) {
     const evidence = event.payload;
     if (!evidence?.logicalCallId || !evidence?.sessionId || !evidence?.participants) continue;
     if (evidence.status === "CALL_ENDED" || evidence.status === "CALL_FAILED") {
