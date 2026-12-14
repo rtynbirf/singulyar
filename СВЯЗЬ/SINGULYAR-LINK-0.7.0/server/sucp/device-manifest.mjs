@@ -176,6 +176,23 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
     throw new TypeError("manifest replicator requires registry, peers and shared token");
   }
   let running = false;
+  async function readPeerHistory(peer, accountId, headers) {
+    const response = await fetchImpl(peer.href.replace(/\\/$/, "") + "?account_id=" + encodeURIComponent(accountId), { headers });
+    if (!response.ok) throw new Error("manifest peer export failed: HTTP " + response.status);
+    const remote = await response.json();
+    if (remote.account_id !== accountId || !Array.isArray(remote.manifests) ||
+        remote.latest_version !== (remote.manifests.length ? remote.manifests.at(-1).manifest_version : null) ||
+        remote.latest_hash !== (remote.manifests.length ? manifestDigest(remote.manifests.at(-1)) : null)) {
+      throw new Error("manifest peer returned inconsistent history metadata");
+    }
+    for (let n = 1; n < remote.manifests.length; n++) {
+      if (remote.manifests[n].manifest_version !== remote.manifests[n - 1].manifest_version + 1 ||
+          remote.manifests[n].previous_manifest_hash !== manifestDigest(remote.manifests[n - 1])) {
+        throw new Error("manifest peer returned a discontinuous history for " + accountId);
+      }
+    }
+    return remote;
+  }
   async function syncOnce() {
     if (running) return { skipped: true, reason: "sync already running" };
     running = true;
@@ -188,15 +205,8 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
         }
         const headers = { authorization: "Bearer " + token };
         for (const accountId of registry.getAccountIds()) {
-          const local = registry.getHistory(accountId);
-          const response = await fetchImpl(peer.href.replace(/\/$/, "") + "?account_id=" + encodeURIComponent(accountId), { headers });
-          if (!response.ok) throw new Error("manifest peer export failed: HTTP " + response.status);
-          const remote = await response.json();
-          if (remote.account_id !== accountId || !Array.isArray(remote.manifests) ||
-              remote.latest_version !== (remote.manifests.length ? remote.manifests.at(-1).manifest_version : null) ||
-              remote.latest_hash !== (remote.manifests.length ? manifestDigest(remote.manifests.at(-1)) : null)) {
-            throw new Error("manifest peer returned inconsistent history metadata");
-          }
+          let local = registry.getHistory(accountId);
+          let remote = await readPeerHistory(peer, accountId, headers);
           const common = Math.min(local.length, remote.manifests.length);
           for (let n = 0; n < common; n++) {
             if (manifestDigest(local[n]) !== manifestDigest(remote.manifests[n])) {
@@ -205,17 +215,35 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
           }
           if (remote.manifests.length > local.length) {
             for (const manifest of remote.manifests.slice(local.length)) {
-              registry.appendManifest(manifest);
+              const applied = registry.appendManifest(manifest);
+              if (!applied.ok || applied.manifestHash !== manifestDigest(manifest) ||
+                  applied.manifestVersion !== manifest.manifest_version) {
+                throw new Error("local manifest application did not confirm the expected identity");
+              }
               results.push({ peer: peer.origin, accountId, direction: "pulled", version: manifest.manifest_version });
             }
           } else if (local.length > remote.manifests.length) {
             for (const manifest of local.slice(remote.manifests.length)) {
-              const pushed = await fetchImpl(peer.href.replace(/\/$/, ""), {
+              const pushed = await fetchImpl(peer.href.replace(/\\/$/, ""), {
                 method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(manifest)
               });
               if (!pushed.ok) throw new Error("manifest peer import failed: HTTP " + pushed.status);
+              const acknowledgement = await pushed.json();
+              if (acknowledgement.ok !== true || acknowledgement.accountId !== accountId ||
+                  acknowledgement.manifestVersion !== manifest.manifest_version ||
+                  acknowledgement.manifestHash !== manifestDigest(manifest)) {
+                throw new Error("manifest peer acknowledged a different update");
+              }
               results.push({ peer: peer.origin, accountId, direction: "pushed", version: manifest.manifest_version });
             }
+          }
+          // HTTP success is not replication proof: read back the peer's durable
+          // history and compare every signed event, not only its reported head.
+          local = registry.getHistory(accountId);
+          remote = await readPeerHistory(peer, accountId, headers);
+          if (canonicalJson(remote.manifests) !== canonicalJson(local) ||
+              remote.latest_hash !== (local.length ? manifestDigest(local.at(-1)) : null)) {
+            throw new Error("manifest replication read-back mismatch for " + accountId + " at " + peer.origin);
           }
         }
       }
