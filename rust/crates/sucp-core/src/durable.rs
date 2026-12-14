@@ -306,3 +306,22 @@ impl DurableLinkSession {
 
     pub fn active(&self) -> bool { self.session.active() }
 }
+
+
+#[cfg(test)]
+mod transport_identity_vector_tests {
+    use super::DurableLinkSession;
+    use serde_json::Value;
+
+    #[test]
+    fn rust_transport_attempt_ids_match_shared_cross_language_vectors() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../protocol/vectors/sucp-identity-v1.json"
+        )).unwrap();
+        for vector in fixture["transport_vectors"].as_array().unwrap() {
+            let actual = DurableLinkSession::transport_event_id(&vector["input"]).unwrap();
+            assert_eq!(actual, vector["transport_event_id"].as_str().unwrap(),
+                "{}", vector["id"]);
+        }
+    }
+}
