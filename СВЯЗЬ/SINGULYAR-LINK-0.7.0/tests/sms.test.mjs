@@ -62,7 +62,7 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   a.send({ type: "join", room: ROOM, name: "Папа" });
   await a.until(m => m.type === "joined");
 
-  const form = new URLSearchParams({ From: "+79001234567", Body: "Купила молока" });
+  const form = new URLSearchParams({ From: "+79001234567", Body: "Купила молока", MessageSid: "SMfake-inbound" });
   const url = `/bridge/sms?token=twtok`;
   const fullUrl = `http://127.0.0.1:${port}${url}`;
   const goodSig = twilioSignature("AUTHTOKEN", fullUrl, Object.fromEntries(form));
@@ -74,6 +74,8 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   // П2: контакты превращают номер в имя; П3: текст дошёл
   assert.equal(m.msg.name, "Бабушка");
   assert.equal(m.msg.text, "Купила молока");
+  assert.match(m.msg.id, /^sms-[a-f0-9]{32}$/);
+  assert.equal(m.msg.externalId, "SMfake-inbound");
 
   // П4: чужая подпись -> 403
   const badSig = await post(port, url, {
@@ -101,6 +103,10 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   assert.equal(stranger.status, 200);
   await wait(150);
   assert.equal(a.count(x => x.type === "chat" && x.msg.via === "SMS"), 1);
+  const retry = await post(port, url, { body: form.toString(), headers: { "x-twilio-signature": goodSig } });
+  assert.equal(retry.status, 200);
+  await wait(100);
+  assert.equal(a.count(x => x.type === "chat" && x.msg.via === "SMS"), 1, "provider webhook retry must not duplicate the logical SMS");
 
   // Исходящие: текст, речь, сигналы
   a.send({ type: "chat", text: "Привет, бабушка" });
@@ -169,6 +175,8 @@ test("СМС-мост android-шлюза: события, пароль SHA-256+b
   assert.equal(ok.status, 200);
   const m = await a.until(x => x.type === "chat" && x.msg.via === "SMS");
   assert.equal(m.msg.name, "Дедушка");
+  assert.match(m.msg.id, /^sms-[a-f0-9]{32}$/);
+  assert.equal(m.msg.externalId, "1");
 
   // П22: номер вне семьи не проходит
   await post(port, "/bridge/sms-android?token=gtok", {
