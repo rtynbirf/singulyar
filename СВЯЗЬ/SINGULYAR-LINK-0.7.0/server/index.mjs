@@ -7,6 +7,7 @@ import { WebSocketServer } from "ws";
 import { loadBridges } from "./bridges/index.mjs";
 import { listPlatforms, buildInvitesFromCatalog, catalogMeta } from "./catalog/index.mjs";
 import { createSUCPStore } from "./sucp/store.mjs";
+import { createRoomEvidenceLedger } from "./evidence-ledger.mjs";
 import { createDeviceManifestRegistry, createDeviceManifestReplicator, manifestDigest } from "./sucp/device-manifest.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -84,6 +85,9 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     ? acquireSUCPMailboxLock(sucpStorePath)
     : () => {};
   const HISTORY = 60;
+  const evidenceLedger = createRoomEvidenceLedger({
+    filePath: env.ROOM_EVIDENCE_LEDGER_PATH || (env.NODE_ENV === "production" && sucpStorePath ? `${sucpStorePath}.room-evidence.jsonl` : null)
+  });
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
   let sucp;
@@ -120,7 +124,15 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
 
   const getRoom = id => {
     let r = rooms.get(id);
-    if (!r) { r = { id, members: new Map(), history: [], touched: Date.now() }; rooms.set(id, r); }
+    if (!r) {
+      r = { id, members: new Map(), history: [], evidence: [], touched: Date.now() };
+      for (const event of evidenceLedger.replay(id)) {
+        if (event.type === "chat") r.history.push(event.payload);
+        else if (event.type === "channel-evidence") r.evidence.push(event.payload);
+      }
+      r.history = r.history.slice(-HISTORY);
+      rooms.set(id, r);
+    }
     r.touched = Date.now();
     return r;
   };
@@ -134,7 +146,15 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const hub = {
     members: roomId => [...(rooms.get(roomId)?.members.keys() || [])],
     sendTo(roomId, memberId, v) { const ws = rooms.get(roomId)?.members.get(memberId); if (ws) send(ws, v); },
-    broadcast(roomId, v) { const r = rooms.get(roomId); if (r) broadcast(r, v); },
+    broadcast(roomId, v) {
+      const r = rooms.get(roomId);
+      if (!r) return;
+      if (v?.type === "channel-evidence" && v.evidence) {
+        const event = evidenceLedger.append(roomId, "channel-evidence", v.evidence);
+        if (!r.evidence.some(item => item.eventId === event.eventId)) r.evidence.push({ ...v.evidence, eventId: event.eventId });
+      }
+      broadcast(r, v);
+    },
     // Сообщение в комнату (из браузера или из моста)
     post(roomId, { id = null, from = null, name, text, kind = "text", via = null, externalId = null, suppressBridgeFanout = false }) {
       const room = getRoom(roomId);
@@ -352,7 +372,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           c.room = id; c.name = clean(m.name, 48) || "Гость"; c.needs = normNeeds(m.needs);
           const peers = [...r.members.keys()].map(pid => peerInfo([...clients.values()].find(x => x.id === pid)));
           r.members.set(c.id, ws);
-          send(ws, { type: "joined", room: id, id: c.id, peers, history: r.history, bridges: bridges.map(b => b.type), calls: bridges.flatMap(b => b.activeCalls?.() || []) });
+          send(ws, { type: "joined", room: id, id: c.id, peers, history: r.history, evidence: r.evidence, bridges: bridges.map(b => b.type), calls: bridges.flatMap(b => b.activeCalls?.() || []) });
           broadcast(r, { type: "peer-joined", peer: peerInfo(c) }, c.id);
           membersChanged(id);
           return;
@@ -424,6 +444,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
 
   return {
     server, rooms, hub, sucp,
+    close() { evidenceLedger.close(); releaseSUCPMailboxLock(); },
     async listen(port = Number(env.PORT || 8787), host = env.HOST || "0.0.0.0") {
       try {
         bridges = await loadBridges({ env, hub, config: bridgesConfig });
