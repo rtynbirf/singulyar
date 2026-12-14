@@ -429,3 +429,54 @@ test("SIGKILL before manifest snapshot rename preserves the previous durable his
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("three independent Relay reconcile concurrently and verify every peer's durable full history", async () => {
+  const root = pair(), device = pair(), v1 = first(root, device);
+  const v2 = next(root, v1, { devices: [...v1.devices, {
+    device_id: "device_00000002", signing_public_key: jwk(pair().publicKey), created_at: 110, revoked_at: null
+  }] });
+  const accountRoots = { [v1.account_id]: jwk(root.publicKey) };
+  const registries = new Map([
+    ["relay-a.test", createDeviceManifestRegistry({ trustedAccountRootKeys: accountRoots, manifests: [v1, v2] })],
+    ["relay-b.test", createDeviceManifestRegistry({ trustedAccountRootKeys: accountRoots, manifests: [v1] })],
+    ["relay-c.test", createDeviceManifestRegistry({ trustedAccountRootKeys: accountRoots, manifests: [v1] })]
+  ]);
+  const fakeFetch = async (input, options = {}) => {
+    const url = new URL(input);
+    const registry = registries.get(url.hostname);
+    if (!registry) return new Response("unknown peer", { status: 404 });
+    if (options.method === "POST") {
+      try {
+        return new Response(JSON.stringify(registry.appendManifest(JSON.parse(options.body))), {
+          status: 200, headers: { "content-type": "application/json" }
+        });
+      } catch (error) {
+        return new Response(JSON.stringify({ error: error.message }), { status: 403 });
+      }
+    }
+    const history = registry.getHistory(url.searchParams.get("account_id"));
+    return new Response(JSON.stringify({
+      account_id: v1.account_id, manifests: history,
+      latest_version: history.at(-1)?.manifest_version ?? null,
+      latest_hash: history.length ? manifestDigest(history.at(-1)) : null
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const peers = {
+    "relay-a.test": ["https://relay-b.test/internal/sucp/device-manifests", "https://relay-c.test/internal/sucp/device-manifests"],
+    "relay-b.test": ["https://relay-a.test/internal/sucp/device-manifests", "https://relay-c.test/internal/sucp/device-manifests"],
+    "relay-c.test": ["https://relay-a.test/internal/sucp/device-manifests", "https://relay-b.test/internal/sucp/device-manifests"]
+  };
+  const replicators = [...registries.entries()].map(([host, registry]) =>
+    createDeviceManifestReplicator({ registry, peers: peers[host], token: "three-relay-secret", fetchImpl: fakeFetch })
+  );
+  const results = await Promise.all(replicators.map(replicator => replicator.syncOnce()));
+  assert.equal(results.every(result => result.ok === true), true);
+  const expected = [v1, v2];
+  for (const [host, registry] of registries) {
+    assert.deepEqual(registry.getHistory(v1.account_id), expected, host + " must converge on the complete signed history");
+  }
+  assert.equal(new Set([...registries.values()].map(registry =>
+    manifestDigest(registry.getHistory(v1.account_id).at(-1))
+  )).size, 1, "all three Relay must report the same final manifest digest");
+});
