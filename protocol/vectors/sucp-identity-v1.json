@@ -21,12 +21,68 @@
     }
   ],
   "semantic_cases": [
-    { "id": "exact-retry", "mutations": [], "expected": "same-logical-event" },
-    { "id": "new-transport-attempt", "mutations": ["attempt_id", "transport_event_id", "ciphertext"], "expected": "same-logical-event-new-attempt" },
-    { "id": "logical-id-rebound", "mutations": ["logical_message_id"], "expected": "identity-conflict" },
-    { "id": "event-id-rebound", "mutations": ["event_id"], "expected": "identity-conflict" },
-    { "id": "content-rebound", "mutations": ["content_commitment"], "expected": "identity-conflict" },
-    { "id": "sender-rebound", "mutations": ["sender_account"], "expected": "identity-conflict" },
-    { "id": "conversation-rebound", "mutations": ["conversation_id"], "expected": "identity-conflict" }
+    {
+      "id": "exact-retry",
+      "mutations": [],
+      "expected": "same-logical-event"
+    },
+    {
+      "id": "new-transport-attempt",
+      "mutations": [
+        "attempt_id",
+        "transport_event_id",
+        "ciphertext"
+      ],
+      "expected": "same-logical-event-new-attempt"
+    },
+    {
+      "id": "logical-id-rebound",
+      "mutations": [
+        "logical_message_id"
+      ],
+      "expected": "identity-conflict"
+    },
+    {
+      "id": "event-id-rebound",
+      "mutations": [
+        "event_id"
+      ],
+      "expected": "identity-conflict"
+    },
+    {
+      "id": "content-rebound",
+      "mutations": [
+        "content_commitment"
+      ],
+      "expected": "identity-conflict"
+    },
+    {
+      "id": "sender-rebound",
+      "mutations": [
+        "sender_account"
+      ],
+      "expected": "identity-conflict"
+    },
+    {
+      "id": "conversation-rebound",
+      "mutations": [
+        "conversation_id"
+      ],
+      "expected": "identity-conflict"
+    }
+  ],
+  "transport_vectors": [
+    {
+      "id": "transport-attempt-basic-001",
+      "input": {
+        "session_id": "session_vector_0001",
+        "epoch": 7,
+        "direction": "a2b",
+        "sequence": 12345,
+        "event_id": "event_vector_0001"
+      },
+      "material": "sucp-transport-v1\\0session_vector_0001\\07\\0a2b\\012345\\0event_vector_0001",
+      "transport_event_id": "tx_d83169958d73dac9ccc6b643ac0a415b"
+    }
   ]
 }
