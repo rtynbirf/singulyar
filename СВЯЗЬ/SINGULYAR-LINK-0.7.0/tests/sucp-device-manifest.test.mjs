@@ -172,7 +172,7 @@ test("two independent Relays converge on the same signed manifest chain and reje
     SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [v1.account_id]: jwk(root.publicKey) }),
     SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([v1])
   }});
-  const relayA = makeRelay(dirA), relayB = makeRelay(dirB);
+  let relayA = makeRelay(dirA), relayB = makeRelay(dirB);
   try {
     const portA = await relayA.listen(0, "127.0.0.1");
     const portB = await relayB.listen(0, "127.0.0.1");
@@ -206,6 +206,19 @@ test("two independent Relays converge on the same signed manifest chain and reje
     assert.equal(conflict.status, 403, "a different signed child at the same version must fail closed");
     const afterConflict = await (await fetch(urlB + "?account_id=" + encodeURIComponent(v1.account_id))).json();
     assert.deepEqual(afterConflict.manifests, aHistory.manifests);
+
+    await Promise.all([relayA.close(), relayB.close()]);
+    relayA = makeRelay(dirA);
+    relayB = makeRelay(dirB);
+    const restartedPortA = await relayA.listen(0, "127.0.0.1");
+    const restartedPortB = await relayB.listen(0, "127.0.0.1");
+    const [recoveredA, recoveredB] = await Promise.all([
+      (await fetch("http://127.0.0.1:" + restartedPortA + "/internal/sucp/device-manifests?account_id=" + encodeURIComponent(v1.account_id))).json(),
+      (await fetch("http://127.0.0.1:" + restartedPortB + "/internal/sucp/device-manifests?account_id=" + encodeURIComponent(v1.account_id))).json()
+    ]);
+    assert.deepEqual(recoveredA.manifests, recoveredB.manifests);
+    assert.equal(recoveredA.latest_hash, recoveredB.latest_hash);
+    assert.deepEqual(recoveredA.manifests, aHistory.manifests, "both Relay histories survive independent process restart");
   } finally {
     await Promise.all([relayA.close(), relayB.close()]);
     fs.rmSync(dirA, { recursive: true, force: true });
