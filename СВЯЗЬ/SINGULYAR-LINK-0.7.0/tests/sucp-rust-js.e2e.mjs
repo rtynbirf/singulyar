@@ -295,8 +295,30 @@ try{
         "Rust decrypted the exact browser logical event_id carried inside the P2P frame");
       check(!!p2pFrame&&p2pFrame.bytes>0,
         "Rust independently recorded the P2P transport frame with its own transport event_id");
+      // Rust emits transport_ack_sent after its DataChannel write. That is not
+      // synchronous with the browser's async onmessage handler: the browser
+      // still has to verify the exact transport_event_id and commit the
+      // IndexedDB deletion. Wait for that durable effect instead of sampling
+      // the outbox in the same event-loop turn as the peer's send.
+      try {
+        await js.waitForFunction(async id=>
+          !(await window.__singulyarSUCP.vault.get("outbox:"+id)),browserEventId,{timeout:10000});
+      } catch(error) {
+        const diagnostics=await js.evaluate(async id=>{
+          const client=window.__singulyarSUCP;
+          return {
+            outbox:await client.vault.get("outbox:"+id),
+            status:document.querySelector("#sucpStatus")?.textContent,
+            pendingTransportAcks:await client.vault.getAll("transport-ack:"),
+            rtc:[...client.rtc.entries()].map(([device,state])=>({
+              device,channelState:state.channel?.readyState,connectionState:state.pc.connectionState
+            }))
+          };
+        },browserEventId);
+        throw new Error("browser did not durably retire outbox after Rust ACK: "+JSON.stringify(diagnostics)+"; "+error.message);
+      }
       const browserOutbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("outbox:"+id),browserEventId);
-      check(!browserOutbox,"browser persisted its outgoing envelope and retired it only after Rust's durable-inbox ACK");
+      check(!browserOutbox,"browser durably retired its outgoing envelope after processing Rust's exact durable-inbox ACK");
     }
   }else{
     check(!rustEvents.some(event=>event.type==="logical_p2p_sent"),
