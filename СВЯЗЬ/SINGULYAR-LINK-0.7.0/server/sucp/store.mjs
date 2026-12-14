@@ -308,15 +308,6 @@ export function createSUCPStore({
     if (!pruneExpired()) return { ok: false, error: "durable mailbox retention write failed" };
     const error = validateEnvelope(envelope);
     if (error) return { ok: false, error };
-    const hasLogicalId = envelope.logical_message_id !== undefined;
-    if (hasLogicalId) {
-      const logical = findLogicalDuplicate(envelope);
-      if (logical?.error) return { ok: false, error: logical.error };
-      if (logical?.duplicate) {
-        if (logical.conversation_id !== envelope.conversation_id) return { ok: false, error: "logical_message_id conversation conflict" };
-        return { ok: true, duplicate: true, logical_duplicate: true, cursor: logical.cursor };
-      }
-    }
     const prior = ids.get(envelope.event_id);
     if (prior) {
       const incomingIdentity = identityFingerprint(envelope);
@@ -325,6 +316,15 @@ export function createSUCPStore({
         return { ok: false, error: "event_id collision" };
       }
       return { ok: true, duplicate: true, cursor: prior.cursor };
+    }
+    const hasLogicalId = envelope.logical_message_id !== undefined;
+    if (hasLogicalId) {
+      const logical = findLogicalDuplicate(envelope);
+      if (logical?.error) return { ok: false, error: logical.error };
+      if (logical?.duplicate) {
+        if (logical.conversation_id !== envelope.conversation_id) return { ok: false, error: "logical_message_id conversation conflict" };
+        return { ok: true, duplicate: true, logical_duplicate: true, cursor: logical.cursor };
+      }
     }
     const conversationId = envelope.conversation_id;
     const isNewConversation = !knownConversations.has(conversationId);
