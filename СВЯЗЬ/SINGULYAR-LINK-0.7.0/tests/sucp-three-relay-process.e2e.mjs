@@ -350,7 +350,7 @@ test("three independent Relay processes durably exchange signed conflict evidenc
     const child = launchRelay({
       id: ["relay-a", "relay-b", "relay-c"][index], port: ports[index],
       directory: path.join(directory, ["relay-a", "relay-b", "relay-c"][index]),
-      rootPublicKey, initialManifest: v1, peers: []
+      rootPublicKey, initialManifest: v1, peers: peers[index]
     });
     children[index] = child;
     await waitForHealth(child);
