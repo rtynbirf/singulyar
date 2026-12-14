@@ -327,6 +327,34 @@ mod tests {
         assert_eq!(received_by_bob, alice_record);
         assert!(received_by_bob.get("plaintext").is_none());
 
+        // Exercise the post-inbox ACK and durable peer-confirmation wire
+        // exchange over the real native DataChannel.
+        let ack = json!({"kind":"ack","session_id":"session_native_loopback",
+            "event_id":"evt_native_alice_001","transport_event_id":"tx_native_attempt_001"});
+        bob.send(serde_json::to_string(&ack).unwrap().as_bytes()).await
+            .expect("bob sends transport ACK");
+        let ack_at_alice = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if let Some(WebRtcEvent::Data(bytes)) = alice.next_event().await {
+                    break serde_json::from_slice::<serde_json::Value>(&bytes).expect("ACK frame JSON");
+                }
+            }
+        }).await.expect("alice receives transport ACK");
+        assert_eq!(ack_at_alice,ack);
+
+        let confirmation = json!({"kind":"ack-confirm","session_id":"session_native_loopback",
+            "event_id":"evt_native_alice_001","transport_event_id":"tx_native_attempt_001"});
+        alice.send(serde_json::to_string(&confirmation).unwrap().as_bytes()).await
+            .expect("alice confirms durable outbox retirement");
+        let confirmation_at_bob = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if let Some(WebRtcEvent::Data(bytes)) = bob.next_event().await {
+                    break serde_json::from_slice::<serde_json::Value>(&bytes).expect("ACK confirmation JSON");
+                }
+            }
+        }).await.expect("bob receives ACK confirmation");
+        assert_eq!(confirmation_at_bob,confirmation);
+
         let bob_record = json!({
             "protocol": "sucp-session",
             "event_id": "evt_native_bob_001",

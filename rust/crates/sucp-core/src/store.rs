@@ -138,6 +138,17 @@ impl DeliveryStore {
              CREATE INDEX IF NOT EXISTS transport_events_pending_ack
                 ON transport_events(ack_state, created_at_ms);"
         )?;
+        let has_ack_confirmation: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('transport_events') WHERE name='ack_confirmed_at_ms'",
+            [],
+            |row| row.get(0),
+        )?;
+        if has_ack_confirmation == 0 {
+            connection.execute(
+                "ALTER TABLE transport_events ADD COLUMN ack_confirmed_at_ms INTEGER",
+                [],
+            )?;
+        }
         Ok(Self { connection })
     }
 
@@ -227,18 +238,104 @@ impl DeliveryStore {
         validate_identifier(session_id)?;
         serde_json::from_str::<serde_json::Value>(payload).map_err(|_| StoreError::InvalidPayload)?;
         let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+
+        // event_id is the logical identity: a re-encrypted attempt may have new
+        // session coordinates. A coordinate collision, however, may never be
+        // silently treated as a duplicate belonging to another logical event.
+        let coordinate_owner: Option<String> = tx.query_row(
+            "SELECT event_id FROM inbox
+             WHERE session_id=?1 AND epoch=?2 AND direction=?3 AND sequence=?4",
+            params![session_id, epoch, direction.as_str(), sequence],
+            |row| row.get(0),
+        ).optional()?;
+        if coordinate_owner.as_deref().is_some_and(|owner| owner != event_id) {
+            return Err(StoreError::LogicalConflict);
+        }
         tx.execute(
             "INSERT OR IGNORE INTO inbox(event_id,session_id,epoch,direction,sequence,payload)
              VALUES(?1,?2,?3,?4,?5,?6)",
             params![event_id, session_id, epoch, direction.as_str(), sequence, payload],
         )?;
-        let inserted = tx.execute(
-            "INSERT OR IGNORE INTO transport_events(transport_event_id,event_id,session_id,epoch,direction,sequence)
-             VALUES(?1,?2,?3,?4,?5,?6)",
-            params![transport_event_id,event_id,session_id,epoch,direction.as_str(),sequence],
-        )?;
+
+        // Check both unique identities before INSERT OR IGNORE. This prevents a
+        // conflicting transport ID or coordinate tuple from masquerading as
+        // an idempotent retry.
+        let by_id: Option<(String,String,u32,String,u32)> = tx.query_row(
+            "SELECT event_id,session_id,epoch,direction,sequence FROM transport_events
+             WHERE transport_event_id=?1",
+            params![transport_event_id],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+        ).optional()?;
+        let by_coordinates: Option<(String,String,String,u32,String,u32)> = tx.query_row(
+            "SELECT transport_event_id,event_id,session_id,epoch,direction,sequence FROM transport_events
+             WHERE event_id=?1 AND session_id=?2 AND epoch=?3 AND direction=?4 AND sequence=?5",
+            params![event_id,session_id,epoch,direction.as_str(),sequence],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?)),
+        ).optional()?;
+        let expected=(event_id.to_owned(),session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence);
+        let expected_coordinates=(transport_event_id.to_owned(),expected.0.clone(),expected.1.clone(),expected.2,expected.3.clone(),expected.4);
+        if by_id.as_ref().is_some_and(|row| row != &expected)
+            || by_coordinates.as_ref().is_some_and(|row| row != &expected_coordinates) {
+            return Err(StoreError::LogicalConflict);
+        }
+        let inserted = if by_id.is_some() || by_coordinates.is_some() { 0 } else {
+            tx.execute(
+                "INSERT INTO transport_events(transport_event_id,event_id,session_id,epoch,direction,sequence)
+                 VALUES(?1,?2,?3,?4,?5,?6)",
+                params![transport_event_id,event_id,session_id,epoch,direction.as_str(),sequence],
+            )?
+        };
         tx.commit()?;
         Ok(inserted == 1)
+    }
+
+    /// Restore the pending transport ACK for a byte-identical frame that was
+    /// already authenticated and committed to inbox before a process restart.
+    /// Returns false when this is not the exact previously committed frame;
+    /// callers must then authenticate it through the active session.
+    pub fn restore_ack_for_exact_replay(
+        &mut self, transport_event_id: &str, event_id: &str, session_id: &str,
+        epoch: u32, direction: Direction, sequence: u32, payload: &str,
+    ) -> Result<bool, StoreError> {
+        validate_identifier(transport_event_id)?;
+        validate_identifier(event_id)?;
+        validate_identifier(session_id)?;
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let stored: Option<(String,u32,String,u32,String)> = tx.query_row(
+            "SELECT session_id,epoch,direction,sequence,payload FROM inbox WHERE event_id=?1",
+            params![event_id],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?)),
+        ).optional()?;
+        let expected=(session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence,payload.to_owned());
+        if stored.as_ref() != Some(&expected) {
+            tx.commit()?;
+            return Ok(false);
+        }
+        let by_id: Option<(String,String,String,u32,String,u32)> = tx.query_row(
+            "SELECT transport_event_id,event_id,session_id,epoch,direction,sequence FROM transport_events WHERE transport_event_id=?1",
+            params![transport_event_id],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?)),
+        ).optional()?;
+        let coords: Option<(String,String,String,u32,String,u32)> = tx.query_row(
+            "SELECT transport_event_id,event_id,session_id,epoch,direction,sequence FROM transport_events
+             WHERE event_id=?1 AND session_id=?2 AND epoch=?3 AND direction=?4 AND sequence=?5",
+            params![event_id,session_id,epoch,direction.as_str(),sequence],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?)),
+        ).optional()?;
+        let expected_coords=(transport_event_id.to_owned(),event_id.to_owned(),session_id.to_owned(),epoch,direction.as_str().to_owned(),sequence);
+        if by_id.as_ref().is_some_and(|row| row != &expected_coords)
+            || coords.as_ref().is_some_and(|row| row != &expected_coords) {
+            return Err(StoreError::LogicalConflict);
+        }
+        if by_id.is_none() && coords.is_none() {
+            tx.execute(
+                "INSERT INTO transport_events(transport_event_id,event_id,session_id,epoch,direction,sequence)
+                 VALUES(?1,?2,?3,?4,?5,?6)",
+                params![transport_event_id,event_id,session_id,epoch,direction.as_str(),sequence],
+            )?;
+        }
+        tx.commit()?;
+        Ok(true)
     }
 
     /// Mark ACK sent only after the transport reports a successful write.
@@ -247,8 +344,23 @@ impl DeliveryStore {
         let changed = self.connection.execute(
             "UPDATE transport_events SET ack_state='sent',
                 ack_sent_at_ms=CAST(unixepoch('subsec') * 1000 AS INTEGER)
-             WHERE transport_event_id=?1 AND ack_state='pending'",
+             WHERE transport_event_id=?1 AND ack_confirmed_at_ms IS NULL",
             params![transport_event_id],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// Confirm that the peer durably retired the exact logical/transport ACK.
+    /// Until this arrives, the receiver keeps replaying the ACK after reconnect.
+    pub fn confirm_transport_ack(
+        &mut self, transport_event_id: &str, event_id: &str,
+    ) -> Result<bool, StoreError> {
+        validate_identifier(transport_event_id)?;
+        validate_identifier(event_id)?;
+        let changed = self.connection.execute(
+            "UPDATE transport_events SET ack_confirmed_at_ms=CAST(unixepoch('subsec') * 1000 AS INTEGER)
+             WHERE transport_event_id=?1 AND event_id=?2 AND ack_confirmed_at_ms IS NULL",
+            params![transport_event_id,event_id],
         )?;
         Ok(changed == 1)
     }
@@ -256,7 +368,9 @@ impl DeliveryStore {
     pub fn pending_transport_acks(&self) -> Result<Vec<(String, String)>, StoreError> {
         let mut statement = self.connection.prepare(
             "SELECT transport_event_id,event_id FROM transport_events
-             WHERE ack_state='pending' ORDER BY created_at_ms,transport_event_id"
+             WHERE ack_confirmed_at_ms IS NULL
+               AND (ack_sent_at_ms IS NULL OR ack_sent_at_ms <= CAST(unixepoch('subsec') * 1000 AS INTEGER) - 1000)
+             ORDER BY created_at_ms,transport_event_id"
         )?;
         let rows = statement.query_map([], |row| Ok((row.get(0)?,row.get(1)?)))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -483,6 +597,57 @@ impl DeliveryStore {
         Ok(changed==1)
     }
 
+    /// Accept a transport ACK only when its transport identity resolves to one
+    /// persisted ciphertext attempt for this logical event. A valid ACK retires
+    /// the logical message and all superseded attempts in one SQLite transaction.
+    pub fn acknowledge_outbox_transport(
+        &mut self, event_id: &str, transport_event_id: &str,
+    ) -> Result<Option<String>, StoreError> {
+        validate_identifier(event_id)?;
+        validate_identifier(transport_event_id)?;
+        let tx = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut statement = tx.prepare(
+            "SELECT attempt_id,session_id,epoch,direction,sequence
+             FROM outbox_attempts WHERE event_id=?1"
+        )?;
+        let rows = statement.query_map(params![event_id], |row| Ok((
+            row.get::<_,String>(0)?, row.get::<_,String>(1)?, row.get::<_,u32>(2)?,
+            row.get::<_,String>(3)?, row.get::<_,u32>(4)?
+        )))?;
+        let attempts = rows.collect::<Result<Vec<_>, _>>()?;
+        drop(statement);
+        let mut matched: Option<String> = None;
+        for (attempt_id, session_id, epoch, direction, sequence) in attempts {
+            let material = format!("sucp-transport-v1\\0{session_id}\\0{epoch}\\0{direction}\\0{sequence}\\0{event_id}");
+            let digest = Sha256::digest(material.as_bytes());
+            let suffix = digest[..16].iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+            let expected = format!("tx_{suffix}");
+            if expected == transport_event_id {
+                if matched.replace(attempt_id).is_some() {
+                    return Err(StoreError::LogicalConflict);
+                }
+            }
+        }
+        let Some(attempt_id) = matched else {
+            tx.commit()?;
+            return Ok(None);
+        };
+        tx.execute(
+            "UPDATE outbox_attempts SET acknowledged=1 WHERE event_id=?1",
+            params![event_id],
+        )?;
+        tx.execute(
+            "UPDATE logical_outbox SET acknowledged=1 WHERE event_id=?1",
+            params![event_id],
+        )?;
+        tx.execute(
+            "UPDATE outbox SET acknowledged=1 WHERE event_id=?1",
+            params![event_id],
+        )?;
+        tx.commit()?;
+        Ok(Some(attempt_id))
+    }
+
     /// ACKs are idempotent across all ciphertext attempts and the logical message.
     pub fn acknowledge_outbox(&mut self, event_id: &str) -> Result<bool, StoreError> {
         let tx=self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -554,7 +719,10 @@ mod tests {
         assert_eq!(sequence,0);
         let payload = r#"{"protocol":"sucp-session","sequence":0,"ciphertext":"AA=="}"#;
         assert!(store.enqueue_outbox("evt_restart_1","session_restart_test",0,Direction::AToB,0,payload).unwrap());
-        assert!(store.accept_inbox("evt_received_1","session_restart_test",0,Direction::BToA,0,payload).unwrap());
+        assert!(store.accept_inbox_with_transport_event(
+            "tx_restart_ack_1","evt_received_1","session_restart_test",0,
+            Direction::BToA,0,payload
+        ).unwrap());
         // Simulate a logical message durably queued before any network send.
         let metadata = r#"{"event_id":"evt_logical_crash_1","event_type":"message"}"#;
         assert!(store.enqueue_logical("evt_logical_crash_1",metadata,&[4u8;12],b"protected logical payload").unwrap());
@@ -585,6 +753,17 @@ mod tests {
         let mut recovered = DeliveryStore::open(&path).unwrap();
         assert_eq!(recovered.pending_outbox().unwrap().len(),1);
         assert!(recovered.inbox_contains("evt_received_1").unwrap());
+        assert_eq!(
+            recovered.pending_transport_acks().unwrap(),
+            vec![("tx_restart_ack_1".to_owned(),"evt_received_1".to_owned())]
+        );
+        assert!(recovered.mark_transport_ack_sent("tx_restart_ack_1").unwrap());
+        assert!(recovered.pending_transport_acks().unwrap().is_empty());
+        std::thread::sleep(Duration::from_millis(1050));
+        assert_eq!(recovered.pending_transport_acks().unwrap(),
+            vec![("tx_restart_ack_1".to_owned(),"evt_received_1".to_owned())]);
+        assert!(recovered.confirm_transport_ack("tx_restart_ack_1","evt_received_1").unwrap());
+        assert!(recovered.pending_transport_acks().unwrap().is_empty());
         let logical = recovered.pending_logical().unwrap();
         assert_eq!(logical.len(),1);
         assert_eq!(logical[0].0,"evt_logical_crash_1");
@@ -639,13 +818,53 @@ mod tests {
         let mut recovered = DeliveryStore::open(&path).unwrap();
         assert_eq!(recovered.pending_transport_acks().unwrap().len(), 1);
         assert!(recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
-        assert!(!recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
+        assert!(recovered.mark_transport_ack_sent("tx_evt_1").unwrap());
+        std::thread::sleep(Duration::from_millis(1050));
+        assert_eq!(recovered.pending_transport_acks().unwrap().len(),1);
+        assert!(!recovered.confirm_transport_ack("tx_evt_1","evt_wrong").unwrap());
+        assert_eq!(recovered.pending_transport_acks().unwrap().len(),1);
+        assert!(recovered.confirm_transport_ack("tx_evt_1","evt_logical_1").unwrap());
+        assert!(!recovered.confirm_transport_ack("tx_evt_1","evt_logical_1").unwrap());
         assert!(recovered.pending_transport_acks().unwrap().is_empty());
         drop(recovered);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
         let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
     }
+    #[test]
+    fn transport_ack_must_match_the_exact_persisted_attempt() {
+        let path = db_path("attempt-ack-binding");
+        let mut store = setup(&path);
+        let seq = store.reserve_sequence("session_restart_test", 0, Direction::AToB).unwrap();
+        let metadata = r#"{"event_id":"evt_attempt_ack","event_type":"message"}"#;
+        assert!(store.enqueue_logical("evt_attempt_ack", metadata, &[3u8;12], b"protected").unwrap());
+        let payload = r#"{"event_id":"evt_attempt_ack","session_id":"session_restart_test","epoch":0,"direction":"a2b","sequence":0}"#;
+        assert!(store.enqueue_outbox_attempt(
+            "evt_attempt_ack", "attempt_exact_1", "session_restart_test", 0,
+            Direction::AToB, seq, payload
+        ).unwrap());
+        let envelope: serde_json::Value = serde_json::from_str(payload).unwrap();
+        let transport_id = crate::durable::DurableLinkSession::transport_event_id(&envelope).unwrap();
+        assert_eq!(
+            store.acknowledge_outbox_transport("evt_attempt_ack", "tx_wrong_attempt").unwrap(),
+            None
+        );
+        assert_eq!(store.pending_logical_count().unwrap(), 1);
+        assert_eq!(
+            store.acknowledge_outbox_transport("evt_attempt_ack", &transport_id).unwrap(),
+            Some("attempt_exact_1".to_owned())
+        );
+        assert_eq!(store.pending_logical_count().unwrap(), 0);
+        assert_eq!(
+            store.acknowledge_outbox_transport("evt_attempt_ack", &transport_id).unwrap(),
+            Some("attempt_exact_1".to_owned())
+        );
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
     #[test]
     fn acknowledgements_and_inbox_replay_are_idempotent() {
         let path = db_path("idempotency");
@@ -760,4 +979,178 @@ mod tests {
         let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
         let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
     }
+
+    #[test]
+    fn exact_inbox_replay_restores_missing_pending_transport_ack() {
+        let path = db_path("restore-exact-ack");
+        let mut store = setup(&path);
+        let payload = r#"{"event_id":"evt_restore","ciphertext":"AA=="}"#;
+        assert!(store.accept_inbox(
+            "evt_restore","session_restart_test",0,Direction::BToA,9,payload,
+        ).unwrap());
+        assert!(store.restore_ack_for_exact_replay(
+            "tx_restore","evt_restore","session_restart_test",0,Direction::BToA,9,payload,
+        ).unwrap());
+        assert!(store.restore_ack_for_exact_replay(
+            "tx_restore","evt_restore","session_restart_test",0,Direction::BToA,9,payload,
+        ).unwrap());
+        assert_eq!(store.pending_transport_acks().unwrap(),vec![("tx_restore".to_owned(),"evt_restore".to_owned())]);
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
+    #[test]
+    fn transport_event_identity_and_coordinate_conflicts_fail_closed() {
+        let path = db_path("transport-conflicts");
+        let mut store = setup(&path);
+        let payload = r#"{"ciphertext":"AA=="}"#;
+        assert!(store.accept_inbox_with_transport_event(
+            "tx_conflict","evt_conflict","session_restart_test",0,Direction::BToA,10,payload,
+        ).unwrap());
+        assert!(matches!(store.accept_inbox_with_transport_event(
+            "tx_conflict","evt_other","session_restart_test",0,Direction::BToA,11,payload,
+        ),Err(StoreError::LogicalConflict)));
+        assert!(matches!(store.accept_inbox_with_transport_event(
+            "tx_other","evt_conflict","session_restart_test",0,Direction::BToA,10,payload,
+        ),Err(StoreError::LogicalConflict)));
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
+    // Child-process endpoint for the two-database ACK recovery integration test.
+    // stdin/stdout stand in for a newly established authenticated transport.
+    #[test]
+    fn ack_recovery_process_worker() {
+        let Ok(role)=std::env::var("SUCP_ACK_RECOVERY_ROLE") else { return; };
+        let path=std::env::var("SUCP_ACK_RECOVERY_DB").unwrap();
+        let event_id="evt_two_process_recovery";
+        let payload=r#"{"event_id":"evt_two_process_recovery","session_id":"session_restart_test","epoch":0,"direction":"a2b","sequence":0,"ciphertext":"AA=="}"#;
+        let transport_id=crate::durable::DurableLinkSession::transport_event_id(
+            &serde_json::from_str(payload).unwrap()
+        ).unwrap();
+        if role=="receiver_commit" {
+            let mut receiver=setup(Path::new(&path));
+            assert!(receiver.accept_inbox_with_transport_event(
+                &transport_id,event_id,"session_restart_test",0,Direction::AToB,0,payload,
+            ).unwrap());
+            println!("INBOX_COMMITTED");
+            let _=std::io::stdout().flush();
+            loop { std::thread::sleep(std::time::Duration::from_secs(60)); }
+        } else if role=="receiver_replay" {
+            let mut receiver=DeliveryStore::open(&path).unwrap();
+            let pending=receiver.pending_transport_acks().unwrap();
+            assert_eq!(pending,vec![(transport_id.to_owned(),event_id.to_owned())]);
+            assert!(receiver.mark_transport_ack_sent(&transport_id).unwrap());
+            println!("ACK:{transport_id}:{event_id}");
+            let _=std::io::stdout().flush();
+            let mut line=String::new();
+            BufReader::new(std::io::stdin()).read_line(&mut line).unwrap();
+            assert_eq!(line.trim(),format!("ACK-CONFIRM:{transport_id}:{event_id}"));
+            assert!(receiver.confirm_transport_ack(&transport_id,event_id).unwrap());
+            println!("ACK_CONFIRMED");
+            let _=std::io::stdout().flush();
+        } else if role=="sender" {
+            let mut sender=DeliveryStore::open(&path).unwrap();
+            let mut line=String::new();
+            BufReader::new(std::io::stdin()).read_line(&mut line).unwrap();
+            assert_eq!(line.trim(),format!("ACK:{transport_id}:{event_id}"));
+            let attempt=sender.acknowledge_outbox_transport(event_id,&transport_id).unwrap();
+            assert_eq!(attempt.as_deref(),Some("attempt_two_process_recovery"));
+            println!("ACK-CONFIRM:{transport_id}:{event_id}");
+            let _=std::io::stdout().flush();
+        } else {
+            panic!("unknown ACK recovery worker role: {role}");
+        }
+    }
+
+    #[test]
+    fn ack_recovery_survives_sigkill_across_two_processes_and_two_sqlite_databases() {
+        let sender_db=db_path("ack-sender");
+        let receiver_db=db_path("ack-receiver");
+        // Sender has a durable logical event and one exact ciphertext attempt.
+        let mut sender=setup(&sender_db);
+        assert!(sender.enqueue_logical(
+            "evt_two_process_recovery",
+            r#"{"event_id":"evt_two_process_recovery","event_type":"message"}"#,
+            &[5u8;12],b"protected sender payload",
+        ).unwrap());
+        assert_eq!(sender.reserve_sequence("session_restart_test",0,Direction::AToB).unwrap(),0);
+        let attempt_payload=r#"{"event_id":"evt_two_process_recovery","session_id":"session_restart_test","epoch":0,"direction":"a2b","sequence":0,"ciphertext":"AA=="}"#;
+        let transport_id=crate::durable::DurableLinkSession::transport_event_id(
+            &serde_json::from_str(attempt_payload).unwrap()
+        ).unwrap();
+        assert!(sender.enqueue_outbox_attempt(
+            "evt_two_process_recovery","attempt_two_process_recovery",
+            "session_restart_test",0,Direction::AToB,0,attempt_payload,
+        ).unwrap());
+        drop(sender);
+
+        let worker=std::env::current_exe().unwrap();
+        let spawn_worker=|role:&str,db:&std::path::Path| {
+            Command::new(&worker)
+                .args(["--exact","store::tests::ack_recovery_process_worker","--nocapture"])
+                .env("SUCP_ACK_RECOVERY_ROLE",role)
+                .env("SUCP_ACK_RECOVERY_DB",db)
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit())
+                .spawn().unwrap()
+        };
+
+        // Receiver commits inbox+transport event, then is killed before ACK.
+        let mut receiver=spawn_worker("receiver_commit",&receiver_db);
+        let mut receiver_out=BufReader::new(receiver.stdout.take().unwrap());
+        let mut line=String::new();
+        receiver_out.read_line(&mut line).unwrap();
+        if line.trim()!="INBOX_COMMITTED" {
+            let status=receiver.wait().unwrap();
+            panic!("receiver_commit worker exited before inbox commit marker: stdout={line:?}, status={status}");
+        }
+        receiver.kill().unwrap(); // Child::kill is SIGKILL on Unix.
+        let killed=receiver.wait().unwrap();
+        assert!(!killed.success(),"receiver must be forcibly terminated after durable inbox commit");
+
+        // A new receiver process opens its own SQLite DB and replays the ACK.
+        let mut receiver=spawn_worker("receiver_replay",&receiver_db);
+        let mut receiver_out=BufReader::new(receiver.stdout.take().unwrap());
+        line.clear();
+        receiver_out.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(),format!("ACK:{transport_id}:evt_two_process_recovery"));
+
+        // Independent sender process opens a different SQLite DB and commits
+        // retirement only when the ACK resolves to its exact attempt.
+        let mut sender=spawn_worker("sender",&sender_db);
+        sender.stdin.as_mut().unwrap().write_all(line.as_bytes()).unwrap();
+        sender.stdin.as_mut().unwrap().flush().unwrap();
+        let mut sender_out=BufReader::new(sender.stdout.take().unwrap());
+        let mut confirm=String::new();
+        sender_out.read_line(&mut confirm).unwrap();
+        assert_eq!(confirm.trim(),format!("ACK-CONFIRM:{transport_id}:evt_two_process_recovery"));
+        assert!(sender.wait().unwrap().success());
+
+        // The receiver durably records ACK-CONFIRM and stops replaying.
+        receiver.stdin.as_mut().unwrap().write_all(confirm.as_bytes()).unwrap();
+        receiver.stdin.as_mut().unwrap().flush().unwrap();
+        line.clear();
+        receiver_out.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(),"ACK_CONFIRMED");
+        assert!(receiver.wait().unwrap().success());
+
+        let sender=DeliveryStore::open(&sender_db).unwrap();
+        assert_eq!(sender.pending_logical_count().unwrap(),0);
+        assert!(sender.pending_outbox().unwrap().is_empty());
+        drop(sender);
+        let receiver=DeliveryStore::open(&receiver_db).unwrap();
+        assert_eq!(receiver.inbox_count().unwrap(),1);
+        assert!(receiver.pending_transport_acks().unwrap().is_empty());
+        drop(receiver);
+        for path in [&sender_db,&receiver_db] {
+            let _=std::fs::remove_file(path);
+            let _=std::fs::remove_file(path.with_extension("sqlite-wal"));
+            let _=std::fs::remove_file(path.with_extension("sqlite-shm"));
+        }
+    }
+
 }

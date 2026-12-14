@@ -29,15 +29,68 @@ class LocalVault {
       t.onabort=()=>reject(t.error||new Error("IndexedDB write aborted"));
     });
   }
+  // Serialize the final outbox projection with the durable receipt state.
+  // A flush may finish transmitting after a RECEIVED/UNDERSTOOD receipt has
+  // already retired the logical message. Never let that stale continuation
+  // recreate the acknowledged outbox row.
+  async putOutboxUnlessAcknowledged(key,value,logicalMessageId) {
+    if (!this.db) throw new Error("Persistent SUCP outbox requires IndexedDB");
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readwrite");
+      const store=t.objectStore("records");
+      const q=store.get("message:"+logicalMessageId);
+      let result="stored";
+      q.onsuccess=()=>{
+        const state=q.result?.value?.state||"UNKNOWN";
+        if(state==="RECEIVED"||state==="UNDERSTOOD"){
+          store.delete(key);
+          result="already-acknowledged";
+        }else{
+          store.put({key,value});
+        }
+      };
+      q.onerror=()=>reject(q.error||new Error("IndexedDB outbox acknowledgement check failed"));
+      t.oncomplete=()=>resolve(result);
+      t.onerror=()=>reject(t.error||new Error("IndexedDB conditional outbox write failed"));
+      t.onabort=()=>reject(t.error||new Error("IndexedDB conditional outbox write aborted"));
+    });
+  }
+  // Receipt outbox materialization is a cross-call read/modify/write.
+  // Use one IndexedDB readwrite transaction and a stable key derived from the
+  // signed pending receipt so concurrent flush paths cannot publish distinct
+  // envelopes for the same logical receipt.
+  async putReceiptOutboxIfAbsent(key,value) {
+    if (!this.db) throw new Error("Persistent SUCP receipt outbox requires IndexedDB");
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readwrite");
+      const store=t.objectStore("records");
+      const q=store.get(key);
+      let result=null;
+      q.onsuccess=()=>{
+        if(q.result?.value) result=q.result.value;
+        else { store.put({key,value}); result=value; }
+      };
+      q.onerror=()=>reject(q.error||new Error("IndexedDB receipt outbox lookup failed"));
+      t.oncomplete=()=>resolve(result);
+      t.onerror=()=>reject(t.error||new Error("IndexedDB receipt outbox write failed"));
+      t.onabort=()=>reject(t.error||new Error("IndexedDB receipt outbox write aborted"));
+    });
+  }
   async get(key) {
     if (!this.db) return null;
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readonly");
       const q=t.objectStore("records").get(key);
-      let settled=false;
+      let settled=false, value=null, requestDone=false;
       const fail=error=>{if(settled)return;settled=true;reject(error||new Error("IndexedDB read transaction failed"));};
-      q.onsuccess=()=>{if(settled)return;settled=true;resolve(q.result?.value ?? null);};
+      q.onsuccess=()=>{value=q.result?.value ?? null;requestDone=true;};
       q.onerror=()=>fail(q.error);
+      t.oncomplete=()=>{
+        if(settled)return;
+        if(!requestDone)return fail(new Error("IndexedDB read transaction completed without its request result"));
+        settled=true;
+        resolve(value);
+      };
       t.onerror=()=>fail(t.error);
       t.onabort=()=>fail(t.error||new Error("IndexedDB read transaction aborted"));
     });
@@ -47,14 +100,19 @@ class LocalVault {
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readonly");
       const q=t.objectStore("records").getAll();
-      let settled=false;
+      let settled=false, requestDone=false, value=[];
       const fail=error=>{if(settled)return;settled=true;reject(error||new Error("IndexedDB getAll transaction failed for "+prefix));};
       q.onsuccess=()=>{
-        if(settled)return;
-        settled=true;
-        resolve(q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value));
+        value=q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value);
+        requestDone=true;
       };
       q.onerror=()=>fail(q.error);
+      t.oncomplete=()=>{
+        if(settled)return;
+        if(!requestDone)return fail(new Error("IndexedDB getAll transaction completed without its request result for "+prefix));
+        settled=true;
+        resolve(value);
+      };
       t.onerror=()=>fail(t.error);
       t.onabort=()=>fail(t.error||new Error("IndexedDB getAll transaction aborted for "+prefix));
     });
@@ -461,12 +519,13 @@ class SUCPClient {
       let item=outbox.find(candidate=>candidate.kind==="receipt"&&candidate.pendingReceiptKey===receipt.key);
       if(!item){
         const meta={...this.baseMeta("receipt"),content_type:"application/json; charset=utf-8",created_at:Date.now()};
-        item={
-          envelope:null,outboxId:meta.event_id,queuedAt:Date.now(),kind:"receipt",peerDevice:peer.device,
+        const storageKey="outbox:receipt:"+encodeURIComponent(receipt.key);
+        const candidate={
+          envelope:null,outboxId:meta.event_id,storageKey,queuedAt:Date.now(),kind:"receipt",peerDevice:peer.device,
           pendingReceiptKey:receipt.key,
           logical:{receipt:receipt.receipt,metadata:meta}
         };
-        await this.vault.put("outbox:"+meta.event_id,item);
+        item=await this.vault.putReceiptOutboxIfAbsent(storageKey,candidate);
         outbox.push(item);
       }
       queued++;
@@ -522,8 +581,15 @@ class SUCPClient {
         // Commit the replacement envelope before retiring the previous key.
         // A crash between these writes may leave two copies of one logical item;
         // it must never leave the durable outbox empty.
-        await this.vault.put("outbox:"+envelope.event_id,item);
-        if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete("outbox:"+previousEventId);
+        const projection=item.kind==="message"&&item.logical?.logicalId
+          ? await this.vault.putOutboxUnlessAcknowledged("outbox:"+envelope.event_id,item,item.logical.logicalId)
+          : (await this.vault.put(item.storageKey||("outbox:"+envelope.event_id),item),"stored");
+        // Receipt rows use a stable source-derived storage key across re-encryption.
+        // Deleting item.storageKey here would delete the replacement just written above.
+        // Message rows still retire the prior event-keyed projection after replacement commit.
+        if(previousEventId&&previousEventId!==envelope.event_id&&!item.storageKey)
+          await this.vault.delete("outbox:"+previousEventId);
+        if(projection==="already-acknowledged")continue;
       }
       if(item.relayAcceptedSessionId===session.sessionId){
         // A crash can happen after the ACK metadata is committed but before
@@ -531,7 +597,7 @@ class SUCPClient {
         // not strand an already-accepted signed receipt forever.
         if(item.kind==="receipt"){
           if(item.pendingReceiptKey)await this.vault.delete(item.pendingReceiptKey);
-          await this.vault.delete("outbox:"+envelope.event_id);
+          await this.vault.delete(item.storageKey||("outbox:"+envelope.event_id));
         }
         continue;
       }
@@ -539,7 +605,11 @@ class SUCPClient {
       item.relayAcceptedSessionId=session.sessionId;
       item.relayAcceptedAt=Date.now();
       item.relayCursor=accepted.cursor;
-      await this.vault.put("outbox:"+envelope.event_id,item);
+      if(item.kind==="message"&&item.logical?.logicalId){
+        await this.vault.putOutboxUnlessAcknowledged("outbox:"+envelope.event_id,item,item.logical.logicalId);
+      }else{
+        await this.vault.put(item.storageKey||("outbox:"+envelope.event_id),item);
+      }
       // The relay ACK is sent only after the mailbox store's durable publish
       // succeeds. Keep message records until peer RECEIVED; a receipt record
       // can retire once its signed envelope is durably accepted by the relay.
@@ -548,7 +618,7 @@ class SUCPClient {
         // has been durably recorded in this outbox item. A crash or lost ACK
         // leaves both records available for idempotent retry.
         if(item.pendingReceiptKey)await this.vault.delete(item.pendingReceiptKey);
-        await this.vault.delete("outbox:"+envelope.event_id);
+        await this.vault.delete(item.storageKey||("outbox:"+envelope.event_id));
       }
       sent++;
     }
@@ -627,6 +697,8 @@ class SUCPClient {
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
       this.signalPeer(peer,{kind:"finish-ack",acknowledgement});
       this.flushPendingReceipts(peer).catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
+      const rtc=this.rtc.get(peer.device);
+      if(rtc?.channel)this.flushPendingP2PAcks(rtc,rtc.channel).catch(error=>this.status("P2P ACK recovery: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
       return;
     }
@@ -635,6 +707,8 @@ class SUCPClient {
       if(!(await verifySessionFinishAck(pending.session,payload.acknowledgement)))throw new Error("Неверный FINISH_ACK");
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
       this.flushPendingReceipts(peer).catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
+      const rtc=this.rtc.get(peer.device);
+      if(rtc?.channel)this.flushPendingP2PAcks(rtc,rtc.channel).catch(error=>this.status("P2P ACK recovery: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
     }
   }
@@ -826,8 +900,31 @@ class SUCPClient {
       }
     },250);
   }
-  sendP2PAck(dc,envelope){
-    dc.send(JSON.stringify({kind:"ack",session_id:envelope.session_id,event_id:envelope.event_id}));
+  async transportEventId(envelope){
+    const material=["sucp-transport-v1",envelope.session_id,String(envelope.epoch),
+      envelope.direction,String(envelope.sequence),envelope.event_id].join("\\0");
+    const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(material)));
+    const suffix=[...digest.slice(0,16)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+    return "tx_"+suffix;
+  }
+  async sendP2PAck(dc,envelope,sessionId=envelope.session_id){
+    const transportEventId=await this.transportEventId(envelope);
+    const key="transport-ack:"+transportEventId;
+    await this.vault.put(key,{eventId:envelope.event_id,transportEventId,
+      originalSessionId:envelope.session_id,sessionId,peerDevice:envelope.sender_device});
+    if(dc.readyState==="open")dc.send(JSON.stringify({kind:"ack",session_id:sessionId,
+      event_id:envelope.event_id,transport_event_id:transportEventId}));
+  }
+  async flushPendingP2PAcks(state,dc){
+    if(dc.readyState!=="open")return;
+    const session=this.sessions.get(state.peer.device);
+    if(!session?.sessionId)return;
+    for(const pending of await this.vault.getAll("transport-ack:")){
+      if(pending.peerDevice!==state.peer.device)continue;
+      if(dc.readyState!=="open")return;
+      dc.send(JSON.stringify({kind:"ack",session_id:session.sessionId,
+        event_id:pending.eventId,transport_event_id:pending.transportEventId}));
+    }
   }
 
   attachDataChannel(state,dc){
@@ -836,7 +933,8 @@ class SUCPClient {
     // and decode both ArrayBuffer and Blob so mixed Rust/browser frames take
     // the same authenticated receive path as browser text frames.
     try{dc.binaryType="arraybuffer";}catch{}
-    dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");};
+    dc.onopen=()=>{this.transport="p2p";this.status("SUCP · P2P DataChannel активен");
+      this.flushPendingP2PAcks(state,dc).catch(error=>this.status("P2P ACK recovery: "+error.message));};
     dc.onclose=()=>{state.channel=null;this.scheduleRtcRecovery(state);};
     dc.onerror=()=>{state.channel=null;this.scheduleRtcRecovery(state);};
     dc.onmessage=async e=>{
@@ -863,14 +961,32 @@ class SUCPClient {
             (committed?.envelope?.event_id===packet.envelope.event_id || committed?.envelope?.logical_message_id===logicalId)
           );
           if(durable && dc.readyState==="open"){
-            this.sendP2PAck(dc,packet.envelope);
+            await this.sendP2PAck(dc,packet.envelope);
           }
         }else if(packet.kind==="ack"){
+          const activeSession=this.sessions.get(state.peer.device);
+          if(!activeSession?.sessionId||activeSession.sessionId!==packet.session_id)
+            throw new Error("ACK belongs to a different active SUCP session");
           const pending=await this.vault.get("outbox:"+packet.event_id);
-          if(pending && pending.envelope?.session_id===packet.session_id){
+          if(pending){
+            const expected=await this.transportEventId(pending.envelope);
+            if(expected!==packet.transport_event_id)throw new Error("ACK transport_event_id does not match the persisted attempt");
             await this.vault.delete("outbox:"+packet.event_id);
+            // The sender's outbox retirement is durable before confirming it to
+            // the receiver. A lost confirmation is recovered by the receiver's
+            // periodic ACK replay; duplicate ACKs remain idempotent.
+            if(dc.readyState==="open")dc.send(JSON.stringify({kind:"ack-confirm",
+              session_id:packet.session_id,event_id:packet.event_id,
+              transport_event_id:packet.transport_event_id}));
             this.status("Собеседник подтвердил сохранение сообщения · "+packet.event_id);
           }
+        }else if(packet.kind==="ack-confirm"){
+          const activeSession=this.sessions.get(state.peer.device);
+          if(!activeSession?.sessionId||activeSession.sessionId!==packet.session_id)
+            throw new Error("ACK confirmation belongs to a different active SUCP session");
+          const key="transport-ack:"+packet.transport_event_id;
+          const pending=await this.vault.get(key);
+          if(pending?.eventId===packet.event_id)await this.vault.delete(key);
         }
       }catch(error){this.status("P2P SUCP frame: "+error.message);}
     };

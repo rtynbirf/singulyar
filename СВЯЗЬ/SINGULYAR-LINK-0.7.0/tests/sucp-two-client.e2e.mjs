@@ -108,6 +108,37 @@ try {
     client.__e2eReceived = [];
     client.__receiptTrace = [];
     const trace = (stage, detail = {}) => client.__receiptTrace.push({ at: performance.now(), stage, ...detail });
+    // Observe native IndexedDB request and transaction lifecycle without changing
+    // production behavior. This distinguishes a stalled request from abort or
+    // transaction completion after LocalVault.getAll() has been entered.
+    let idbTraceSequence = 0;
+    const nativeGetAll = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function(...args) {
+      const request = nativeGetAll.apply(this, args);
+      const transaction = request.transaction;
+      const traceId = ++idbTraceSequence;
+      const detail = {
+        traceId, prefix: client.__idbGetAllPrefix || null,
+        database: transaction?.db?.name || null,
+        store: this.name, mode: transaction?.mode || null
+      };
+      trace("idb:getAll-transaction-created", detail);
+      trace("idb:getAll-request-created", detail);
+      request.addEventListener("success", () => trace("idb:getAll-request-success", {
+        ...detail, resultCount: Array.isArray(request.result) ? request.result.length : null
+      }), { once: true });
+      request.addEventListener("error", () => trace("idb:getAll-request-error", {
+        ...detail, errorName: request.error?.name || null, error: request.error?.message || null
+      }), { once: true });
+      transaction?.addEventListener("error", () => trace("idb:getAll-transaction-error", {
+        ...detail, errorName: transaction.error?.name || null, error: transaction.error?.message || null
+      }), { once: true });
+      transaction?.addEventListener("abort", () => trace("idb:getAll-transaction-abort", {
+        ...detail, errorName: transaction.error?.name || null, error: transaction.error?.message || null
+      }), { once: true });
+      transaction?.addEventListener("complete", () => trace("idb:getAll-transaction-complete", detail), { once: true });
+      return request;
+    };
     const advanceMessageState = client.vault.advanceMessageState.bind(client.vault);
     const getMessage = client.vault.get.bind(client.vault);
     client.vault.advanceMessageState = async (messageId, nextState) => {
@@ -176,6 +207,7 @@ try {
     const getAll = client.vault.getAll.bind(client.vault);
     client.vault.getAll = async prefix => {
       const watched = prefix === "outbox:" || prefix.startsWith("pending-receipt:");
+      client.__idbGetAllPrefix = prefix;
       if (watched) trace("vault:getAll-start", { prefix });
       try {
         const result = await getAll(prefix);
@@ -184,6 +216,8 @@ try {
       } catch (error) {
         if (watched) trace("vault:getAll-error", { prefix, name: error?.name, message: error?.message });
         throw error;
+      } finally {
+        client.__idbGetAllPrefix = null;
       }
     };
     const flushPendingReceipts = client.flushPendingReceipts.bind(client);
@@ -211,9 +245,17 @@ try {
     client.vault.put = async (key, value) => {
       const witnessWrite = key.startsWith("sng-pending-understanding:");
       const understoodMessageWrite = key.startsWith("message:") && value?.state === "UNDERSTOOD";
+      const outboxWrite = key.startsWith("outbox:");
+      const pendingReceiptWrite = key.startsWith("pending-receipt:");
+      const details = outboxWrite ? {
+        outboxId: value?.outboxId, kind: value?.kind, pendingReceiptKey: value?.pendingReceiptKey,
+        logicalState: value?.logical?.receipt?.payload?.state, peerDevice: value?.peerDevice
+      } : undefined;
       if (witnessWrite) trace("witness:write-start", { key, messageId: value?.payload?.messageId, state: value?.payload?.state });
       if (understoodMessageWrite) trace("message:understood-write-start", { key, messageId: value?.id });
+      if (outboxWrite || pendingReceiptWrite) trace("vault:put-start", { key, ...(details || {}), pendingReceipt: pendingReceiptWrite });
       const result = await put(key, value);
+      if (outboxWrite || pendingReceiptWrite) trace("vault:put-committed", { key, ...(details || {}), pendingReceipt: pendingReceiptWrite });
       if (witnessWrite) trace("witness:write-committed", { key, exists: !!(await client.vault.get(key)) });
       if (understoodMessageWrite) trace("message:understood-write-committed", { key, storedState: (await client.vault.get(key))?.state });
       return result;
@@ -387,51 +429,24 @@ try {
   check(firstEventId, "sender recorded a stable event_id");
   console.log("PASS: receiver recorded the identical event_id");
 
-  let receivedSnapshot;
-  try {
-    await alice.waitForFunction(async id => {
-      const message = await window.__singulyarSUCP.vault.get("message:" + id);
-      const stable = message?.state === "RECEIVED";
-      window.__sucpReceivedStablePolls = stable ? (window.__sucpReceivedStablePolls || 0) + 1 : 0;
-      return window.__sucpReceivedStablePolls >= 2;
-    }, firstEventId, { timeout: 15000 });
-    // Return the state from the successful IndexedDB poll itself. A second
-    // page evaluation can observe an older snapshot in Firefox/WebKit even
-    // after the wait predicate has already observed the durable RECEIVED state.
-    const receivedState = await alice.waitForFunction(async id => {
-      const message = await window.__singulyarSUCP.vault.get("message:" + id);
-      return message?.state === "RECEIVED" ? message.state : false;
-    }, firstEventId, { timeout: 15000 });
-    receivedSnapshot = await receivedState.jsonValue();
-  } catch (error) {
-    const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
-      peer:index?"Bob":"Alice",
-      status:await page.locator("#sucpStatus").textContent().catch(()=>null),
-      message:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
-      pendingReceipts:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
-      sessions:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()])
-    })));
-    console.error("RECEIVED RECEIPT DIAGNOSTICS",JSON.stringify(diagnostics));
-    throw error;
-  }
-  if (receivedSnapshot !== "RECEIVED") {
-    const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
-      peer:index?"Bob":"Alice",
-      status:await page.locator("#sucpStatus").textContent().catch(()=>null),
-      message:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
-      pending:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
-      outbox:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("outbox:")),
-      transport:await page.evaluate(()=>window.__singulyarSUCP.transport),
-      sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()]),
-      receiptTrace:await page.evaluate(()=>window.__singulyarSUCP.__receiptTrace),
-      durableMessage:await page.evaluate(async id=>await window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
-      receiptFlushLocks:await page.evaluate(()=>[...window.__singulyarSUCP.receiptFlushLocks.keys()]),
-      outboxFlushLocks:await page.evaluate(()=>[...window.__singulyarSUCP.outboxFlushLocks.keys()])
-    })));
-    console.error("RECEIVED SNAPSHOT RACE DIAGNOSTICS",JSON.stringify({receivedSnapshot,diagnostics}));
-  }
-  check(receivedSnapshot === "RECEIVED",
-    "Alice accepts Bob's pinned-key-signed RECEIVED receipt only after Bob's durable inbox commit");
+  // Wait for the complete receipt handler, not merely the early message-state
+  // projection. receive() commits the signed witness after advanceMessageState(),
+  // so observing RECEIVED alone can race ahead of the durable witness commit.
+  await alice.waitForFunction(async id => {
+    const client=window.__singulyarSUCP;
+    const message=await client.vault.get("message:"+id);
+    const witness=await client.vault.get("sng-receipt-event:"+id+":RECEIVED");
+    // The durable witness is written inside receiveReceipt() before the
+    // handler resolves. Do not depend on a test-only trace property that the
+    // production client does not expose.
+    return message?.state==="RECEIVED" && !!witness;
+  }, firstEventId, { timeout: 15000 });
+  const receivedCommit = await alice.evaluate(async id => ({
+    message: await window.__singulyarSUCP.vault.get("message:"+id),
+    witness: await window.__singulyarSUCP.vault.get("sng-receipt-event:"+id+":RECEIVED")
+  }), firstEventId);
+  check(receivedCommit.message?.state === "RECEIVED" && !!receivedCommit.witness,
+    "Alice durably commits Bob's pinned-key-signed RECEIVED witness after Bob's inbox commit");
 
   const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
   await understoodButton.waitFor({ state: "visible", timeout: 10000 });
@@ -477,18 +492,68 @@ try {
 
   const receiptCountBefore = await alice.evaluate(async () =>
     (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length);
-  await bob.evaluate(async id => {
-    const peer = [...window.__singulyarSUCP.peers.values()].find(p => p.verified);
-    await window.__singulyarSUCP.queueReceipt(peer,id,"RECEIVED");
-    await window.__singulyarSUCP.flushPendingReceipts(peer);
+  const concurrentFlush = await bob.evaluate(async id => {
+    const client=window.__singulyarSUCP;
+    const peer=[...client.peers.values()].find(p=>p.verified);
+    await client.queueReceipt(peer,id,"RECEIVED");
+    const transmitted=[];
+    const originalTransmit=client.transmitEnvelope.bind(client);
+    client.transmitEnvelope=async (envelope,target)=>{
+      if(envelope?.event_type==="receipt"){
+        transmitted.push(envelope.event_id);
+        window.__lastConcurrentReceiptEnvelope=structuredClone(envelope);
+      }
+      return originalTransmit(envelope,target);
+    };
+    try {
+      // Bypass the outer per-peer lock to race the production flush bodies
+      // against the same IndexedDB pending-receipt and outbox records.
+      const results=await Promise.all([
+        client.flushPendingReceiptsOnce(peer),
+        client.flushPendingReceiptsOnce(peer)
+      ]);
+      const pending=await client.vault.getAll("pending-receipt:"+peer.device+":");
+      const outbox=await client.vault.getAll("outbox:");
+      return {results,transmitted,
+        signedEnvelope:window.__lastConcurrentReceiptEnvelope,
+        matchingOutbox:outbox.filter(item=>item.kind==="receipt"&&item.pendingReceiptKey?.includes(id)),
+        pendingForMessage:pending.filter(item=>item.messageId===id)};
+    } finally { client.transmitEnvelope=originalTransmit; }
   }, firstEventId);
+  check(new Set(concurrentFlush.transmitted).size===1 && concurrentFlush.transmitted.length===1,
+    "two concurrent receipt flush bodies publish exactly one signed envelope");
+  check(concurrentFlush.matchingOutbox.length===0 && concurrentFlush.pendingForMessage.length===0,
+    "single Relay acceptance retires one receipt projection and its pending source");
   await alice.waitForFunction(async before =>
-    (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length > before,
+    (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length === before + 1,
     receiptCountBefore, { timeout: 10000 });
+  const duplicateReceiptReplay = await alice.evaluate(async (id,envelope) => {
+    const client=window.__singulyarSUCP;
+    if(!envelope)throw new Error("captured signed receipt envelope is missing");
+    const witnessKey="sng-receipt-event:"+id+":RECEIVED";
+    const beforeWitness=await client.vault.get(witnessKey);
+    const beforeCount=(await client.vault.getAll("message:")).filter(m=>m.type==="receipt"&&m.state==="RECEIVED").length;
+    // Simulate a fresh process-local replay cache while retaining the durable IndexedDB inbox.
+    client.seenEvents.delete(envelope.event_id);
+    const first=await client.receive(envelope,0);
+    client.seenEvents.delete(envelope.event_id);
+    const second=await client.receive(envelope,0);
+    const afterWitness=await client.vault.get(witnessKey);
+    const afterCount=(await client.vault.getAll("message:")).filter(m=>m.type==="receipt"&&m.state==="RECEIVED").length;
+    return {eventId:envelope.event_id,first,second,beforeWitness,afterWitness,beforeCount,afterCount,
+      state:(await client.vault.get("message:"+id))?.state};
+  }, firstEventId, concurrentFlush.signedEnvelope);
+  check(duplicateReceiptReplay.first===true&&duplicateReceiptReplay.second===true,
+    "same signed RECEIVED envelope can be replayed through the durable inbox path");
+  check(duplicateReceiptReplay.beforeCount===duplicateReceiptReplay.afterCount&&
+    JSON.stringify(duplicateReceiptReplay.beforeWitness)===JSON.stringify(duplicateReceiptReplay.afterWitness),
+    "re-delivery of the same event_id does not create a second logical receipt or alter its witness");
+  check(duplicateReceiptReplay.state==="UNDERSTOOD",
+    "duplicate receipt replay preserves the monotonic UNDERSTOOD state");
   const afterStaleReceipt = await alice.evaluate(async id =>
     (await window.__singulyarSUCP.vault.get("message:"+id))?.state, firstEventId);
   check(afterStaleReceipt === "UNDERSTOOD",
-    "late duplicate RECEIVED cannot roll back the newer UNDERSTOOD state");
+    "late RECEIVED cannot roll back the newer UNDERSTOOD state");
   console.log("PASS: explicit recipient action produces a signed UNDERSTOOD receipt; SENT, RECEIVED and UNDERSTOOD remain separate");
 
   // Fault injection: close the real DataChannel, then send through the same production path.

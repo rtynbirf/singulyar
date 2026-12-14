@@ -295,8 +295,30 @@ try{
         "Rust decrypted the exact browser logical event_id carried inside the P2P frame");
       check(!!p2pFrame&&p2pFrame.bytes>0,
         "Rust independently recorded the P2P transport frame with its own transport event_id");
+      // Rust emits transport_ack_sent after its DataChannel write. That is not
+      // synchronous with the browser's async onmessage handler: the browser
+      // still has to verify the exact transport_event_id and commit the
+      // IndexedDB deletion. Wait for that durable effect instead of sampling
+      // the outbox in the same event-loop turn as the peer's send.
+      try {
+        await js.waitForFunction(async id=>
+          !(await window.__singulyarSUCP.vault.get("outbox:"+id)),browserEventId,{timeout:10000});
+      } catch(error) {
+        const diagnostics=await js.evaluate(async id=>{
+          const client=window.__singulyarSUCP;
+          return {
+            outbox:await client.vault.get("outbox:"+id),
+            status:document.querySelector("#sucpStatus")?.textContent,
+            pendingTransportAcks:await client.vault.getAll("transport-ack:"),
+            rtc:[...client.rtc.entries()].map(([device,state])=>({
+              device,channelState:state.channel?.readyState,connectionState:state.pc.connectionState
+            }))
+          };
+        },browserEventId);
+        throw new Error("browser did not durably retire outbox after Rust ACK: "+JSON.stringify(diagnostics)+"; "+error.message);
+      }
       const browserOutbox=await js.evaluate(async id=>window.__singulyarSUCP.vault.get("outbox:"+id),browserEventId);
-      check(!browserOutbox,"browser persisted its outgoing envelope and retired it only after Rust's durable-inbox ACK");
+      check(!browserOutbox,"browser durably retired its outgoing envelope after processing Rust's exact durable-inbox ACK");
     }
   }else{
     check(!rustEvents.some(event=>event.type==="logical_p2p_sent"),
@@ -337,6 +359,8 @@ try{
   const recovered=await waitRust("restart_recovery_complete");
   check(recovered.journal?.pending_logical===0&&recovered.journal?.pending_ciphertexts===0,
     "Rust SQLite journal has no unacknowledged logical messages or ciphertext attempts after restart");
+  await js.waitForFunction(()=>window.__singulyarSUCP.vault.getAll("transport-ack:").then(items=>items.length===0),null,{timeout:10000});
+  check(true,"browser durably retired its pending P2P ACK only after Rust confirmed exact outbox retirement");
   if(crashPoint==="after_receive_before_ack"){
     check(recovered.journal?.inbox_count>=1,
       "Rust SQLite inbox retained the browser-to-Rust P2P message across restart");
@@ -346,8 +370,9 @@ try{
   }
   const stored=app.sucp.sync(local.conversationId,0,100);
   const messages=stored.filter(x=>x.envelope?.event_type==="message");
-  check(messages.length===1&&messages[0].envelope.event_id===queued.event_id,
-    "Relay stores one logical message after duplicate ciphertext publication");
+  const recoveredLogical=messages.filter(x=>x.envelope?.logical_message_id===queued.event_id);
+  check(recoveredLogical.length===1&&recoveredLogical[0].envelope.event_id!==queued.event_id,
+    "Relay retains exactly one re-encrypted ciphertext for the recovered logical event (other participants' messages are independent)");
   await new Promise((resolve,reject)=>{
     if(rust.exitCode!==null)return rust.exitCode===0?resolve():reject(new Error("Rust peer exit "+rust.exitCode));
     rust.once("exit",(code)=>code===0?resolve():reject(new Error("Rust peer exit "+code)));
