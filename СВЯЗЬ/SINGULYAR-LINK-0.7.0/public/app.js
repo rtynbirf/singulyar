@@ -348,6 +348,7 @@ function connect() {
         setStatus(`в пространстве · ${m.peers.length + 1} чел.`, true);
         S.peers.clear();
         for (const h of m.history) addMsg(h, { fresh: false });
+        for (const evidence of (m.evidence || [])) updateMsgChannelEvidence(evidence);
         for (const p of m.peers) { S.peers.set(p.id, p); createPeer(p.id); }
         for (const c of m.calls || []) joinBridge(c);
         renderPeers();
