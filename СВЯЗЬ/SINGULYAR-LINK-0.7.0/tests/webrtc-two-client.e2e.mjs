@@ -32,7 +32,7 @@ async function startRelay(port, ledgerPath) {
   while (Date.now() < deadline) {
     const line = output.split("\\n").find(value => value.includes('"ready":true'));
     if (line) return child;
-    if (child.exitCode !== null) throw new Error("Relay exited during startup: " + errors);
+    if (child.exitCode !== null || child.signalCode !== null) throw new Error("Relay exited during startup: " + errors);
     await wait(20);
   }
   child.kill("SIGKILL");
