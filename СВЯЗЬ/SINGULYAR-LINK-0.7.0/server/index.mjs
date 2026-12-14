@@ -136,9 +136,13 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     sendTo(roomId, memberId, v) { const ws = rooms.get(roomId)?.members.get(memberId); if (ws) send(ws, v); },
     broadcast(roomId, v) { const r = rooms.get(roomId); if (r) broadcast(r, v); },
     // Сообщение в комнату (из браузера или из моста)
-    post(roomId, { from = null, name, text, kind = "text", via = null }) {
+    post(roomId, { id = null, from = null, name, text, kind = "text", via = null, externalId = null }) {
       const room = getRoom(roomId);
-      const msg = { id: crypto.randomUUID(), from, name: clean(name, 48) || "Гость", text: clean(text, 2000), kind, via, at: Date.now() };
+      if (externalId && via) {
+        const existing = room.history.find(item => item.via === via && item.externalId === String(externalId));
+        if (existing) return existing;
+      }
+      const msg = { id: id || crypto.randomUUID(), from, name: clean(name, 48) || "Гость", text: clean(text, 2000), kind, via, externalId: externalId == null ? null : String(externalId), at: Date.now() };
       if (!msg.text) return null;
       room.history.push(msg);
       if (room.history.length > HISTORY) room.history.shift();
@@ -370,7 +374,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (!room) return;
           if (now - c.chatT0 > 10_000) { c.chatT0 = now; c.chatN = 0; }
           if (++c.chatN > 20) return send(ws, { type: "error", message: "Слишком часто" });
-          hub.post(c.room, { from: c.id, name: c.name, text: m.text, kind: m.kind === "speech" ? "speech" : "text" });
+          hub.post(c.room, { id: typeof m.logicalMessageId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(m.logicalMessageId) ? m.logicalMessageId : null, from: c.id, name: c.name, text: m.text, kind: m.kind === "speech" ? "speech" : "text" });
           return;
         }
         case "caption":
