@@ -542,6 +542,7 @@ try {
       const pending=await client.vault.getAll("pending-receipt:"+peer.device+":");
       const outbox=await client.vault.getAll("outbox:");
       return {results,transmitted,
+        signedEnvelope:window.__lastConcurrentReceiptEnvelope,
         matchingOutbox:outbox.filter(item=>item.kind==="receipt"&&item.pendingReceiptKey?.includes(id)),
         pendingForMessage:pending.filter(item=>item.messageId===id)};
     } finally { client.transmitEnvelope=originalTransmit; }
@@ -553,9 +554,8 @@ try {
   await alice.waitForFunction(async before =>
     (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length === before + 1,
     receiptCountBefore, { timeout: 10000 });
-  const duplicateReceiptReplay = await alice.evaluate(async id => {
+  const duplicateReceiptReplay = await alice.evaluate(async (id,envelope) => {
     const client=window.__singulyarSUCP;
-    const envelope=window.__lastConcurrentReceiptEnvelope;
     if(!envelope)throw new Error("captured signed receipt envelope is missing");
     const witnessKey="sng-receipt-event:"+id+":RECEIVED";
     const beforeWitness=await client.vault.get(witnessKey);
@@ -569,7 +569,7 @@ try {
     const afterCount=(await client.vault.getAll("message:")).filter(m=>m.type==="receipt"&&m.state==="RECEIVED").length;
     return {eventId:envelope.event_id,first,second,beforeWitness,afterWitness,beforeCount,afterCount,
       state:(await client.vault.get("message:"+id))?.state};
-  }, firstEventId);
+  }, firstEventId, concurrentFlush.signedEnvelope);
   check(duplicateReceiptReplay.first===true&&duplicateReceiptReplay.second===true,
     "same signed RECEIVED envelope can be replayed through the durable inbox path");
   check(duplicateReceiptReplay.beforeCount===duplicateReceiptReplay.afterCount&&
