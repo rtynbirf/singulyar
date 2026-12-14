@@ -59,3 +59,16 @@ test("unavailable secure route preserves the reason and does not change the sele
   assert.deepEqual(result.results.map(x => x.status), ["queued", "unavailable"]);
   assert.equal(result.results[1].reason, "Нет проверенного устройства");
 });
+
+test("canonical room message id is transport-independent and can be replayed unchanged", async () => {
+  const seen = [];
+  const board = createHumanSwitchboard({
+    adapters: [
+      { channel: "room", send: async m => { seen.push(["room", m.id]); return { status: "queued" }; } },
+      { channel: "sms", send: async m => { seen.push(["sms", m.id]); return { status: "accepted", externalId: "provider-accepted" }; } }
+    ]
+  });
+  const canonical = message();
+  await board.deliver(canonical, { id: "person-0002" }, ["room", "sms"]);
+  assert.deepEqual(seen, [["room", canonical.id], ["sms", canonical.id]]);
+});
