@@ -22,7 +22,10 @@ export function createRoomEvidenceLedger({ filePath = null } = {}) {
         let event;
         try { event = JSON.parse(line); }
         catch (error) {
-          if (i === lines.length - 1 && !raw.endsWith("\n")) break;
+          if (i === lines.length - 1 && !raw.endsWith("\n")) {
+            fs.truncateSync(filePath, Buffer.byteLength(raw.slice(0, raw.lastIndexOf("\n") + 1)));
+            break;
+          }
           throw new Error(`Room evidence journal corruption at line ${i + 1}: ${error.message}`);
         }
         if (!event || typeof event.eventId !== "string" || typeof event.roomId !== "string" || !event.payload) {
@@ -31,6 +34,10 @@ export function createRoomEvidenceLedger({ filePath = null } = {}) {
         events.set(event.eventId, event);
         if (!byRoom.has(event.roomId)) byRoom.set(event.roomId, []);
         byRoom.get(event.roomId).push(event);
+      }
+      if (raw && !raw.endsWith("\n")) {
+        const tail = raw.slice(raw.lastIndexOf("\n") + 1);
+        try { JSON.parse(tail); fs.appendFileSync(filePath, "\n"); } catch {}
       }
     }
     fd = fs.openSync(filePath, "a", 0o600);
