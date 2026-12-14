@@ -84,7 +84,7 @@ export function smsBridge(cfg, hub) {
     const messageId = match[2];
     const deliveredToSender = (hub.evidence?.(cfg.room) || []).some(e =>
       e.channel === "sms" && e.messageId === messageId && e.recipientId === from &&
-      ["PROVIDER_ACCEPTED", "PROVIDER_DELIVERED"].includes(e.status)
+      e.status === "PROVIDER_DELIVERED"
     );
     if (!deliveredToSender) return false;
     const status = match[1].toUpperCase() === "ACK" ? "HUMAN_ACKNOWLEDGED" : "HUMAN_UNDERSTOOD";
