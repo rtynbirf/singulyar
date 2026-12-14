@@ -87,6 +87,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
   let sucp;
+  let manifestReplicator = null;
   try {
     const trustedAccountRootKeys = env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS ? JSON.parse(env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS) : {};
     const deviceManifests = env.SUCP_ACCOUNT_DEVICE_MANIFESTS ? JSON.parse(env.SUCP_ACCOUNT_DEVICE_MANIFESTS) : [];
@@ -95,7 +96,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     if (!Array.isArray(replicationPeers) || replicationPeers.some(peer => typeof peer !== "string")) {
       throw new Error("SUCP_MANIFEST_REPLICATION_PEERS must be a JSON array of URLs");
     }
-    const manifestReplicator = replicationPeers.length
+    manifestReplicator = replicationPeers.length
       ? createDeviceManifestReplicator({ registry: deviceRegistry, peers: replicationPeers, token: env.SUCP_MANIFEST_REPLICATION_TOKEN || "" })
       : null;
     sucp = createSUCPStore({
