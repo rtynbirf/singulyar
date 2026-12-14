@@ -109,9 +109,13 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   assert.equal(a.count(x => x.type === "chat" && x.msg.via === "SMS"), 1, "provider webhook retry must not duplicate the logical SMS");
 
   // Исходящие: текст, речь, сигналы
-  a.send({ type: "chat", text: "Привет, бабушка" });
+  a.send({ type: "chat", logicalMessageId: "msg-sms-outbound-01", text: "Привет, бабушка" });
   a.send({ type: "chat", text: "это сказано голосом", kind: "speech" });
   a.send({ type: "nudge", kind: "call" });
+  const smsEvidence = await a.until(x => x.type === "channel-evidence" && x.evidence?.messageId === "msg-sms-outbound-01");
+  assert.equal(smsEvidence.evidence.channel, "sms");
+  assert.equal(smsEvidence.evidence.status, "PROVIDER_ACCEPTED");
+  assert.equal(smsEvidence.evidence.recipientId, "+79001234567");
   a.send({ type: "nudge", kind: "water" });
   await wait(400);
   const texts = sent.map(s => s.form.Body);
