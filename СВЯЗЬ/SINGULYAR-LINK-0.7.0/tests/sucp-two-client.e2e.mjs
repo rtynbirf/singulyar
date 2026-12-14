@@ -90,6 +90,120 @@ try {
     fingerprint: window.__singulyarSUCP.fingerprint
   }))));
   check(identities[0].device !== identities[1].device, "isolated clients have independent device identities");
+
+  // Exercise the production DataChannel ACK handler. Drop the first
+  // ACK-CONFIRM at the wire boundary, then replay the same immutable ACK over
+  // a newly authenticated channel session.
+  const ackRecovery = await alice.evaluate(async () => {
+    const client=window.__singulyarSUCP;
+    const vault=client.vault;
+    const peerDevice="peer_ack_recovery_e2e";
+    const originalEnvelopeSessionId="session_e2e_original_envelope";
+    const firstChannelSessionId="session_e2e_ack_channel_1";
+    const reconnectedChannelSessionId="session_e2e_ack_channel_2";
+    const eventId="evt_e2e_ack_recovery_0001";
+    const envelope={
+      event_id:eventId,session_id:originalEnvelopeSessionId,epoch:0,
+      direction:"a2b",sequence:7,ciphertext:"AA=="
+    };
+    await vault.put("outbox:"+eventId,{envelope});
+    const transportEventId=await client.transportEventId(envelope);
+    const confirmAttempts=[];
+    const delivered=[];
+    const fakeDc={
+      readyState:"open",
+      send(raw){
+        const packet=JSON.parse(raw);
+        if(packet.kind==="ack-confirm"){
+          confirmAttempts.push(packet);
+          if(confirmAttempts.length===1)return; // simulate a lost first confirm
+        }
+        delivered.push(packet);
+      }
+    };
+    const state={peer:{device:peerDevice},channel:null};
+    client.sessions.set(peerDevice,{sessionId:firstChannelSessionId});
+    client.attachDataChannel(state,fakeDc);
+    const firstAck={
+      kind:"ack",session_id:firstChannelSessionId,event_id:eventId,
+      transport_event_id:transportEventId
+    };
+    await fakeDc.onmessage({data:JSON.stringify(firstAck)});
+    const afterFirst={
+      outbox:await vault.get("outbox:"+eventId),
+      tombstone:await vault.get("ack-confirmed:"+transportEventId),
+      attempts:confirmAttempts.length,
+      delivered:delivered.length
+    };
+    // A reconnect authenticates a new channel session. The ACK still identifies
+    // the old immutable envelope attempt and must recover from the tombstone.
+    client.sessions.set(peerDevice,{sessionId:reconnectedChannelSessionId});
+    const replayAck={...firstAck,session_id:reconnectedChannelSessionId};
+    await fakeDc.onmessage({data:JSON.stringify(replayAck)});
+    return {
+      afterFirst,
+      final:{
+        outbox:await vault.get("outbox:"+eventId),
+        tombstone:await vault.get("ack-confirmed:"+transportEventId),
+        confirmAttempts,
+        delivered
+      }
+    };
+  });
+  check(ackRecovery.afterFirst.outbox===null, "production ACK handler atomically retires the exact outbox attempt");
+  check(ackRecovery.afterFirst.tombstone?.eventId==="evt_e2e_ack_recovery_0001",
+    "production ACK handler persists a durable confirmation tombstone");
+  check(ackRecovery.afterFirst.attempts===1&&ackRecovery.afterFirst.delivered===0,
+    "first ACK-CONFIRM is deliberately lost at the fake DataChannel boundary");
+  check(ackRecovery.final.confirmAttempts.length===2&&ackRecovery.final.delivered.length===1,
+    "replayed ACK causes a second ACK-CONFIRM after reconnect");
+  check(ackRecovery.final.delivered[0]?.session_id==="session_e2e_ack_channel_2",
+    "recovered ACK-CONFIRM is sent inside the newly authenticated channel session");
+
+  // Race regression: the peer ACK retires an attempt while the Relay
+  // transmission promise is still pending. The stale flush continuation must
+  // not recreate that exact outbox projection when the promise resolves.
+  const staleFlushRecovery = await alice.evaluate(async () => {
+    const client=window.__singulyarSUCP;
+    const vault=client.vault;
+    const peerDevice="peer_stale_flush_e2e";
+    const sessionId="session_stale_flush_e2e";
+    const eventId="evt_stale_flush_e2e";
+    const envelope={
+      event_id:eventId,session_id:sessionId,epoch:0,direction:"a2b",sequence:9,
+      ciphertext:"AA==",logical_message_id:"logical_stale_flush_e2e"
+    };
+    const item={
+      envelope,outboxId:eventId,queuedAt:Date.now(),kind:"message",peerDevice,
+      logical:{logicalId:"logical_stale_flush_e2e",text:"race regression",metadata:{event_id:eventId}}
+    };
+    await vault.put("outbox:"+eventId,item);
+    client.sessions.set(peerDevice,{sessionId});
+    const originalTransmit=client.transmitEnvelope;
+    client.transmitEnvelope=async attempt=>{
+      const transportEventId=await client.transportEventId(attempt);
+      const retired=await vault.retireOutboxForTransportAck(
+        attempt.event_id,transportEventId,sessionId,JSON.stringify(attempt)
+      );
+      if(retired!=="accepted")throw new Error("test ACK failed to retire pending attempt: "+retired);
+      return {cursor:1};
+    };
+    try{
+      await client.flushPendingOutboxOnce({device:peerDevice,verified:true});
+    }finally{
+      client.transmitEnvelope=originalTransmit;
+      client.sessions.delete(peerDevice);
+    }
+    return {
+      outbox:await vault.get("outbox:"+eventId),
+      tombstone:await vault.get("ack-confirmed:"+await client.transportEventId(envelope))
+    };
+  });
+  check(staleFlushRecovery.outbox===null,
+    "late Relay completion does not resurrect an attempt already retired by peer ACK");
+  check(staleFlushRecovery.tombstone?.eventId==="evt_stale_flush_e2e",
+    "stale-flush race leaves the durable ACK tombstone intact");
+
   await waitFor(alice, () => window.__singulyarSUCP.peers.size === 1, "Alice discovers Bob through LINK signaling/relay");
   await waitFor(bob, () => window.__singulyarSUCP.peers.size === 1, "Bob discovers Alice through LINK signaling/relay");
 
@@ -422,6 +536,8 @@ try {
       && Number.isSafeInteger(item?.relayCursor) && item.relayCursor > 0;
   }, null, { timeout: 12000 });
   check(!!relayAccepted, "sender durably records matching Relay ACK and cursor before peer receipt");
+  const senderSharedSent = await alice.locator(`#messages [data-logical-message-id="${await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1))}"] [data-delivery-state]`).textContent();
+  check(senderSharedSent?.includes("Отправлено"), "SENT state is visible in the common human message timeline");
   await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
   console.log("PASS: Bob decrypts Alice's SUCP message");
   const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
@@ -447,13 +563,42 @@ try {
   }), firstEventId);
   check(receivedCommit.message?.state === "RECEIVED" && !!receivedCommit.witness,
     "Alice durably commits Bob's pinned-key-signed RECEIVED witness after Bob's inbox commit");
+  const senderSharedReceived = await alice.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  const receiverSharedReceived = await bob.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  check(senderSharedReceived?.includes("Принято устройством") && receiverSharedReceived?.includes("Принято устройством"),
+    "RECEIVED state is visible to both participants in the common timeline");
 
+  const acknowledgementButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-acknowledge`);
+  await acknowledgementButton.waitFor({ state: "visible", timeout: 10000 });
+  await acknowledgementButton.click();
+  await bob.waitForFunction(async id =>
+    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "ACKNOWLEDGED",
+    firstEventId, { timeout: 10000 });
+  await alice.waitForFunction(async id =>
+    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "ACKNOWLEDGED",
+    firstEventId, { timeout: 15000 });
+  const ackOutbox = await alice.evaluate(async id =>
+    (await window.__singulyarSUCP.vault.getAll("outbox:"))
+      .some(item => item.kind === "message" && item.logical?.logicalId === id),
+    firstEventId);
+  check(!ackOutbox, "ACKNOWLEDGED receipt retires the original message outbox record");
+  const senderSharedAck = await alice.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  const receiverSharedAck = await bob.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  check(senderSharedAck?.includes("Получение подтверждено человеком") && receiverSharedAck?.includes("Получение подтверждено человеком"),
+    "ACKNOWLEDGED state is visible to both participants in the common timeline");
   const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
   await understoodButton.waitFor({ state: "visible", timeout: 10000 });
   await understoodButton.click();
   await bob.waitForFunction(async id =>
     (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
     firstEventId, { timeout: 10000 });
+  await alice.waitForFunction(async id =>
+    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
+    firstEventId, { timeout: 15000 });
+  const senderSharedUnderstood = await alice.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  const receiverSharedUnderstood = await bob.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
+  check(senderSharedUnderstood?.includes("Понимание подтверждено человеком") && receiverSharedUnderstood?.includes("Понимание подтверждено человеком"),
+    "UNDERSTOOD state is visible to both participants in the common timeline");
   try {
     await alice.waitForFunction(async id =>
       (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",

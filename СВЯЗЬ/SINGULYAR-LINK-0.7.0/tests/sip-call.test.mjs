@@ -64,13 +64,14 @@ class FakePhone {
 
 /* ---------- фальшивый браузер: настоящий WS-клиент дома + werift PC (PCMU) ---------- */
 function browser(port, name) {
-  const B = { msgs: [], calls: new Map(), name };
+  const B = { msgs: [], calls: new Map(), evidence: [], name };
   return new Promise((res, rej) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     B.ws = ws;
     ws.on("message", raw => {
       const m = JSON.parse(raw.toString());
       if (m.type === "chat") B.msgs.push(m.msg.text);
+      if (m.type === "channel-evidence") B.evidence.push(m.evidence);
       if (m.type === "call-bridge") { B.calls.set(m.id, m); if (B.onCall) B.onCall(m); }
       if (m.type === "call-bridge-end") B.calls.delete(m.id);
       if (m.type === "signal" && m.from.startsWith("bridge:")) B.sig?.(m.from, m.payload || {});
@@ -151,12 +152,34 @@ const chatWait = async (B, re) => (await waitUntil(() => B.msgs.find(x => re.tes
     `To: <sip:space@127.0.0.1>;tag=ours${CRLF}Call-ID: ${cid}${CRLF}CSeq: 1 ACK${CRLF}Content-Length: 0${CRLF}${CRLF}`, SIPPORT);
 
   await waitUntil(() => dad.calls.size === 1, 8000);
+  await waitUntil(() => dad.evidence.some(e => e.channel === "sip" && e.status === "CALL_CONNECTED"), 3000);
+  const connectedEvidence = () => dad.evidence.filter(e => e.channel === "sip" && e.status === "CALL_CONNECTED");
+  t("SIP ACK → отдельное CALL_CONNECTED evidence в общей ленте", () => {
+    const e = dad.evidence.find(x => x.channel === "sip" && x.status === "CALL_CONNECTED");
+    assert.ok(e.messageId.startsWith("call-"));
+    assert.ok(e.sessionId);
+    assert.equal(connectedEvidence().length, 1, "ACK/admit race must produce one connected receipt");
+  });
   const callId = [...dad.calls.keys()][0];
+  const duplicateAck = `ACK sip:space@127.0.0.1:${SIPPORT} SIP/2.0${CRLF}Via: SIP/2.0/UDP 127.0.0.1:${phonePort};branch=z9hG4bK-duplicate${CRLF}` +
+    `From: "Бабушка" <sip:+79001234567@127.0.0.1>;tag=phonetag1${CRLF}To: <sip:space@127.0.0.1>;tag=ours${CRLF}Call-ID: ${cid}${CRLF}CSeq: 1 ACK${CRLF}Content-Length: 0${CRLF}${CRLF}`;
+  phone.send(duplicateAck, SIPPORT);
+  await sleep(100);
+  t("повторный SIP ACK идемпотентен", () => assert.equal(connectedEvidence().length, 1));
   t("комната увидела участника-телефон", () => assert.match(dad.calls.get(callId).name, /Телефон: \+79001234567/));
 
   /* браузер говорит → телефон слышит ТЕ ЖЕ самые G.711-кадры (без перекодирования) */
   const tone = Buffer.alloc(160, 0x35);              // узнаваемый кадр
   const l1 = await leg(dad, callId, tone, 1111);
+  await waitUntil(() => dad.evidence.some(e => e.channel === "webrtc" && e.status === "MEDIA_CONNECTED"), 3000);
+  const mediaEvidence = dad.evidence.filter(e => e.channel === "webrtc");
+  t("WebRTC-нога использует тот же logical ID, но отдельное transport evidence", () => {
+    const e = mediaEvidence.find(x => x.status === "MEDIA_CONNECTED");
+    assert.ok(e);
+    assert.equal(e.messageId, dad.evidence.find(x => x.channel === "sip" && x.status === "CALL_CONNECTED").messageId);
+    assert.notEqual(e.sessionId, cid);
+    assert.ok(!dad.evidence.some(x => x.status === "HUMAN_ACKNOWLEDGED" || x.status === "HUMAN_UNDERSTOOD"));
+  });
   const heard = await phone.waitRTP(r => r.pt === 0 && r.payload.length === 160 && r.payload[0] === 0x35);
   t("звук комнаты течёт телефону — те же кадры PCMU насквозь", () => {
     assert.equal(heard.payload[0], 0x35, "кадр дошёл без перекодирования");
@@ -181,7 +204,19 @@ const chatWait = async (B, re) => (await waitUntil(() => B.msgs.find(x => re.tes
     `To: <sip:space@127.0.0.1>;tag=ours${CRLF}Call-ID: ${cid}${CRLF}CSeq: 2 BYE${CRLF}Content-Length: 0${CRLF}${CRLF}`, SIPPORT);
   await phone.waitSIP(/^SIP\/2\.0 200 /);
   await waitUntil(() => dad.calls.size === 0, 6000);
-  t("BYE телефона → 200 OK, у участника звонок закрыт", () => {});
+  await waitUntil(() => dad.evidence.some(e => e.channel === "sip" && e.status === "CALL_ENDED"), 3000);
+  t("BYE телефона → CALL_ENDED evidence, отдельно от понимания", () => {
+    assert.ok(dad.evidence.some(e => e.channel === "sip" && e.status === "CALL_ENDED"));
+    assert.ok(!dad.evidence.some(e => e.status === "UNDERSTOOD"));
+  });
+  // Repeat BYE after the WebRTC leg is closed and the logical call has been removed.
+  // The retired SIP dialog must not append another terminal lifecycle receipt.
+  phone.send(`BYE sip:space@127.0.0.1:${SIPPORT} SIP/2.0${CRLF}Via: SIP/2.0/UDP 127.0.0.1:${phonePort};branch=z9hG4bK-duplicate-bye${CRLF}` +
+    `From: "Бабушка" <sip:+79001234567@127.0.0.1>;tag=phonetag1${CRLF}To: <sip:space@127.0.0.1>;tag=ours${CRLF}Call-ID: ${cid}${CRLF}CSeq: 3 BYE${CRLF}Content-Length: 0${CRLF}${CRLF}`, SIPPORT);
+  await sleep(100);
+  t("повторный BYE после закрытия WebRTC не дублирует CALL_ENDED", () => {
+    assert.equal(dad.evidence.filter(e => e.channel === "sip" && e.status === "CALL_ENDED").length, 1);
+  });
   l1.stop(); dad.ws.close();
   await sleep(1200);                                   // дом опустел — мост прощается с АТС
 }

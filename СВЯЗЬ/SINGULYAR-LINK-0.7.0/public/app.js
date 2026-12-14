@@ -1,4 +1,5 @@
 import { startSUCP } from "./sucp-client.js";
+import { createHumanMessage, createHumanSwitchboard } from "./human-switchboard.js";
 // СИНГУЛЯР · ЕДИНОЕ ОКНО — клиент.
 // Идея: отправитель выражает смысл один раз, а канал сам подстраивается под каждого получателя
 // (текст / озвучка / субтитры / вибро-сигнал / брайль / морзе). Вход — одна ссылка из любого мессенджера.
@@ -34,6 +35,40 @@ const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const newRoom = () => [...crypto.getRandomValues(new Uint8Array(10))].map(x => ROOM_ALPHABET[x % 32]).join("");
 const joinUrl = () => `${location.origin}/?r=${S.room}${S.title ? "&t=" + encodeURIComponent(S.title) : ""}`;
 const wsSend = o => { if (S.ws?.readyState === 1) S.ws.send(JSON.stringify(o)); };
+
+// The room WebSocket is the first live adapter behind the canonical switchboard.
+// "queued" means accepted by the local WebSocket send path, not delivered/read.
+const humanSwitchboard = createHumanSwitchboard({
+  adapters: [{
+    channel: "room",
+    send: async message => {
+      if (S.ws?.readyState !== 1) return { status: "unavailable", reason: "Комнатное соединение не открыто" };
+      wsSend({ type: "chat", text: message.body, logicalMessageId: message.id });
+      return { status: "queued" };
+    }
+  }, {
+    channel: "sucp",
+    send: async (message, recipient) => {
+      const client = window.__singulyarSUCP;
+      if (!client) return { status: "unavailable", reason: "Защищённый канал ещё не инициализирован" };
+      try {
+        return await client.sendHumanMessage(message, recipient);
+      } catch (error) {
+        return { status: "rejected", reason: error.message };
+      }
+    }
+  }]
+});
+
+// Channel choice is explicit. Selecting SUCP means SUCP only: never copy the
+// same message into the plaintext room as a convenience fallback.
+const sucpOnlyRoute = document.createElement("label");
+sucpOnlyRoute.style.cssText = "display:flex;align-items:center;gap:8px;margin:6px 0;font-size:.92em";
+const sucpOnlyCheckbox = document.createElement("input");
+sucpOnlyCheckbox.type = "checkbox";
+sucpOnlyCheckbox.id = "sucpOnlyRoute";
+sucpOnlyRoute.append(sucpOnlyCheckbox, document.createTextNode("Защищённый SUCP — отправлять только проверенному устройству"));
+$("chatForm").before(sucpOnlyRoute);
 let toastT;
 function toast(t) { const el = $("toast"); el.textContent = t; el.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add("hidden"), 3500); }
 function show(view) { for (const v of ["start", "join", "room"]) $("view-" + v).classList.toggle("hidden", v !== view); }
@@ -147,17 +182,84 @@ function addSys(text) {
   const el = document.createElement("div"); el.className = "msg sys"; el.textContent = text;
   $("messages").append(el); $("messages").scrollTop = 1e9;
 }
+function deliveryStateLabel(state) {
+  return ({
+    PENDING_SEND: "Ожидает отправки",
+    SENT: "Отправлено · Relay подтвердил сохранение",
+    RECEIVED: "Принято устройством получателя",
+    ACKNOWLEDGED: "Получение подтверждено человеком",
+    UNDERSTOOD: "Понимание подтверждено человеком"
+  })[state] || "Статус доставки не подтверждён";
+}
+const DELIVERY_STATE_RANK = Object.freeze({ PENDING_SEND: 0, SENT: 1, RECEIVED: 2, ACKNOWLEDGED: 3, UNDERSTOOD: 4 });
+function updateMsgStatus(messageId, state) {
+  const item = [...document.querySelectorAll("[data-logical-message-id]")].find(node => node.dataset.logicalMessageId === messageId);
+  if (!item || !(state in DELIVERY_STATE_RANK)) return;
+  const current = item.dataset.deliveryState;
+  if (current && DELIVERY_STATE_RANK[state] < (DELIVERY_STATE_RANK[current] ?? -1)) return;
+  let label = item.querySelector("[data-delivery-state]");
+  if (!label) {
+    label = document.createElement("small");
+    label.className = "message-delivery-state";
+    label.dataset.deliveryState = "1";
+    item.append(label);
+  }
+  item.dataset.deliveryState = state;
+  label.textContent = deliveryStateLabel(state);
+}
+function updateMsgChannelEvidence(evidence) {
+  if (!evidence || typeof evidence.messageId !== "string" || typeof evidence.channel !== "string") return;
+  const item = [...document.querySelectorAll("[data-logical-message-id]")].find(node => node.dataset.logicalMessageId === evidence.messageId);
+  if (!item) return;
+  let list = item.querySelector("[data-channel-evidence-list]");
+  if (!list) {
+    list = document.createElement("div");
+    list.dataset.channelEvidenceList = "1";
+    list.className = "message-channel-evidence";
+    item.append(list);
+  }
+  const key = evidence.channel + ":" + String(evidence.recipientId || "");
+  let row = [...list.children].find(node => node.dataset.evidenceKey === key);
+  if (!row) {
+    row = document.createElement("small");
+    row.dataset.evidenceKey = key;
+    list.append(row);
+  }
+  const labels = {
+    PROVIDER_ACCEPTED: "SMS · провайдер принял запрос (доставка телефону не подтверждена)",
+    PROVIDER_REJECTED: "SMS · провайдер отклонил запрос",
+    PROVIDER_DELIVERED: "SMS · оператор подтвердил доставку на телефон",
+    PROVIDER_UNDELIVERED: "SMS · оператор сообщил, что доставка не состоялась",
+    CALL_RINGING: "SIP · вызов идёт, ответа ещё нет",
+    CALL_CONNECTED: "SIP · соединение установлено (это не подтверждает понимание)",
+    CALL_ENDED: "SIP · звонок завершён",
+    CALL_FAILED: "SIP · вызов не состоялся"
+  };
+  row.textContent = labels[evidence.status] || (evidence.channel.toUpperCase() + " · " + String(evidence.status || "UNKNOWN"));
+}
 function addMsg(m, { fresh = true } = {}) {
-  if (S.seen.has(m.id)) return;
+  if (S.seen.has(m.id)) {
+    if (m.deliveryState) updateMsgStatus(m.id, m.deliveryState);
+    return;
+  }
   S.seen.add(m.id);
-  const mine = m.from && m.from === S.id;
+  const mine = m.mine === true || (m.from && m.from === S.id);
   const el = document.createElement("div"); el.className = "msg" + (mine ? " mine" : "");
+  el.dataset.logicalMessageId = m.id;
   const who = document.createElement("div"); who.className = "who";
   who.textContent = `${mine ? "Ты" : m.name} · ${new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   if (m.via) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "из " + m.via; who.append(t); }
   if (m.kind === "speech") { const t = document.createElement("span"); t.className = "tag"; t.textContent = "🎙 речь"; who.append(t); }
   const body = document.createElement("div"); body.textContent = m.text;
   el.append(who, body);
+  if (m.deliveryState) {
+    el.dataset.deliveryState = m.deliveryState;
+    const delivery = document.createElement("small");
+    delivery.className = "message-delivery-state";
+    delivery.dataset.deliveryState = "1";
+    delivery.textContent = deliveryStateLabel(m.deliveryState);
+    el.append(delivery);
+  }
   if (S.braille) { const b = document.createElement("div"); b.className = "braille"; b.textContent = textToBraille(m.text); el.append(b); }
   $("messages").append(el); $("messages").scrollTop = 1e9;
   const trP = mine ? null : translateIncoming(m, el);            // 0.6.0: перевод входящих
@@ -170,11 +272,31 @@ function addMsg(m, { fresh = true } = {}) {
     if (S.morse) vibrateMorse(m.text);                              // тактиль-морзе: слепоглухому под палец
   }
 }
-$("chatForm").onsubmit = e => {
+$("chatForm").onsubmit = async e => {
   e.preventDefault();
-  const t = $("msg").value.trim(); if (!t) return;
-  wsSend({ type: "chat", text: t }); $("msg").value = "";
-  wsSend({ type: "caption", text: "", final: true });   // RTT: строка набора гаснет — мысль ушла сообщением
+  const body = $("msg").value.trim(); if (!body) return;
+  const message = createHumanMessage({
+    id: crypto.randomUUID(),
+    conversationId: "room-" + S.room,
+    sender: { id: S.id || "local-device", displayName: S.name || "Вы" },
+    body
+  });
+  try {
+    const route = sucpOnlyCheckbox.checked ? "sucp" : "room";
+    const result = await humanSwitchboard.deliver(message, { id: "room-participants" }, [route]);
+    const delivery = result.results[0];
+    if (delivery?.status !== "queued" && delivery?.status !== "accepted") {
+      toast(route === "sucp"
+        ? "Защищённый SUCP не отправил сообщение: " + (delivery?.reason || "нет проверенного устройства и активной сессии")
+        : "Комнатный канал недоступен: сообщение не отправлено");
+      return;
+    }
+    $("msg").value = "";
+    wsSend({ type: "caption", text: "", final: true }); // RTT: строка набора гаснет — мысль ушла сообщением
+    if (route === "sucp") toast("SUCP: конверт принят транспортом; получение и понимание ещё не подтверждены");
+  } catch (error) {
+    toast("Не удалось отправить: " + error.message);
+  }
 };
 
 /* RTT (Real-Time Text, практика RFC 4103 / EAA для глухих): текст едет по буквам,
@@ -226,6 +348,7 @@ function connect() {
         setStatus(`в пространстве · ${m.peers.length + 1} чел.`, true);
         S.peers.clear();
         for (const h of m.history) addMsg(h, { fresh: false });
+        for (const evidence of (m.evidence || [])) updateMsgChannelEvidence(evidence);
         for (const p of m.peers) { S.peers.set(p.id, p); createPeer(p.id); }
         for (const c of m.calls || []) joinBridge(c);
         renderPeers();
@@ -239,6 +362,7 @@ function connect() {
       case "call-bridge-mixer": { const c = S.calls.get(m.id); if (c) { c.mixer = m.mixer; applyMixerRole(c); } break; }
       case "call-bridge-end": leaveBridge(m.id); break;
       case "chat": addMsg(m.msg); break;
+      case "channel-evidence": updateMsgChannelEvidence(m.evidence); break;
       case "caption":
         if (m.final || !m.text) S.live.delete(m.from); else S.live.set(m.from, { name: m.name, text: m.text });
         renderLive(); break;
@@ -768,4 +892,4 @@ $("btnLetter").onclick = openLetter;
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register(new URL("sw.js", document.baseURI).href).catch(() => {});
 window.__sg = S; // отладочный доступ для тестов
-window.__sgUI = { addMsg, addSys, toast }; // двери для duet.js (прямая связь без дома)
+window.__sgUI = { addMsg, addSys, toast, updateMsgStatus, updateMsgChannelEvidence }; // общий вход и проекция состояний сообщения

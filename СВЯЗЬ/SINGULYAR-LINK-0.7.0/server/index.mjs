@@ -7,6 +7,9 @@ import { WebSocketServer } from "ws";
 import { loadBridges } from "./bridges/index.mjs";
 import { listPlatforms, buildInvitesFromCatalog, catalogMeta } from "./catalog/index.mjs";
 import { createSUCPStore } from "./sucp/store.mjs";
+import { createRoomEvidenceLedger } from "./evidence-ledger.mjs";
+import { createWebRTCCallLifecycle } from "./webrtc-call-lifecycle.mjs";
+import { createDeviceManifestRegistry, createDeviceManifestReplicator, manifestDigest } from "./sucp/device-manifest.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOM_RE = /^[A-Z0-9_-]{6,32}$/;
@@ -83,10 +86,24 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     ? acquireSUCPMailboxLock(sucpStorePath)
     : () => {};
   const HISTORY = 60;
+  const evidenceLedger = createRoomEvidenceLedger({
+    filePath: env.ROOM_EVIDENCE_LEDGER_PATH || (env.NODE_ENV === "production" && sucpStorePath ? `${sucpStorePath}.room-evidence.jsonl` : null)
+  });
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
   let sucp;
+  let manifestReplicator = null;
   try {
+    const trustedAccountRootKeys = env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS ? JSON.parse(env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS) : {};
+    const deviceManifests = env.SUCP_ACCOUNT_DEVICE_MANIFESTS ? JSON.parse(env.SUCP_ACCOUNT_DEVICE_MANIFESTS) : [];
+    const deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests, historyFilePath: env.SUCP_DEVICE_MANIFEST_HISTORY_PATH || (env.NODE_ENV === "production" && sucpStorePath ? `${sucpStorePath}.device-manifests` : null), encryptionKey: env.SUCP_STORE_KEY || null, crashAt: env.SUCP_MANIFEST_CRASH_AT || null });
+    const replicationPeers = env.SUCP_MANIFEST_REPLICATION_PEERS ? JSON.parse(env.SUCP_MANIFEST_REPLICATION_PEERS) : [];
+    if (!Array.isArray(replicationPeers) || replicationPeers.some(peer => typeof peer !== "string")) {
+      throw new Error("SUCP_MANIFEST_REPLICATION_PEERS must be a JSON array of URLs");
+    }
+    manifestReplicator = replicationPeers.length
+      ? createDeviceManifestReplicator({ registry: deviceRegistry, peers: replicationPeers, token: env.SUCP_MANIFEST_REPLICATION_TOKEN || "" })
+      : null;
     sucp = createSUCPStore({
       maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500),
       maxConversations: Number(env.SUCP_MAX_CONVERSATIONS || 10_000),
@@ -94,7 +111,8 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       maxTotalCiphertextBytes: Number(env.SUCP_MAX_CIPHERTEXT_BYTES || 536_870_912),
       retentionMs: Number(env.SUCP_RETENTION_MS || 2_592_000_000),
       encryptionKey: env.SUCP_STORE_KEY || null,
-      filePath: sucpStorePath
+      filePath: sucpStorePath,
+      resolveTrustedDevice: deviceRegistry.resolveTrustedDevice
     });
   } catch (error) {
     releaseSUCPMailboxLock();
@@ -107,7 +125,15 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
 
   const getRoom = id => {
     let r = rooms.get(id);
-    if (!r) { r = { id, members: new Map(), history: [], touched: Date.now() }; rooms.set(id, r); }
+    if (!r) {
+      r = { id, members: new Map(), history: [], evidence: [], touched: Date.now() };
+      for (const event of evidenceLedger.replay(id)) {
+        if (event.type === "chat") r.history.push(event.payload);
+        else if (event.type === "channel-evidence" || event.type === "call-evidence") r.evidence.push(event.payload);
+      }
+      r.history = r.history.slice(-HISTORY);
+      rooms.set(id, r);
+    }
     r.touched = Date.now();
     return r;
   };
@@ -120,20 +146,35 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   let bridges = [];
   const hub = {
     members: roomId => [...(rooms.get(roomId)?.members.keys() || [])],
+    evidence: roomId => getRoom(roomId).evidence.map(item => ({ ...item })),
     sendTo(roomId, memberId, v) { const ws = rooms.get(roomId)?.members.get(memberId); if (ws) send(ws, v); },
-    broadcast(roomId, v) { const r = rooms.get(roomId); if (r) broadcast(r, v); },
+    broadcast(roomId, v) {
+      const r = getRoom(roomId);
+      if (v?.type === "channel-evidence" && v.evidence) {
+        const event = evidenceLedger.append(roomId, "channel-evidence", v.evidence);
+        if (!r.evidence.some(item => item.eventId === event.eventId)) r.evidence.push({ ...v.evidence, eventId: event.eventId });
+      }
+      broadcast(r, v);
+    },
     // Сообщение в комнату (из браузера или из моста)
-    post(roomId, { from = null, name, text, kind = "text", via = null }) {
+    post(roomId, { id = null, from = null, name, text, kind = "text", via = null, externalId = null, suppressBridgeFanout = false }) {
       const room = getRoom(roomId);
-      const msg = { id: crypto.randomUUID(), from, name: clean(name, 48) || "Гость", text: clean(text, 2000), kind, via, at: Date.now() };
+      if (externalId && via) {
+        const existing = room.history.find(item => item.via === via && item.externalId === String(externalId));
+        if (existing) return existing;
+      }
+      const msg = { id: id || crypto.randomUUID(), from, name: clean(name, 48) || "Гость", text: clean(text, 2000), kind, via, externalId: externalId == null ? null : String(externalId), at: Date.now() };
       if (!msg.text) return null;
+      evidenceLedger.append(roomId, "chat", msg);
       room.history.push(msg);
       if (room.history.length > HISTORY) room.history.shift();
       broadcast(room, { type: "chat", msg });
-      for (const b of bridges) { try { b.onRoomMessage?.(roomId, msg); } catch {} }
+      if (!suppressBridgeFanout) for (const b of bridges) { try { b.onRoomMessage?.(roomId, msg); } catch {} }
       return msg;
     }
   };
+
+  const webRTCCalls = createWebRTCCallLifecycle({ ledger: evidenceLedger, hub });
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -149,6 +190,76 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       `default-src 'self'; script-src 'self' ${inlineScriptHashes.join(" ")}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src ${wsConnectSources}; frame-ancestors 'none'`);
     if (env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000");
 
+    if (url.pathname === "/internal/sucp/manifest-conflicts" && (req.method === "GET" || req.method === "POST")) {
+      const expectedToken = env.SUCP_MANIFEST_REPLICATION_TOKEN || "";
+      const suppliedToken = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+      const aa = Buffer.from(expectedToken), bb = Buffer.from(suppliedToken);
+      if (!aa.length || aa.length !== bb.length || !crypto.timingSafeEqual(aa, bb)) { res.writeHead(expectedToken ? 401 : 503); return res.end(JSON.stringify({ error: "replication authentication required" })); }
+    }
+    if (url.pathname === "/internal/sucp/manifest-conflicts" && req.method === "GET") {
+      const accountId = url.searchParams.get("account_id") || "";
+      if (!accountId || accountId.length > 128) { res.writeHead(400); return res.end(JSON.stringify({ error: "account_id is required" })); }
+      res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
+      return res.end(JSON.stringify({ account_id: accountId, conflicts: deviceRegistry.getConflicts(accountId) }));
+    }
+    if (url.pathname === "/internal/sucp/manifest-conflicts" && req.method === "POST") {
+      let body = "";
+      req.on("data", chunk => { body += chunk.toString("utf8"); if (Buffer.byteLength(body, "utf8") > 1_000_000) { res.writeHead(413); res.end(); req.destroy(); } });
+      req.on("end", () => {
+        if (res.writableEnded) return;
+        try { const result = deviceRegistry.importConflict(JSON.parse(body)); res.writeHead(200, { "content-type": MIME[".json"] }); res.end(JSON.stringify({ ok: true, id: result.id, duplicate: result.duplicate })); }
+        catch (error) { res.writeHead(403, { "content-type": MIME[".json"] }); res.end(JSON.stringify({ error: error.message })); }
+      });
+      return;
+    }
+    if (url.pathname === "/internal/sucp/device-manifests" && (req.method === "GET" || req.method === "POST")) {
+      const expectedToken = env.SUCP_MANIFEST_REPLICATION_TOKEN || "";
+      const suppliedToken = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+      const expectedBytes = Buffer.from(expectedToken);
+      const suppliedBytes = Buffer.from(suppliedToken);
+      const authorized = expectedBytes.length > 0 && expectedBytes.length === suppliedBytes.length &&
+        crypto.timingSafeEqual(expectedBytes, suppliedBytes);
+      if (!authorized) {
+        res.writeHead(expectedToken ? 401 : 503, { "content-type": MIME[".json"], "cache-control": "no-store" });
+        return res.end(JSON.stringify({ error: expectedToken ? "relay replication authentication required" : "relay replication is not configured" }));
+      }
+    }
+    if (url.pathname === "/internal/sucp/device-manifests" && req.method === "GET") {
+      const accountId = url.searchParams.get("account_id") || "";
+      if (!accountId || accountId.length > 128) {
+        res.writeHead(400, { "content-type": MIME[".json"], "cache-control": "no-store" });
+        return res.end(JSON.stringify({ error: "account_id is required" }));
+      }
+      const history = deviceRegistry.getHistory(accountId);
+      res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
+      return res.end(JSON.stringify({ account_id: accountId, manifests: history,
+        latest_version: history.length ? history[history.length - 1].manifest_version : null,
+        latest_hash: history.length ? manifestDigest(history[history.length - 1]) : null }));
+    }
+    if (url.pathname === "/internal/sucp/device-manifests" && req.method === "POST") {
+      let body = "";
+      req.on("data", chunk => {
+        body += chunk.toString("utf8");
+        if (Buffer.byteLength(body, "utf8") > 65_536) {
+          res.writeHead(413, { "content-type": MIME[".json"] });
+          res.end(JSON.stringify({ error: "manifest update too large" }));
+          req.destroy();
+        }
+      });
+      req.on("end", () => {
+        if (res.writableEnded) return;
+        try {
+          const manifest = JSON.parse(body);
+          const result = deviceRegistry.appendManifest(manifest);
+          res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
+          res.end(JSON.stringify(result));
+        } catch (error) {
+          res.writeHead(403, { "content-type": MIME[".json"], "cache-control": "no-store" });
+          res.end(JSON.stringify({ error: error.message }));
+        }
+      });
+      return;
+    }
     if (url.pathname === "/health") {
       res.writeHead(200, { "content-type": MIME[".json"] });
       return res.end(JSON.stringify({ status: "ok", rooms: rooms.size, clients: clients.size }));
@@ -195,6 +306,9 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   function leave(ws) {
     const c = clients.get(ws);
     if (!c) return;
+    for (const call of webRTCCalls.active(c.room)) {
+      if (call.participants.includes(c.id)) webRTCCalls.end(call.logicalCallId, c.id, "signaling-disconnected");
+    }
     clients.delete(ws);
     const room = c.room && rooms.get(c.room);
     if (room) {
@@ -265,7 +379,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           c.room = id; c.name = clean(m.name, 48) || "Гость"; c.needs = normNeeds(m.needs);
           const peers = [...r.members.keys()].map(pid => peerInfo([...clients.values()].find(x => x.id === pid)));
           r.members.set(c.id, ws);
-          send(ws, { type: "joined", room: id, id: c.id, peers, history: r.history, bridges: bridges.map(b => b.type), calls: bridges.flatMap(b => b.activeCalls?.() || []) });
+          send(ws, { type: "joined", room: id, id: c.id, peers, history: r.history, evidence: r.evidence, bridges: bridges.map(b => b.type), calls: [...webRTCCalls.active(id), ...bridges.flatMap(b => b.activeCalls?.() || [])] });
           broadcast(r, { type: "peer-joined", peer: peerInfo(c) }, c.id);
           membersChanged(id);
           return;
@@ -275,6 +389,38 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           c.needs = normNeeds(m.needs);
           if (m.name) c.name = clean(m.name, 48) || c.name;
           return broadcast(room, { type: "peer-updated", peer: peerInfo(c) });
+        case "webrtc:call": {
+          if (!room) return;
+          const to = String(m.to || "");
+          if (!room.members.has(to) || to === c.id) return send(ws, { type: "webrtc:error", error: "recipient is not in this room" });
+          const call = webRTCCalls.start({ roomId: c.room, initiatorId: c.id, recipientId: to });
+          send(ws, { type: "webrtc:call-started", call });
+          hub.sendTo(c.room, to, { type: "webrtc:incoming", call });
+          return;
+        }
+        case "webrtc:offer":
+        case "webrtc:answer":
+        case "webrtc:ice": {
+          if (!room) return;
+          const id = String(m.logicalCallId || "");
+          const call = webRTCCalls.active(c.room).find(item => item.logicalCallId === id);
+          if (!call || !call.participants.includes(c.id)) return send(ws, { type: "webrtc:error", error: "unknown call or participant" });
+          const kind = m.type === "webrtc:offer" ? "OFFER" : m.type === "webrtc:answer" ? "ANSWER" : "ICE_CANDIDATE";
+          const target = call.participants.find(id => id !== c.id);
+          if (!webRTCCalls.signal(id, c.id, kind, m.data)) return send(ws, { type: "webrtc:error", error: "invalid or oversized signaling payload" });
+          hub.sendTo(c.room, target, { type: m.type, logicalCallId: id, from: c.id, data: m.data });
+          return;
+        }
+        case "webrtc:connected": {
+          if (!room) return;
+          if (!webRTCCalls.connected(String(m.logicalCallId || ""), c.id)) return send(ws, { type: "webrtc:error", error: "call cannot transition to connected" });
+          return;
+        }
+        case "webrtc:end": {
+          if (!room) return;
+          const ended = webRTCCalls.end(String(m.logicalCallId || ""), c.id, clean(m.reason || "user-ended", 80));
+          return send(ws, { type: "webrtc:end-result", ended });
+        }
         case "signal": {
           if (!room) return;
           const to = String(m.to || "");
@@ -287,7 +433,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (!room) return;
           if (now - c.chatT0 > 10_000) { c.chatT0 = now; c.chatN = 0; }
           if (++c.chatN > 20) return send(ws, { type: "error", message: "Слишком часто" });
-          hub.post(c.room, { from: c.id, name: c.name, text: m.text, kind: m.kind === "speech" ? "speech" : "text" });
+          hub.post(c.room, { id: typeof m.logicalMessageId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(m.logicalMessageId) ? m.logicalMessageId : null, from: c.id, name: c.name, text: m.text, kind: m.kind === "speech" ? "speech" : "text" });
           return;
         }
         case "caption":
@@ -317,6 +463,9 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   });
 
   const timers = [
+    ...(manifestReplicator ? [setInterval(() => {
+      manifestReplicator.syncOnce().catch(error => console.error("SUCP manifest replication stopped safely:", error.message));
+    }, Number(env.SUCP_MANIFEST_REPLICATION_INTERVAL_MS || 5000))] : []),
     setInterval(() => {
       for (const ws of wss.clients) {
         const c = clients.get(ws);
@@ -333,7 +482,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   timers.forEach(t => t.unref());
 
   return {
-    server, rooms, hub, sucp,
+    server, rooms, hub, sucp, webRTCCalls,
     async listen(port = Number(env.PORT || 8787), host = env.HOST || "0.0.0.0") {
       try {
         bridges = await loadBridges({ env, hub, config: bridgesConfig });
@@ -349,6 +498,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
         for (const b of bridges) {
           try { b.stop?.(); } catch {}
         }
+        evidenceLedger.close();
         releaseSUCPMailboxLock();
         throw error;
       }
@@ -362,6 +512,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       try {
         if (server.listening) await new Promise(r => server.close(r));
       } finally {
+        evidenceLedger.close();
         releaseSUCPMailboxLock();
       }
     }

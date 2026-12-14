@@ -80,6 +80,38 @@ test("комната: вход, участники, чат, история, пр
   await app.close();
 });
 
+test("durable room evidence: chat and channel receipts replay after Relay restart", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-room-replay-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ledgerPath = path.join(dir, "room-evidence.jsonl");
+  const env = { ROOM_EVIDENCE_LEDGER_PATH: ledgerPath };
+  let app = createApp({ bridgesConfig: [], env });
+  let port = await app.listen(0, "127.0.0.1");
+  // Carrier callback may arrive while every browser is offline.
+  app.hub.post(ROOM, { id: "logical-durable-1", name: "Папа", text: "Сохрани это" });
+  app.hub.broadcast(ROOM, { type: "channel-evidence", evidence: {
+    messageId: "logical-durable-1", channel: "sms", recipientId: "+70000000000",
+    status: "PROVIDER_DELIVERED", provider: "twilio"
+  } });
+  const a = client(port); await a.open();
+  a.send({ type: "join", room: ROOM, name: "Папа" });
+  const firstJoin = await a.until(m => m.type === "joined");
+  assert.ok(firstJoin.history.some(m => m.id === "logical-durable-1"));
+  assert.ok(firstJoin.evidence.some(e => e.messageId === "logical-durable-1"));
+  a.ws.close();
+  await app.close();
+
+  app = createApp({ bridgesConfig: [], env });
+  port = await app.listen(0, "127.0.0.1");
+  const b = client(port); await b.open();
+  b.send({ type: "join", room: ROOM, name: "Бабушка" });
+  const joined = await b.until(m => m.type === "joined");
+  assert.ok(joined.history.some(m => m.id === "logical-durable-1"));
+  assert.ok(joined.evidence.some(e => e.messageId === "logical-durable-1" && e.status === "PROVIDER_DELIVERED"));
+  b.ws.close();
+  await app.close();
+});
+
 test("защита: плохой код, лимиты, XSS-имя, кривой JSON, заголовки", async () => {
   const app = createApp({ bridgesConfig: [], env: { MAX_ROOM_SIZE: "2" } });
   const port = await app.listen(0, "127.0.0.1");

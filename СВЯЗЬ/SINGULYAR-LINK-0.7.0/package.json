@@ -6,8 +6,8 @@
   "description": "СИНГУЛЯР · ЕДИНОЕ ОКНО / КОММУНИКАТОР ЧЕЛОВЕКА — одна ссылка, любой мессенджер, любой человек, любой канал чувств, любой телефон, любой язык",
   "scripts": {
     "start": "node server/index.mjs",
-    "test": "node --test tests/sucp-crypto.test.mjs tests/sucp-receipts.test.mjs tests/sucp-store.test.mjs tests/hub.test.mjs tests/azbuki.test.mjs tests/translate.test.mjs tests/sms.test.mjs tests/sip-call.test.mjs tests/use-translation-bridge.test.mjs tests/security-headers.test.mjs",
-    "check": "node --check public/sucp-client.js && node --check public/sucp-receipts.js && node --check public/sucp-crypto.js && node --check server/sucp/store.mjs && node --check server/sucp/snapshot-tools.mjs && node --check server/index.mjs && node --check public/app.js && node --check public/azbuki.js && node --check public/translate.js && node --check public/use-translation-bridge.js && node --check server/bridges/sms.mjs && node --check public/duet.js && node --check tests/sucp-two-client.e2e.mjs && node --check tests/sucp-rust-js.e2e.mjs && node --check tests/sucp-process-restart.e2e.mjs",
+    "test": "node --test tests/evidence-ledger.test.mjs tests/human-switchboard.test.mjs tests/sucp-three-relay-process.e2e.mjs tests/sucp-device-manifest.test.mjs tests/sucp-identity-vectors.test.mjs tests/sucp-crypto.test.mjs tests/sucp-receipts.test.mjs tests/sucp-store.test.mjs tests/hub.test.mjs tests/azbuki.test.mjs tests/translate.test.mjs tests/sms.test.mjs tests/sip-call.test.mjs tests/webrtc-call-lifecycle.test.mjs tests/webrtc-two-client.e2e.mjs tests/use-translation-bridge.test.mjs tests/security-headers.test.mjs",
+    "check": "node --check public/human-switchboard.js && node --check public/sucp-client.js && node --check public/sucp-receipts.js && node --check public/sucp-crypto.js && node --check server/sucp/device-manifest.mjs && node --check server/sucp/store.mjs && node --check server/sucp/snapshot-tools.mjs && node --check server/evidence-ledger.mjs && node --check server/webrtc-call-lifecycle.mjs && node --check server/index.mjs && node --check public/app.js && node --check public/azbuki.js && node --check public/translate.js && node --check public/use-translation-bridge.js && node --check server/bridges/sms.mjs && node --check public/duet.js && node --check tests/sucp-two-client.e2e.mjs && node --check tests/sucp-rust-js.e2e.mjs && node --check tests/sucp-process-restart.e2e.mjs",
     "test:e2e": "node tests/e2e.mjs && node tests/wa-call.e2e.mjs",
     "test:e2e:sucp": "node tests/sucp-two-client.e2e.mjs",
     "test:e2e:sucp:rust": "node tests/sucp-rust-js.e2e.mjs",
@@ -15,7 +15,9 @@
     "sucp:restore": "node server/sucp/snapshot-tools.mjs restore",
     "sucp:backup:rotate": "node server/sucp/snapshot-tools.mjs rotate",
     "sucp:rekey": "node server/sucp/snapshot-tools.mjs rekey",
-    "test:e2e:sucp:restart": "node tests/sucp-process-restart.e2e.mjs"
+    "test:e2e:sucp:restart": "node tests/sucp-process-restart.e2e.mjs",
+    "test:e2e:sucp:three-relay": "node --test tests/sucp-three-relay-process.e2e.mjs",
+    "test:e2e:webrtc": "node --test tests/webrtc-two-client.e2e.mjs"
   },
   "dependencies": {
     "werift": "^0.27.0",

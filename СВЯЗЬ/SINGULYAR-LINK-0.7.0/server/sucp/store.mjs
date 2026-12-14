@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
@@ -50,7 +51,8 @@ export function createSUCPStore({
   maxTotalCiphertextBytes = 512 * 1024 * 1024,
   retentionMs = 30 * 24 * 60 * 60 * 1000,
   encryptionKey = null,
-  filePath = null
+  filePath = null,
+  resolveTrustedDevice = null
 } = {}) {
   for (const [name, value] of Object.entries({ maxPerConversation, maxConversations, maxTotalEvents, maxTotalCiphertextBytes, retentionMs })) {
     if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(`${name} must be a positive safe integer`);
@@ -70,13 +72,76 @@ export function createSUCPStore({
 
   const itemBytes = item => Buffer.byteLength(item.envelope.ciphertext, "utf8");
 
+  function identityFingerprint(envelope) {
+    const fields = ["protocol", "conversation_id", "logical_message_id", "event_id",
+      "sender_account", "sender_device", "event_type", "content_commitment"];
+    if (!fields.every(key => typeof envelope[key] === "string" && envelope[key].length > 0)) return null;
+    const identity = Object.fromEntries(fields.map(key => [key, envelope[key]]));
+    const canonical = JSON.stringify(identity, Object.keys(identity).sort());
+    return createHash("sha256").update(canonical, "utf8").digest("hex");
+  }
+
   function indexItem(item) {
     ids.set(item.envelope.event_id, {
       conversation_id: item.envelope.conversation_id,
       ciphertext: item.envelope.ciphertext,
+      identity_fingerprint: identityFingerprint(item.envelope),
       cursor: item.cursor
     });
   }
+  function canonicalJson(value) {
+    if (value === null || typeof value !== "object") return JSON.stringify(value);
+    if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+    return "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonicalJson(value[k])).join(",") + "}";
+  }
+
+  function verifyLogicalIdentity(envelope) {
+    const payload = { protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: envelope.logical_message_id, conversation_id: envelope.conversation_id, sender_account: envelope.sender_account, sender_device: envelope.sender_device, event_type: envelope.event_type, content_commitment: envelope.content_commitment };
+    const proof = envelope.identity_proof;
+    if (typeof resolveTrustedDevice !== "function") return { error: "trusted Device Manifest resolver is required for logical identity" };
+    if (!proof || proof.algorithm !== "Ed25519" || !proof.publicKey || typeof proof.signature !== "string") return { error: "missing Ed25519 identity commitment proof" };
+    let trusted;
+    try { trusted = resolveTrustedDevice(envelope.sender_account, envelope.sender_device); } catch { return { error: "trusted Device Manifest lookup failed" }; }
+    if (!trusted || trusted.status !== "active" || !trusted.signingPublicKey) return { error: "sender device is not trusted or has been revoked" };
+    if (canonicalJson(trusted.signingPublicKey) !== canonicalJson(proof.publicKey)) return { error: "identity proof key does not match trusted Device Manifest" };
+    try {
+      const key = createPublicKey({ key: proof.publicKey, format: "jwk" });
+      if (!verifySignature(null, Buffer.from(canonicalJson(payload)), key, Buffer.from(proof.signature, "base64"))) return { error: "invalid identity commitment signature" };
+    } catch { return { error: "invalid identity commitment signature" }; }
+    return { payload, trusted_device_manifest_version: trusted.manifestVersion ?? null };
+  }
+  function logicalIdentity(envelope) {
+    if (typeof envelope.logical_message_id !== "string" ||
+        !/^[A-Za-z0-9_-]{16,128}$/.test(envelope.logical_message_id) ||
+        typeof envelope.content_commitment !== "string" ||
+        !/^sha256:[a-f0-9]{64}$/.test(envelope.content_commitment)) return null;
+    return {
+      logical_message_id: envelope.logical_message_id,
+      conversation_id: envelope.conversation_id,
+      sender_account: envelope.sender_account,
+      sender_device: envelope.sender_device,
+      event_type: envelope.event_type,
+      content_commitment: envelope.content_commitment
+    };
+  }
+
+  function findLogicalDuplicate(envelope) {
+    const incoming = logicalIdentity(envelope);
+    if (!incoming) return { error: "invalid logical identity commitment" };
+    for (const [conversationId, items] of conversations) {
+      for (const item of items) {
+        if (item.envelope.logical_message_id !== incoming.logical_message_id) continue;
+        const prior = logicalIdentity(item.envelope);
+        if (!prior || JSON.stringify(prior) !== JSON.stringify(incoming)) {
+          return { error: "logical_message_id identity conflict" };
+        }
+        return { duplicate: true, cursor: item.cursor, conversation_id: conversationId };
+      }
+    }
+    return null;
+  }
+
+
   function persist() {
     if (!filePath) return;
     const dir = path.dirname(filePath);
@@ -267,10 +332,23 @@ export function createSUCPStore({
     if (error) return { ok: false, error };
     const prior = ids.get(envelope.event_id);
     if (prior) {
-      if (prior.conversation_id !== envelope.conversation_id || prior.ciphertext !== envelope.ciphertext) {
+      const incomingIdentity = identityFingerprint(envelope);
+      if (prior.conversation_id !== envelope.conversation_id || prior.ciphertext !== envelope.ciphertext
+          || (prior.identity_fingerprint && incomingIdentity && prior.identity_fingerprint !== incomingIdentity)) {
         return { ok: false, error: "event_id collision" };
       }
       return { ok: true, duplicate: true, cursor: prior.cursor };
+    }
+    const hasLogicalId = envelope.logical_message_id !== undefined;
+    if (hasLogicalId) {
+      const verified = verifyLogicalIdentity(envelope);
+      if (verified.error) return { ok: false, error: verified.error };
+      const logical = findLogicalDuplicate(envelope);
+      if (logical?.error) return { ok: false, error: logical.error };
+      if (logical?.duplicate) {
+        if (logical.conversation_id !== envelope.conversation_id) return { ok: false, error: "logical_message_id conversation conflict" };
+        return { ok: true, duplicate: true, logical_duplicate: true, cursor: logical.cursor };
+      }
     }
     const conversationId = envelope.conversation_id;
     const isNewConversation = !knownConversations.has(conversationId);

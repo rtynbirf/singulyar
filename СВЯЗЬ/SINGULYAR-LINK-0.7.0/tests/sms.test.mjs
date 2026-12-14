@@ -58,11 +58,12 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   };
   const app = createApp({ bridgesConfig: [cfg] });
   const port = await app.listen(0, "127.0.0.1");
+  cfg.statusCallbackBaseUrl = `http://127.0.0.1:${port}`;
   const a = client(port); await a.open();
   a.send({ type: "join", room: ROOM, name: "Папа" });
   await a.until(m => m.type === "joined");
 
-  const form = new URLSearchParams({ From: "+79001234567", Body: "Купила молока" });
+  const form = new URLSearchParams({ From: "+79001234567", Body: "Купила молока", MessageSid: "SMfake-inbound" });
   const url = `/bridge/sms?token=twtok`;
   const fullUrl = `http://127.0.0.1:${port}${url}`;
   const goodSig = twilioSignature("AUTHTOKEN", fullUrl, Object.fromEntries(form));
@@ -74,6 +75,8 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   // П2: контакты превращают номер в имя; П3: текст дошёл
   assert.equal(m.msg.name, "Бабушка");
   assert.equal(m.msg.text, "Купила молока");
+  assert.match(m.msg.id, /^sms-[a-f0-9]{32}$/);
+  assert.equal(m.msg.externalId, "SMfake-inbound");
 
   // П4: чужая подпись -> 403
   const badSig = await post(port, url, {
@@ -101,11 +104,67 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   assert.equal(stranger.status, 200);
   await wait(150);
   assert.equal(a.count(x => x.type === "chat" && x.msg.via === "SMS"), 1);
+  const retry = await post(port, url, { body: form.toString(), headers: { "x-twilio-signature": goodSig } });
+  assert.equal(retry.status, 200);
+  await wait(100);
+  assert.equal(a.count(x => x.type === "chat" && x.msg.via === "SMS"), 1, "provider webhook retry must not duplicate the logical SMS");
 
   // Исходящие: текст, речь, сигналы
-  a.send({ type: "chat", text: "Привет, бабушка" });
+  a.send({ type: "chat", logicalMessageId: "msg-sms-outbound-01", text: "Привет, бабушка" });
   a.send({ type: "chat", text: "это сказано голосом", kind: "speech" });
   a.send({ type: "nudge", kind: "call" });
+  const smsEvidence = await a.until(x => x.type === "channel-evidence" && x.evidence?.messageId === "msg-sms-outbound-01");
+  assert.equal(smsEvidence.evidence.channel, "sms");
+  assert.equal(smsEvidence.evidence.status, "PROVIDER_ACCEPTED");
+  assert.equal(smsEvidence.evidence.recipientId, "+79001234567");
+  assert.equal(smsEvidence.evidence.externalId, "SMfake");
+  assert.ok(sent.some(s => s.form.StatusCallback?.includes("/bridge/sms-status?")), "Twilio send must register its delivery callback");
+  const premature = new URLSearchParams({ From: "+79001234567", Body: "ACK msg-sms-outbound-01", MessageSid: "SM-premature" });
+  const prematureSig = twilioSignature("AUTHTOKEN", fullUrl, Object.fromEntries(premature));
+  const prematureAck = await post(port, url, { body: premature.toString(), headers: { "x-twilio-signature": prematureSig } });
+  assert.equal(prematureAck.status, 200);
+  await wait(100);
+  assert.equal(a.count(x => x.type === "channel-evidence" && x.evidence?.status === "HUMAN_ACKNOWLEDGED"), 0,
+    "provider acceptance alone must not authorize a human receipt");
+  const statusUrl = new URL(sent.find(s => s.form.StatusCallback)?.form.StatusCallback);
+  const statusParams = new URLSearchParams({ MessageSid: "SMfake", MessageStatus: "delivered", To: "+79001234567" });
+  const statusSig = twilioSignature("AUTHTOKEN", statusUrl.toString(), Object.fromEntries(statusParams));
+  const delivered = await post(port, statusUrl.pathname + statusUrl.search, {
+    body: statusParams.toString(), headers: { "x-twilio-signature": statusSig }
+  });
+  assert.equal(delivered.status, 200);
+  const handsetEvidence = await a.until(x => x.type === "channel-evidence" && x.evidence?.messageId === "msg-sms-outbound-01" && x.evidence?.status === "PROVIDER_DELIVERED");
+  assert.equal(handsetEvidence.evidence.channel, "sms");
+  assert.equal(handsetEvidence.evidence.recipientId, "+79001234567");
+  // Explicit human commands are bound to the exact recipient + logical message ID.
+  const humanCommand = async (from, command) => {
+    const f = new URLSearchParams({ From: from, Body: command, MessageSid: "SM-human-" + command.split(" ")[0] });
+    const sig = twilioSignature("AUTHTOKEN", fullUrl, Object.fromEntries(f));
+    return post(port, url, { body: f.toString(), headers: { "x-twilio-signature": sig } });
+  };
+  const ack = await humanCommand("+79001234567", "ACK msg-sms-outbound-01");
+  assert.equal(ack.status, 200);
+  const acknowledged = await a.until(x => x.type === "channel-evidence" && x.evidence?.status === "HUMAN_ACKNOWLEDGED");
+  assert.equal(acknowledged.evidence.messageId, "msg-sms-outbound-01");
+  assert.equal(acknowledged.evidence.recipientId, "+79001234567");
+  const understood = await humanCommand("+79001234567", "UNDERSTOOD msg-sms-outbound-01");
+  assert.equal(understood.status, 200);
+  const understoodEvidence = await a.until(x => x.type === "channel-evidence" && x.evidence?.status === "HUMAN_UNDERSTOOD");
+  assert.equal(understoodEvidence.evidence.messageId, "msg-sms-outbound-01");
+  const forgedSender = await humanCommand("+79009999999", "ACK msg-sms-outbound-01");
+  assert.equal(forgedSender.status, 200);
+  await wait(100);
+  assert.equal(a.count(x => x.type === "channel-evidence" && x.evidence?.status === "HUMAN_ACKNOWLEDGED"), 1,
+    "a different phone number must not acknowledge another recipient's message");
+  const unknownMessage = await humanCommand("+79001234567", "ACK not-a-real-message");
+  assert.equal(unknownMessage.status, 200);
+  await wait(100);
+  assert.equal(a.count(x => x.type === "channel-evidence" && x.evidence?.messageId === "not-a-real-message"), 0);
+
+  const forged = await post(port, statusUrl.pathname + statusUrl.search, {
+    body: statusParams.toString(), headers: { "x-twilio-signature": "forged" }
+  });
+  assert.equal(forged.status, 403, "unsigned carrier callbacks must not enter the evidence ledger");
   a.send({ type: "nudge", kind: "water" });
   await wait(400);
   const texts = sent.map(s => s.form.Body);
@@ -169,6 +228,8 @@ test("СМС-мост android-шлюза: события, пароль SHA-256+b
   assert.equal(ok.status, 200);
   const m = await a.until(x => x.type === "chat" && x.msg.via === "SMS");
   assert.equal(m.msg.name, "Дедушка");
+  assert.match(m.msg.id, /^sms-[a-f0-9]{32}$/);
+  assert.equal(m.msg.externalId, "1");
 
   // П22: номер вне семьи не проходит
   await post(port, "/bridge/sms-android?token=gtok", {

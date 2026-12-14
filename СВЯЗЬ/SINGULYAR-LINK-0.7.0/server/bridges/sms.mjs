@@ -76,9 +76,26 @@ export function smsBridge(cfg, hub) {
   const numbers = Object.keys(contacts);                       // семья на СМС
   const clip = t => smsClip(t, maxChars);
   const nameOf = num => contacts[num] || num;                  // безликих номеров дом не рисует
-  const admitted = num => !allow || allow.test(String(num || ""));
+  const inboundId = externalId => "sms-" + crypto.createHash("sha256").update(`${via}\\0${String(externalId)}`).digest("hex").slice(0, 32);
+  const admitted = num => { if (!allow) return true; allow.lastIndex = 0; return allow.test(String(num || "")); };
+  const handleHumanCommand = (from, body) => {
+    const match = /^\s*(ACK|UNDERSTOOD)\s+([A-Za-z0-9][A-Za-z0-9._:-]{0,127})\s*$/i.exec(String(body || ""));
+    if (!match || !admitted(from)) return false;
+    const messageId = match[2];
+    const deliveredToSender = (hub.evidence?.(cfg.room) || []).some(e =>
+      e.channel === "sms" && e.messageId === messageId && e.recipientId === from &&
+      e.status === "PROVIDER_DELIVERED"
+    );
+    if (!deliveredToSender) return false;
+    const status = match[1].toUpperCase() === "ACK" ? "HUMAN_ACKNOWLEDGED" : "HUMAN_UNDERSTOOD";
+    hub.broadcast?.(cfg.room, { type: "channel-evidence", evidence: {
+      messageId, channel: "sms", recipientId: from, status,
+      confirmation: "explicit-inbound-sms-command", observedAt: Date.now()
+    } });
+    return true;
+  };
 
-  const sendSms = (to, body) => {
+  const sendSms = (to, body, context = {}) => {
     if (cfg.transport === "android") {
       const user = cfg.user || "";
       const pass = cfg.passwordHashMode === "sha256"
@@ -91,11 +108,18 @@ export function smsBridge(cfg, hub) {
           "authorization": "Basic " + Buffer.from(`${user}:${pass}`).toString("base64")
         },
         body: JSON.stringify({ message: body, phoneNumbers: [to] })
-      }).then(r => r.ok).catch(() => false);
+      }).then(r => ({ accepted: r.ok, externalId: null })).catch(() => ({ accepted: false, externalId: null }));
     }
     // twilio: REST Messages.json, Basic base64(AccountSid:AuthToken), form-urlencoded
     const base = (cfg.apiBase || "https://api.twilio.com").replace(/\/$/, "");
     const form = new URLSearchParams({ To: to, From: cfg.fromNumber || "", Body: body });
+    if (cfg.statusCallbackBaseUrl) {
+      const callback = new URL("/bridge/sms-status", cfg.statusCallbackBaseUrl);
+      callback.searchParams.set("token", cfg.token || "");
+      callback.searchParams.set("messageId", String(context.messageId || ""));
+      callback.searchParams.set("recipient", String(to));
+      form.set("StatusCallback", callback.toString());
+    }
     return fetch(`${base}/2010-04-01/Accounts/${cfg.accountSid || ""}/Messages.json`, {
       method: "POST",
       headers: {
@@ -103,22 +127,27 @@ export function smsBridge(cfg, hub) {
         "authorization": "Basic " + Buffer.from(`${cfg.accountSid || ""}:${cfg.authToken ?? ""}`).toString("base64")
       },
       body: form.toString()
-    }).then(r => r.ok).catch(() => false);
+    }).then(async r => {
+      let payload = {};
+      try { payload = await r.json(); } catch {}
+      return { accepted: r.ok, externalId: typeof payload.sid === "string" ? payload.sid : null };
+    }).catch(() => ({ accepted: false, externalId: null }));
   };
 
   return {
     type: "sms",
     rooms: [cfg.room],
     http(req, res, url) {
+      const isTwilioStatus = cfg.transport !== "android" && url.pathname === "/bridge/sms-status" && req.method === "POST";
       const isTwilio = cfg.transport !== "android" && url.pathname === "/bridge/sms" && req.method === "POST";
       const isAndroid = cfg.transport === "android" && url.pathname === "/bridge/sms-android" && req.method === "POST";
-      if (!isTwilio && !isAndroid) return false;
+      if (!isTwilioStatus && !isTwilio && !isAndroid) return false;
       if (!same(url.searchParams.get("token") || "", cfg.token)) { res.writeHead(403); res.end("forbidden"); return true; }
       let body = "";
       req.on("data", c => { body += c; if (body.length > 16_384) req.destroy(); });
       req.on("end", () => {
         try {
-          if (isTwilio) {
+          if (isTwilio || isTwilioStatus) {
             const params = parseForm(body);
             const sig = req.headers["x-twilio-signature"] || "";
             const proto = req.headers["x-forwarded-proto"] || "http";
@@ -128,9 +157,25 @@ export function smsBridge(cfg, hub) {
             if (!sig || sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) {
               res.writeHead(403); res.end("bad signature"); return;
             }
+            if (isTwilioStatus) {
+              const messageId = url.searchParams.get("messageId") || "";
+              const recipientId = url.searchParams.get("recipient") || params.To || "";
+              const status = String(params.MessageStatus || "").toLowerCase();
+              const mapped = status === "delivered" ? "PROVIDER_DELIVERED"
+                : ["undelivered", "failed"].includes(status) ? "PROVIDER_UNDELIVERED" : null;
+              if (mapped && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(messageId) && recipientId) {
+                hub.broadcast?.(cfg.room, { type: "channel-evidence", evidence: {
+                  messageId, channel: "sms", recipientId, status: mapped,
+                  provider: "twilio", externalId: params.MessageSid || null,
+                  providerStatus: status, observedAt: Date.now()
+                } });
+              }
+              res.writeHead(200, { "content-type": "application/json" });
+              res.end(JSON.stringify({ ok: true, recorded: !!mapped })); return;
+            }
             const from = params.From || "";
             if (!admitted(from)) { res.writeHead(200); res.end("{}"); return; }   // вне семьи — не проходит
-            const ok = !!hub.post(cfg.room, { name: nameOf(from), text: clip(params.Body), via });
+            const ok = !!hub.post(cfg.room, { id: params.MessageSid ? inboundId(params.MessageSid) : undefined, externalId: params.MessageSid || null, name: nameOf(from), text: clip(params.Body), via });
             res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
             res.end(JSON.stringify({ ok }));
           } else {
@@ -139,7 +184,7 @@ export function smsBridge(cfg, hub) {
             const p = ev.payload || {};
             const from = p.phoneNumber || "";
             if (!admitted(from)) { res.writeHead(200); res.end("{}"); return; }
-            const ok = !!hub.post(cfg.room, { name: nameOf(from), text: clip(p.message), via });
+            const ok = !!hub.post(cfg.room, { id: p.messageId != null ? inboundId(p.messageId) : undefined, externalId: p.messageId ?? null, name: nameOf(from), text: clip(p.message), via });
             res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
             res.end(JSON.stringify({ ok }));
           }
@@ -150,7 +195,19 @@ export function smsBridge(cfg, hub) {
     onRoomMessage(room, msg) {
       if (room !== cfg.room || msg.via === via) return;                        // эхо СМС запрещено
       const line = clip(`${msg.kind === "speech" ? "🎙 " : ""}${msg.name}: ${msg.text}`);
-      for (const num of numbers) if (admitted(num)) sendSms(num, line);
+      for (const num of numbers) if (admitted(num)) {
+        sendSms(num, line, { messageId: msg.id }).then(result => {
+          // Provider HTTP acceptance is channel evidence, never proof of handset receipt or human understanding.
+          hub.broadcast?.(room, {
+            type: "channel-evidence",
+            evidence: {
+              messageId: msg.id, channel: "sms", recipientId: num,
+              status: result.accepted ? "PROVIDER_ACCEPTED" : "PROVIDER_REJECTED",
+              provider: cfg.transport || "twilio", externalId: result.externalId, observedAt: Date.now()
+            }
+          });
+        });
+      }
     },
     onNudge(room, name, kind) {
       if (room !== cfg.room) return;

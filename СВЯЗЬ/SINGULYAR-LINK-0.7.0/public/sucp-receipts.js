@@ -1,7 +1,7 @@
 import { canonicalize, signIdentity, verifyIdentitySignature } from "./sucp-crypto.js";
 
 export const RECEIPT_PROTOCOL = "SUCP-RECEIPT/1";
-export const RECEIPT_STATES = Object.freeze(["RECEIVED", "UNDERSTOOD"]);
+export const RECEIPT_STATES = Object.freeze(["RECEIVED", "ACKNOWLEDGED", "UNDERSTOOD"]);
 const VERIFIED_RECEIPTS = new WeakSet();
 
 function required(value, field) {
@@ -47,8 +47,8 @@ export function toSngCommReceiptEvent(receipt) {
   if (p.protocol !== RECEIPT_PROTOCOL || !RECEIPT_STATES.includes(p.state)) {
     throw new TypeError("unsupported SUCP receipt");
   }
-  if (p.state === "UNDERSTOOD") {
-    throw new Error("SNG witness requires a separate explicit perceived event before understood; do not synthesize it");
+  if (p.state !== "RECEIVED") {
+    throw new Error("SNG witness requires a state-specific human acknowledgement/perceived event; do not synthesize device delivery");
   }
   return Object.freeze({
     type: "delivered",

@@ -1,0 +1,88 @@
+{
+  "schema": "sucp-identity-test-vectors",
+  "version": 1,
+  "canonicalization": "UTF-8 JSON; object keys sorted lexicographically by Unicode code point; no insignificant whitespace; strings encoded as JSON strings; integers in base-10; no floating point values",
+  "digest": "SHA-256(canonical_identity_bytes)",
+  "vectors": [
+    {
+      "id": "identity-basic-001",
+      "input": {
+        "protocol": "sucp-identity-v1",
+        "conversation_id": "conversation_00000001",
+        "logical_message_id": "logical_message_0000000001",
+        "event_id": "event_000000000000000001",
+        "sender_account": "account_00000001",
+        "sender_device": "device_00000001",
+        "event_type": "message",
+        "content_commitment": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "canonical_utf8": "{\"content_commitment\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"conversation_id\":\"conversation_00000001\",\"event_id\":\"event_000000000000000001\",\"event_type\":\"message\",\"logical_message_id\":\"logical_message_0000000001\",\"protocol\":\"sucp-identity-v1\",\"sender_account\":\"account_00000001\",\"sender_device\":\"device_00000001\"}",
+      "sha256": "9231bf4a736e4af48bac1d4664512a0fc160440b6e208ce27938219e04a17a91"
+    }
+  ],
+  "semantic_cases": [
+    {
+      "id": "exact-retry",
+      "mutations": [],
+      "expected": "same-logical-event"
+    },
+    {
+      "id": "new-transport-attempt",
+      "mutations": [
+        "attempt_id",
+        "transport_event_id",
+        "ciphertext"
+      ],
+      "expected": "same-logical-event-new-attempt"
+    },
+    {
+      "id": "logical-id-rebound",
+      "mutations": [
+        "logical_message_id"
+      ],
+      "expected": "identity-conflict"
+    },
+    {
+      "id": "event-id-rebound",
+      "mutations": [
+        "event_id"
+      ],
+      "expected": "identity-conflict"
+    },
+    {
+      "id": "content-rebound",
+      "mutations": [
+        "content_commitment"
+      ],
+      "expected": "identity-conflict"
+    },
+    {
+      "id": "sender-rebound",
+      "mutations": [
+        "sender_account"
+      ],
+      "expected": "identity-conflict"
+    },
+    {
+      "id": "conversation-rebound",
+      "mutations": [
+        "conversation_id"
+      ],
+      "expected": "identity-conflict"
+    }
+  ],
+  "transport_vectors": [
+    {
+      "id": "transport-attempt-basic-001",
+      "input": {
+        "session_id": "session_vector_0001",
+        "epoch": 7,
+        "direction": "a2b",
+        "sequence": 12345,
+        "event_id": "event_vector_0001"
+      },
+      "material": "sucp-transport-v1\\0session_vector_0001\\07\\0a2b\\012345\\0event_vector_0001",
+      "transport_event_id": "tx_d83169958d73dac9ccc6b643ac0a415b"
+    }
+  ]
+}
