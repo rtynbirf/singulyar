@@ -571,6 +571,11 @@ try {
   await alice.waitForFunction(async id =>
     (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "ACKNOWLEDGED",
     firstEventId, { timeout: 15000 });
+  const ackOutbox = await alice.evaluate(async id =>
+    (await window.__singulyarSUCP.vault.getAll("outbox:"))
+      .some(item => item.kind === "message" && item.logical?.logicalId === id),
+    firstEventId);
+  check(!ackOutbox, "ACKNOWLEDGED receipt retires the original message outbox record");
   const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
   await understoodButton.waitFor({ state: "visible", timeout: 10000 });
   await understoodButton.click();
