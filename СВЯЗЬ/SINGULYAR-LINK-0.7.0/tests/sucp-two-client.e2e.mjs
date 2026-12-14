@@ -429,51 +429,23 @@ try {
   check(firstEventId, "sender recorded a stable event_id");
   console.log("PASS: receiver recorded the identical event_id");
 
-  let receivedSnapshot;
-  try {
-    await alice.waitForFunction(async id => {
-      const message = await window.__singulyarSUCP.vault.get("message:" + id);
-      const stable = message?.state === "RECEIVED";
-      window.__sucpReceivedStablePolls = stable ? (window.__sucpReceivedStablePolls || 0) + 1 : 0;
-      return window.__sucpReceivedStablePolls >= 2;
-    }, firstEventId, { timeout: 15000 });
-    // Return the state from the successful IndexedDB poll itself. A second
-    // page evaluation can observe an older snapshot in Firefox/WebKit even
-    // after the wait predicate has already observed the durable RECEIVED state.
-    const receivedState = await alice.waitForFunction(async id => {
-      const message = await window.__singulyarSUCP.vault.get("message:" + id);
-      return message?.state === "RECEIVED" ? message.state : false;
-    }, firstEventId, { timeout: 15000 });
-    receivedSnapshot = await receivedState.jsonValue();
-  } catch (error) {
-    const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
-      peer:index?"Bob":"Alice",
-      status:await page.locator("#sucpStatus").textContent().catch(()=>null),
-      message:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
-      pendingReceipts:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
-      sessions:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()])
-    })));
-    console.error("RECEIVED RECEIPT DIAGNOSTICS",JSON.stringify(diagnostics));
-    throw error;
-  }
-  if (receivedSnapshot !== "RECEIVED") {
-    const diagnostics = await Promise.all([alice,bob].map(async (page,index)=>({
-      peer:index?"Bob":"Alice",
-      status:await page.locator("#sucpStatus").textContent().catch(()=>null),
-      message:await page.evaluate(async id=>window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
-      pending:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("pending-receipt:")),
-      outbox:await page.evaluate(()=>window.__singulyarSUCP.vault.getAll("outbox:")),
-      transport:await page.evaluate(()=>window.__singulyarSUCP.transport),
-      sessionIds:await page.evaluate(()=>[...window.__singulyarSUCP.sessions.keys()]),
-      receiptTrace:await page.evaluate(()=>window.__singulyarSUCP.__receiptTrace),
-      durableMessage:await page.evaluate(async id=>await window.__singulyarSUCP.vault.get("message:"+id),firstEventId),
-      receiptFlushLocks:await page.evaluate(()=>[...window.__singulyarSUCP.receiptFlushLocks.keys()]),
-      outboxFlushLocks:await page.evaluate(()=>[...window.__singulyarSUCP.outboxFlushLocks.keys()])
-    })));
-    console.error("RECEIVED SNAPSHOT RACE DIAGNOSTICS",JSON.stringify({receivedSnapshot,diagnostics}));
-  }
-  check(receivedSnapshot === "RECEIVED",
-    "Alice accepts Bob's pinned-key-signed RECEIVED receipt only after Bob's durable inbox commit");
+  // Wait for the complete receipt handler, not merely the early message-state
+  // projection. receive() commits the signed witness after advanceMessageState(),
+  // so observing RECEIVED alone can race ahead of the durable witness commit.
+  await alice.waitForFunction(async id => {
+    const client=window.__singulyarSUCP;
+    const message=await client.vault.get("message:"+id);
+    const witness=await client.vault.get("sng-receipt-event:"+id+":RECEIVED");
+    const completed=client.__receiptTrace?.some(entry =>
+      entry.stage==="receive:receipt-result" && entry.result===true);
+    return message?.state==="RECEIVED" && !!witness && completed;
+  }, firstEventId, { timeout: 15000 });
+  const receivedCommit = await alice.evaluate(async id => ({
+    message: await window.__singulyarSUCP.vault.get("message:"+id),
+    witness: await window.__singulyarSUCP.vault.get("sng-receipt-event:"+id+":RECEIVED")
+  }), firstEventId);
+  check(receivedCommit.message?.state === "RECEIVED" && !!receivedCommit.witness,
+    "Alice durably commits Bob's pinned-key-signed RECEIVED witness after Bob's inbox commit");
 
   const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
   await understoodButton.waitFor({ state: "visible", timeout: 10000 });
