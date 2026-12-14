@@ -6,6 +6,8 @@ import os from "node:os";
 import nodePath from "node:path";
 import { WebSocket } from "ws";
 import http from "node:http";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { createApp } from "../server/index.mjs";
 import { createDeviceManifestRegistry, createDeviceManifestReplicator, verifyAccountDeviceManifest, canonicalJson, manifestDigest } from "../server/sucp/device-manifest.mjs";
 const pair = () => generateKeyPairSync("ed25519");
@@ -372,5 +374,58 @@ test("two live Relays preserve independent state during a network partition and 
     await Promise.all([new Promise(resolve => proxyA.close(resolve)), new Promise(resolve => proxyB.close(resolve))]);
     fs.rmSync(dirA, { recursive: true, force: true });
     fs.rmSync(dirB, { recursive: true, force: true });
+  }
+});
+
+
+test("SIGKILL before manifest snapshot rename preserves the previous durable history", async () => {
+  const root = pair(), device = pair(), v1 = first(root, device);
+  const v2 = next(root, v1, { devices: [{ ...v1.devices[0], revoked_at: 115 }] });
+  const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "sucp-manifest-sigkill-"));
+  const historyFilePath = nodePath.join(dir, "history.enc");
+  const marker = nodePath.join(dir, "rename-ready");
+  const encryptionKey = Buffer.alloc(32, 13).toString("base64");
+  const trustedAccountRootKeys = { [v1.account_id]: jwk(root.publicKey) };
+  try {
+    const initial = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: [v1], historyFilePath, encryptionKey });
+    assert.equal(initial.getHistory(v1.account_id).length, 1);
+    const moduleUrl = new URL("../server/sucp/device-manifest.mjs", import.meta.url).href;
+    const childScript = `
+      import fs from "node:fs";
+      const { createDeviceManifestRegistry } = await import(process.env.MODULE_URL);
+      const originalRename = fs.renameSync.bind(fs);
+      fs.renameSync = (from, to) => {
+        fs.writeFileSync(process.env.MARKER, "snapshot-fsynced-before-rename");
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);
+        return originalRename(from, to);
+      };
+      const registry = createDeviceManifestRegistry({
+        trustedAccountRootKeys: JSON.parse(process.env.ROOT_KEYS),
+        historyFilePath: process.env.HISTORY_PATH,
+        encryptionKey: process.env.ENCRYPTION_KEY
+      });
+      registry.appendManifest(JSON.parse(process.env.NEXT_MANIFEST));
+    `;
+    const child = spawn(process.execPath, ["--input-type=module", "-e", childScript], {
+      stdio: "ignore",
+      env: { ...process.env, MODULE_URL: moduleUrl, MARKER: marker, HISTORY_PATH: historyFilePath,
+        ROOT_KEYS: JSON.stringify(trustedAccountRootKeys), ENCRYPTION_KEY: encryptionKey,
+        NEXT_MANIFEST: JSON.stringify(v2) }
+    });
+    const deadline = Date.now() + 5000;
+    while (!fs.existsSync(marker) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(fs.existsSync(marker), true, "child must reach the post-fsync/pre-rename crash point");
+    child.kill("SIGKILL");
+    const [code, signal] = await once(child, "exit");
+    assert.equal(signal, "SIGKILL");
+    const recovered = createDeviceManifestRegistry({ trustedAccountRootKeys, historyFilePath, encryptionKey });
+    assert.deepEqual(recovered.getHistory(v1.account_id), [v1],
+      "crash before atomic rename must leave the previous committed snapshot authoritative");
+    recovered.appendManifest(v2);
+    const afterRetry = createDeviceManifestRegistry({ trustedAccountRootKeys, historyFilePath, encryptionKey });
+    assert.deepEqual(afterRetry.getHistory(v1.account_id), [v1, v2],
+      "retry after recovery must commit the complete next history exactly once");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
