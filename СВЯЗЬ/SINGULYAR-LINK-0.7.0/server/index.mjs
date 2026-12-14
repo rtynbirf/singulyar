@@ -136,7 +136,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     sendTo(roomId, memberId, v) { const ws = rooms.get(roomId)?.members.get(memberId); if (ws) send(ws, v); },
     broadcast(roomId, v) { const r = rooms.get(roomId); if (r) broadcast(r, v); },
     // Сообщение в комнату (из браузера или из моста)
-    post(roomId, { id = null, from = null, name, text, kind = "text", via = null, externalId = null }) {
+    post(roomId, { id = null, from = null, name, text, kind = "text", via = null, externalId = null, suppressBridgeFanout = false }) {
       const room = getRoom(roomId);
       if (externalId && via) {
         const existing = room.history.find(item => item.via === via && item.externalId === String(externalId));
@@ -147,7 +147,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       room.history.push(msg);
       if (room.history.length > HISTORY) room.history.shift();
       broadcast(room, { type: "chat", msg });
-      for (const b of bridges) { try { b.onRoomMessage?.(roomId, msg); } catch {} }
+      if (!suppressBridgeFanout) for (const b of bridges) { try { b.onRoomMessage?.(roomId, msg); } catch {} }
       return msg;
     }
   };
