@@ -599,6 +599,17 @@ class SUCPClient {
     finally{if(this.outboxFlushLocks.get(peer.device)===current)this.outboxFlushLocks.delete(peer.device);}
   }
 
+  async markRecoveredMessageRelayAccepted(item,peer){
+    const messageId=item.logical?.logicalId;
+    if(item.kind!=="message"||!messageId)return null;
+    return this.withReceiptLock(messageId,async()=>{
+      const latest=await this.vault.advanceMessageState(messageId,"SENT");
+      this.outgoingStateCache.set(messageId,latest.state);
+      this.updateMessageStatus(messageId,latest.state,peer);
+      return latest.state;
+    });
+  }
+
   async flushPendingOutboxOnce(peer){
     const session=this.sessions.get(peer?.device);
     if(!peer?.verified||!session)return 0;
@@ -653,6 +664,10 @@ class SUCPClient {
         if(item.kind==="receipt"){
           if(item.pendingReceiptKey)await this.vault.delete(item.pendingReceiptKey);
           await this.vault.delete(item.storageKey||("outbox:"+envelope.event_id));
+        }else{
+          // Recover the monotonic SENT projection if the browser crashed after
+          // persisting Relay acceptance but before advancing the message state.
+          await this.markRecoveredMessageRelayAccepted(item,peer);
         }
         continue;
       }
@@ -674,6 +689,10 @@ class SUCPClient {
         // leaves both records available for idempotent retry.
         if(item.pendingReceiptKey)await this.vault.delete(item.pendingReceiptKey);
         await this.vault.delete(item.storageKey||("outbox:"+envelope.event_id));
+      }else{
+        // Relay acceptance is the durable SENT boundary. Keep this projection
+        // under the same per-message lock as RECEIVED/UNDERSTOOD application.
+        await this.markRecoveredMessageRelayAccepted(item,peer);
       }
       sent++;
     }
