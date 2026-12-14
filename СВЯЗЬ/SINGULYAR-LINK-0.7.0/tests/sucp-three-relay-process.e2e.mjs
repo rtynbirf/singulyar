@@ -1,0 +1,241 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { canonicalJson, manifestDigest } from "../server/sucp/device-manifest.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PACKAGE_ROOT = path.resolve(HERE, "..");
+const SERVER = path.join(PACKAGE_ROOT, "server/index.mjs");
+const accountId = "account_three_process_01";
+const token = "three-process-replication-test-token";
+const encryptionKey = Buffer.alloc(32, 0x37).toString("base64");
+const keyPair = () => generateKeyPairSync("ed25519");
+const jwk = key => key.export({ format: "jwk" });
+const signed = (payload, key) => ({
+  ...payload,
+  signature: sign(null, Buffer.from(canonicalJson(payload)), key).toString("base64")
+});
+const makeV1 = (root, device) => signed({
+  schema: "sucp-account-device-manifest",
+  version: 1,
+  account_id: accountId,
+  manifest_version: 1,
+  previous_manifest_hash: null,
+  issued_at: 100,
+  devices: [{
+    device_id: "device_three_process_01",
+    signing_public_key: jwk(device.publicKey),
+    created_at: 90,
+    revoked_at: null
+  }]
+}, root.privateKey);
+const makeNext = (root, prior, patch = {}) => {
+  const payload = {
+    ...prior,
+    manifest_version: prior.manifest_version + 1,
+    previous_manifest_hash: manifestDigest(prior),
+    issued_at: prior.issued_at + 10,
+    ...patch
+  };
+  delete payload.signature;
+  return signed(payload, root.privateKey);
+};
+
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+function launchRelay({ id, port, directory, rootPublicKey, initialManifest, peers }) {
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const env = {
+    ...process.env,
+    NODE_ENV: "production",
+    HOST: "127.0.0.1",
+    PORT: String(port),
+    SUCP_STORE_PATH: path.join(directory, "mailbox.json"),
+    SUCP_STORE_KEY: encryptionKey,
+    SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [accountId]: rootPublicKey }),
+    SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([initialManifest]),
+    SUCP_MANIFEST_REPLICATION_TOKEN: token,
+    SUCP_MANIFEST_REPLICATION_PEERS: JSON.stringify(peers),
+    SUCP_MANIFEST_REPLICATION_INTERVAL_MS: "150"
+  };
+  const child = spawn(process.execPath, [SERVER], {
+    cwd: PACKAGE_ROOT,
+    env,
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let output = "";
+  child.stdout.on("data", chunk => { output += chunk.toString(); });
+  child.stderr.on("data", chunk => { output += chunk.toString(); });
+  child.outputText = () => output;
+  child.baseUrl = `http://127.0.0.1:${port}`;
+  child.relayId = id;
+  child.directory = directory;
+  child.relayEnv = env;
+  return child;
+}
+
+async function waitForHealth(child, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`${child.relayId} exited before health check: ${child.outputText()}`);
+    }
+    try {
+      const response = await fetch(child.baseUrl + "/health");
+      if (response.ok && (await response.json()).status === "ok") return;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 40));
+  }
+  throw new Error(`${child.relayId} did not become healthy: ${child.outputText()}`);
+}
+
+async function getHistory(child) {
+  const response = await fetch(child.baseUrl + "/internal/sucp/device-manifests?account_id=" + encodeURIComponent(accountId), {
+    headers: { authorization: "Bearer " + token }
+  });
+  assert.equal(response.status, 200, `${child.relayId} history endpoint must be available`);
+  const body = await response.json();
+  assert.equal(body.account_id, accountId);
+  assert.equal(body.latest_version, body.manifests.at(-1)?.manifest_version ?? null);
+  assert.equal(body.latest_hash, body.manifests.length ? manifestDigest(body.manifests.at(-1)) : null);
+  return body.manifests;
+}
+
+async function publish(child, manifest) {
+  const response = await fetch(child.baseUrl + "/internal/sucp/device-manifests", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + token,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify(manifest)
+  });
+  const body = await response.json();
+  assert.equal(response.status, 200, `${child.relayId} rejected signed manifest: ${JSON.stringify(body)}`);
+  return body;
+}
+
+async function waitForHistories(children, expected, timeoutMs = 15000) {
+  const expectedHash = manifestDigest(expected.at(-1));
+  const deadline = Date.now() + timeoutMs;
+  let last = [];
+  while (Date.now() < deadline) {
+    last = await Promise.all(children.map(async child => {
+      try { return await getHistory(child); } catch { return null; }
+    }));
+    if (last.every(history => history && canonicalJson(history) === canonicalJson(expected))) return last;
+    await new Promise(resolve => setTimeout(resolve, 75));
+  }
+  throw new Error("Relay histories did not converge to " + expectedHash + ": " + JSON.stringify(last));
+}
+
+async function stopRelay(child, signal = "SIGTERM") {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  child.kill(signal);
+  await once(child, "exit");
+}
+
+test("three independent Relay processes replicate signed full history and recover it from separate durable stores", {
+  timeout: 90000
+}, async t => {
+  const root = keyPair();
+  const device = keyPair();
+  const v1 = makeV1(root, device);
+  const rootPublicKey = jwk(root.publicKey);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sucp-three-relay-processes-"));
+  const ports = await Promise.all([freePort(), freePort(), freePort()]);
+  assert.equal(new Set(ports).size, 3, "each Relay must bind a distinct TCP port");
+  const peers = ports.map((port, index) => ports
+    .filter((_, peerIndex) => peerIndex !== index)
+    .map(peerPort => `http://127.0.0.1:${peerPort}/internal/sucp/device-manifests`));
+  const children = [];
+  const start = async index => {
+    const child = launchRelay({
+      id: ["relay-a", "relay-b", "relay-c"][index],
+      port: ports[index],
+      directory: path.join(directory, ["relay-a", "relay-b", "relay-c"][index]),
+      rootPublicKey,
+      initialManifest: v1,
+      peers: peers[index]
+    });
+    children[index] = child;
+    await waitForHealth(child);
+    return child;
+  };
+
+  try {
+    await Promise.all([start(0), start(1), start(2)]);
+    const initial = await Promise.all(children.map(getHistory));
+    for (const history of initial) assert.deepEqual(history, [v1]);
+
+    const v2 = makeNext(root, v1, {
+      devices: [...v1.devices, {
+        device_id: "device_three_process_02",
+        signing_public_key: jwk(keyPair().publicKey),
+        created_at: 110,
+        revoked_at: null
+      }]
+    });
+    await publish(children[0], v2);
+    await waitForHistories(children, [v1, v2]);
+
+    const v3 = makeNext(root, v2, {
+      devices: v2.devices.map(deviceEntry => deviceEntry.device_id === "device_three_process_01"
+        ? { ...deviceEntry, revoked_at: 125 }
+        : deviceEntry)
+    });
+    await publish(children[1], v3);
+    const expected = [v1, v2, v3];
+    await waitForHistories(children, expected);
+
+    // Kill one actual Relay process, not an in-memory Registry, then recover its
+    // encrypted history from that Relay's own persistent directory.
+    const killed = children[2];
+    killed.kill("SIGKILL");
+    const [, signal] = await once(killed, "exit");
+    assert.equal(signal, "SIGKILL");
+    const historyPath = path.join(killed.directory, "mailbox.json.device-manifests");
+    assert.equal(fs.existsSync(historyPath), true, "Relay C must have its own durable manifest history");
+    const encryptedBytes = fs.readFileSync(historyPath, "utf8");
+    assert.equal(encryptedBytes.includes("device_three_process_01"), false, "manifest history must remain encrypted at rest");
+
+    const recovered = launchRelay({
+      id: "relay-c-restarted",
+      port: ports[2],
+      directory: killed.directory,
+      rootPublicKey,
+      initialManifest: v1,
+      peers: peers[2]
+    });
+    children[2] = recovered;
+    await waitForHealth(recovered);
+    await waitForHistories(children, expected);
+
+    const histories = await Promise.all(children.map(getHistory));
+    assert.equal(new Set(histories.map(history => canonicalJson(history))).size, 1,
+      "all three restarted/live Relay processes must expose byte-equivalent canonical full histories");
+    assert.equal(new Set(histories.map(history => manifestDigest(history.at(-1)))).size, 1,
+      "all Relay processes must agree on the final signed manifest digest");
+    assert.equal(histories.every(history => history.length === 3), true,
+      "each Relay must retain the complete three-version history");
+  } finally {
+    await Promise.all(children.map(child => stopRelay(child).catch(() => {})));
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
