@@ -813,6 +813,56 @@ mod tests {
     }
 
     #[test]
+    fn transport_event_identity_conflicts_fail_closed_without_partial_writes() {
+        let path = db_path("transport-identity-conflicts");
+        let mut store = setup(&path);
+        let payload = r#"{"protocol":"sucp-session","ciphertext":"AA=="}"#;
+
+        assert!(store.accept_inbox_with_transport_event(
+            "tx_identity_1", "evt_identity_1", "session_restart_test", 0,
+            Direction::BToA, 10, payload,
+        ).unwrap());
+
+        // Exact retry is idempotent.
+        assert!(!store.accept_inbox_with_transport_event(
+            "tx_identity_1", "evt_identity_1", "session_restart_test", 0,
+            Direction::BToA, 10, payload,
+        ).unwrap());
+
+        // Same transport ID cannot be rebound to another logical event.
+        assert!(matches!(store.accept_inbox_with_transport_event(
+            "tx_identity_1", "evt_identity_2", "session_restart_test", 0,
+            Direction::BToA, 11, payload,
+        ), Err(StoreError::LogicalConflict)));
+
+        // Same authenticated coordinates cannot be claimed by another event.
+        assert!(matches!(store.accept_inbox_with_transport_event(
+            "tx_identity_2", "evt_identity_2", "session_restart_test", 0,
+            Direction::BToA, 10, payload,
+        ), Err(StoreError::LogicalConflict)));
+
+        // Same event and coordinates cannot be rebound to a different transport ID.
+        assert!(matches!(store.accept_inbox_with_transport_event(
+            "tx_identity_2", "evt_identity_1", "session_restart_test", 0,
+            Direction::BToA, 10, payload,
+        ), Err(StoreError::LogicalConflict)));
+
+        let inbox_count: i64 = store.connection.query_row(
+            "SELECT COUNT(*) FROM inbox", [], |row| row.get(0),
+        ).unwrap();
+        let transport_count: i64 = store.connection.query_row(
+            "SELECT COUNT(*) FROM transport_events", [], |row| row.get(0),
+        ).unwrap();
+        assert_eq!(inbox_count, 1, "conflicting attempts must not append inbox rows");
+        assert_eq!(transport_count, 1, "conflicting attempts must not append ACK rows");
+
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
+    }
+
+    #[test]
     fn transport_event_and_ack_state_are_independent_and_survive_reopen() {
         let path = db_path("transport-events");
         let mut store = setup(&path);
