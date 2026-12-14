@@ -82,3 +82,22 @@ test("UNDERSTOOD is an explicit recipient assertion, not inferred from RECEIVED"
   }), true);
   assert.throws(() => toSngCommReceiptEvent(signed), /separate explicit perceived event/);
 });
+
+test("ACKNOWLEDGED is a separate signed human action between device receipt and understanding", async () => {
+  const identity = await createIdentity();
+  const payload = createReceiptPayload({
+    conversationId: "conv_test_03", messageId: "evt_message_03",
+    fromDevice: "device_receiver", toDevice: "device_sender",
+    state: "ACKNOWLEDGED", at: "2026-12-13T00:00:02.000Z"
+  });
+  const signed = await signReceipt(identity, payload);
+  assert.equal(signed.payload.state, "ACKNOWLEDGED");
+  assert.notEqual(signed.payload.state, "RECEIVED");
+  assert.notEqual(signed.payload.state, "UNDERSTOOD");
+  assert.equal(await verifyReceipt(signed, {
+    peer: { device: "device_receiver", signingPublicKey: identity.signingPublicKey },
+    localDevice: "device_sender", conversationId: "conv_test_03",
+    messageId: "evt_message_03", expectedState: "ACKNOWLEDGED"
+  }), true);
+  assert.throws(() => toSngCommReceiptEvent(signed), /separate explicit perceived event/);
+});
