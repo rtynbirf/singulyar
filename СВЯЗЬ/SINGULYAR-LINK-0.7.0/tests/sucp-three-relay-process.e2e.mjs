@@ -221,8 +221,9 @@ async function waitForHistories(children, expected, timeoutMs = 15000) {
 
 async function stopRelay(child, signal = "SIGTERM") {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const exitPromise = once(child, "exit");
   child.kill(signal);
-  await once(child, "exit");
+  await exitPromise;
 }
 
 test("three independent Relay processes replicate signed full history and recover it from separate durable stores", {
@@ -443,6 +444,59 @@ test("three independent Relay processes durably exchange signed conflict evidenc
       manifestDigest(a.at(-1)).localeCompare(manifestDigest(b.at(-1)))),
       [branchA, branchB].sort((a, b) => manifestDigest(a.at(-1)).localeCompare(manifestDigest(b.at(-1)))),
       "every durable conflict ledger must retain both full signed histories, not only their head hashes");
+
+    // Restart A and B as well: each Relay must reconstruct its own complete
+    // conflict ledger from disk, not merely receive it while another process lives.
+    for (const index of [0, 1]) {
+      const previous = children[index];
+      const exitPromise = once(previous, "exit");
+      previous.kill("SIGKILL");
+      const [, restartSignal] = await exitPromise;
+      assert.equal(restartSignal, "SIGKILL", previous.relayId + " must actually stop before restart");
+      const restarted = launchRelay({
+        id: "relay-" + ["a","b","c"][index] + "-restarted",
+        port: ports[index],
+        directory: previous.directory,
+        rootPublicKey,
+        initialManifest: v1,
+        peers: peers[index]
+      });
+      children[index] = restarted;
+      await waitForHealth(restarted);
+    }
+
+    // Let the scheduled replicators execute multiple post-restart cycles.
+    const repeatedLedgers = await waitForConflictEverywhere(conflictId);
+    await new Promise(resolve => setTimeout(resolve, 600));
+    const afterRepeatedSync = await Promise.all(children.map(getConflicts));
+    assert.equal(new Set(afterRepeatedSync.map(items => canonicalJson(items))).size, 1,
+      "repeated sync cycles must preserve identical complete conflict ledgers");
+
+    // Explicitly replay the already-known full evidence to every Relay.
+    // The deterministic ID must be acknowledged as a duplicate, not appended
+    // as a second logical conflict or rewritten into a different proof.
+    const replayEvidence = afterRepeatedSync[0].find(item => item.id === conflictId);
+    for (const child of children) {
+      const response = await fetch(child.baseUrl + "/internal/sucp/manifest-conflicts", {
+        method: "POST",
+        headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+        body: JSON.stringify(replayEvidence)
+      });
+      assert.equal(response.status, 200, child.relayId + " must accept an exact conflict-evidence replay");
+      const ack = await response.json();
+      assert.equal(ack.ok, true);
+      assert.equal(ack.id, conflictId);
+      assert.equal(ack.duplicate, true, child.relayId + " must identify replayed evidence as duplicate");
+    }
+    const finalLedgers = await Promise.all(children.map(getConflicts));
+    assert.equal(new Set(finalLedgers.map(items => canonicalJson(items))).size, 1,
+      "duplicate evidence replay must not change any Relay's full Conflict Ledger");
+    assert.equal(finalLedgers.every(items => items.length === 1 && items[0].id === conflictId), true,
+      "each Relay must retain exactly one logical conflict record after duplicate replay");
+    const finalHistories = await Promise.all(children.map(getHistory));
+    assert.deepEqual(finalHistories[0], branchA);
+    assert.deepEqual(finalHistories[1], branchB);
+    assert.deepEqual(finalHistories[2], [v1]);
   } finally {
     await Promise.all(children.map(child => stopRelay(child).catch(() => {})));
     await Promise.all(gates.flat().filter(Boolean).map(gate => gate.close().catch(() => {})));
