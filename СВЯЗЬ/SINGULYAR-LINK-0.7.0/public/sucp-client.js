@@ -1196,12 +1196,33 @@ class SUCPClient {
     if(state==="UNDERSTOOD"&&button)button.remove();
     else if(state==="RECEIVED"&&!mine&&peer?.verified)this.addUnderstandingButton(p,messageId,peer);
   }
-  async sendText(text){
-    if(!text)return;
-    const peer=[...this.peers.values()].find(p=>p.verified);if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
-    const meta={...this.baseMeta("message"),content_type:"text/plain; charset=utf-8",created_at:Date.now()};
+  async sendHumanMessage(message,recipient={}){
+    if(!message||message.schema!=="human-message/1"||typeof message.id!=="string"||typeof message.body!=="string")
+      throw new TypeError("Каноническое HumanMessage обязательно");
+    const verified=[...this.peers.values()].filter(peer=>peer.verified);
+    const requestedDevice=recipient.sucpDeviceId||null;
+    const peer=requestedDevice
+      ? verified.find(candidate=>candidate.device===requestedDevice)
+      : verified.length===1?verified[0]:null;
+    if(!peer)return {status:"unavailable",reason:verified.length>1&&!requestedDevice
+      ?"Для нескольких проверенных устройств требуется явный выбор адресата"
+      :"Нет единственного адресата с независимо сверенным отпечатком"};
+    if(!this.sessions.has(peer.device))return {status:"unavailable",reason:"Защищённая сессия с адресатом ещё не установлена"};
+    const result=await this.sendText(message.body,{
+      logicalMessageId:message.id,createdAt:message.createdAt,contentType:message.contentType,peerDeviceId:peer.device
+    });
+    return {...result,peerDevice:peer.device};
+  }
+  async sendText(text,options={}){
+    if(!text)return {status:"rejected",reason:"Пустое сообщение"};
+    const peer=options.peerDeviceId
+      ? [...this.peers.values()].find(candidate=>candidate.device===options.peerDeviceId&&candidate.verified)
+      : [...this.peers.values()].find(candidate=>candidate.verified);
+    if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
+    const meta={...this.baseMeta("message"),content_type:options.contentType||"text/plain; charset=utf-8",
+      created_at:options.createdAt??Date.now()};
     const session=this.sessions.get(peer.device);if(!session)throw new Error("Защищённая сессия ещё не установлена");
-    const logicalId=meta.event_id;
+    const logicalId=options.logicalMessageId||meta.event_id;
     meta.logical_message_id=logicalId;
     const envelope=await encryptSessionRecord(session,meta,text);
     const message={text,from:"Вы",toDevice:peer.device,toName:peer.name,at:meta.created_at,id:logicalId,state:"PENDING_SEND"};
@@ -1237,6 +1258,7 @@ class SUCPClient {
       if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
     }
     $("sucpText").value="";
+    return {status:"queued",messageId:logicalId,eventId:envelope.event_id,via,cursor:finalState==="SENT"?this.cursor:null};
   }
   async restore(){
     this.cursor=await this.vault.get("cursor:"+this.conversationId)||0;
