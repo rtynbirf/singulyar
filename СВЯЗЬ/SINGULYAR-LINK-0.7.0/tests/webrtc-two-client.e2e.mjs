@@ -77,12 +77,18 @@ test("two real WebRTC peers signal over two WebSockets; data channel, simultaneo
   const a = client(port), b = client(port);
   const pcA = new RTCPeerConnection({ iceServers: [] });
   const pcB = new RTCPeerConnection({ iceServers: [] });
-  const audioSource = new MediaStreamTrack({ kind: "audio" });
-  pcA.addTrack(audioSource);
-  let resolveAudio;
-  const audioReceived = new Promise(resolve => { resolveAudio = resolve; });
+  const audioSourceA = new MediaStreamTrack({ kind: "audio" });
+  const audioSourceB = new MediaStreamTrack({ kind: "audio" });
+  pcA.addTrack(audioSourceA);
+  pcB.addTrack(audioSourceB);
+  let resolveAudioA, resolveAudioB;
+  const audioReceivedA = new Promise(resolve => { resolveAudioA = resolve; });
+  const audioReceivedB = new Promise(resolve => { resolveAudioB = resolve; });
   pcB.ontrack.subscribe(({ track }) => {
-    if (track.kind === "audio") track.onReceiveRtp.subscribe(packet => resolveAudio(packet));
+    if (track.kind === "audio") track.onReceiveRtp.subscribe(packet => resolveAudioA(packet));
+  });
+  pcA.ontrack.subscribe(({ track }) => {
+    if (track.kind === "audio") track.onReceiveRtp.subscribe(packet => resolveAudioB(packet));
   });
   t.after(async () => {
     await closePeer(pcA); await closePeer(pcB);
@@ -144,17 +150,25 @@ test("two real WebRTC peers signal over two WebSockets; data channel, simultaneo
   // Feed deterministic 20 ms Opus silence frames into the local audio track.
   // werift packetizes them as SRTP over the negotiated peer connection.
   for (let sequence = 0; sequence < 5; sequence++) {
-    const header = Buffer.alloc(12);
-    header[0] = 0x80;
-    header[1] = 111;
-    header.writeUInt16BE(sequence, 2);
-    header.writeUInt32BE(sequence * 960, 4);
-    header.writeUInt32BE(0x51a7cafe, 8);
-    audioSource.writeRtp(Buffer.concat([header, Buffer.from([0xf8, 0xff, 0xfe])]));
+    const makeOpusSilenceRtp = ssrc => {
+      const header = Buffer.alloc(12);
+      header[0] = 0x80;
+      header[1] = 111;
+      header.writeUInt16BE(sequence, 2);
+      header.writeUInt32BE(sequence * 960, 4);
+      header.writeUInt32BE(ssrc, 8);
+      return Buffer.concat([header, Buffer.from([0xf8, 0xff, 0xfe])]);
+    };
+    audioSourceA.writeRtp(makeOpusSilenceRtp(0x51a7cafe));
+    audioSourceB.writeRtp(makeOpusSilenceRtp(0x51a7caff));
     await wait(20);
   }
-  const receivedAudioPacket = await Promise.race([audioReceived, wait(5000).then(() => { throw new Error("RTP audio packet was not received by peer B"); })]);
-  assert.ok(receivedAudioPacket.payload.length > 0, "remote audio RTP payload must not be empty");
+  const [receivedAudioPacketA, receivedAudioPacketB] = await Promise.all([
+    Promise.race([audioReceivedA, wait(5000).then(() => { throw new Error("RTP audio A-to-B was not received"); })]),
+    Promise.race([audioReceivedB, wait(5000).then(() => { throw new Error("RTP audio B-to-A was not received"); })])
+  ]);
+  assert.ok(receivedAudioPacketA.payload.length > 0, "peer B must receive non-empty RTP audio");
+  assert.ok(receivedAudioPacketB.payload.length > 0, "peer A must receive non-empty RTP audio");
   dataChannel.send("communicator-e2e-payload");
   assert.equal(await Promise.race([messageReceived, wait(5000).then(() => { throw new Error("peer data was not delivered"); })]), "communicator-e2e-payload");
   a.send({ type: "webrtc:connected", logicalCallId: callId });
