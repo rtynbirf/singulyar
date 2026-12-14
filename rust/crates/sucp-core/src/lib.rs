@@ -235,6 +235,20 @@ mod tests {
     }
 
     #[test]
+    fn shared_identity_v1_vector_matches_canonical_bytes_and_sha256() {
+        use sha2::{Digest, Sha256};
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../protocol/vectors/sucp-identity-v1.json"
+        )).unwrap();
+        for vector in fixture["vectors"].as_array().unwrap() {
+            let bytes = canonical_json(&vector["input"]).unwrap();
+            assert_eq!(bytes, vector["canonical_utf8"].as_str().unwrap(), "{}", vector["id"]);
+            let digest = format!("{:x}", Sha256::digest(bytes.as_bytes()));
+            assert_eq!(digest, vector["sha256"].as_str().unwrap(), "{}", vector["id"]);
+        }
+    }
+
+    #[test]
     fn parses_and_checks_current_sucp_v1_event_framing() {
         let raw = r#"{"protocol":"sucp","version":1,"conversation_id":"conv_demo","event_id":"evt_demo_001","sender_account":"acct_a","sender_device":"dev_a","scope":{"kind":"group","group_id":"conv_demo","epoch":0},"event_type":"message","content_type":"text/plain","crypto":{"suite":"ECDH-P256+HKDF-SHA256+AES-256-GCM/experimental","nonce":"AAAAAAAAAAAAAAAA"},"ciphertext":"AA=="}"#;
         assert!(validate_sucp_v1_envelope(raw).is_ok());

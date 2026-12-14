@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
@@ -70,10 +71,20 @@ export function createSUCPStore({
 
   const itemBytes = item => Buffer.byteLength(item.envelope.ciphertext, "utf8");
 
+  function identityFingerprint(envelope) {
+    const fields = ["protocol", "conversation_id", "logical_message_id", "event_id",
+      "sender_account", "sender_device", "event_type", "content_commitment"];
+    if (!fields.every(key => typeof envelope[key] === "string" && envelope[key].length > 0)) return null;
+    const identity = Object.fromEntries(fields.map(key => [key, envelope[key]]));
+    const canonical = JSON.stringify(identity, Object.keys(identity).sort());
+    return createHash("sha256").update(canonical, "utf8").digest("hex");
+  }
+
   function indexItem(item) {
     ids.set(item.envelope.event_id, {
       conversation_id: item.envelope.conversation_id,
       ciphertext: item.envelope.ciphertext,
+      identity_fingerprint: identityFingerprint(item.envelope),
       cursor: item.cursor
     });
   }
@@ -267,7 +278,9 @@ export function createSUCPStore({
     if (error) return { ok: false, error };
     const prior = ids.get(envelope.event_id);
     if (prior) {
-      if (prior.conversation_id !== envelope.conversation_id || prior.ciphertext !== envelope.ciphertext) {
+      const incomingIdentity = identityFingerprint(envelope);
+      if (prior.conversation_id !== envelope.conversation_id || prior.ciphertext !== envelope.ciphertext
+          || (prior.identity_fingerprint && incomingIdentity && prior.identity_fingerprint !== incomingIdentity)) {
         return { ok: false, error: "event_id collision" };
       }
       return { ok: true, duplicate: true, cursor: prior.cursor };
