@@ -47,3 +47,15 @@ test("canonical message rejects empty content and invalid identities", () => {
   assert.throws(() => createHumanMessage({ id: "x", conversationId: "room", sender: { id: "device" }, body: " " }));
   assert.throws(() => createHumanMessage({ id: "x", conversationId: "room", sender: { id: "" }, body: "hello" }));
 });
+
+test("unavailable secure route preserves the reason and does not change the selected route", async () => {
+  const board = createHumanSwitchboard({
+    adapters: [
+      { channel: "room", send: async () => ({ status: "queued" }) },
+      { channel: "sucp", send: async () => ({ status: "unavailable", reason: "Нет проверенного устройства" }) }
+    ]
+  });
+  const result = await board.deliver(message(), { id: "person-0002" }, ["room", "sucp"]);
+  assert.deepEqual(result.results.map(x => x.status), ["queued", "unavailable"]);
+  assert.equal(result.results[1].reason, "Нет проверенного устройства");
+});
