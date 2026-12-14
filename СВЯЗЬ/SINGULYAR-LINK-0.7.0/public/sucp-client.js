@@ -132,7 +132,11 @@ class LocalVault {
         if(!ackReady||!outboxReady)return;
         if(ackRecord){
           const prior=ackRecord.value;
-          if(prior?.eventId!==eventId||prior?.transportEventId!==transportEventId||prior?.sessionId!==sessionId){
+          // attachDataChannel authenticates the current channel session before
+          // this transaction. A pending ACK can be replayed after reconnect
+          // under a different active session while still naming the exact same
+          // immutable transport attempt.
+          if(prior?.eventId!==eventId||prior?.transportEventId!==transportEventId){
             error=new Error("ACK transport identity conflicts with its durable confirmation tombstone");
             return;
           }
@@ -142,7 +146,7 @@ class LocalVault {
         if(!outboxRecord){result="missing";return;}
         if(!envelopeSnapshot){result="pending";return;}
         const envelope=outboxRecord.value?.envelope;
-        if(!envelope||envelope.event_id!==eventId||envelope.session_id!==sessionId||
+        if(!envelope||envelope.event_id!==eventId||
           JSON.stringify(envelope)!==envelopeSnapshot){
           result="stale";
           return;

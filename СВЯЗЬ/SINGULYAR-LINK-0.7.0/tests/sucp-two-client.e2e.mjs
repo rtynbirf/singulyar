@@ -97,13 +97,19 @@ try {
     const vault=window.__singulyarSUCP.vault;
     const eventId="evt_e2e_ack_recovery_0001";
     const transportEventId="tx_e2e_ack_recovery_0001";
-    const sessionId="session_e2e_ack_recovery";
-    const envelope={event_id:eventId,session_id:sessionId,epoch:0,direction:"a2b",sequence:7,ciphertext:"AA=="};
+    const originalEnvelopeSessionId="session_e2e_original_envelope";
+    const firstAckChannelSessionId="session_e2e_ack_channel_1";
+    const reconnectedAckChannelSessionId="session_e2e_ack_channel_2";
+    const envelope={event_id:eventId,session_id:originalEnvelopeSessionId,epoch:0,direction:"a2b",sequence:7,ciphertext:"AA=="};
     await vault.put("outbox:"+eventId,{envelope});
-    const first=await vault.retireOutboxForTransportAck(eventId,transportEventId,sessionId,JSON.stringify(envelope));
-    // The first ACK-CONFIRM is intentionally not sent. Replaying the same ACK
-    // must find the durable tombstone and permit a second confirmation.
-    const replay=await vault.retireOutboxForTransportAck(eventId,transportEventId,sessionId,null);
+    const first=await vault.retireOutboxForTransportAck(
+      eventId,transportEventId,firstAckChannelSessionId,JSON.stringify(envelope)
+    );
+    // The first ACK-CONFIRM is intentionally not sent. The same durable ACK
+    // is replayed through a newly authenticated channel after reconnect.
+    const replay=await vault.retireOutboxForTransportAck(
+      eventId,transportEventId,reconnectedAckChannelSessionId,null
+    );
     return {
       first,replay,
       outbox:await vault.get("outbox:"+eventId),
@@ -111,7 +117,7 @@ try {
     };
   });
   check(ackRecovery.first==="accepted", "first ACK atomically retires exact outbox attempt");
-  check(ackRecovery.replay==="duplicate", "duplicate ACK recovers after simulated lost ACK-CONFIRM");
+  check(ackRecovery.replay==="duplicate", "duplicate ACK recovers after lost ACK-CONFIRM across a fresh authenticated channel session");
   check(ackRecovery.outbox===null, "ACK recovery does not recreate retired outbox attempt");
   check(ackRecovery.tombstone?.eventId==="evt_e2e_ack_recovery_0001", "ACK confirmation tombstone survives in IndexedDB");
 
