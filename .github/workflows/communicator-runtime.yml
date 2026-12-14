@@ -1,0 +1,51 @@
+name: communicator-runtime · SMS, durable journal and relay regression
+
+on:
+  pull_request:
+    paths:
+      - 'СВЯЗЬ/SINGULYAR-LINK-0.7.0/**'
+      - '.github/workflows/communicator-runtime.yml'
+  push:
+    branches:
+      - feat/communicator-ack-recovery
+    paths:
+      - 'СВЯЗЬ/SINGULYAR-LINK-0.7.0/**'
+      - '.github/workflows/communicator-runtime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: communicator-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    name: SMS + evidence journal + Relay regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: СВЯЗЬ/SINGULYAR-LINK-0.7.0/package-lock.json
+
+      - name: Install locked dependencies
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+        run: npm ci
+
+      - name: Syntax and static checks
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+        run: npm run check
+
+      - name: Full runtime regression suite
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+        run: npm test
