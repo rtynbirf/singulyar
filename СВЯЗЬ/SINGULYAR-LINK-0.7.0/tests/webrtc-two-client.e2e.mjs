@@ -3,12 +3,48 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import net from "node:net";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
 import { RTCPeerConnection } from "werift";
-import { createApp } from "../server/index.mjs";
 
 const ROOM = "RTC202612";
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const fixture = fileURLToPath(new URL("./fixtures/webrtc-relay-process.mjs", import.meta.url));
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => server.listen(0, "127.0.0.1", resolve).once("error", reject));
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+async function startRelay(port, ledgerPath) {
+  const child = spawn(process.execPath, [fixture], {
+    env: { ...process.env, PORT: String(port), ROOM_EVIDENCE_LEDGER_PATH: ledgerPath },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let output = "";
+  let errors = "";
+  child.stdout.setEncoding("utf8").on("data", chunk => { output += chunk; });
+  child.stderr.setEncoding("utf8").on("data", chunk => { errors += chunk; });
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    const line = output.split("\\n").find(value => value.includes('"ready":true'));
+    if (line) return child;
+    if (child.exitCode !== null) throw new Error("Relay exited during startup: " + errors);
+    await wait(20);
+  }
+  child.kill("SIGKILL");
+  throw new Error("Relay startup timeout: " + errors);
+}
+async function exited(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise(resolve => child.once("exit", resolve));
+}
+function readJournal(filePath) {
+  return fs.readFileSync(filePath, "utf8").trim().split("\\n").filter(Boolean).map(line => JSON.parse(line));
+}
 function client(port) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
   const inbox = [];
@@ -36,13 +72,16 @@ test("two real WebRTC peers signal over two WebSockets; data channel, simultaneo
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-webrtc-e2e-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const ledgerPath = path.join(dir, "room-evidence.jsonl");
-  const env = { ROOM_EVIDENCE_LEDGER_PATH: ledgerPath };
-  let app = createApp({ bridgesConfig: [], env });
-  let port = await app.listen(0, "127.0.0.1");
+  const port = await freePort();
+  let relay = await startRelay(port, ledgerPath);
   const a = client(port), b = client(port);
   const pcA = new RTCPeerConnection({ iceServers: [] });
   const pcB = new RTCPeerConnection({ iceServers: [] });
-  t.after(async () => { await closePeer(pcA); await closePeer(pcB); try { a.ws.close(); b.ws.close(); } catch {} if (app) await app.close(); });
+  t.after(async () => {
+    await closePeer(pcA); await closePeer(pcB);
+    try { a.ws.close(); b.ws.close(); } catch {}
+    if (relay && relay.exitCode === null && relay.signalCode === null) { relay.kill("SIGTERM"); await exited(relay); }
+  });
   await Promise.all([a.open(), b.open()]);
   a.send({ type: "join", room: ROOM, name: "RTC-A" });
   const ja = await a.until(x => x.type === "joined");
@@ -106,7 +145,7 @@ test("two real WebRTC peers signal over two WebSockets; data channel, simultaneo
   a.send({ type: "webrtc:end", logicalCallId: callId, reason: "simultaneous-close-A" });
   b.send({ type: "webrtc:end", logicalCallId: callId, reason: "simultaneous-close-B" });
   await wait(150);
-  const firstEvidence = app.webRTCCalls.replay(ROOM);
+  const firstEvidence = readJournal(ledgerPath).filter(event => event.type === "call-evidence").map(event => event.payload);
   assert.equal(firstEvidence.filter(x => x.logicalCallId === callId && x.status === "CALL_ENDED").length, 1);
   assert.ok(firstEvidence.some(x => x.logicalCallId === callId && x.status === "SIGNAL_OFFER"));
   assert.ok(firstEvidence.some(x => x.logicalCallId === callId && x.status === "SIGNAL_ANSWER"));
@@ -116,21 +155,26 @@ test("two real WebRTC peers signal over two WebSockets; data channel, simultaneo
   dataChannel.close();
   await closePeer(pcA); await closePeer(pcB);
   a.ws.close(); b.ws.close();
-  await app.close();
+  const beforeCrash = fs.readFileSync(ledgerPath);
+  relay.kill("SIGKILL");
+  await exited(relay);
+  relay = await startRelay(port, ledgerPath);
 
-  // A fresh server process-equivalent reopens the same durable journal.
-  app = createApp({ bridgesConfig: [], env });
-  port = await app.listen(0, "127.0.0.1");
+  // A genuinely new OS process reopens the same durable journal after SIGKILL.
   const restoredClient = client(port);
   await restoredClient.open();
   restoredClient.send({ type: "join", room: ROOM, name: "Recovery-check" });
   const restoredJoin = await restoredClient.until(x => x.type === "joined");
   const restored = restoredJoin.evidence.filter(x => x.logicalCallId === callId);
+  const afterRestart = fs.readFileSync(ledgerPath);
+  assert.deepEqual(afterRestart, beforeCrash, "SIGKILL recovery must not rewrite or lose journal bytes");
   assert.deepEqual(restored.map(x => x.status), firstEvidence.filter(x => x.logicalCallId === callId).map(x => x.status));
   assert.equal(restored.filter(x => x.status === "CALL_ENDED").length, 1);
   assert.ok(restored.some(x => x.status === "SIGNAL_ICE_CANDIDATE"));
   restoredClient.ws.close();
-  await app.close();
-  app = null;
+  restoredClient.ws.close();
+  relay.kill("SIGTERM");
+  await exited(relay);
+  relay = null;
   assert.ok(ja.id && jb.id);
 });
