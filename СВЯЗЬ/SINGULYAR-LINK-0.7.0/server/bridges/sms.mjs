@@ -151,7 +151,19 @@ export function smsBridge(cfg, hub) {
     onRoomMessage(room, msg) {
       if (room !== cfg.room || msg.via === via) return;                        // эхо СМС запрещено
       const line = clip(`${msg.kind === "speech" ? "🎙 " : ""}${msg.name}: ${msg.text}`);
-      for (const num of numbers) if (admitted(num)) sendSms(num, line);
+      for (const num of numbers) if (admitted(num)) {
+        sendSms(num, line).then(accepted => {
+          // Provider HTTP acceptance is channel evidence, never proof of handset receipt or human understanding.
+          if (msg.from) hub.sendTo?.(room, msg.from, {
+            type: "channel-evidence",
+            evidence: {
+              messageId: msg.id, channel: "sms", recipientId: num,
+              status: accepted ? "PROVIDER_ACCEPTED" : "PROVIDER_REJECTED",
+              provider: cfg.transport || "twilio", observedAt: Date.now()
+            }
+          });
+        });
+      }
     },
     onNudge(room, name, kind) {
       if (room !== cfg.room) return;
