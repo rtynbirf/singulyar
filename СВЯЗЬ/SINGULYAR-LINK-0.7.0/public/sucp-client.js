@@ -579,7 +579,11 @@ class SUCPClient {
         const projection=item.kind==="message"&&item.logical?.logicalId
           ? await this.vault.putOutboxUnlessAcknowledged("outbox:"+envelope.event_id,item,item.logical.logicalId)
           : (await this.vault.put(item.storageKey||("outbox:"+envelope.event_id),item),"stored");
-        if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete(item.storageKey||("outbox:"+previousEventId));
+        // Receipt rows use a stable source-derived storage key across re-encryption.
+        // Deleting item.storageKey here would delete the replacement just written above.
+        // Message rows still retire the prior event-keyed projection after replacement commit.
+        if(previousEventId&&previousEventId!==envelope.event_id&&!item.storageKey)
+          await this.vault.delete("outbox:"+previousEventId);
         if(projection==="already-acknowledged")continue;
       }
       if(item.relayAcceptedSessionId===session.sessionId){
@@ -599,7 +603,7 @@ class SUCPClient {
       if(item.kind==="message"&&item.logical?.logicalId){
         await this.vault.putOutboxUnlessAcknowledged("outbox:"+envelope.event_id,item,item.logical.logicalId);
       }else{
-        await this.vault.put("outbox:"+envelope.event_id,item);
+        await this.vault.put(item.storageKey||("outbox:"+envelope.event_id),item);
       }
       // The relay ACK is sent only after the mailbox store's durable publish
       // succeeds. Keep message records until peer RECEIVED; a receipt record
