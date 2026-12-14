@@ -88,6 +88,38 @@ export function createSUCPStore({
       cursor: item.cursor
     });
   }
+  function logicalIdentity(envelope) {
+    if (typeof envelope.logical_message_id !== "string" ||
+        !/^[A-Za-z0-9_-]{16,128}$/.test(envelope.logical_message_id) ||
+        typeof envelope.content_commitment !== "string" ||
+        !/^sha256:[a-f0-9]{64}$/.test(envelope.content_commitment)) return null;
+    return {
+      logical_message_id: envelope.logical_message_id,
+      conversation_id: envelope.conversation_id,
+      sender_account: envelope.sender_account,
+      sender_device: envelope.sender_device,
+      event_type: envelope.event_type,
+      content_commitment: envelope.content_commitment
+    };
+  }
+
+  function findLogicalDuplicate(envelope) {
+    const incoming = logicalIdentity(envelope);
+    if (!incoming) return { error: "invalid logical identity commitment" };
+    for (const [conversationId, items] of conversations) {
+      for (const item of items) {
+        if (item.envelope.logical_message_id !== incoming.logical_message_id) continue;
+        const prior = logicalIdentity(item.envelope);
+        if (!prior || JSON.stringify(prior) !== JSON.stringify(incoming)) {
+          return { error: "logical_message_id identity conflict" };
+        }
+        return { duplicate: true, cursor: item.cursor, conversation_id: conversationId };
+      }
+    }
+    return null;
+  }
+
+
   function persist() {
     if (!filePath) return;
     const dir = path.dirname(filePath);
@@ -276,6 +308,15 @@ export function createSUCPStore({
     if (!pruneExpired()) return { ok: false, error: "durable mailbox retention write failed" };
     const error = validateEnvelope(envelope);
     if (error) return { ok: false, error };
+    const hasLogicalId = envelope.logical_message_id !== undefined;
+    if (hasLogicalId) {
+      const logical = findLogicalDuplicate(envelope);
+      if (logical?.error) return { ok: false, error: logical.error };
+      if (logical?.duplicate) {
+        if (logical.conversation_id !== envelope.conversation_id) return { ok: false, error: "logical_message_id conversation conflict" };
+        return { ok: true, duplicate: true, logical_duplicate: true, cursor: logical.cursor };
+      }
+    }
     const prior = ids.get(envelope.event_id);
     if (prior) {
       const incomingIdentity = identityFingerprint(envelope);

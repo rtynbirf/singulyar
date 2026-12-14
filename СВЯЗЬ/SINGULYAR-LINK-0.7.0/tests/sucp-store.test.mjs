@@ -328,3 +328,50 @@ test("SUCP session envelope is accepted by the relay mailbox", () => {
   assert.equal(store.publish(sessionEnvelope).ok, true);
   assert.equal(store.sync(sessionEnvelope.conversation_id)[0].envelope.event_id, sessionEnvelope.event_id);
 });
+
+
+test("SUCP logical identity deduplicates re-encrypted transport attempts and rejects content rebinding", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-logical-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
+  const store = createSUCPStore({ filePath });
+  const logical = {
+    ...envelope,
+    logical_message_id: "logical_message_0000000001",
+    content_commitment: "sha256:" + "a".repeat(64)
+  };
+  const first = store.publish(logical);
+  assert.equal(first.ok, true);
+  assert.equal(first.duplicate, false);
+
+  const reencrypted = store.publish({
+    ...logical,
+    event_id: "event_persist_000000000002",
+    ciphertext: "NEW_CIPHERTEXT",
+    crypto: { suite: "test-aead-v1", nonce: "nonce-00000002" }
+  });
+  assert.equal(reencrypted.ok, true);
+  assert.equal(reencrypted.duplicate, true);
+  assert.equal(reencrypted.logical_duplicate, true);
+  assert.equal(reencrypted.cursor, first.cursor);
+  assert.equal(store.sync(envelope.conversation_id).length, 1);
+
+  const rebound = store.publish({
+    ...logical,
+    event_id: "event_persist_000000000003",
+    content_commitment: "sha256:" + "b".repeat(64)
+  });
+  assert.equal(rebound.ok, false);
+  assert.match(rebound.error, /identity conflict/);
+
+  const restarted = createSUCPStore({ filePath });
+  const replay = restarted.publish({
+    ...logical,
+    event_id: "event_persist_000000000004",
+    ciphertext: "AFTER_RESTART_CIPHERTEXT",
+    crypto: { suite: "test-aead-v1", nonce: "nonce-00000004" }
+  });
+  assert.equal(replay.ok, true);
+  assert.equal(replay.logical_duplicate, true);
+  assert.equal(restarted.sync(envelope.conversation_id).length, 1);
+});
