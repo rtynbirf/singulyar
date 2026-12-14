@@ -140,6 +140,24 @@ export function sipPhoneBridge(cfg, hub) {
   };
   const announce = c => ({ type: "call-bridge", id: c.bridgeId, name: c.name, via: "Телефон", mixer: mixerId() });
 
+  // A call has its own stable logical session record; SIP lifecycle evidence never
+  // advances SUCP's human RECEIVED / ACKNOWLEDGED / UNDERSTOOD receipt states.
+  const callLogicalId = id => "call-" + crypto.createHash("sha256").update(String(id)).digest("hex").slice(0, 32);
+  function recordCall(call, status) {
+    if (!call.logicalMessageId) {
+      call.logicalMessageId = callLogicalId(call.id);
+      hub.post(room, {
+        id: call.logicalMessageId, name: call.name, text: "Телефонный звонок",
+        via: "SIP", suppressBridgeFanout: true
+      });
+    }
+    hub.broadcast(room, { type: "channel-evidence", evidence: {
+      messageId: call.logicalMessageId, channel: "sip",
+      recipientId: call.number || call.fromUser || call.name,
+      sessionId: call.id, status, observedAt: Date.now()
+    } });
+  }
+
   const toLegs = (call, payload, pt) => {
     for (const leg of call.legs.values()) {
       try {
@@ -215,6 +233,7 @@ export function sipPhoneBridge(cfg, hub) {
   function admit(call) {
     if (call.announced || call.closed) return;
     call.announced = true;
+    if (call.acked) { call.connected = true; recordCall(call, "CALL_CONNECTED"); }
     hub.post(room, { name: "Система", text: `📞 ${call.name} в разговоре — обычный телефон, слышит всех и его слышат`, via: "Телефон" });
     hub.broadcast(room, announce(call));
   }
@@ -223,6 +242,7 @@ export function sipPhoneBridge(cfg, hub) {
   async function end(callId, bye = true) {
     const call = calls.get(callId);
     if (!call || call.closed) return;
+    recordCall(call, call.connected ? "CALL_ENDED" : "CALL_FAILED");
     call.closed = true; calls.delete(callId);
     for (const l of call.legs.values()) { try { await l.pc.close(); } catch {} }
     if (bye && call.sip && call.dir === "in") {          // телефон положил не сам — прощаемся
@@ -285,6 +305,7 @@ export function sipPhoneBridge(cfg, hub) {
         rtpSock
       };
       calls.set(callId, call);
+      recordCall(call, "CALL_RINGING");
       wireRtp(call);
       rtpSock.on("message", () => {});                             // медиа уже смотрит wireRtp
       const ok200 = `SIP/2.0 200 OK${CRLF}${req.via.map(v => `Via: ${firstVia(v)}`).join(CRLF)}${CRLF}` +
@@ -321,6 +342,7 @@ export function sipPhoneBridge(cfg, hub) {
     };
     call.uacSock = sipSock;
     calls.set(callId, call);
+    recordCall(call, "CALL_RINGING");
     wireRtp(call);
     say(`☎ Набираю ${num} по обычному телефону…`);
     const sdp = buildSdp(publicIp, port, 0, 101);
@@ -352,11 +374,13 @@ export function sipPhoneBridge(cfg, hub) {
     if (top.startsWith("SIP/2.0")) {                              // ответ (наш исходящий INVITE)
       const code = Number(top.split(" ")[1]);
       if (!call) return;
-      if (code === 180 || code === 183) { call.respTo = req.to; return; }
+      if (code === 180 || code === 183) { call.respTo = req.to; recordCall(call, "CALL_RINGING"); return; }
       if (code >= 200 && code < 300) {
         if (call.acked) return;
         call.acked = true;
         call.respTo = req.to;
+        call.connected = true;
+        recordCall(call, "CALL_CONNECTED");
         const sdp = parseSdp(req.body || "");
         const audioPt = sdp.m?.pts?.find(pt => sdp.maps[pt]?.name === "PCMU" && sdp.maps[pt].rate === 8000)
           ?? sdp.m?.pts?.find(pt => sdp.maps[pt]?.name === "PCMA" && sdp.maps[pt].rate === 8000);
@@ -370,6 +394,7 @@ export function sipPhoneBridge(cfg, hub) {
       } else if (code >= 400) {
         if (!call.acked && !call.closed) {
           const why = { 403: "отклонено", 404: "номер не найден", 480: "не отвечает", 486: "занято", 488: "звук телефона не поддерживается (нужен G.711)" }[code] || `отказ ${code}`;
+          recordCall(call, "CALL_FAILED");
           say(`☎ ${call.number}: ${why}`);
           if (code >= 400 && code < 700) sock.send(Buffer.from(`ACK sip:${call.number}@${cfg.dial.host}:${cfg.dial.port || 5060} SIP/2.0${CRLF}` +
             `Via: SIP/2.0/UDP ${publicIp}:${call.sipPort};branch=z9hG4bK-${rand(6)}${CRLF}` +
@@ -383,7 +408,9 @@ export function sipPhoneBridge(cfg, hub) {
 
     const method = top.split(" ")[0];
     if (method === "INVITE") return onInvite(req, rinfo, sock);
-    if (method === "ACK" && call) { call.acked = true; return; }
+    if (method === "ACK" && call) {
+      call.acked = true; call.connected = true; recordCall(call, "CALL_CONNECTED"); return;
+    }
     if (method === "BYE" && call) {
       respond(sock, rinfo, req, 200, "OK", { to: call.respTo || req.to + ";tag=" + rand(4) });
       end(call.id, false);
