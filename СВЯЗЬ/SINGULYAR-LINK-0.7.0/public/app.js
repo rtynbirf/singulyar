@@ -194,10 +194,16 @@ function deliveryStateLabel(state) {
 const DELIVERY_STATE_RANK = Object.freeze({ PENDING_SEND: 0, SENT: 1, RECEIVED: 2, ACKNOWLEDGED: 3, UNDERSTOOD: 4 });
 function updateMsgStatus(messageId, state) {
   const item = [...document.querySelectorAll("[data-logical-message-id]")].find(node => node.dataset.logicalMessageId === messageId);
-  const label = item?.querySelector("[data-delivery-state]");
-  if (!label || !(state in DELIVERY_STATE_RANK)) return;
-  const current = item.dataset.deliveryState || "PENDING_SEND";
-  if (DELIVERY_STATE_RANK[state] < (DELIVERY_STATE_RANK[current] ?? -1)) return;
+  if (!item || !(state in DELIVERY_STATE_RANK)) return;
+  const current = item.dataset.deliveryState;
+  if (current && DELIVERY_STATE_RANK[state] < (DELIVERY_STATE_RANK[current] ?? -1)) return;
+  let label = item.querySelector("[data-delivery-state]");
+  if (!label) {
+    label = document.createElement("small");
+    label.className = "message-delivery-state";
+    label.dataset.deliveryState = "1";
+    item.append(label);
+  }
   item.dataset.deliveryState = state;
   label.textContent = deliveryStateLabel(state);
 }
@@ -209,6 +215,7 @@ function addMsg(m, { fresh = true } = {}) {
   S.seen.add(m.id);
   const mine = m.mine === true || (m.from && m.from === S.id);
   const el = document.createElement("div"); el.className = "msg" + (mine ? " mine" : "");
+  el.dataset.logicalMessageId = m.id;
   const who = document.createElement("div"); who.className = "who";
   who.textContent = `${mine ? "Ты" : m.name} · ${new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   if (m.via) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "из " + m.via; who.append(t); }
@@ -216,7 +223,6 @@ function addMsg(m, { fresh = true } = {}) {
   const body = document.createElement("div"); body.textContent = m.text;
   el.append(who, body);
   if (m.deliveryState) {
-    el.dataset.logicalMessageId = m.id;
     el.dataset.deliveryState = m.deliveryState;
     const delivery = document.createElement("small");
     delivery.className = "message-delivery-state";
