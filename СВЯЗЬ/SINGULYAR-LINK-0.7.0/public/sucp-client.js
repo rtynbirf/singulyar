@@ -1235,7 +1235,7 @@ class SUCPClient {
     // Serialize the transport submission and SENT projection with receipt
     // application. A fast RECEIVED receipt must never be overwritten by a
     // late SENT write from this sendText continuation.
-    let via;
+    let via, relayCursor=null;
     const finalState=await this.withReceiptLock(logicalId,async()=>{
       const accepted=await this.transmitEnvelope(envelope,peer);
       const queued=await this.vault.get("outbox:"+envelope.event_id);
@@ -1245,6 +1245,7 @@ class SUCPClient {
       queued.relayCursor=accepted.cursor;
       await this.vault.put("outbox:"+envelope.event_id,queued);
       via=accepted.via;
+      relayCursor=accepted.cursor;
       const latest=await this.vault.advanceMessageState(logicalId,"SENT");
       this.outgoingStateCache.set(logicalId,latest.state);
       // Keep the DOM projection inside the same per-message critical section
@@ -1258,7 +1259,7 @@ class SUCPClient {
       if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
     }
     $("sucpText").value="";
-    return {status:"queued",messageId:logicalId,eventId:envelope.event_id,via,cursor:finalState==="SENT"?this.cursor:null};
+    return {status:"queued",messageId:logicalId,eventId:envelope.event_id,via,cursor:relayCursor};
   }
   async restore(){
     this.cursor=await this.vault.get("cursor:"+this.conversationId)||0;
