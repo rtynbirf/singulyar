@@ -209,6 +209,14 @@ const chatWait = async (B, re) => (await waitUntil(() => B.msgs.find(x => re.tes
     assert.ok(dad.evidence.some(e => e.channel === "sip" && e.status === "CALL_ENDED"));
     assert.ok(!dad.evidence.some(e => e.status === "UNDERSTOOD"));
   });
+  // Repeat BYE after the WebRTC leg is closed and the logical call has been removed.
+  // The retired SIP dialog must not append another terminal lifecycle receipt.
+  phone.send(`BYE sip:space@127.0.0.1:${SIPPORT} SIP/2.0${CRLF}Via: SIP/2.0/UDP 127.0.0.1:${phonePort};branch=z9hG4bK-duplicate-bye${CRLF}` +
+    `From: "Бабушка" <sip:+79001234567@127.0.0.1>;tag=phonetag1${CRLF}To: <sip:space@127.0.0.1>;tag=ours${CRLF}Call-ID: ${cid}${CRLF}CSeq: 3 BYE${CRLF}Content-Length: 0${CRLF}${CRLF}`, SIPPORT);
+  await sleep(100);
+  t("повторный BYE после закрытия WebRTC не дублирует CALL_ENDED", () => {
+    assert.equal(dad.evidence.filter(e => e.channel === "sip" && e.status === "CALL_ENDED").length, 1);
+  });
   l1.stop(); dad.ws.close();
   await sleep(1200);                                   // дом опустел — мост прощается с АТС
 }
