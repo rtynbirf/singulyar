@@ -59,6 +59,35 @@ async function freePort() {
   return port;
 }
 
+async function createTcpGate(targetPort) {
+  let enabled = false;
+  const sockets = new Set();
+  const server = net.createServer(client => {
+    sockets.add(client);
+    client.once("close", () => sockets.delete(client));
+    if (!enabled) { client.destroy(); return; }
+    const upstream = net.connect(targetPort, "127.0.0.1");
+    sockets.add(upstream);
+    upstream.once("close", () => sockets.delete(upstream));
+    client.pipe(upstream);
+    upstream.pipe(client);
+    client.once("error", () => upstream.destroy());
+    upstream.once("error", () => client.destroy());
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  return {
+    port: server.address().port,
+    setEnabled(value) { enabled = value; },
+    async close() {
+      for (const socket of sockets) socket.destroy();
+      await new Promise(resolve => server.close(resolve));
+    }
+  };
+}
+
 function launchRelay({ id, port, directory, rootPublicKey, initialManifest, peers }) {
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const env = {
@@ -265,8 +294,13 @@ test("three independent Relay processes durably exchange signed conflict evidenc
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sucp-three-relay-conflict-"));
   const ports = await Promise.all([freePort(), freePort(), freePort()]);
   assert.equal(new Set(ports).size, 3);
-  const peers = ports.map((port, index) => ports.filter((_, peerIndex) => peerIndex !== index)
-    .map(peerPort => "http://127.0.0.1:" + peerPort + "/internal/sucp/device-manifests"));
+  // One independently switchable TCP gate per directed Relay link. Closing all
+  // gates creates a real transport partition while all three processes stay up.
+  const gates = await Promise.all(ports.map((_, source) =>
+    Promise.all(ports.map((target, destination) => source === destination
+      ? Promise.resolve(null) : createTcpGate(target)))));
+  const peers = gates.map(row => row.filter(Boolean)
+    .map(gate => "http://127.0.0.1:" + gate.port + "/internal/sucp/device-manifests"));
   const children = [];
   const start = async index => {
     const child = launchRelay({
@@ -307,22 +341,9 @@ test("three independent Relay processes durably exchange signed conflict evidenc
     assert.deepEqual(await getHistory(children[1]), branchB);
     assert.deepEqual(await getHistory(children[2]), [v1]);
 
-    // Reconfigure peer links only after all three independent histories are durable.
-    // Restarting the processes makes the partition boundary explicit and proves
-    // the reconciliation starts from each node's own on-disk state.
-    await Promise.all(children.map(child => stopRelay(child)));
-    for (let index = 0; index < 3; index++) {
-      const child = launchRelay({
-        id: ["relay-a-restored", "relay-b-restored", "relay-c-restored"][index],
-        port: ports[index],
-        directory: path.join(directory, ["relay-a", "relay-b", "relay-c"][index]),
-        rootPublicKey,
-        initialManifest: v1,
-        peers: peers[index]
-      });
-      children[index] = child;
-      await waitForHealth(child);
-    }
+    // Restore the TCP links in place: no Relay restart and no peer-list rewrite.
+    // The same three live processes now exchange the signed branch evidence.
+    for (const row of gates) for (const gate of row) gate?.setEnabled(true);
     let ledgers = [];
     const conflictDeadline = Date.now() + 15000;
     while (Date.now() < conflictDeadline) {
@@ -368,6 +389,7 @@ test("three independent Relay processes durably exchange signed conflict evidenc
       "all three durable conflict ledgers must be byte-equivalent after restart");
   } finally {
     await Promise.all(children.map(child => stopRelay(child).catch(() => {})));
+    await Promise.all(gates.flat().filter(Boolean).map(gate => gate.close().catch(() => {})));
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
