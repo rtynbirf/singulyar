@@ -105,14 +105,48 @@ test("production Relay WebSocket rejects forged Manifest identity and accepts th
       sender_device: payload.sender_device, event_type: payload.event_type,
       content_commitment: payload.content_commitment
     };
-    const proof = key => ({ algorithm: "Ed25519", publicKey: jwk(key.publicKey),
-      signature: sign(null, Buffer.from(canonicalJson(identityPayload)), key.privateKey).toString("base64") });
+    const proof = (key, p = payload) => {
+      const signedPayload = {
+        protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: p.logical_message_id,
+        conversation_id: p.conversation_id, sender_account: p.sender_account,
+        sender_device: p.sender_device, event_type: p.event_type,
+        content_commitment: p.content_commitment
+      };
+      return { algorithm: "Ed25519", publicKey: jwk(key.publicKey),
+        signature: sign(null, Buffer.from(canonicalJson(signedPayload)), key.privateKey).toString("base64") };
+    };
     ws.send(JSON.stringify({ type: "sucp:publish", envelope: { ...payload, identity_proof: proof(attacker) } }));
     const forged = await waitFor(x => x.type === "sucp:error" && x.event_id === payload.event_id);
     assert.match(forged.error, /does not match trusted Device Manifest/);
     ws.send(JSON.stringify({ type: "sucp:publish", envelope: { ...payload, identity_proof: proof(device) } }));
     const accepted = await waitFor(x => x.type === "sucp:accepted" && x.event_id === payload.event_id);
     assert.equal(accepted.duplicate, false);
+
+    const revoked = next(root, manifest, { devices: [{ ...manifest.devices[0], revoked_at: 115 }] });
+    const updateResponse = await fetch("http://127.0.0.1:" + port + "/internal/sucp/device-manifests", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(revoked)
+    });
+    assert.equal(updateResponse.status, 200);
+    const payload2 = { ...payload, event_id: "event_manifest_test_000002", logical_message_id: "logical_manifest_0002" };
+    ws.send(JSON.stringify({ type: "sucp:publish", envelope: { ...payload2, identity_proof: proof(device, payload2) } }));
+    const deniedAfterRevocation = await waitFor(x => x.type === "sucp:error" && x.event_id === payload2.event_id);
+    assert.match(deniedAfterRevocation.error, /revoked/);
+
+    await app.close();
+    const restarted = createApp({ bridgesConfig: [], env: {
+      NODE_ENV: "production",
+      SUCP_STORE_PATH: nodePath.join(dir, "mailbox.json"),
+      SUCP_STORE_KEY: Buffer.alloc(32, 7).toString("base64"),
+      SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [manifest.account_id]: jwk(root.publicKey) }),
+      SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([manifest])
+    }});
+    try {
+      const afterRestart = restarted.sucp.publish({ ...payload2, identity_proof: proof(device, payload2) });
+      assert.equal(afterRestart.ok, false);
+      assert.match(afterRestart.error, /revoked/);
+      const historyBytes = fs.readFileSync(nodePath.join(dir, "mailbox.json.device-manifests"), "utf8");
+      assert.equal(historyBytes.includes("device_00000001"), false, "persisted trust history must be encrypted at rest");
+    } finally { await restarted.close(); }
   } finally {
     try { ws?.close(); } catch {}
     await app.close();
