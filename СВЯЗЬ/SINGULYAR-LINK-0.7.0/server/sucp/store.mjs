@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import path from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
@@ -51,7 +51,8 @@ export function createSUCPStore({
   maxTotalCiphertextBytes = 512 * 1024 * 1024,
   retentionMs = 30 * 24 * 60 * 60 * 1000,
   encryptionKey = null,
-  filePath = null
+  filePath = null,
+  resolveTrustedDevice = null
 } = {}) {
   for (const [name, value] of Object.entries({ maxPerConversation, maxConversations, maxTotalEvents, maxTotalCiphertextBytes, retentionMs })) {
     if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(`${name} must be a positive safe integer`);
@@ -87,6 +88,27 @@ export function createSUCPStore({
       identity_fingerprint: identityFingerprint(item.envelope),
       cursor: item.cursor
     });
+  }
+  function canonicalJson(value) {
+    if (value === null || typeof value !== "object") return JSON.stringify(value);
+    if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+    return "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonicalJson(value[k])).join(",") + "}";
+  }
+
+  function verifyLogicalIdentity(envelope) {
+    const payload = { protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: envelope.logical_message_id, conversation_id: envelope.conversation_id, sender_account: envelope.sender_account, sender_device: envelope.sender_device, event_type: envelope.event_type, content_commitment: envelope.content_commitment };
+    const proof = envelope.identity_proof;
+    if (typeof resolveTrustedDevice !== "function") return { error: "trusted Device Manifest resolver is required for logical identity" };
+    if (!proof || proof.algorithm !== "Ed25519" || !proof.publicKey || typeof proof.signature !== "string") return { error: "missing Ed25519 identity commitment proof" };
+    let trusted;
+    try { trusted = resolveTrustedDevice(envelope.sender_account, envelope.sender_device); } catch { return { error: "trusted Device Manifest lookup failed" }; }
+    if (!trusted || trusted.status !== "active" || !trusted.signingPublicKey) return { error: "sender device is not trusted or has been revoked" };
+    if (canonicalJson(trusted.signingPublicKey) !== canonicalJson(proof.publicKey)) return { error: "identity proof key does not match trusted Device Manifest" };
+    try {
+      const key = createPublicKey({ key: proof.publicKey, format: "jwk" });
+      if (!verifySignature(null, Buffer.from(canonicalJson(payload)), key, Buffer.from(proof.signature, "base64"))) return { error: "invalid identity commitment signature" };
+    } catch { return { error: "invalid identity commitment signature" }; }
+    return { payload, trusted_device_manifest_version: trusted.manifestVersion ?? null };
   }
   function logicalIdentity(envelope) {
     if (typeof envelope.logical_message_id !== "string" ||
@@ -319,6 +341,8 @@ export function createSUCPStore({
     }
     const hasLogicalId = envelope.logical_message_id !== undefined;
     if (hasLogicalId) {
+      const verified = verifyLogicalIdentity(envelope);
+      if (verified.error) return { ok: false, error: verified.error };
       const logical = findLogicalDuplicate(envelope);
       if (logical?.error) return { ok: false, error: logical.error };
       if (logical?.duplicate) {
