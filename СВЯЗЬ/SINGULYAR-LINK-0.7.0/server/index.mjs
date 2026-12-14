@@ -7,6 +7,7 @@ import { WebSocketServer } from "ws";
 import { loadBridges } from "./bridges/index.mjs";
 import { listPlatforms, buildInvitesFromCatalog, catalogMeta } from "./catalog/index.mjs";
 import { createSUCPStore } from "./sucp/store.mjs";
+import { createDeviceManifestRegistry } from "./sucp/device-manifest.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOM_RE = /^[A-Z0-9_-]{6,32}$/;
@@ -87,6 +88,9 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const clients = new Map(); // ws -> client
   let sucp;
   try {
+    const trustedAccountRootKeys = env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS ? JSON.parse(env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS) : {};
+    const deviceManifests = env.SUCP_ACCOUNT_DEVICE_MANIFESTS ? JSON.parse(env.SUCP_ACCOUNT_DEVICE_MANIFESTS) : [];
+    const deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests });
     sucp = createSUCPStore({
       maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500),
       maxConversations: Number(env.SUCP_MAX_CONVERSATIONS || 10_000),
@@ -94,7 +98,8 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       maxTotalCiphertextBytes: Number(env.SUCP_MAX_CIPHERTEXT_BYTES || 536_870_912),
       retentionMs: Number(env.SUCP_RETENTION_MS || 2_592_000_000),
       encryptionKey: env.SUCP_STORE_KEY || null,
-      filePath: sucpStorePath
+      filePath: sucpStorePath,
+      resolveTrustedDevice: deviceRegistry.resolveTrustedDevice
     });
   } catch (error) {
     releaseSUCPMailboxLock();

@@ -101,7 +101,7 @@ export function createSUCPStore({
     if (typeof resolveTrustedDevice !== "function") return { error: "trusted Device Manifest resolver is required for logical identity" };
     if (!proof || proof.algorithm !== "Ed25519" || !proof.publicKey || typeof proof.signature !== "string") return { error: "missing Ed25519 identity commitment proof" };
     let trusted;
-    try { trusted = resolveTrustedDevice(envelope.sender_account, envelope.sender_device); } catch { return { error: "trusted Device Manifest lookup failed" }; }
+    try { trusted = resolveTrustedDevice(envelope.sender_account, envelope.sender_device, envelope.created_at); } catch { return { error: "trusted Device Manifest lookup failed" }; }
     if (!trusted || trusted.status !== "active" || !trusted.signingPublicKey) return { error: "sender device is not trusted or has been revoked" };
     if (canonicalJson(trusted.signingPublicKey) !== canonicalJson(proof.publicKey)) return { error: "identity proof key does not match trusted Device Manifest" };
     try {
