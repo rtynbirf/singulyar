@@ -177,8 +177,8 @@ class LocalVault {
     await new Promise((resolve,reject)=>{const t=this.db.transaction("records","readwrite");t.objectStore("records").delete(key);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||new Error("IndexedDB delete aborted"));});
   }
   // State projection is a monotonic compare-and-set in one IndexedDB
-  // transaction. A late SENT continuation can never overwrite RECEIVED or
-  // UNDERSTOOD, even when independent async paths race.
+  // transaction. A late SENT continuation can never overwrite a later receipt state
+  // (RECEIVED, ACKNOWLEDGED or UNDERSTOOD), even when independent async paths race.
   async advanceMessageState(messageId,nextState) {
     if (!this.db) throw new Error("Persistent SUCP state requires IndexedDB");
     const ranks={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
@@ -463,7 +463,7 @@ class SUCPClient {
           const current=this.outgoingStateCache.get(payload.messageId)||original.state||"UNKNOWN";
           const rank={SENT:0,RECEIVED:1,ACKNOWLEDGED:2,UNDERSTOOD:3};
           const currentRank=rank[current],incomingRank=rank[payload.state];
-          if(currentRank===undefined||incomingRank===undefined||incomingRank>currentRank+1)throw new Error("Нарушен порядок SENT → RECEIVED → UNDERSTOOD");
+          if(currentRank===undefined||incomingRank===undefined||incomingRank>currentRank+1)throw new Error("Нарушен порядок SENT → RECEIVED → ACKNOWLEDGED → UNDERSTOOD");
           // Commit the signed receipt to the durable replay/inbox ledger
           // before changing the message projection or retiring its outbox item.
           // A crash before this commit must leave the logical message recoverable.
@@ -1219,13 +1219,13 @@ class SUCPClient {
     messageElement.append(button);
   }
   updateMessageStatus(messageId,state,peer){
-    const box=$("sucpMessages");if(!box)return;
-    const p=[...box.querySelectorAll("[data-message-id]")].find(el=>el.dataset.messageId===messageId);
-    if(!p)return;
-    const mine=p.querySelector("b")?.textContent?.startsWith("Вы:");
-    const status=p.querySelector("[data-receipt-state]");
+    const box=$("sucpMessages");
+    const p=box?[...box.querySelectorAll("[data-message-id]")].find(el=>el.dataset.messageId===messageId):null;
+    const mine=p?.querySelector("b")?.textContent?.startsWith("Вы:");
+    const status=p?.querySelector("[data-receipt-state]");
     if(status)status.textContent=this.receiptLabel(state,!!mine);
     window.__sgUI?.updateMsgStatus(messageId,state);
+    if(!p)return;
     const acknowledgement=p.querySelector(".sucp-acknowledge");
     const understanding=p.querySelector(".sucp-understood");
     if(state!=="RECEIVED"&&acknowledgement)acknowledgement.remove();
@@ -1234,7 +1234,6 @@ class SUCPClient {
       if(state==="RECEIVED")this.addAcknowledgementButton(p,messageId,peer);
       else if(state==="ACKNOWLEDGED")this.addUnderstandingButton(p,messageId,peer);
     }
-    window.__sgUI?.updateMsgStatus(messageId,state);
   }
   async sendHumanMessage(message,recipient={}){
     if(!message||message.schema!=="human-message/1"||typeof message.id!=="string"||typeof message.body!=="string")
