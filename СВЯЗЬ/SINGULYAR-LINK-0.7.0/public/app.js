@@ -207,6 +207,31 @@ function updateMsgStatus(messageId, state) {
   item.dataset.deliveryState = state;
   label.textContent = deliveryStateLabel(state);
 }
+function updateMsgChannelEvidence(evidence) {
+  if (!evidence || typeof evidence.messageId !== "string" || typeof evidence.channel !== "string") return;
+  const item = [...document.querySelectorAll("[data-logical-message-id]")].find(node => node.dataset.logicalMessageId === evidence.messageId);
+  if (!item) return;
+  let list = item.querySelector("[data-channel-evidence-list]");
+  if (!list) {
+    list = document.createElement("div");
+    list.dataset.channelEvidenceList = "1";
+    list.className = "message-channel-evidence";
+    item.append(list);
+  }
+  const key = evidence.channel + ":" + String(evidence.recipientId || "");
+  let row = [...list.children].find(node => node.dataset.evidenceKey === key);
+  if (!row) {
+    row = document.createElement("small");
+    row.dataset.evidenceKey = key;
+    list.append(row);
+  }
+  const labels = {
+    PROVIDER_ACCEPTED: "SMS · провайдер принял запрос (доставка телефону не подтверждена)",
+    PROVIDER_REJECTED: "SMS · провайдер отклонил запрос",
+    PROVIDER_DELIVERED: "SMS · оператор подтвердил доставку на телефон"
+  };
+  row.textContent = labels[evidence.status] || (evidence.channel.toUpperCase() + " · " + String(evidence.status || "UNKNOWN"));
+}
 function addMsg(m, { fresh = true } = {}) {
   if (S.seen.has(m.id)) {
     if (m.deliveryState) updateMsgStatus(m.id, m.deliveryState);
@@ -331,6 +356,7 @@ function connect() {
       case "call-bridge-mixer": { const c = S.calls.get(m.id); if (c) { c.mixer = m.mixer; applyMixerRole(c); } break; }
       case "call-bridge-end": leaveBridge(m.id); break;
       case "chat": addMsg(m.msg); break;
+      case "channel-evidence": updateMsgChannelEvidence(m.evidence); break;
       case "caption":
         if (m.final || !m.text) S.live.delete(m.from); else S.live.set(m.from, { name: m.name, text: m.text });
         renderLive(); break;
@@ -860,4 +886,4 @@ $("btnLetter").onclick = openLetter;
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register(new URL("sw.js", document.baseURI).href).catch(() => {});
 window.__sg = S; // отладочный доступ для тестов
-window.__sgUI = { addMsg, addSys, toast, updateMsgStatus }; // общий вход и проекция состояний сообщения
+window.__sgUI = { addMsg, addSys, toast, updateMsgStatus, updateMsgChannelEvidence }; // общий вход и проекция состояний сообщения
