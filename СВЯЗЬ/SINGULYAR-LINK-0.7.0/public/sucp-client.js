@@ -50,7 +50,7 @@ class LocalVault {
       let result="stored";
       q.onsuccess=()=>{
         const state=q.result?.value?.state||"UNKNOWN";
-        if(state==="RECEIVED"||state==="UNDERSTOOD"){
+        if(state==="RECEIVED"||state==="ACKNOWLEDGED"||state==="UNDERSTOOD"){
           store.delete(key);
           result="already-acknowledged";
         }else{
@@ -181,7 +181,7 @@ class LocalVault {
   // UNDERSTOOD, even when independent async paths race.
   async advanceMessageState(messageId,nextState) {
     if (!this.db) throw new Error("Persistent SUCP state requires IndexedDB");
-    const ranks={PENDING_SEND:0,SENT:1,RECEIVED:2,UNDERSTOOD:3};
+    const ranks={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
     if (!(nextState in ranks)) throw new Error("Unknown SUCP state "+nextState);
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
@@ -461,7 +461,7 @@ class SUCPClient {
           const original=await this.vault.get("message:"+payload.messageId);
           if(!original||original.from!=="Вы"||original.toDevice!==peer.device)throw new Error("Квитанция не относится к исходящему сообщению этого собеседника");
           const current=this.outgoingStateCache.get(payload.messageId)||original.state||"UNKNOWN";
-          const rank={SENT:0,RECEIVED:1,UNDERSTOOD:2};
+          const rank={SENT:0,RECEIVED:1,ACKNOWLEDGED:2,UNDERSTOOD:3};
           const currentRank=rank[current],incomingRank=rank[payload.state];
           if(currentRank===undefined||incomingRank===undefined||incomingRank>currentRank+1)throw new Error("Нарушен порядок SENT → RECEIVED → UNDERSTOOD");
           // Commit the signed receipt to the durable replay/inbox ledger
@@ -478,7 +478,8 @@ class SUCPClient {
           // in-memory projection; never write an older snapshot over it.
           const projected=await this.vault.advanceMessageState(payload.messageId,payload.state);
           if(witnessEvent)await this.vault.put("sng-receipt-event:"+payload.messageId+":"+payload.state,witnessEvent);
-          else await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
+          else if(payload.state==="ACKNOWLEDGED")await this.vault.put("sng-pending-acknowledgement:"+payload.messageId,signed);
+          else if(payload.state==="UNDERSTOOD")await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
           this.outgoingStateCache.set(payload.messageId,projected.state);
           // Retire only after the signed receipt and its replay marker are
           // durable and the monotonic projection has been committed.
@@ -518,7 +519,7 @@ class SUCPClient {
       if(accepted==="accepted"){
         try{
           this.renderMessage(peer.name,text,false,logicalId,"RECEIVED",peer);
-          window.__sgUI?.addMsg({id:logicalId,name:peer.name,text,at:message.at,via:"SUCP"});
+          window.__sgUI?.addMsg({id:logicalId,name:peer.name,text,at:message.at,via:"SUCP",deliveryState:"RECEIVED"});
         }catch(error){this.status("Inbox durable; message render deferred: "+error.message);}
       }
       await this.queueReceipt(peer,logicalId,"RECEIVED");
@@ -713,9 +714,28 @@ class SUCPClient {
     const message=await this.vault.get("message:"+messageId);
     if(!message)throw new Error("Сообщение не найдено");
     const current=message.state||"UNKNOWN";
-    const allowed=(current==="SENT"&&nextState==="RECEIVED")||(current==="RECEIVED"&&nextState==="UNDERSTOOD");
+    const allowed=(current==="SENT"&&nextState==="RECEIVED")||(current==="RECEIVED"&&nextState==="ACKNOWLEDGED")||(current==="ACKNOWLEDGED"&&nextState==="UNDERSTOOD");
     if(!allowed&&current!==nextState)throw new Error("Недопустимый переход "+current+" → "+nextState);
     return this.vault.advanceMessageState(messageId,nextState);
+  }
+
+  async confirmAcknowledged(messageId,peer,button){
+    if(button)button.disabled=true;
+    try{
+      await this.queueReceipt(peer,messageId,"ACKNOWLEDGED");
+      const message=await this.updateMessageState(messageId,"ACKNOWLEDGED");
+      this.updateMessageStatus(messageId,message.state,peer);
+    }catch(error){
+      if(button)button.disabled=false;
+      this.status("Подтверждение получения не создано: "+error.message);
+      return;
+    }
+    try{
+      await this.flushPendingReceipts(peer);
+      this.status("ACKNOWLEDGED · ваше подтверждение получения сохранено и передано собеседнику");
+    }catch(error){
+      this.status("ACKNOWLEDGED · подтверждение сохранено; отправка квитанции ожидает соединения: "+error.message);
+    }
   }
 
   async confirmUnderstood(messageId,peer,button){
@@ -1167,18 +1187,29 @@ class SUCPClient {
     p.append(b,document.createTextNode(text));
     const status=document.createElement("small");status.className="sucp-state";status.dataset.receiptState="1";
     status.textContent=this.receiptLabel(state,mine);p.append(status);
-    if(!mine&&state==="RECEIVED"&&peer?.verified)this.addUnderstandingButton(p,messageId,peer);
+    if(!mine&&peer?.verified){
+      if(state==="RECEIVED")this.addAcknowledgementButton(p,messageId,peer);
+      else if(state==="ACKNOWLEDGED")this.addUnderstandingButton(p,messageId,peer);
+    }
     box.append(p);box.scrollTop=box.scrollHeight;
   }
   receiptLabel(state,mine){
     const labels={
       SENT:"SENT · зафиксировано в исходящей очереди; ожидается подтверждение устройства получателя",
       RECEIVED:"RECEIVED · зашифровано, проверено и сохранено на устройстве получателя",
+      ACKNOWLEDGED:mine?"ACKNOWLEDGED · получатель явно подтвердил получение":"ACKNOWLEDGED · вы явно подтвердили получение",
       UNDERSTOOD:mine?"UNDERSTOOD · получатель явно подтвердил понимание":"UNDERSTOOD · вы явно подтвердили понимание",
       PENDING_SEND:"Ожидает отправки",
       UNKNOWN:"Статус не подтверждён"
     };
     return labels[state]||"Статус не подтверждён";
+  }
+  addAcknowledgementButton(messageElement,messageId,peer){
+    if(messageElement.querySelector(".sucp-acknowledge"))return;
+    const button=document.createElement("button");button.type="button";button.className="sucp-acknowledge";
+    button.textContent="Подтвердить получение";
+    button.addEventListener("click",()=>this.confirmAcknowledged(messageId,peer,button));
+    messageElement.append(button);
   }
   addUnderstandingButton(messageElement,messageId,peer){
     if(messageElement.querySelector(".sucp-understood"))return;
@@ -1194,9 +1225,16 @@ class SUCPClient {
     const mine=p.querySelector("b")?.textContent?.startsWith("Вы:");
     const status=p.querySelector("[data-receipt-state]");
     if(status)status.textContent=this.receiptLabel(state,!!mine);
-    const button=p.querySelector(".sucp-understood");
-    if(state==="UNDERSTOOD"&&button)button.remove();
-    else if(state==="RECEIVED"&&!mine&&peer?.verified)this.addUnderstandingButton(p,messageId,peer);
+    window.__sgUI?.updateMsgStatus(messageId,state);
+    const acknowledgement=p.querySelector(".sucp-acknowledge");
+    const understanding=p.querySelector(".sucp-understood");
+    if(state!=="RECEIVED"&&acknowledgement)acknowledgement.remove();
+    if(state==="UNDERSTOOD"&&understanding)understanding.remove();
+    if(!mine&&peer?.verified){
+      if(state==="RECEIVED")this.addAcknowledgementButton(p,messageId,peer);
+      else if(state==="ACKNOWLEDGED")this.addUnderstandingButton(p,messageId,peer);
+    }
+    window.__sgUI?.updateMsgStatus(messageId,state);
   }
   async sendHumanMessage(message,recipient={}){
     if(!message||message.schema!=="human-message/1"||typeof message.id!=="string"||typeof message.body!=="string")
@@ -1262,7 +1300,7 @@ class SUCPClient {
     }
     $("sucpText").value="";
     try {
-      window.__sgUI?.addMsg({id:logicalId,mine:true,name:"Вы",text,at:meta.created_at,via:"SUCP"});
+      window.__sgUI?.addMsg({id:logicalId,mine:true,name:"Вы",text,at:meta.created_at,via:"SUCP",deliveryState:finalState});
     } catch(error) { this.status("SUCP отправлено; общая лента не обновилась: "+error.message); }
     return {status:"queued",messageId:logicalId,eventId:envelope.event_id,via,cursor:relayCursor};
   }
@@ -1276,7 +1314,7 @@ class SUCPClient {
       const mine=m.from==="Вы";
       const peer=this.peers.get(mine?m.toDevice:m.fromDevice);
       this.renderMessage(m.from,m.text,mine,m.id,m.state||"UNKNOWN",peer);
-      window.__sgUI?.addMsg({id:m.id,mine,name:mine?"Вы":m.from,text:m.text,at:m.at,via:"SUCP"},{fresh:false});
+      window.__sgUI?.addMsg({id:m.id,mine,name:mine?"Вы":m.from,text:m.text,at:m.at,via:"SUCP",deliveryState:m.state||"UNKNOWN"},{fresh:false});
     }
     this.renderPeers();
   }
