@@ -64,13 +64,14 @@ class FakePhone {
 
 /* ---------- фальшивый браузер: настоящий WS-клиент дома + werift PC (PCMU) ---------- */
 function browser(port, name) {
-  const B = { msgs: [], calls: new Map(), name };
+  const B = { msgs: [], calls: new Map(), evidence: [], name };
   return new Promise((res, rej) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     B.ws = ws;
     ws.on("message", raw => {
       const m = JSON.parse(raw.toString());
       if (m.type === "chat") B.msgs.push(m.msg.text);
+      if (m.type === "channel-evidence") B.evidence.push(m.evidence);
       if (m.type === "call-bridge") { B.calls.set(m.id, m); if (B.onCall) B.onCall(m); }
       if (m.type === "call-bridge-end") B.calls.delete(m.id);
       if (m.type === "signal" && m.from.startsWith("bridge:")) B.sig?.(m.from, m.payload || {});
@@ -151,6 +152,12 @@ const chatWait = async (B, re) => (await waitUntil(() => B.msgs.find(x => re.tes
     `To: <sip:space@127.0.0.1>;tag=ours${CRLF}Call-ID: ${cid}${CRLF}CSeq: 1 ACK${CRLF}Content-Length: 0${CRLF}${CRLF}`, SIPPORT);
 
   await waitUntil(() => dad.calls.size === 1, 8000);
+  await waitUntil(() => dad.evidence.some(e => e.channel === "sip" && e.status === "CALL_CONNECTED"), 3000);
+  t("SIP ACK → отдельное CALL_CONNECTED evidence в общей ленте", () => {
+    const e = dad.evidence.find(x => x.channel === "sip" && x.status === "CALL_CONNECTED");
+    assert.ok(e.messageId.startsWith("call-"));
+    assert.ok(e.sessionId);
+  });
   const callId = [...dad.calls.keys()][0];
   t("комната увидела участника-телефон", () => assert.match(dad.calls.get(callId).name, /Телефон: \+79001234567/));
 
@@ -181,7 +188,11 @@ const chatWait = async (B, re) => (await waitUntil(() => B.msgs.find(x => re.tes
     `To: <sip:space@127.0.0.1>;tag=ours${CRLF}Call-ID: ${cid}${CRLF}CSeq: 2 BYE${CRLF}Content-Length: 0${CRLF}${CRLF}`, SIPPORT);
   await phone.waitSIP(/^SIP\/2\.0 200 /);
   await waitUntil(() => dad.calls.size === 0, 6000);
-  t("BYE телефона → 200 OK, у участника звонок закрыт", () => {});
+  await waitUntil(() => dad.evidence.some(e => e.channel === "sip" && e.status === "CALL_ENDED"), 3000);
+  t("BYE телефона → CALL_ENDED evidence, отдельно от понимания", () => {
+    assert.ok(dad.evidence.some(e => e.channel === "sip" && e.status === "CALL_ENDED"));
+    assert.ok(!dad.evidence.some(e => e.status === "UNDERSTOOD"));
+  });
   l1.stop(); dad.ws.close();
   await sleep(1200);                                   // дом опустел — мост прощается с АТС
 }
