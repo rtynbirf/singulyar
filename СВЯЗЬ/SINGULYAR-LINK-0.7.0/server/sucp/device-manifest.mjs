@@ -68,6 +68,7 @@ export function createDeviceManifestRegistry({
   trustedAccountRootKeys = {}, manifests = [], historyFilePath = null, encryptionKey = null
 } = {}) {
   const histories = new Map();
+  const conflicts = new Map();
   const key = encryptionKey == null ? null : Buffer.from(encryptionKey, "base64");
   if (historyFilePath && (!key || key.length !== 32)) throw new TypeError("device manifest history requires a 32-byte encryption key");
   const aad = Buffer.from("singulyar-device-manifest-history-v1", "utf8");
@@ -90,7 +91,7 @@ export function createDeviceManifestRegistry({
     if (!historyFilePath) return;
     const directory = path.dirname(historyFilePath);
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-    const plaintext = JSON.stringify({ version: 1, histories: [...target.entries()] });
+    const plaintext = JSON.stringify({ version: 2, histories: [...target.entries()], conflicts: [...conflicts.entries()] });
     const nonce = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", key, nonce);
     cipher.setAAD(aad);
@@ -108,7 +109,7 @@ export function createDeviceManifestRegistry({
   }
   if (historyFilePath && fs.existsSync(historyFilePath)) {
     const saved = JSON.parse(fs.readFileSync(historyFilePath, "utf8"));
-    if (saved.version !== 1 || saved.algorithm !== "aes-256-gcm") throw Error("unsupported device manifest history snapshot");
+    if (![1, 2].includes(saved.version) || saved.algorithm !== "aes-256-gcm") throw Error("unsupported device manifest history snapshot");
     let plaintext;
     try {
       const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(saved.nonce, "base64"));
@@ -117,7 +118,8 @@ export function createDeviceManifestRegistry({
       plaintext = Buffer.concat([decipher.update(Buffer.from(saved.ciphertext, "base64")), decipher.final()]);
     } catch { throw Error("unable to authenticate/decrypt device manifest history"); }
     const decoded = JSON.parse(plaintext.toString("utf8"));
-    if (decoded.version !== 1 || !Array.isArray(decoded.histories)) throw Error("invalid device manifest history snapshot");
+    if (![1, 2].includes(decoded.version) || !Array.isArray(decoded.histories)) throw Error("invalid device manifest history snapshot");
+    if (decoded.version === 2 && Array.isArray(decoded.conflicts)) for (const [id, record] of decoded.conflicts) conflicts.set(id, record);
     for (const [account, history] of decoded.histories) {
       if (!Array.isArray(history)) throw Error("invalid account manifest history");
       for (const manifest of history) {
@@ -138,7 +140,44 @@ export function createDeviceManifestRegistry({
     histories.clear();
     for (const [account, history] of candidate) histories.set(account, history);
   }
+  function validateHistory(account, manifests) {
+    const root = trustedAccountRootKeys[account];
+    if (!root || !Array.isArray(manifests)) throw Error("missing trusted root or invalid history");
+    const checked = [];
+    for (const manifest of manifests) {
+      if (manifest.account_id !== account) throw Error("manifest account/history mismatch");
+      const signature = verifyAccountDeviceManifest(manifest, root);
+      if (!signature.ok) throw Error(signature.error);
+      if (checked.length) {
+        const error = validateTransition(checked[checked.length - 1], manifest);
+        if (error) throw Error(error);
+      } else if (manifest.manifest_version !== 1) throw Error("manifest history must begin at version 1");
+      checked.push(structuredClone(manifest));
+    }
+    return checked;
+  }
+  function recordConflict(record) {
+    const normalized = { ...record, status: "UNRESOLVED" };
+    const id = "sha256:" + createHash("sha256").update(canonicalJson(normalized)).digest("hex");
+    if (conflicts.has(id)) return { id, duplicate: true };
+    conflicts.set(id, structuredClone(normalized));
+    try { persist(histories); } catch (error) { conflicts.delete(id); throw error; }
+    return { id, duplicate: false };
+  }
   return Object.freeze({
+    validateHistory(account, manifests) { return validateHistory(account, manifests); },
+    recordConflict(record) { return recordConflict(record); },
+    getConflicts(account) { return [...conflicts.entries()].filter(([, value]) => !account || value.accountId === account).map(([id, value]) => ({ id, ...structuredClone(value) })); },
+    appendManifestBatch(account, manifests) {
+      const checked = validateHistory(account, manifests);
+      const current = histories.get(account) || [];
+      for (let i = 0; i < Math.min(current.length, checked.length); i++) if (manifestDigest(current[i]) !== manifestDigest(checked[i])) throw Error("manifest history fork detected for " + account + " at version " + (i + 1));
+      if (checked.length <= current.length) return { ok: true, applied: 0 };
+      const candidate = new Map([...histories].map(([id, history]) => [id, [...history]]));
+      candidate.set(account, [...current, ...checked.slice(current.length)]);
+      persist(candidate); histories.clear(); for (const [id, history] of candidate) histories.set(id, history);
+      return { ok: true, applied: checked.length - current.length };
+    },
     appendManifest(manifest) {
       const digest = manifestDigest(manifest);
       const current = histories.get(manifest?.account_id) || [];
@@ -198,53 +237,54 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
     running = true;
     const results = [];
     try {
-      for (const peerValue of peers) {
-        const peer = new URL(peerValue);
-        if (peer.protocol !== "https:" && peer.hostname !== "127.0.0.1" && peer.hostname !== "localhost" && peer.hostname !== "::1") {
-          throw new Error("manifest replication peers must use HTTPS");
+      const accountIds = registry.getAccountIds();
+      const snapshots = [];
+      // Read and authenticate every peer before mutating any history.
+      for (const value of peers) {
+        const peer = new URL(value);
+        if (peer.protocol !== "https:" && peer.hostname !== "127.0.0.1" && peer.hostname !== "localhost" && peer.hostname !== "::1") throw Error("manifest replication peers must use HTTPS");
+        const headers = { authorization: "Bearer " + token }, accounts = new Map();
+        for (const account of accountIds) {
+          const remote = await readPeerHistory(peer, account, headers);
+          accounts.set(account, registry.validateHistory(account, remote.manifests));
         }
-        const headers = { authorization: "Bearer " + token };
-        for (const accountId of registry.getAccountIds()) {
-          let local = registry.getHistory(accountId);
-          let remote = await readPeerHistory(peer, accountId, headers);
-          const common = Math.min(local.length, remote.manifests.length);
-          for (let n = 0; n < common; n++) {
-            if (manifestDigest(local[n]) !== manifestDigest(remote.manifests[n])) {
-              throw new Error("manifest history fork detected for " + accountId + " at version " + (n + 1));
-            }
+        snapshots.push({ peer, headers, accounts });
+      }
+      for (const account of accountIds) {
+        const local = registry.getHistory(account);
+        const candidates = [{ source: "local", manifests: local }, ...snapshots.map(x => ({ source: x.peer.origin, manifests: x.accounts.get(account) || [] }))];
+        // Pairwise fork detection prevents peer iteration order from choosing a winner.
+        for (let i = 0; i < candidates.length; i++) for (let j = i + 1; j < candidates.length; j++) {
+          const a = candidates[i], b = candidates[j], common = Math.min(a.manifests.length, b.manifests.length);
+          let fork = -1;
+          for (let n = 0; n < common; n++) if (manifestDigest(a.manifests[n]) !== manifestDigest(b.manifests[n])) { fork = n; break; }
+          if (fork >= 0) {
+            const branches = [a, b].map(x => ({ source: x.source, manifests: x.manifests.map(m => structuredClone(m)),
+              historyHash: "sha256:" + createHash("sha256").update(canonicalJson(x.manifests)).digest("hex"),
+              headHash: x.manifests.length ? manifestDigest(x.manifests.at(-1)) : null }));
+            const saved = registry.recordConflict({ accountId: account, reason: "DIVERGENT_SIGNED_MANIFEST_HISTORY", commonPrefixLength: fork, branches });
+            throw Error("manifest history fork detected for " + account + "; durable conflict " + saved.id);
           }
-          if (remote.manifests.length > local.length) {
-            for (const manifest of remote.manifests.slice(local.length)) {
-              const applied = registry.appendManifest(manifest);
-              if (!applied.ok || applied.manifestHash !== manifestDigest(manifest) ||
-                  applied.manifestVersion !== manifest.manifest_version) {
-                throw new Error("local manifest application did not confirm the expected identity");
-              }
-              results.push({ peer: peer.origin, accountId, direction: "pulled", version: manifest.manifest_version });
-            }
-          } else if (local.length > remote.manifests.length) {
-            for (const manifest of local.slice(remote.manifests.length)) {
-              const pushed = await fetchImpl(peer.href.replace(/\/$/, ""), {
-                method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(manifest)
-              });
-              if (!pushed.ok) throw new Error("manifest peer import failed: HTTP " + pushed.status);
-              const acknowledgement = await pushed.json();
-              if (acknowledgement.ok !== true || acknowledgement.accountId !== accountId ||
-                  acknowledgement.manifestVersion !== manifest.manifest_version ||
-                  acknowledgement.manifestHash !== manifestDigest(manifest)) {
-                throw new Error("manifest peer acknowledged a different update");
-              }
-              results.push({ peer: peer.origin, accountId, direction: "pushed", version: manifest.manifest_version });
-            }
+        }
+        const longest = candidates.reduce((best, x) => x.manifests.length > best.length ? x.manifests : best, local);
+        if (longest.length > local.length) {
+          const applied = registry.appendManifestBatch(account, longest);
+          results.push({ accountId: account, direction: "pulled", count: applied.applied });
+        }
+        const canonical = registry.getHistory(account);
+        for (const peer of snapshots) {
+          const previous = peer.accounts.get(account) || [];
+          for (const manifest of canonical.slice(previous.length)) {
+            const response = await fetchImpl(peer.peer.href.replace(/\/$/, ""), { method: "POST",
+              headers: { ...peer.headers, "content-type": "application/json" }, body: JSON.stringify(manifest) });
+            if (!response.ok) throw Error("manifest peer import failed: HTTP " + response.status);
+            const ack = await response.json();
+            if (ack.ok !== true || ack.accountId !== account || ack.manifestVersion !== manifest.manifest_version || ack.manifestHash !== manifestDigest(manifest)) throw Error("manifest peer acknowledged a different update");
           }
-          // HTTP success is not replication proof: read back the peer's durable
-          // history and compare every signed event, not only its reported head.
-          local = registry.getHistory(accountId);
-          remote = await readPeerHistory(peer, accountId, headers);
-          if (canonicalJson(remote.manifests) !== canonicalJson(local) ||
-              remote.latest_hash !== (local.length ? manifestDigest(local.at(-1)) : null)) {
-            throw new Error("manifest replication read-back mismatch for " + accountId + " at " + peer.origin);
-          }
+          const readback = await readPeerHistory(peer.peer, account, peer.headers);
+          registry.validateHistory(account, readback.manifests);
+          if (canonicalJson(readback.manifests) !== canonicalJson(registry.getHistory(account))) throw Error("manifest replication read-back mismatch for " + account + " at " + peer.peer.origin);
+          results.push({ accountId: account, peer: peer.peer.origin, direction: "verified", versions: readback.manifests.length });
         }
       }
       return { ok: true, results };

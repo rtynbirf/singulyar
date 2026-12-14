@@ -480,3 +480,54 @@ test("three independent Relay reconcile concurrently and verify every peer's dur
     manifestDigest(registry.getHistory(v1.account_id).at(-1))
   )).size, 1, "all three Relay must report the same final manifest digest");
 });
+
+
+test("replication preflights every peer before mutation and durably records both signed fork branches", async () => {
+  const rootKey = pair(), device = pair(), v1 = first(rootKey, device);
+  const branchA = next(rootKey, v1, { devices: [...v1.devices, {
+    device_id: "device_branch_a", signing_public_key: jwk(pair().publicKey), created_at: 110, revoked_at: null
+  }] });
+  const branchB = next(rootKey, v1, { devices: [...v1.devices, {
+    device_id: "device_branch_b", signing_public_key: jwk(pair().publicKey), created_at: 110, revoked_at: null
+  }] });
+  const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "sucp-manifest-conflict-ledger-"));
+  const historyFilePath = nodePath.join(dir, "history.enc");
+  const encryptionKey = Buffer.alloc(32, 0x5a).toString("base64");
+  const roots = { [v1.account_id]: jwk(rootKey.publicKey) };
+  const local = createDeviceManifestRegistry({ trustedAccountRootKeys: roots, manifests: [v1], historyFilePath, encryptionKey });
+  const peerHistories = new Map([["relay-a.test", [v1, branchA]], ["relay-b.test", [v1, branchB]]]);
+  const calls = [];
+  const fakeFetch = async (input, options = {}) => {
+    const url = new URL(input), history = peerHistories.get(url.hostname);
+    calls.push({ host: url.hostname, method: options.method || "GET" });
+    if (options.method === "POST") return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    return new Response(JSON.stringify({ account_id: v1.account_id, manifests: history,
+      latest_version: history.at(-1)?.manifest_version ?? null,
+      latest_hash: history.length ? manifestDigest(history.at(-1)) : null }),
+      { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const replicator = createDeviceManifestReplicator({ registry: local,
+      peers: ["https://relay-a.test/manifests", "https://relay-b.test/manifests"],
+      token: "preflight-secret", fetchImpl: fakeFetch });
+    await assert.rejects(() => replicator.syncOnce(), /fork detected/);
+    assert.deepEqual(local.getHistory(v1.account_id), [v1],
+      "the local durable history must remain unchanged when any peer has a signed fork");
+    assert.equal(calls.some(call => call.method === "POST"), false,
+      "preflight must finish for every peer before the first publication");
+    const conflicts = local.getConflicts(v1.account_id);
+    assert.equal(conflicts.length, 1);
+    assert.equal(conflicts[0].status, "UNRESOLVED");
+    assert.equal(conflicts[0].reason, "DIVERGENT_SIGNED_MANIFEST_HISTORY");
+    assert.equal(conflicts[0].branches.length, 2);
+    assert.deepEqual(new Set(conflicts[0].branches.map(branch => branch.headHash)),
+      new Set([manifestDigest(branchA), manifestDigest(branchB)]));
+    const recovered = createDeviceManifestRegistry({ trustedAccountRootKeys: roots, historyFilePath, encryptionKey });
+    assert.deepEqual(recovered.getHistory(v1.account_id), [v1]);
+    assert.deepEqual(recovered.getConflicts(v1.account_id), conflicts,
+      "the complete signed conflict witness must survive registry restart");
+    const bytes = fs.readFileSync(historyFilePath, "utf8");
+    assert.equal(bytes.includes("device_branch_a"), false, "conflict evidence remains encrypted at rest");
+    assert.equal(bytes.includes("device_branch_b"), false, "both branches remain encrypted at rest");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
