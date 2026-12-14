@@ -21,7 +21,7 @@ $env:ROOM_EVIDENCE_LEDGER_PATH = "./data/room-evidence.jsonl"
 npm start
 ```
 
-Open `http://localhost:3000/communicator-device.html` in two independent browser profiles/devices. Enter the same room code (6–32 letters, digits, underscore or hyphen) and different participant names. Send messages in either direction. Refresh one client: the Relay replays room history from the configured JSONL evidence journal.
+Open `http://localhost:8787/communicator-device.html` in two independent browser profiles/devices. Enter the same room code (6–32 letters, digits, underscore or hyphen) and different participant names. Send messages in either direction. Refresh one client: the Relay replays room history from the configured JSONL evidence journal.
 
 ## What this stand demonstrates
 
