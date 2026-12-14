@@ -1021,4 +1021,128 @@ mod tests {
         let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
     }
 
+    // Child-process endpoint for the two-database ACK recovery integration test.
+    // stdin/stdout stand in for a newly established authenticated transport.
+    #[test]
+    fn ack_recovery_process_worker() {
+        let Ok(role)=std::env::var("SUCP_ACK_RECOVERY_ROLE") else { return; };
+        let path=std::env::var("SUCP_ACK_RECOVERY_DB").unwrap();
+        let event_id="evt_two_process_recovery";
+        let transport_id="tx_two_process_recovery";
+        let payload=r#"{"event_id":"evt_two_process_recovery","ciphertext":"AA=="}"#;
+        if role=="receiver_commit" {
+            let mut receiver=setup(Path::new(&path));
+            assert!(receiver.accept_inbox_with_transport_event(
+                transport_id,event_id,"session_restart_test",0,Direction::AToB,0,payload,
+            ).unwrap());
+            println!("INBOX_COMMITTED");
+            let _=std::io::stdout().flush();
+            loop { std::thread::sleep(std::time::Duration::from_secs(60)); }
+        } else if role=="receiver_replay" {
+            let mut receiver=setup(Path::new(&path));
+            let pending=receiver.pending_transport_acks().unwrap();
+            assert_eq!(pending,vec![(transport_id.to_owned(),event_id.to_owned())]);
+            assert!(receiver.mark_transport_ack_sent(transport_id).unwrap());
+            println!("ACK:{transport_id}:{event_id}");
+            let _=std::io::stdout().flush();
+            let mut line=String::new();
+            BufReader::new(std::io::stdin()).read_line(&mut line).unwrap();
+            assert_eq!(line.trim(),format!("ACK-CONFIRM:{transport_id}:{event_id}"));
+            assert!(receiver.confirm_transport_ack(transport_id,event_id).unwrap());
+            println!("ACK_CONFIRMED");
+            let _=std::io::stdout().flush();
+        } else if role=="sender" {
+            let mut sender=DeliveryStore::open(&path).unwrap();
+            let mut line=String::new();
+            BufReader::new(std::io::stdin()).read_line(&mut line).unwrap();
+            assert_eq!(line.trim(),format!("ACK:{transport_id}:{event_id}"));
+            let attempt=sender.acknowledge_outbox_transport(event_id,transport_id).unwrap();
+            assert_eq!(attempt.as_deref(),Some("attempt_two_process_recovery"));
+            println!("ACK-CONFIRM:{transport_id}:{event_id}");
+            let _=std::io::stdout().flush();
+        } else {
+            panic!("unknown ACK recovery worker role: {role}");
+        }
+    }
+
+    #[test]
+    fn ack_recovery_survives_sigkill_across_two_processes_and_two_sqlite_databases() {
+        let sender_db=db_path("ack-sender");
+        let receiver_db=db_path("ack-receiver");
+        // Sender has a durable logical event and one exact ciphertext attempt.
+        let mut sender=setup(&sender_db);
+        assert!(sender.enqueue_logical(
+            "evt_two_process_recovery",
+            r#"{"event_id":"evt_two_process_recovery","event_type":"message"}"#,
+            &[5u8;12],b"protected sender payload",
+        ).unwrap());
+        assert_eq!(sender.reserve_sequence("session_restart_test",0,Direction::AToB).unwrap(),0);
+        let attempt_payload=r#"{"event_id":"evt_two_process_recovery","session_id":"session_restart_test","epoch":0,"direction":"a2b","sequence":0,"ciphertext":"AA=="}"#;
+        assert!(sender.enqueue_outbox_attempt(
+            "evt_two_process_recovery","attempt_two_process_recovery",
+            "session_restart_test",0,Direction::AToB,0,attempt_payload,
+        ).unwrap());
+        drop(sender);
+
+        let worker=std::env::current_exe().unwrap();
+        let spawn_worker=|role:&str,db:&std::path::Path| {
+            Command::new(&worker)
+                .args(["--exact","store::tests::ack_recovery_process_worker","--nocapture"])
+                .env("SUCP_ACK_RECOVERY_ROLE",role)
+                .env("SUCP_ACK_RECOVERY_DB",db)
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+                .spawn().unwrap()
+        };
+
+        // Receiver commits inbox+transport event, then is killed before ACK.
+        let mut receiver=spawn_worker("receiver_commit",&receiver_db);
+        let mut receiver_out=BufReader::new(receiver.stdout.take().unwrap());
+        let mut line=String::new();
+        receiver_out.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(),"INBOX_COMMITTED");
+        receiver.kill().unwrap(); // Child::kill is SIGKILL on Unix.
+        let killed=receiver.wait().unwrap();
+        assert!(!killed.success(),"receiver must be forcibly terminated after durable inbox commit");
+
+        // A new receiver process opens its own SQLite DB and replays the ACK.
+        let mut receiver=spawn_worker("receiver_replay",&receiver_db);
+        let mut receiver_out=BufReader::new(receiver.stdout.take().unwrap());
+        line.clear();
+        receiver_out.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(),"ACK:tx_two_process_recovery:evt_two_process_recovery");
+
+        // Independent sender process opens a different SQLite DB and commits
+        // retirement only when the ACK resolves to its exact attempt.
+        let mut sender=spawn_worker("sender",&sender_db);
+        sender.stdin.as_mut().unwrap().write_all(line.as_bytes()).unwrap();
+        sender.stdin.as_mut().unwrap().flush().unwrap();
+        let mut sender_out=BufReader::new(sender.stdout.take().unwrap());
+        let mut confirm=String::new();
+        sender_out.read_line(&mut confirm).unwrap();
+        assert_eq!(confirm.trim(),"ACK-CONFIRM:tx_two_process_recovery:evt_two_process_recovery");
+        assert!(sender.wait().unwrap().success());
+
+        // The receiver durably records ACK-CONFIRM and stops replaying.
+        receiver.stdin.as_mut().unwrap().write_all(confirm.as_bytes()).unwrap();
+        receiver.stdin.as_mut().unwrap().flush().unwrap();
+        line.clear();
+        receiver_out.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(),"ACK_CONFIRMED");
+        assert!(receiver.wait().unwrap().success());
+
+        let sender=DeliveryStore::open(&sender_db).unwrap();
+        assert_eq!(sender.pending_logical_count().unwrap(),0);
+        assert!(sender.pending_outbox().unwrap().is_empty());
+        drop(sender);
+        let receiver=DeliveryStore::open(&receiver_db).unwrap();
+        assert_eq!(receiver.inbox_count().unwrap(),1);
+        assert!(receiver.pending_transport_acks().unwrap().is_empty());
+        drop(receiver);
+        for path in [&sender_db,&receiver_db] {
+            let _=std::fs::remove_file(path);
+            let _=std::fs::remove_file(path.with_extension("sqlite-wal"));
+            let _=std::fs::remove_file(path.with_extension("sqlite-shm"));
+        }
+    }
+
 }
