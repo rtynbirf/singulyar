@@ -76,6 +76,7 @@ export function smsBridge(cfg, hub) {
   const numbers = Object.keys(contacts);                       // семья на СМС
   const clip = t => smsClip(t, maxChars);
   const nameOf = num => contacts[num] || num;                  // безликих номеров дом не рисует
+  const inboundId = externalId => "sms-" + crypto.createHash("sha256").update(`${via}\\0${String(externalId)}`).digest("hex").slice(0, 32);
   const admitted = num => !allow || allow.test(String(num || ""));
 
   const sendSms = (to, body) => {
@@ -130,7 +131,7 @@ export function smsBridge(cfg, hub) {
             }
             const from = params.From || "";
             if (!admitted(from)) { res.writeHead(200); res.end("{}"); return; }   // вне семьи — не проходит
-            const ok = !!hub.post(cfg.room, { name: nameOf(from), text: clip(params.Body), via });
+            const ok = !!hub.post(cfg.room, { id: params.MessageSid ? inboundId(params.MessageSid) : undefined, externalId: params.MessageSid || null, name: nameOf(from), text: clip(params.Body), via });
             res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
             res.end(JSON.stringify({ ok }));
           } else {
@@ -139,7 +140,7 @@ export function smsBridge(cfg, hub) {
             const p = ev.payload || {};
             const from = p.phoneNumber || "";
             if (!admitted(from)) { res.writeHead(200); res.end("{}"); return; }
-            const ok = !!hub.post(cfg.room, { name: nameOf(from), text: clip(p.message), via });
+            const ok = !!hub.post(cfg.room, { id: p.messageId != null ? inboundId(p.messageId) : undefined, externalId: p.messageId ?? null, name: nameOf(from), text: clip(p.message), via });
             res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
             res.end(JSON.stringify({ ok }));
           }
