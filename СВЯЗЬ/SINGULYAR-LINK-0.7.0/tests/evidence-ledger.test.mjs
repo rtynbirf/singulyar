@@ -47,5 +47,9 @@ test("room evidence journal ignores only a torn final line", t => {
   fs.appendFileSync(filePath, '{"eventId":"partial"');
   const recovered = createRoomEvidenceLedger({ filePath });
   assert.equal(recovered.replay("ROOM123").length, 1);
+  recovered.append("ROOM123", "channel-evidence", { messageId: "m2", status: "PROVIDER_DELIVERED" });
   recovered.close();
+  const afterAppend = createRoomEvidenceLedger({ filePath });
+  assert.equal(afterAppend.replay("ROOM123").length, 2, "new append must not concatenate onto the torn tail");
+  afterAppend.close();
 });
