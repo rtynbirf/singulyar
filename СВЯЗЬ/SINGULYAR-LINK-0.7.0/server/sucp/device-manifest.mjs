@@ -156,6 +156,11 @@ export function createDeviceManifestRegistry({
     }
     return checked;
   }
+  function assertNoUnresolvedConflict(account) {
+    if ([...conflicts.values()].some(record => record.accountId === account && record.status === "UNRESOLVED")) {
+      throw Error("device manifest account is frozen by an unresolved signed-history conflict: " + account);
+    }
+  }
   function recordConflict(record) {
     const normalized = { ...record, status: "UNRESOLVED" };
     const id = "sha256:" + createHash("sha256").update(canonicalJson(normalized)).digest("hex");
@@ -169,6 +174,7 @@ export function createDeviceManifestRegistry({
     recordConflict(record) { return recordConflict(record); },
     getConflicts(account) { return [...conflicts.entries()].filter(([, value]) => !account || value.accountId === account).map(([id, value]) => ({ id, ...structuredClone(value) })); },
     appendManifestBatch(account, manifests) {
+      assertNoUnresolvedConflict(account);
       const checked = validateHistory(account, manifests);
       const current = histories.get(account) || [];
       for (let i = 0; i < Math.min(current.length, checked.length); i++) if (manifestDigest(current[i]) !== manifestDigest(checked[i])) throw Error("manifest history fork detected for " + account + " at version " + (i + 1));
@@ -179,6 +185,7 @@ export function createDeviceManifestRegistry({
       return { ok: true, applied: checked.length - current.length };
     },
     appendManifest(manifest) {
+      assertNoUnresolvedConflict(manifest?.account_id);
       const digest = manifestDigest(manifest);
       const current = histories.get(manifest?.account_id) || [];
       if (current.some(saved => manifestDigest(saved) === digest)) {
@@ -238,6 +245,11 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
     const results = [];
     try {
       const accountIds = registry.getAccountIds();
+      for (const account of accountIds) {
+        if (registry.getConflicts(account).some(conflict => conflict.status === "UNRESOLVED")) {
+          throw Error("manifest synchronization blocked by unresolved durable conflict for " + account);
+        }
+      }
       const snapshots = [];
       // Read and authenticate every peer before mutating any history.
       for (const value of peers) {
