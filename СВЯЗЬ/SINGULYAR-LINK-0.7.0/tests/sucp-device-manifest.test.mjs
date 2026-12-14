@@ -307,13 +307,13 @@ test("two live Relays preserve independent state during a network partition and 
   const dirB = fs.mkdtempSync(nodePath.join(os.tmpdir(), "sucp-partition-b-"));
   const token = "partition-test-secret";
   let connected = false, targetA, targetB;
-  const makeProxy = () => http.createServer(async (req, res) => {
+  const makeProxy = targetPort => http.createServer(async (req, res) => {
     if (!connected || !req.url) {
       res.writeHead(503, { "content-type": "application/json" });
       return res.end(JSON.stringify({ error: "simulated network partition" }));
     }
     try {
-      const target = req.headers["x-test-target"] === "a" ? targetA : targetB;
+      const target = targetPort();
       const upstream = await fetch("http://127.0.0.1:" + target + req.url, {
         method: req.method, headers: { authorization: req.headers.authorization || "", "content-type": req.headers["content-type"] || "" },
         body: req.method === "GET" ? undefined : await new Promise(resolve => {
@@ -326,7 +326,7 @@ test("two live Relays preserve independent state during a network partition and 
       res.writeHead(502); res.end(JSON.stringify({ error: error.message }));
     }
   });
-  const proxyA = makeProxy(), proxyB = makeProxy();
+  const proxyA = makeProxy(() => targetB), proxyB = makeProxy(() => targetA);
   const listen = server => new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
   const proxyPortA = await listen(proxyA), proxyPortB = await listen(proxyB);
   const makeRelay = (dir, peerUrl, target) => createApp({ bridgesConfig: [], env: {
