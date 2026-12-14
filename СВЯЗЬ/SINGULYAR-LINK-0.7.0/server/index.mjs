@@ -7,7 +7,7 @@ import { WebSocketServer } from "ws";
 import { loadBridges } from "./bridges/index.mjs";
 import { listPlatforms, buildInvitesFromCatalog, catalogMeta } from "./catalog/index.mjs";
 import { createSUCPStore } from "./sucp/store.mjs";
-import { createDeviceManifestRegistry } from "./sucp/device-manifest.mjs";
+import { createDeviceManifestRegistry, manifestDigest } from "./sucp/device-manifest.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOM_RE = /^[A-Z0-9_-]{6,32}$/;
