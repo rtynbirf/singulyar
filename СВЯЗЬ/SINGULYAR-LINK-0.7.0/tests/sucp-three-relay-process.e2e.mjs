@@ -88,7 +88,7 @@ async function createTcpGate(targetPort) {
   };
 }
 
-function launchRelay({ id, port, directory, rootPublicKey, initialManifest, peers }) {
+function launchRelay({ id, port, directory, rootPublicKey, initialManifest, peers, extraEnv = {} }) {
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const env = {
     ...process.env,
@@ -101,7 +101,8 @@ function launchRelay({ id, port, directory, rootPublicKey, initialManifest, peer
     SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([initialManifest]),
     SUCP_MANIFEST_REPLICATION_TOKEN: token,
     SUCP_MANIFEST_REPLICATION_PEERS: JSON.stringify(peers),
-    SUCP_MANIFEST_REPLICATION_INTERVAL_MS: "150"
+    SUCP_MANIFEST_REPLICATION_INTERVAL_MS: "150",
+    ...extraEnv
   };
   const child = spawn(process.execPath, [SERVER], {
     cwd: PACKAGE_ROOT,
@@ -133,6 +134,49 @@ async function waitForHealth(child, timeoutMs = 10000) {
   }
   throw new Error(`${child.relayId} did not become healthy: ${child.outputText()}`);
 }
+
+
+test("manifest persistence survives SIGKILL at all five atomic-write boundaries", {
+  timeout: 90000
+}, async t => {
+  const root = keyPair(), device = keyPair(), v1 = makeV1(root, device);
+  const v2 = makeNext(root, v1, { devices: [...v1.devices, {
+    device_id: "device_after_crash", signing_public_key: jwk(keyPair().publicKey),
+    created_at: 110, revoked_at: null
+  }] });
+  const rootPublicKey = jwk(root.publicKey);
+  const stages = ["before-write", "during-write", "after-file-fsync", "before-rename", "after-rename"];
+  for (const stage of stages) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sucp-manifest-crash-" + stage + "-"));
+    const port = await freePort();
+    const armFile = path.join(directory, "ARM-CRASH");
+    let child;
+    try {
+      child = launchRelay({
+        id: "crash-" + stage, port, directory, rootPublicKey, initialManifest: v1, peers: [],
+        extraEnv: { SUCP_MANIFEST_CRASH_AT: stage, SUCP_MANIFEST_CRASH_ARM_FILE: armFile }
+      });
+      await waitForHealth(child);
+      fs.writeFileSync(armFile, "armed", { mode: 0o600 });
+      try { await publish(child, v2); } catch { /* SIGKILL closes the in-flight HTTP request */ }
+      const [, signal] = await once(child, "exit");
+      assert.equal(signal, "SIGKILL", stage + " must terminate the actual Relay process");
+      const recovered = launchRelay({
+        id: "recovered-" + stage, port, directory, rootPublicKey, initialManifest: v1, peers: []
+      });
+      child = recovered;
+      await waitForHealth(recovered);
+      const history = await getHistory(recovered);
+      const committed = stage === "after-rename";
+      assert.equal(history.length, committed ? 2 : 1, stage + " must recover the atomic old-or-new snapshot");
+      assert.equal(manifestDigest(history.at(-1)), manifestDigest(committed ? v2 : v1),
+        stage + " must never recover a torn or ambiguous manifest history");
+    } finally {
+      await stopRelay(child).catch(() => {});
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  }
+});
 
 async function getHistory(child) {
   const response = await fetch(child.baseUrl + "/internal/sucp/device-manifests?account_id=" + encodeURIComponent(accountId), {
