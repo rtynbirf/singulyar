@@ -91,7 +91,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   try {
     const trustedAccountRootKeys = env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS ? JSON.parse(env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS) : {};
     const deviceManifests = env.SUCP_ACCOUNT_DEVICE_MANIFESTS ? JSON.parse(env.SUCP_ACCOUNT_DEVICE_MANIFESTS) : [];
-    const deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests, historyFilePath: env.SUCP_DEVICE_MANIFEST_HISTORY_PATH || (env.NODE_ENV === "production" && sucpStorePath ? `${sucpStorePath}.device-manifests` : null), encryptionKey: env.SUCP_STORE_KEY || null });
+    const deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests, historyFilePath: env.SUCP_DEVICE_MANIFEST_HISTORY_PATH || (env.NODE_ENV === "production" && sucpStorePath ? `${sucpStorePath}.device-manifests` : null), encryptionKey: env.SUCP_STORE_KEY || null, crashAt: env.SUCP_MANIFEST_CRASH_AT || null });
     const replicationPeers = env.SUCP_MANIFEST_REPLICATION_PEERS ? JSON.parse(env.SUCP_MANIFEST_REPLICATION_PEERS) : [];
     if (!Array.isArray(replicationPeers) || replicationPeers.some(peer => typeof peer !== "string")) {
       throw new Error("SUCP_MANIFEST_REPLICATION_PEERS must be a JSON array of URLs");
