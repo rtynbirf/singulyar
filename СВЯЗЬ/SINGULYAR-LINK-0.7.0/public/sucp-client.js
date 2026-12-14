@@ -516,8 +516,10 @@ class SUCPClient {
       try{await this.vault.put("cursor:"+this.conversationId,this.cursor);}
       catch(error){this.status("Inbox durable; cursor checkpoint deferred: "+error.message);}
       if(accepted==="accepted"){
-        try{this.renderMessage(peer.name,text,false,logicalId,"RECEIVED",peer);}
-        catch(error){this.status("Inbox durable; message render deferred: "+error.message);}
+        try{
+          this.renderMessage(peer.name,text,false,logicalId,"RECEIVED",peer);
+          window.__sgUI?.addMsg({id:logicalId,name:peer.name,text,at:message.at,via:"SUCP"});
+        }catch(error){this.status("Inbox durable; message render deferred: "+error.message);}
       }
       await this.queueReceipt(peer,logicalId,"RECEIVED");
       await this.flushPendingReceipts(peer).catch(error=>this.status("Сообщение сохранено; квитанция ожидает соединения: "+error.message));
@@ -1259,6 +1261,9 @@ class SUCPClient {
       if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
     }
     $("sucpText").value="";
+    try {
+      window.__sgUI?.addMsg({id:logicalId,mine:true,name:"Вы",text,at:meta.created_at,via:"SUCP"});
+    } catch(error) { this.status("SUCP отправлено; общая лента не обновилась: "+error.message); }
     return {status:"queued",messageId:logicalId,eventId:envelope.event_id,via,cursor:relayCursor};
   }
   async restore(){
@@ -1271,6 +1276,7 @@ class SUCPClient {
       const mine=m.from==="Вы";
       const peer=this.peers.get(mine?m.toDevice:m.fromDevice);
       this.renderMessage(m.from,m.text,mine,m.id,m.state||"UNKNOWN",peer);
+      window.__sgUI?.addMsg({id:m.id,mine,name:mine?"Вы":m.from,text:m.text,at:m.at,via:"SUCP"},{fresh:false});
     }
     this.renderPeers();
   }
