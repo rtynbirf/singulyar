@@ -182,6 +182,20 @@ function addSys(text) {
   const el = document.createElement("div"); el.className = "msg sys"; el.textContent = text;
   $("messages").append(el); $("messages").scrollTop = 1e9;
 }
+function deliveryStateLabel(state) {
+  return ({
+    PENDING_SEND: "Ожидает отправки",
+    SENT: "Отправлено · Relay подтвердил сохранение",
+    RECEIVED: "Принято устройством получателя",
+    ACKNOWLEDGED: "Получение подтверждено человеком",
+    UNDERSTOOD: "Понимание подтверждено человеком"
+  })[state] || "Статус доставки не подтверждён";
+}
+function updateMsgStatus(messageId, state) {
+  const item = [...document.querySelectorAll("[data-logical-message-id]")].find(node => node.dataset.logicalMessageId === messageId);
+  const label = item?.querySelector("[data-delivery-state]");
+  if (label) label.textContent = deliveryStateLabel(state);
+}
 function addMsg(m, { fresh = true } = {}) {
   if (S.seen.has(m.id)) return;
   S.seen.add(m.id);
@@ -193,6 +207,14 @@ function addMsg(m, { fresh = true } = {}) {
   if (m.kind === "speech") { const t = document.createElement("span"); t.className = "tag"; t.textContent = "🎙 речь"; who.append(t); }
   const body = document.createElement("div"); body.textContent = m.text;
   el.append(who, body);
+  if (m.deliveryState) {
+    el.dataset.logicalMessageId = m.id;
+    const delivery = document.createElement("small");
+    delivery.className = "message-delivery-state";
+    delivery.dataset.deliveryState = "1";
+    delivery.textContent = deliveryStateLabel(m.deliveryState);
+    el.append(delivery);
+  }
   if (S.braille) { const b = document.createElement("div"); b.className = "braille"; b.textContent = textToBraille(m.text); el.append(b); }
   $("messages").append(el); $("messages").scrollTop = 1e9;
   const trP = mine ? null : translateIncoming(m, el);            // 0.6.0: перевод входящих
@@ -823,4 +845,4 @@ $("btnLetter").onclick = openLetter;
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register(new URL("sw.js", document.baseURI).href).catch(() => {});
 window.__sg = S; // отладочный доступ для тестов
-window.__sgUI = { addMsg, addSys, toast }; // двери для duet.js (прямая связь без дома)
+window.__sgUI = { addMsg, addSys, toast, updateMsgStatus }; // общий вход и проекция состояний сообщения
