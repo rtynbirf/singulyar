@@ -158,8 +158,9 @@ test("manifest persistence survives SIGKILL at all five atomic-write boundaries"
       });
       await waitForHealth(child);
       fs.writeFileSync(armFile, "armed", { mode: 0o600 });
+      const exitPromise = once(child, "exit");
       try { await publish(child, v2); } catch { /* SIGKILL closes the in-flight HTTP request */ }
-      const [, signal] = await once(child, "exit");
+      const [, signal] = await exitPromise;
       assert.equal(signal, "SIGKILL", stage + " must terminate the actual Relay process");
       const recovered = launchRelay({
         id: "recovered-" + stage, port, directory, rootPublicKey, initialManifest: v1, peers: []
@@ -280,8 +281,9 @@ test("three independent Relay processes replicate signed full history and recove
     // Kill one actual Relay process, not an in-memory Registry, then recover its
     // encrypted history from that Relay's own persistent directory.
     const killed = children[2];
+    const exitPromise = once(killed, "exit");
     killed.kill("SIGKILL");
-    const [, signal] = await once(killed, "exit");
+    const [, signal] = await exitPromise;
     assert.equal(signal, "SIGKILL");
     const historyPath = path.join(killed.directory, "mailbox.json.device-manifests");
     assert.equal(fs.existsSync(historyPath), true, "Relay C must have its own durable manifest history");
@@ -416,8 +418,9 @@ test("three independent Relay processes durably exchange signed conflict evidenc
       assert.equal(blocked.status, 403, child.relayId + " must fail closed on unresolved conflict");
     }
     const killed = children[2];
+    const exitPromise = once(killed, "exit");
     killed.kill("SIGKILL");
-    const [, signal] = await once(killed, "exit");
+    const [, signal] = await exitPromise;
     assert.equal(signal, "SIGKILL");
     const durablePath = path.join(killed.directory, "mailbox.json.device-manifests");
     assert.equal(fs.existsSync(durablePath), true);
