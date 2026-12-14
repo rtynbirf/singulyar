@@ -228,7 +228,8 @@ function updateMsgChannelEvidence(evidence) {
   const labels = {
     PROVIDER_ACCEPTED: "SMS · провайдер принял запрос (доставка телефону не подтверждена)",
     PROVIDER_REJECTED: "SMS · провайдер отклонил запрос",
-    PROVIDER_DELIVERED: "SMS · оператор подтвердил доставку на телефон"
+    PROVIDER_DELIVERED: "SMS · оператор подтвердил доставку на телефон",
+    PROVIDER_UNDELIVERED: "SMS · оператор сообщил, что доставка не состоялась"
   };
   row.textContent = labels[evidence.status] || (evidence.channel.toUpperCase() + " · " + String(evidence.status || "UNKNOWN"));
 }
