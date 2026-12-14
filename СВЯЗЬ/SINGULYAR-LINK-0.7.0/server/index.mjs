@@ -145,6 +145,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   let bridges = [];
   const hub = {
     members: roomId => [...(rooms.get(roomId)?.members.keys() || [])],
+    evidence: roomId => getRoom(roomId).evidence.map(item => ({ ...item })),
     sendTo(roomId, memberId, v) { const ws = rooms.get(roomId)?.members.get(memberId); if (ws) send(ws, v); },
     broadcast(roomId, v) {
       const r = getRoom(roomId);
@@ -163,6 +164,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       }
       const msg = { id: id || crypto.randomUUID(), from, name: clean(name, 48) || "Гость", text: clean(text, 2000), kind, via, externalId: externalId == null ? null : String(externalId), at: Date.now() };
       if (!msg.text) return null;
+      evidenceLedger.append(roomId, "chat", msg);
       room.history.push(msg);
       if (room.history.length > HISTORY) room.history.shift();
       broadcast(room, { type: "chat", msg });
