@@ -268,3 +268,32 @@ test("automatic manifest reconciliation pulls missing history and stops on a for
   const bad = createDeviceManifestReplicator({ registry: divergent, peers: ["https://relay.example/internal/sucp/device-manifests"], token: "secret", fetchImpl: fakeFetch });
   await assert.rejects(() => bad.syncOnce(), /fork detected/);
 });
+
+test("network replicator pulls a peer's missing signed revocation over authenticated HTTP", async () => {
+  const root = pair(), device = pair(), v1 = first(root, device);
+  const v2 = next(root, v1, { devices: [{ ...v1.devices[0], revoked_at: 115 }] });
+  const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "sucp-manifest-sync-peer-"));
+  const peer = createApp({ bridgesConfig: [], env: {
+    NODE_ENV: "production",
+    SUCP_STORE_PATH: nodePath.join(dir, "peer-mailbox.json"),
+    SUCP_STORE_KEY: Buffer.alloc(32, 3).toString("base64"),
+    SUCP_MANIFEST_REPLICATION_TOKEN: "sync-secret",
+    SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [v1.account_id]: jwk(root.publicKey) }),
+    SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([v1, v2])
+  }});
+  try {
+    const port = await peer.listen(0, "127.0.0.1");
+    const local = createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1] });
+    const replicator = createDeviceManifestReplicator({
+      registry: local, peers: ["http://127.0.0.1:" + port + "/internal/sucp/device-manifests"],
+      token: "sync-secret"
+    });
+    const synced = await replicator.syncOnce();
+    assert.equal(synced.ok, true);
+    assert.deepEqual(local.getHistory(v1.account_id), [v1, v2]);
+    assert.equal(local.resolveTrustedDevice(v1.account_id, "device_00000001").status, "revoked");
+  } finally {
+    await peer.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

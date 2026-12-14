@@ -164,7 +164,7 @@ export function createDeviceManifestRegistry({
       return { status: "active", signingPublicKey: entry.signing_public_key, manifestVersion: manifest.manifest_version, accountId: account, deviceId: device };
     },
     getHistory(account) { return (histories.get(account) || []).map(x => structuredClone(x)); },
-    getAccountIds() { return [...histories.keys()].sort(); }
+    getAccountIds() { return [...new Set([...Object.keys(trustedAccountRootKeys), ...histories.keys()])].sort(); }
   });
 }
 
