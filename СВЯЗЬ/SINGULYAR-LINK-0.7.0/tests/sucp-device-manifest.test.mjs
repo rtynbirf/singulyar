@@ -69,6 +69,7 @@ test("production Relay WebSocket rejects forged Manifest identity and accepts th
     NODE_ENV: "production",
     SUCP_STORE_PATH: nodePath.join(dir, "mailbox.json"),
     SUCP_STORE_KEY: Buffer.alloc(32, 7).toString("base64"),
+    SUCP_MANIFEST_REPLICATION_TOKEN: "test-relay-secret",
     SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [manifest.account_id]: jwk(root.publicKey) }),
     SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([manifest])
   }});
@@ -126,11 +127,11 @@ test("production Relay WebSocket rejects forged Manifest identity and accepts th
     const { signature: ignoredSignature, ...revocationPayload } = revoked;
     const forgedUpdate = signed(revocationPayload, attacker.privateKey);
     const forgedUpdateResponse = await fetch("http://127.0.0.1:" + port + "/internal/sucp/device-manifests", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(forgedUpdate)
+      method: "POST", headers: { "content-type": "application/json", "authorization": "Bearer test-relay-secret" }, body: JSON.stringify(forgedUpdate)
     });
     assert.equal(forgedUpdateResponse.status, 403);
     const updateResponse = await fetch("http://127.0.0.1:" + port + "/internal/sucp/device-manifests", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(revoked)
+      method: "POST", headers: { "content-type": "application/json", "authorization": "Bearer test-relay-secret" }, body: JSON.stringify(revoked)
     });
     assert.equal(updateResponse.status, 200);
     const payload2 = { ...payload, event_id: "event_manifest_test_000002", logical_message_id: "logical_manifest_0002" };
@@ -143,6 +144,7 @@ test("production Relay WebSocket rejects forged Manifest identity and accepts th
       NODE_ENV: "production",
       SUCP_STORE_PATH: nodePath.join(dir, "mailbox.json"),
       SUCP_STORE_KEY: Buffer.alloc(32, 7).toString("base64"),
+    SUCP_MANIFEST_REPLICATION_TOKEN: "test-relay-secret",
       SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [manifest.account_id]: jwk(root.publicKey) }),
       SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([manifest])
     }});
@@ -169,6 +171,7 @@ test("two independent Relays converge on the same signed manifest chain and reje
     NODE_ENV: "production",
     SUCP_STORE_PATH: nodePath.join(dir, "mailbox.json"),
     SUCP_STORE_KEY: Buffer.alloc(32, 9).toString("base64"),
+    SUCP_MANIFEST_REPLICATION_TOKEN: "test-relay-secret",
     SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [v1.account_id]: jwk(root.publicKey) }),
     SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([v1])
   }});
@@ -181,17 +184,17 @@ test("two independent Relays converge on the same signed manifest chain and reje
     const v2 = next(root, v1, { devices: [...v1.devices, {
       device_id: "device_00000002", signing_public_key: jwk(pair().publicKey), created_at: 110, revoked_at: null
     }] });
-    const firstApply = await fetch(urlA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(v2) });
+    const firstApply = await fetch(urlA, { method: "POST", headers: { "content-type": "application/json", "authorization": "Bearer test-relay-secret" }, body: JSON.stringify(v2) });
     assert.equal(firstApply.status, 200);
-    const duplicateApply = await fetch(urlA, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(v2) });
+    const duplicateApply = await fetch(urlA, { method: "POST", headers: { "content-type": "application/json", "authorization": "Bearer test-relay-secret" }, body: JSON.stringify(v2) });
     assert.equal(duplicateApply.status, 200);
     assert.equal((await duplicateApply.json()).duplicate, true);
-    const exported = await fetch(urlA + "?account_id=" + encodeURIComponent(v1.account_id));
+    const exported = await fetch(urlA + "?account_id=" + encodeURIComponent(v1.account_id), { headers: { authorization: "Bearer test-relay-secret" } });
     assert.equal(exported.status, 200);
     const chain = await exported.json();
     assert.equal(chain.latest_version, 2);
     const concurrentImports = await Promise.all(Array.from({ length: 8 }, () =>
-      fetch(urlB, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(chain.manifests[1]) })
+      fetch(urlB, { method: "POST", headers: { "content-type": "application/json", "authorization": "Bearer test-relay-secret" }, body: JSON.stringify(chain.manifests[1]) })
     ));
     const importResults = await Promise.all(concurrentImports.map(async response => {
       assert.equal(response.status, 200);
@@ -202,8 +205,8 @@ test("two independent Relays converge on the same signed manifest chain and reje
     assert.equal(importResults.filter(result => result.duplicate === true).length, 7,
       "all other concurrent updates must be idempotent duplicates");
     const [aHistory, bHistory] = await Promise.all([
-      (await fetch(urlA + "?account_id=" + encodeURIComponent(v1.account_id))).json(),
-      (await fetch(urlB + "?account_id=" + encodeURIComponent(v1.account_id))).json()
+      (await fetch(urlA + "?account_id=" + encodeURIComponent(v1.account_id), { headers: { authorization: "Bearer test-relay-secret" } })).json(),
+      (await fetch(urlB + "?account_id=" + encodeURIComponent(v1.account_id), { headers: { authorization: "Bearer test-relay-secret" } })).json()
     ]);
     assert.deepEqual(aHistory.manifests, bHistory.manifests);
     assert.equal(aHistory.latest_hash, bHistory.latest_hash);
@@ -211,9 +214,9 @@ test("two independent Relays converge on the same signed manifest chain and reje
     const fork = next(root, v1, { devices: [...v1.devices, {
       device_id: "device_00000003", signing_public_key: jwk(pair().publicKey), created_at: 110, revoked_at: null
     }] });
-    const conflict = await fetch(urlB, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fork) });
+    const conflict = await fetch(urlB, { method: "POST", headers: { "content-type": "application/json", "authorization": "Bearer test-relay-secret" }, body: JSON.stringify(fork) });
     assert.equal(conflict.status, 403, "a different signed child at the same version must fail closed");
-    const afterConflict = await (await fetch(urlB + "?account_id=" + encodeURIComponent(v1.account_id))).json();
+    const afterConflict = await (await fetch(urlB + "?account_id=" + encodeURIComponent(v1.account_id), { headers: { authorization: "Bearer test-relay-secret" } })).json();
     assert.deepEqual(afterConflict.manifests, aHistory.manifests);
 
     await Promise.all([relayA.close(), relayB.close()]);
@@ -222,8 +225,8 @@ test("two independent Relays converge on the same signed manifest chain and reje
     const restartedPortA = await relayA.listen(0, "127.0.0.1");
     const restartedPortB = await relayB.listen(0, "127.0.0.1");
     const [recoveredA, recoveredB] = await Promise.all([
-      (await fetch("http://127.0.0.1:" + restartedPortA + "/internal/sucp/device-manifests?account_id=" + encodeURIComponent(v1.account_id))).json(),
-      (await fetch("http://127.0.0.1:" + restartedPortB + "/internal/sucp/device-manifests?account_id=" + encodeURIComponent(v1.account_id))).json()
+      (await fetch("http://127.0.0.1:" + restartedPortA + "/internal/sucp/device-manifests?account_id=" + encodeURIComponent(v1.account_id), { headers: { authorization: "Bearer test-relay-secret" } })).json(),
+      (await fetch("http://127.0.0.1:" + restartedPortB + "/internal/sucp/device-manifests?account_id=" + encodeURIComponent(v1.account_id), { headers: { authorization: "Bearer test-relay-secret" } })).json()
     ]);
     assert.deepEqual(recoveredA.manifests, recoveredB.manifests);
     assert.equal(recoveredA.latest_hash, recoveredB.latest_hash);

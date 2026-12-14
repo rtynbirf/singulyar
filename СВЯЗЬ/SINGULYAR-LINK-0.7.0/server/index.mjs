@@ -154,6 +154,18 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       `default-src 'self'; script-src 'self' ${inlineScriptHashes.join(" ")}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src ${wsConnectSources}; frame-ancestors 'none'`);
     if (env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000");
 
+    if (url.pathname === "/internal/sucp/device-manifests" && (req.method === "GET" || req.method === "POST")) {
+      const expectedToken = env.SUCP_MANIFEST_REPLICATION_TOKEN || "";
+      const suppliedToken = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+      const expectedBytes = Buffer.from(expectedToken);
+      const suppliedBytes = Buffer.from(suppliedToken);
+      const authorized = expectedBytes.length > 0 && expectedBytes.length === suppliedBytes.length &&
+        crypto.timingSafeEqual(expectedBytes, suppliedBytes);
+      if (!authorized) {
+        res.writeHead(expectedToken ? 401 : 503, { "content-type": MIME[".json"], "cache-control": "no-store" });
+        return res.end(JSON.stringify({ error: expectedToken ? "relay replication authentication required" : "relay replication is not configured" }));
+      }
+    }
     if (url.pathname === "/internal/sucp/device-manifests" && req.method === "GET") {
       const accountId = url.searchParams.get("account_id") || "";
       if (!accountId || accountId.length > 128) {
