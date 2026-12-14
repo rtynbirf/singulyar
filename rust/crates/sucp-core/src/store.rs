@@ -1095,7 +1095,7 @@ mod tests {
                 .args(["--exact","store::tests::ack_recovery_process_worker","--nocapture"])
                 .env("SUCP_ACK_RECOVERY_ROLE",role)
                 .env("SUCP_ACK_RECOVERY_DB",db)
-                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit())
                 .spawn().unwrap()
         };
 
@@ -1104,7 +1104,10 @@ mod tests {
         let mut receiver_out=BufReader::new(receiver.stdout.take().unwrap());
         let mut line=String::new();
         receiver_out.read_line(&mut line).unwrap();
-        assert_eq!(line.trim(),"INBOX_COMMITTED");
+        if line.trim()!="INBOX_COMMITTED" {
+            let status=receiver.wait().unwrap();
+            panic!("receiver_commit worker exited before inbox commit marker: stdout={line:?}, status={status}");
+        }
         receiver.kill().unwrap(); // Child::kill is SIGKILL on Unix.
         let killed=receiver.wait().unwrap();
         assert!(!killed.success(),"receiver must be forcibly terminated after durable inbox commit");
