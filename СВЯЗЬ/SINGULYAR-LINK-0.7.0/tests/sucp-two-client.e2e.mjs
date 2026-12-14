@@ -91,35 +91,74 @@ try {
   }))));
   check(identities[0].device !== identities[1].device, "isolated clients have independent device identities");
 
-  // Simulate a lost first ACK-CONFIRM at the durable boundary: the sender
-  // retires the exact attempt, then a duplicate ACK must still be confirmable.
+  // Exercise the production DataChannel ACK handler. Drop the first
+  // ACK-CONFIRM at the wire boundary, then replay the same immutable ACK over
+  // a newly authenticated channel session.
   const ackRecovery = await alice.evaluate(async () => {
-    const vault=window.__singulyarSUCP.vault;
-    const eventId="evt_e2e_ack_recovery_0001";
-    const transportEventId="tx_e2e_ack_recovery_0001";
+    const client=window.__singulyarSUCP;
+    const vault=client.vault;
+    const peerDevice="peer_ack_recovery_e2e";
     const originalEnvelopeSessionId="session_e2e_original_envelope";
-    const firstAckChannelSessionId="session_e2e_ack_channel_1";
-    const reconnectedAckChannelSessionId="session_e2e_ack_channel_2";
-    const envelope={event_id:eventId,session_id:originalEnvelopeSessionId,epoch:0,direction:"a2b",sequence:7,ciphertext:"AA=="};
+    const firstChannelSessionId="session_e2e_ack_channel_1";
+    const reconnectedChannelSessionId="session_e2e_ack_channel_2";
+    const eventId="evt_e2e_ack_recovery_0001";
+    const envelope={
+      event_id:eventId,session_id:originalEnvelopeSessionId,epoch:0,
+      direction:"a2b",sequence:7,ciphertext:"AA=="
+    };
     await vault.put("outbox:"+eventId,{envelope});
-    const first=await vault.retireOutboxForTransportAck(
-      eventId,transportEventId,firstAckChannelSessionId,JSON.stringify(envelope)
-    );
-    // The first ACK-CONFIRM is intentionally not sent. The same durable ACK
-    // is replayed through a newly authenticated channel after reconnect.
-    const replay=await vault.retireOutboxForTransportAck(
-      eventId,transportEventId,reconnectedAckChannelSessionId,null
-    );
-    return {
-      first,replay,
+    const transportEventId=await client.transportEventId(envelope);
+    const confirmAttempts=[];
+    const delivered=[];
+    const fakeDc={
+      readyState:"open",
+      send(raw){
+        const packet=JSON.parse(raw);
+        if(packet.kind==="ack-confirm"){
+          confirmAttempts.push(packet);
+          if(confirmAttempts.length===1)return; // simulate a lost first confirm
+        }
+        delivered.push(packet);
+      }
+    };
+    const state={peer:{device:peerDevice},channel:null};
+    client.sessions.set(peerDevice,{sessionId:firstChannelSessionId});
+    client.attachDataChannel(state,fakeDc);
+    const firstAck={
+      kind:"ack",session_id:firstChannelSessionId,event_id:eventId,
+      transport_event_id:transportEventId
+    };
+    await fakeDc.onmessage({data:JSON.stringify(firstAck)});
+    const afterFirst={
       outbox:await vault.get("outbox:"+eventId),
-      tombstone:await vault.get("ack-confirmed:"+transportEventId)
+      tombstone:await vault.get("ack-confirmed:"+transportEventId),
+      attempts:confirmAttempts.length,
+      delivered:delivered.length
+    };
+    // A reconnect authenticates a new channel session. The ACK still identifies
+    // the old immutable envelope attempt and must recover from the tombstone.
+    client.sessions.set(peerDevice,{sessionId:reconnectedChannelSessionId});
+    const replayAck={...firstAck,session_id:reconnectedChannelSessionId};
+    await fakeDc.onmessage({data:JSON.stringify(replayAck)});
+    return {
+      afterFirst,
+      final:{
+        outbox:await vault.get("outbox:"+eventId),
+        tombstone:await vault.get("ack-confirmed:"+transportEventId),
+        confirmAttempts,
+        delivered
+      }
     };
   });
-  check(ackRecovery.first==="accepted", "first ACK atomically retires exact outbox attempt");
-  check(ackRecovery.replay==="duplicate", "duplicate ACK recovers after lost ACK-CONFIRM across a fresh authenticated channel session");
-  check(ackRecovery.outbox===null, "ACK recovery does not recreate retired outbox attempt");
-  check(ackRecovery.tombstone?.eventId==="evt_e2e_ack_recovery_0001", "ACK confirmation tombstone survives in IndexedDB");
+  check(ackRecovery.afterFirst.outbox===null, "production ACK handler atomically retires the exact outbox attempt");
+  check(ackRecovery.afterFirst.tombstone?.eventId==="evt_e2e_ack_recovery_0001",
+    "production ACK handler persists a durable confirmation tombstone");
+  check(ackRecovery.afterFirst.attempts===1&&ackRecovery.afterFirst.delivered===0,
+    "first ACK-CONFIRM is deliberately lost at the fake DataChannel boundary");
+  check(ackRecovery.final.confirmAttempts.length===2&&ackRecovery.final.delivered.length===1,
+    "replayed ACK causes a second ACK-CONFIRM after reconnect");
+  check(ackRecovery.final.delivered[0]?.session_id==="session_e2e_ack_channel_2",
+    "recovered ACK-CONFIRM is sent inside the newly authenticated channel session");
 
   await waitFor(alice, () => window.__singulyarSUCP.peers.size === 1, "Alice discovers Bob through LINK signaling/relay");
   await waitFor(bob, () => window.__singulyarSUCP.peers.size === 1, "Bob discovers Alice through LINK signaling/relay");
