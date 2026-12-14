@@ -164,7 +164,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
 
     if (url.pathname === "/internal/sucp/manifest-conflicts" && (req.method === "GET" || req.method === "POST")) {
       const expectedToken = env.SUCP_MANIFEST_REPLICATION_TOKEN || "";
-      const suppliedToken = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+      const suppliedToken = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
       const aa = Buffer.from(expectedToken), bb = Buffer.from(suppliedToken);
       if (!aa.length || aa.length !== bb.length || !crypto.timingSafeEqual(aa, bb)) { res.writeHead(expectedToken ? 401 : 503); return res.end(JSON.stringify({ error: "replication authentication required" })); }
     }
