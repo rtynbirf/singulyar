@@ -526,7 +526,10 @@ try {
     const transmitted=[];
     const originalTransmit=client.transmitEnvelope.bind(client);
     client.transmitEnvelope=async (envelope,target)=>{
-      if(envelope?.event_type==="receipt")transmitted.push(envelope.event_id);
+      if(envelope?.event_type==="receipt"){
+        transmitted.push(envelope.event_id);
+        window.__lastConcurrentReceiptEnvelope=structuredClone(envelope);
+      }
       return originalTransmit(envelope,target);
     };
     try {
@@ -550,10 +553,34 @@ try {
   await alice.waitForFunction(async before =>
     (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length === before + 1,
     receiptCountBefore, { timeout: 10000 });
+  const duplicateReceiptReplay = await alice.evaluate(async id => {
+    const client=window.__singulyarSUCP;
+    const envelope=window.__lastConcurrentReceiptEnvelope;
+    if(!envelope)throw new Error("captured signed receipt envelope is missing");
+    const witnessKey="sng-receipt-event:"+id+":RECEIVED";
+    const beforeWitness=await client.vault.get(witnessKey);
+    const beforeCount=(await client.vault.getAll("message:")).filter(m=>m.type==="receipt"&&m.state==="RECEIVED").length;
+    // Simulate a fresh process-local replay cache while retaining the durable IndexedDB inbox.
+    client.seenEvents.delete(envelope.event_id);
+    const first=await client.receive(envelope,0);
+    client.seenEvents.delete(envelope.event_id);
+    const second=await client.receive(envelope,0);
+    const afterWitness=await client.vault.get(witnessKey);
+    const afterCount=(await client.vault.getAll("message:")).filter(m=>m.type==="receipt"&&m.state==="RECEIVED").length;
+    return {eventId:envelope.event_id,first,second,beforeWitness,afterWitness,beforeCount,afterCount,
+      state:(await client.vault.get("message:"+id))?.state};
+  }, firstEventId);
+  check(duplicateReceiptReplay.first===true&&duplicateReceiptReplay.second===true,
+    "same signed RECEIVED envelope can be replayed through the durable inbox path");
+  check(duplicateReceiptReplay.beforeCount===duplicateReceiptReplay.afterCount&&
+    JSON.stringify(duplicateReceiptReplay.beforeWitness)===JSON.stringify(duplicateReceiptReplay.afterWitness),
+    "re-delivery of the same event_id does not create a second logical receipt or alter its witness");
+  check(duplicateReceiptReplay.state==="UNDERSTOOD",
+    "duplicate receipt replay preserves the monotonic UNDERSTOOD state");
   const afterStaleReceipt = await alice.evaluate(async id =>
     (await window.__singulyarSUCP.vault.get("message:"+id))?.state, firstEventId);
   check(afterStaleReceipt === "UNDERSTOOD",
-    "late duplicate RECEIVED cannot roll back the newer UNDERSTOOD state");
+    "late RECEIVED cannot roll back the newer UNDERSTOOD state");
   console.log("PASS: explicit recipient action produces a signed UNDERSTOOD receipt; SENT, RECEIVED and UNDERSTOOD remain separate");
 
   // Fault injection: close the real DataChannel, then send through the same production path.
