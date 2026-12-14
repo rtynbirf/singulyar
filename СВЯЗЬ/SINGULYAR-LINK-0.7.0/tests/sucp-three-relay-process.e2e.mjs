@@ -431,6 +431,15 @@ test("three independent Relay processes durably exchange signed conflict evidenc
     const recoveredLedgers = await waitForConflictEverywhere(conflictId);
     assert.equal(new Set(recoveredLedgers.map(items => canonicalJson(items))).size, 1,
       "all three durable conflict ledgers must be byte-equivalent after restart");
+    const recoveredHistories = await Promise.all(children.map(getHistory));
+    assert.deepEqual(recoveredHistories[0], branchA, "Relay A must retain its own complete signed branch");
+    assert.deepEqual(recoveredHistories[1], branchB, "Relay B must retain its own complete signed branch");
+    assert.deepEqual(recoveredHistories[2], [v1], "Relay C must not invent a winning branch");
+    const sharedEvidence = recoveredLedgers[0].find(item => item.id === conflictId);
+    assert.deepEqual(sharedEvidence.branches.map(branch => branch.manifests).sort((a, b) =>
+      manifestDigest(a.at(-1)).localeCompare(manifestDigest(b.at(-1)))),
+      [branchA, branchB].sort((a, b) => manifestDigest(a.at(-1)).localeCompare(manifestDigest(b.at(-1)))),
+      "every durable conflict ledger must retain both full signed histories, not only their head hashes");
   } finally {
     await Promise.all(children.map(child => stopRelay(child).catch(() => {})));
     await Promise.all(gates.flat().filter(Boolean).map(gate => gate.close().catch(() => {})));
