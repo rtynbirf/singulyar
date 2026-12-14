@@ -77,7 +77,23 @@ export function smsBridge(cfg, hub) {
   const clip = t => smsClip(t, maxChars);
   const nameOf = num => contacts[num] || num;                  // безликих номеров дом не рисует
   const inboundId = externalId => "sms-" + crypto.createHash("sha256").update(`${via}\\0${String(externalId)}`).digest("hex").slice(0, 32);
-  const admitted = num => !allow || allow.test(String(num || ""));
+  const admitted = num => { if (!allow) return true; allow.lastIndex = 0; return allow.test(String(num || "")); };
+  const handleHumanCommand = (from, body) => {
+    const match = /^\\s*(ACK|UNDERSTOOD)\\s+([A-Za-z0-9][A-Za-z0-9._:-]{0,127})\\s*$/i.exec(String(body || ""));
+    if (!match || !admitted(from)) return false;
+    const messageId = match[2];
+    const deliveredToSender = (hub.evidence?.(cfg.room) || []).some(e =>
+      e.channel === "sms" && e.messageId === messageId && e.recipientId === from &&
+      ["PROVIDER_ACCEPTED", "PROVIDER_DELIVERED"].includes(e.status)
+    );
+    if (!deliveredToSender) return false;
+    const status = match[1].toUpperCase() === "ACK" ? "HUMAN_ACKNOWLEDGED" : "HUMAN_UNDERSTOOD";
+    hub.broadcast?.(cfg.room, { type: "channel-evidence", evidence: {
+      messageId, channel: "sms", recipientId: from, status,
+      confirmation: "explicit-inbound-sms-command", observedAt: Date.now()
+    } });
+    return true;
+  };
 
   const sendSms = (to, body, context = {}) => {
     if (cfg.transport === "android") {
