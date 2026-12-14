@@ -144,6 +144,10 @@ export function sipPhoneBridge(cfg, hub) {
   // advances SUCP's human RECEIVED / ACKNOWLEDGED / UNDERSTOOD receipt states.
   const callLogicalId = id => "call-" + crypto.createHash("sha256").update(String(id)).digest("hex").slice(0, 32);
   function recordCall(call, status) {
+    // SIP retransmissions and the admit/ACK race must not append duplicate lifecycle evidence.
+    call.recordedStatuses ||= new Set();
+    if (call.recordedStatuses.has(status)) return;
+    call.recordedStatuses.add(status);
     if (!call.logicalMessageId) {
       call.logicalMessageId = callLogicalId(call.id);
       hub.post(room, {
