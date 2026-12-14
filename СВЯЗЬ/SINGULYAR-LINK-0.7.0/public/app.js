@@ -43,7 +43,7 @@ const humanSwitchboard = createHumanSwitchboard({
     channel: "room",
     send: async message => {
       if (S.ws?.readyState !== 1) return { status: "unavailable", reason: "Комнатное соединение не открыто" };
-      wsSend({ type: "chat", text: message.body });
+      wsSend({ type: "chat", text: message.body, logicalMessageId: message.id });
       return { status: "queued" };
     }
   }, {
