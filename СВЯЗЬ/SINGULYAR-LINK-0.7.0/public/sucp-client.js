@@ -9,6 +9,14 @@ const unb64 = s => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const randomId = (n=18) => b64(crypto.getRandomValues(new Uint8Array(n))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
 const wait = ms => new Promise(r=>setTimeout(r,ms));
 
+export async function deriveTransportEventId(envelope){
+  const material=["sucp-transport-v1",envelope.session_id,String(envelope.epoch),
+    envelope.direction,String(envelope.sequence),envelope.event_id].join("\\0");
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(material)));
+  const suffix=[...digest.slice(0,16)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+  return "tx_"+suffix;
+}
+
 class LocalVault {
   constructor(name) { this.name=name; this.db=null; }
   async open() {
@@ -948,11 +956,7 @@ class SUCPClient {
     },250);
   }
   async transportEventId(envelope){
-    const material=["sucp-transport-v1",envelope.session_id,String(envelope.epoch),
-      envelope.direction,String(envelope.sequence),envelope.event_id].join("\\0");
-    const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(material)));
-    const suffix=[...digest.slice(0,16)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
-    return "tx_"+suffix;
+    return deriveTransportEventId(envelope);
   }
   async sendP2PAck(dc,envelope,sessionId=envelope.session_id){
     const transportEventId=await this.transportEventId(envelope);
