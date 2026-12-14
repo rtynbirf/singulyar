@@ -306,9 +306,18 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
           let fork = -1;
           for (let n = 0; n < common; n++) if (manifestDigest(a.manifests[n]) !== manifestDigest(b.manifests[n])) { fork = n; break; }
           if (fork >= 0) {
-            const branches = [a, b].map(x => ({ source: x.source, manifests: x.manifests.map(m => structuredClone(m)),
-              historyHash: "sha256:" + createHash("sha256").update(canonicalJson(x.manifests)).digest("hex"),
-              headHash: x.manifests.length ? manifestDigest(x.manifests.at(-1)) : null }));
+            const branches = [a, b].map(x => {
+              const manifests = x.manifests.map(m => structuredClone(m));
+              const headHash = manifests.length ? manifestDigest(manifests.at(-1)) : null;
+              return {
+                // Stable branch identity is derived from signed history, never from
+                // the observer's local/peer role; every Relay must hash the same proof.
+                source: "signed-history:" + (headHash || "empty"),
+                manifests,
+                historyHash: "sha256:" + createHash("sha256").update(canonicalJson(manifests)).digest("hex"),
+                headHash
+              };
+            }).sort((left, right) => left.headHash.localeCompare(right.headHash));
             const saved = registry.recordConflict({ accountId: account, reason: "DIVERGENT_SIGNED_MANIFEST_HISTORY", commonPrefixLength: fork, branches });
             throw Error("manifest history fork detected for " + account + "; durable conflict " + saved.id);
           }
