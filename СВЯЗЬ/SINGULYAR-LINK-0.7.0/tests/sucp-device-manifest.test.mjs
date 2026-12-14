@@ -6,7 +6,7 @@ import os from "node:os";
 import nodePath from "node:path";
 import { WebSocket } from "ws";
 import { createApp } from "../server/index.mjs";
-import { createDeviceManifestRegistry, verifyAccountDeviceManifest, canonicalJson, manifestDigest } from "../server/sucp/device-manifest.mjs";
+import { createDeviceManifestRegistry, createDeviceManifestReplicator, verifyAccountDeviceManifest, canonicalJson, manifestDigest } from "../server/sucp/device-manifest.mjs";
 const pair = () => generateKeyPairSync("ed25519");
 const jwk = key => key.export({ format: "jwk" });
 const signed = (payload, key) => ({ ...payload, signature: sign(null, Buffer.from(canonicalJson(payload)), key).toString("base64") });
@@ -236,4 +236,35 @@ test("two independent Relays converge on the same signed manifest chain and reje
     fs.rmSync(dirA, { recursive: true, force: true });
     fs.rmSync(dirB, { recursive: true, force: true });
   }
+});
+
+test("automatic manifest reconciliation pulls missing history and stops on a fork", async () => {
+  const root = pair(), device = pair(), v1 = first(root, device);
+  const v2 = next(root, v1, { devices: [...v1.devices, {
+    device_id: "device_00000002", signing_public_key: jwk(pair().publicKey), created_at: 110, revoked_at: null
+  }] });
+  const local = createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1] });
+  const remote = createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, v2] });
+  const fakeFetch = async (url, options = {}) => {
+    const parsed = new URL(url);
+    const account = parsed.searchParams.get("account_id");
+    if (options.method === "POST") {
+      const result = remote.appendManifest(JSON.parse(options.body));
+      return new Response(JSON.stringify(result), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ account_id: account, manifests: remote.getHistory(account),
+      latest_version: remote.getHistory(account).at(-1)?.manifest_version ?? null,
+      latest_hash: remote.getHistory(account).length ? manifestDigest(remote.getHistory(account).at(-1)) : null }),
+      { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const replicator = createDeviceManifestReplicator({ registry: local, peers: ["https://relay.example/internal/sucp/device-manifests"], token: "secret", fetchImpl: fakeFetch });
+  const result = await replicator.syncOnce();
+  assert.equal(result.ok, true);
+  assert.deepEqual(local.getHistory(v1.account_id), remote.getHistory(v1.account_id));
+  const fork = next(root, v1, { devices: [...v1.devices, {
+    device_id: "device_00000003", signing_public_key: jwk(pair().publicKey), created_at: 110, revoked_at: null
+  }] });
+  const divergent = createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, fork] });
+  const bad = createDeviceManifestReplicator({ registry: divergent, peers: ["https://relay.example/internal/sucp/device-manifests"], token: "secret", fetchImpl: fakeFetch });
+  await assert.rejects(() => bad.syncOnce(), /fork detected/);
 });

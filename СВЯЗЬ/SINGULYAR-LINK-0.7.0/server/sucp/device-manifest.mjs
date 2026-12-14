@@ -163,6 +163,64 @@ export function createDeviceManifestRegistry({
       if (entry.revoked_at != null) return { status: "revoked", manifestVersion: manifest.manifest_version };
       return { status: "active", signingPublicKey: entry.signing_public_key, manifestVersion: manifest.manifest_version, accountId: account, deviceId: device };
     },
-    getHistory(account) { return (histories.get(account) || []).map(x => structuredClone(x)); }
+    getHistory(account) { return (histories.get(account) || []).map(x => structuredClone(x)); },
+    getAccountIds() { return [...histories.keys()].sort(); }
   });
+}
+
+
+// Reconcile signed manifest histories with configured peers. A peer may only
+// extend an identical local prefix; divergent histories fail closed.
+export function createDeviceManifestReplicator({ registry, peers = [], token, fetchImpl = fetch }) {
+  if (!registry || !Array.isArray(peers) || typeof token !== "string" || !token) {
+    throw new TypeError("manifest replicator requires registry, peers and shared token");
+  }
+  let running = false;
+  async function syncOnce() {
+    if (running) return { skipped: true, reason: "sync already running" };
+    running = true;
+    const results = [];
+    try {
+      for (const peerValue of peers) {
+        const peer = new URL(peerValue);
+        if (peer.protocol !== "https:" && peer.hostname !== "127.0.0.1" && peer.hostname !== "localhost" && peer.hostname !== "::1") {
+          throw new Error("manifest replication peers must use HTTPS");
+        }
+        const headers = { authorization: "Bearer " + token };
+        for (const accountId of registry.getAccountIds()) {
+          const local = registry.getHistory(accountId);
+          const response = await fetchImpl(peer.href.replace(/\/$/, "") + "?account_id=" + encodeURIComponent(accountId), { headers });
+          if (!response.ok) throw new Error("manifest peer export failed: HTTP " + response.status);
+          const remote = await response.json();
+          if (remote.account_id !== accountId || !Array.isArray(remote.manifests) ||
+              remote.latest_version !== (remote.manifests.length ? remote.manifests.at(-1).manifest_version : null) ||
+              remote.latest_hash !== (remote.manifests.length ? manifestDigest(remote.manifests.at(-1)) : null)) {
+            throw new Error("manifest peer returned inconsistent history metadata");
+          }
+          const common = Math.min(local.length, remote.manifests.length);
+          for (let n = 0; n < common; n++) {
+            if (manifestDigest(local[n]) !== manifestDigest(remote.manifests[n])) {
+              throw new Error("manifest history fork detected for " + accountId + " at version " + (n + 1));
+            }
+          }
+          if (remote.manifests.length > local.length) {
+            for (const manifest of remote.manifests.slice(local.length)) {
+              registry.appendManifest(manifest);
+              results.push({ peer: peer.origin, accountId, direction: "pulled", version: manifest.manifest_version });
+            }
+          } else if (local.length > remote.manifests.length) {
+            for (const manifest of local.slice(remote.manifests.length)) {
+              const pushed = await fetchImpl(peer.href.replace(/\/$/, ""), {
+                method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(manifest)
+              });
+              if (!pushed.ok) throw new Error("manifest peer import failed: HTTP " + pushed.status);
+              results.push({ peer: peer.origin, accountId, direction: "pushed", version: manifest.manifest_version });
+            }
+          }
+        }
+      }
+      return { ok: true, results };
+    } finally { running = false; }
+  }
+  return Object.freeze({ syncOnce });
 }

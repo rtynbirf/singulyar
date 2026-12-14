@@ -7,7 +7,7 @@ import { WebSocketServer } from "ws";
 import { loadBridges } from "./bridges/index.mjs";
 import { listPlatforms, buildInvitesFromCatalog, catalogMeta } from "./catalog/index.mjs";
 import { createSUCPStore } from "./sucp/store.mjs";
-import { createDeviceManifestRegistry, manifestDigest } from "./sucp/device-manifest.mjs";
+import { createDeviceManifestRegistry, createDeviceManifestReplicator, manifestDigest } from "./sucp/device-manifest.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOM_RE = /^[A-Z0-9_-]{6,32}$/;
@@ -91,6 +91,13 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     const trustedAccountRootKeys = env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS ? JSON.parse(env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS) : {};
     const deviceManifests = env.SUCP_ACCOUNT_DEVICE_MANIFESTS ? JSON.parse(env.SUCP_ACCOUNT_DEVICE_MANIFESTS) : [];
     const deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests, historyFilePath: env.SUCP_DEVICE_MANIFEST_HISTORY_PATH || (env.NODE_ENV === "production" && sucpStorePath ? `${sucpStorePath}.device-manifests` : null), encryptionKey: env.SUCP_STORE_KEY || null });
+    const replicationPeers = env.SUCP_MANIFEST_REPLICATION_PEERS ? JSON.parse(env.SUCP_MANIFEST_REPLICATION_PEERS) : [];
+    if (!Array.isArray(replicationPeers) || replicationPeers.some(peer => typeof peer !== "string")) {
+      throw new Error("SUCP_MANIFEST_REPLICATION_PEERS must be a JSON array of URLs");
+    }
+    const manifestReplicator = replicationPeers.length
+      ? createDeviceManifestReplicator({ registry: deviceRegistry, peers: replicationPeers, token: env.SUCP_MANIFEST_REPLICATION_TOKEN || "" })
+      : null;
     sucp = createSUCPStore({
       maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500),
       maxConversations: Number(env.SUCP_MAX_CONVERSATIONS || 10_000),
@@ -370,6 +377,9 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   });
 
   const timers = [
+    ...(manifestReplicator ? [setInterval(() => {
+      manifestReplicator.syncOnce().catch(error => console.error("SUCP manifest replication stopped safely:", error.message));
+    }, Number(env.SUCP_MANIFEST_REPLICATION_INTERVAL_MS || 5000))] : []),
     setInterval(() => {
       for (const ws of wss.clients) {
         const c = clients.get(ws);
