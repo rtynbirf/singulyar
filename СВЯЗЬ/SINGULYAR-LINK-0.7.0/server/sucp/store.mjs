@@ -108,6 +108,15 @@ export function createSUCPStore({
       attempts.set(attempt.key, attempt);
     }
     item.attempts = [...attempts.values()];
+    const previousEvent = ids.get(envelope.event_id);
+    if (previousEvent && (
+      previousEvent.logical_message_id !== logicalMessageId ||
+      previousEvent.ciphertext !== envelope.ciphertext ||
+      previousEvent.session_id !== (envelope.session_id ?? null) ||
+      previousEvent.epoch !== (envelope.epoch ?? null) ||
+      previousEvent.direction !== (envelope.direction ?? null) ||
+      previousEvent.sequence !== (envelope.sequence ?? null)
+    )) throw new Error("SUCP mailbox snapshot reuses an event_id for a different envelope attempt");
     const indexed = {
       event_id: envelope.event_id,
       conversation_id: envelope.conversation_id,
@@ -174,7 +183,9 @@ export function createSUCPStore({
       && prior.event_type === envelope.event_type
       && prior.content_type === envelope.content_type
       && prior.created_at === (envelope.created_at ?? null);
-  }  function persist() {
+  }
+
+  function persist() {
     if (!filePath) return;
     const dir = path.dirname(filePath);
     fs.mkdirSync(dir, { recursive: true });
