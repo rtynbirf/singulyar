@@ -80,7 +80,7 @@ test("UNDERSTOOD is an explicit recipient assertion, not inferred from RECEIVED"
     localDevice: "device_sender", conversationId: "conv_test_02",
     messageId: "evt_message_02", expectedState: "UNDERSTOOD"
   }), true);
-  assert.throws(() => toSngCommReceiptEvent(signed), /separate explicit perceived event/);
+  assert.throws(() => toSngCommReceiptEvent(signed), /state-specific human acknowledgement\/perceived event/);
 });
 
 test("ACKNOWLEDGED is a separate signed human action between device receipt and understanding", async () => {
