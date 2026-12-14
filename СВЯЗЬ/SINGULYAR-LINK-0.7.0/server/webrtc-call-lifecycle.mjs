@@ -9,6 +9,27 @@ export function createWebRTCCallLifecycle({ ledger, hub }) {
   if (!hub?.broadcast) throw new TypeError("room event broadcaster required");
   const calls = new Map();
 
+  // Rebuild non-terminal calls from the durable journal. A process restart
+  // must not erase the active logical call or allow a second CALL_STARTED.
+  for (const event of ledger.replay().filter(item => item.type === "call-evidence")) {
+    const evidence = event.payload;
+    if (!evidence?.logicalCallId || !evidence?.sessionId || !evidence?.participants) continue;
+    if (evidence.status === "CALL_ENDED" || evidence.status === "CALL_FAILED") {
+      calls.delete(evidence.logicalCallId);
+      continue;
+    }
+    const current = calls.get(evidence.logicalCallId) || {
+      roomId: event.roomId,
+      logicalCallId: evidence.logicalCallId,
+      sessionId: evidence.sessionId,
+      participants: [...evidence.participants],
+      state: "RINGING",
+      terminal: false
+    };
+    if (evidence.status === "MEDIA_CONNECTED") current.state = "CONNECTED";
+    calls.set(evidence.logicalCallId, current);
+  }
+
   function emit(call, status, detail = {}) {
     const payload = {
       messageId: call.logicalCallId,
