@@ -1028,12 +1028,14 @@ mod tests {
         let Ok(role)=std::env::var("SUCP_ACK_RECOVERY_ROLE") else { return; };
         let path=std::env::var("SUCP_ACK_RECOVERY_DB").unwrap();
         let event_id="evt_two_process_recovery";
-        let transport_id="tx_two_process_recovery";
-        let payload=r#"{"event_id":"evt_two_process_recovery","ciphertext":"AA=="}"#;
+        let payload=r#"{"event_id":"evt_two_process_recovery","session_id":"session_restart_test","epoch":0,"direction":"a2b","sequence":0,"ciphertext":"AA=="}"#;
+        let transport_id=crate::durable::DurableLinkSession::transport_event_id(
+            &serde_json::from_str(payload).unwrap()
+        ).unwrap();
         if role=="receiver_commit" {
             let mut receiver=setup(Path::new(&path));
             assert!(receiver.accept_inbox_with_transport_event(
-                transport_id,event_id,"session_restart_test",0,Direction::AToB,0,payload,
+                &transport_id,event_id,"session_restart_test",0,Direction::AToB,0,payload,
             ).unwrap());
             println!("INBOX_COMMITTED");
             let _=std::io::stdout().flush();
@@ -1042,13 +1044,13 @@ mod tests {
             let mut receiver=DeliveryStore::open(&path).unwrap();
             let pending=receiver.pending_transport_acks().unwrap();
             assert_eq!(pending,vec![(transport_id.to_owned(),event_id.to_owned())]);
-            assert!(receiver.mark_transport_ack_sent(transport_id).unwrap());
+            assert!(receiver.mark_transport_ack_sent(&transport_id).unwrap());
             println!("ACK:{transport_id}:{event_id}");
             let _=std::io::stdout().flush();
             let mut line=String::new();
             BufReader::new(std::io::stdin()).read_line(&mut line).unwrap();
             assert_eq!(line.trim(),format!("ACK-CONFIRM:{transport_id}:{event_id}"));
-            assert!(receiver.confirm_transport_ack(transport_id,event_id).unwrap());
+            assert!(receiver.confirm_transport_ack(&transport_id,event_id).unwrap());
             println!("ACK_CONFIRMED");
             let _=std::io::stdout().flush();
         } else if role=="sender" {
@@ -1056,7 +1058,7 @@ mod tests {
             let mut line=String::new();
             BufReader::new(std::io::stdin()).read_line(&mut line).unwrap();
             assert_eq!(line.trim(),format!("ACK:{transport_id}:{event_id}"));
-            let attempt=sender.acknowledge_outbox_transport(event_id,transport_id).unwrap();
+            let attempt=sender.acknowledge_outbox_transport(event_id,&transport_id).unwrap();
             assert_eq!(attempt.as_deref(),Some("attempt_two_process_recovery"));
             println!("ACK-CONFIRM:{transport_id}:{event_id}");
             let _=std::io::stdout().flush();
@@ -1078,6 +1080,9 @@ mod tests {
         ).unwrap());
         assert_eq!(sender.reserve_sequence("session_restart_test",0,Direction::AToB).unwrap(),0);
         let attempt_payload=r#"{"event_id":"evt_two_process_recovery","session_id":"session_restart_test","epoch":0,"direction":"a2b","sequence":0,"ciphertext":"AA=="}"#;
+        let transport_id=crate::durable::DurableLinkSession::transport_event_id(
+            &serde_json::from_str(attempt_payload).unwrap()
+        ).unwrap();
         assert!(sender.enqueue_outbox_attempt(
             "evt_two_process_recovery","attempt_two_process_recovery",
             "session_restart_test",0,Direction::AToB,0,attempt_payload,
@@ -1109,7 +1114,7 @@ mod tests {
         let mut receiver_out=BufReader::new(receiver.stdout.take().unwrap());
         line.clear();
         receiver_out.read_line(&mut line).unwrap();
-        assert_eq!(line.trim(),"ACK:tx_two_process_recovery:evt_two_process_recovery");
+        assert_eq!(line.trim(),format!("ACK:{transport_id}:evt_two_process_recovery"));
 
         // Independent sender process opens a different SQLite DB and commits
         // retirement only when the ACK resolves to its exact attempt.
@@ -1119,7 +1124,7 @@ mod tests {
         let mut sender_out=BufReader::new(sender.stdout.take().unwrap());
         let mut confirm=String::new();
         sender_out.read_line(&mut confirm).unwrap();
-        assert_eq!(confirm.trim(),"ACK-CONFIRM:tx_two_process_recovery:evt_two_process_recovery");
+        assert_eq!(confirm.trim(),format!("ACK-CONFIRM:{transport_id}:evt_two_process_recovery"));
         assert!(sender.wait().unwrap().success());
 
         // The receiver durably records ACK-CONFIRM and stops replaying.
