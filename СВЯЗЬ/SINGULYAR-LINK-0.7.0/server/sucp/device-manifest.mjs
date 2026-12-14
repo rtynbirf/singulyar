@@ -172,6 +172,23 @@ export function createDeviceManifestRegistry({
   return Object.freeze({
     validateHistory(account, manifests) { return validateHistory(account, manifests); },
     recordConflict(record) { return recordConflict(record); },
+    importConflict(record) {
+      if (!record || typeof record.accountId !== "string" || !Array.isArray(record.branches) || record.branches.length < 2) throw Error("invalid conflict evidence");
+      const branches = record.branches.map(branch => {
+        if (!branch || typeof branch.source !== "string" || !Array.isArray(branch.manifests)) throw Error("invalid conflict branch");
+        const checked = validateHistory(record.accountId, branch.manifests);
+        const historyHash = "sha256:" + createHash("sha256").update(canonicalJson(checked)).digest("hex");
+        const headHash = checked.length ? manifestDigest(checked.at(-1)) : null;
+        if (branch.historyHash !== historyHash || branch.headHash !== headHash) throw Error("conflict branch digest mismatch");
+        return { source: branch.source, manifests: checked, historyHash, headHash };
+      });
+      if (new Set(branches.map(x => x.headHash)).size < 2) throw Error("conflict evidence must contain distinct signed histories");
+      const common = Math.min(...branches.map(x => x.manifests.length));
+      let prefix = 0;
+      while (prefix < common && branches.every(x => manifestDigest(x.manifests[prefix]) === manifestDigest(branches[0].manifests[prefix]))) prefix++;
+      if (prefix !== record.commonPrefixLength) throw Error("conflict common-prefix proof mismatch");
+      return recordConflict({ accountId: record.accountId, reason: record.reason, commonPrefixLength: prefix, branches });
+    },
     getConflicts(account) { return [...conflicts.entries()].filter(([, value]) => !account || value.accountId === account).map(([id, value]) => ({ id, ...structuredClone(value) })); },
     appendManifestBatch(account, manifests) {
       assertNoUnresolvedConflict(account);
@@ -245,9 +262,27 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
     const results = [];
     try {
       const accountIds = registry.getAccountIds();
+      // Exchange durable conflict evidence before enforcing the local freeze.
+      for (const peerValue of peers) {
+        const peer = new URL(peerValue), conflictUrl = peer.href.replace(/\\/device-manifests\\/?$/, "/manifest-conflicts");
+        const headers = { authorization: "Bearer " + token };
+        for (const account of accountIds) {
+          const response = await fetchImpl(conflictUrl + "?account_id=" + encodeURIComponent(account), { headers });
+          if (!response.ok) throw new Error("peer conflict export failed: HTTP " + response.status);
+          const remote = await response.json();
+          if (remote.account_id !== account || !Array.isArray(remote.conflicts)) throw new Error("peer returned invalid conflict ledger");
+          for (const conflict of remote.conflicts) registry.importConflict(conflict);
+          for (const conflict of registry.getConflicts(account)) {
+            const posted = await fetchImpl(conflictUrl, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(conflict) });
+            if (!posted.ok) throw new Error("peer conflict import failed: HTTP " + posted.status);
+            const ack = await posted.json();
+            if (ack.ok !== true || ack.id !== conflict.id) throw new Error("peer acknowledged different conflict evidence");
+          }
+        }
+      }
       for (const account of accountIds) {
         if (registry.getConflicts(account).some(conflict => conflict.status === "UNRESOLVED")) {
-          throw Error("manifest synchronization blocked by unresolved durable conflict for " + account);
+          return { ok: false, blocked: true, reason: "unresolved durable conflict", accountId: account };
         }
       }
       const snapshots = [];

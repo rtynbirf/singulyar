@@ -162,6 +162,28 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       `default-src 'self'; script-src 'self' ${inlineScriptHashes.join(" ")}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src ${wsConnectSources}; frame-ancestors 'none'`);
     if (env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000");
 
+    if (url.pathname === "/internal/sucp/manifest-conflicts" && (req.method === "GET" || req.method === "POST")) {
+      const expectedToken = env.SUCP_MANIFEST_REPLICATION_TOKEN || "";
+      const suppliedToken = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+      const aa = Buffer.from(expectedToken), bb = Buffer.from(suppliedToken);
+      if (!aa.length || aa.length !== bb.length || !crypto.timingSafeEqual(aa, bb)) { res.writeHead(expectedToken ? 401 : 503); return res.end(JSON.stringify({ error: "replication authentication required" })); }
+    }
+    if (url.pathname === "/internal/sucp/manifest-conflicts" && req.method === "GET") {
+      const accountId = url.searchParams.get("account_id") || "";
+      if (!accountId || accountId.length > 128) { res.writeHead(400); return res.end(JSON.stringify({ error: "account_id is required" })); }
+      res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
+      return res.end(JSON.stringify({ account_id: accountId, conflicts: deviceRegistry.getConflicts(accountId) }));
+    }
+    if (url.pathname === "/internal/sucp/manifest-conflicts" && req.method === "POST") {
+      let body = "";
+      req.on("data", chunk => { body += chunk.toString("utf8"); if (Buffer.byteLength(body, "utf8") > 1_000_000) { res.writeHead(413); res.end(); req.destroy(); } });
+      req.on("end", () => {
+        if (res.writableEnded) return;
+        try { const result = deviceRegistry.importConflict(JSON.parse(body)); res.writeHead(200, { "content-type": MIME[".json"] }); res.end(JSON.stringify({ ok: true, id: result.id, duplicate: result.duplicate })); }
+        catch (error) { res.writeHead(403, { "content-type": MIME[".json"] }); res.end(JSON.stringify({ error: error.message })); }
+      });
+      return;
+    }
     if (url.pathname === "/internal/sucp/device-manifests" && (req.method === "GET" || req.method === "POST")) {
       const expectedToken = env.SUCP_MANIFEST_REPLICATION_TOKEN || "";
       const suppliedToken = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
