@@ -155,6 +155,14 @@ export function createSUCPStore({
       }
     }
   }
+  function rebuildIndexes() {
+    ids.clear();
+    logicalIds.clear();
+    transportCoordinates.clear();
+    for (const list of conversations.values()) {
+      for (const item of list) indexItem(item);
+    }
+  }
   function sameLogicalIdentity(prior, envelope) {
     return prior.logical_message_id === logicalIdOf(envelope)
       && prior.conversation_id === envelope.conversation_id
@@ -294,6 +302,9 @@ export function createSUCPStore({
         knownConversations.delete(conversationId);
       }
     }
+    // Rebuild after retention because an older duplicate logical row may
+    // outlive the latest row. The surviving cursor becomes the logical index.
+    rebuildIndexes();
     try {
       persist();
       return true;
