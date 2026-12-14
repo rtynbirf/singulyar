@@ -323,9 +323,17 @@ test("three independent Relay processes durably exchange signed conflict evidenc
       children[index] = child;
       await waitForHealth(child);
     }
-    const ledgers = await waitForConflictEverywhere;
-    const allLedgers = await waitForConflictEverywhere
-    const conflictId = ledgers[0].find(item => item.status === "UNRESOLVED")?.id;
+    let ledgers = [];
+    const conflictDeadline = Date.now() + 15000;
+    while (Date.now() < conflictDeadline) {
+      ledgers = await Promise.all(children.map(async child => {
+        try { return await getConflicts(child); } catch { return null; }
+      }));
+      const firstId = ledgers[0]?.find(item => item.status === "UNRESOLVED")?.id;
+      if (firstId && ledgers.every(items => items?.some(item => item.id === firstId))) break;
+      await new Promise(resolve => setTimeout(resolve, 75));
+    }
+    const conflictId = ledgers[0]?.find(item => item.status === "UNRESOLVED")?.id;
     assert.ok(conflictId, "replication must create a durable conflict from divergent signed histories");
     for (const ledger of ledgers) {
       const record = ledger.find(item => item.id === conflictId);
