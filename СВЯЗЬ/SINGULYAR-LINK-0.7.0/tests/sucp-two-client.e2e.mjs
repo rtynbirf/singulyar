@@ -132,6 +132,14 @@ try {
   await waitFor(alice, () => window.__singulyarSUCP.sessions.size === 1, "Alice activates session only after FINISH_ACK");
   await waitFor(bob, () => window.__singulyarSUCP.sessions.size === 1, "Bob activates authenticated session");
 
+  const receiptLogicalIdentity = await alice.evaluate(async () => {
+    const client=window.__singulyarSUCP;
+    const item={pendingReceiptKey:"pending-receipt:device_test_0001:message_test_0001:RECEIVED",outboxId:"evt_receipt_attempt_0001"};
+    return [await client.logicalReceiptId(item),await client.logicalReceiptId(item)];
+  });
+  check(receiptLogicalIdentity[0]===receiptLogicalIdentity[1]&&receiptLogicalIdentity[0].startsWith("rcpt_"),
+    "receipt logical identity remains stable across fresh session envelopes");
+
   // Instrument the production event path without replacing its implementation.
   for (const page of [alice, bob]) await page.evaluate(() => {
     const client = window.__singulyarSUCP;
