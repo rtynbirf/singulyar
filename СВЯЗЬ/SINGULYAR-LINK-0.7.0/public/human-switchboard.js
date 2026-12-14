@@ -54,7 +54,7 @@ export function createHumanSwitchboard({ adapters = [], journal = async () => {}
       }
       const record = Object.freeze({
         messageId: message.id, recipientId: recipient.id, channel: route,
-        status, externalId: result.externalId ?? null,
+        status, reason: result.reason ?? null, externalId: result.externalId ?? null,
         acceptedAt: status === "accepted" || status === "queued" ? clock() : null
       });
       results.push(record);
