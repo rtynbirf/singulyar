@@ -578,7 +578,7 @@ class SUCPClient {
         // it must never leave the durable outbox empty.
         const projection=item.kind==="message"&&item.logical?.logicalId
           ? await this.vault.putOutboxUnlessAcknowledged("outbox:"+envelope.event_id,item,item.logical.logicalId)
-          : (await this.vault.put("outbox:"+envelope.event_id,item),"stored");
+          : (await this.vault.put(item.storageKey||("outbox:"+envelope.event_id),item),"stored");
         if(previousEventId&&previousEventId!==envelope.event_id)await this.vault.delete(item.storageKey||("outbox:"+previousEventId));
         if(projection==="already-acknowledged")continue;
       }
@@ -609,7 +609,7 @@ class SUCPClient {
         // has been durably recorded in this outbox item. A crash or lost ACK
         // leaves both records available for idempotent retry.
         if(item.pendingReceiptKey)await this.vault.delete(item.pendingReceiptKey);
-        await this.vault.delete("outbox:"+envelope.event_id);
+        await this.vault.delete(item.storageKey||("outbox:"+envelope.event_id));
       }
       sent++;
     }
