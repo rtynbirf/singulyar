@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import nodePath from "node:path";
+import { WebSocket } from "ws";
+import { createApp } from "../server/index.mjs";
 import { createDeviceManifestRegistry, verifyAccountDeviceManifest, canonicalJson, manifestDigest } from "../server/sucp/device-manifest.mjs";
 const pair = () => generateKeyPairSync("ed25519");
 const jwk = key => key.export({ format: "jwk" });
@@ -54,4 +59,63 @@ test("rejects missing pinned roots and unknown account/device", () => {
   const registry = createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1] });
   assert.equal(registry.resolveTrustedDevice("account_attacker_0001", "device_00000001"), null);
   assert.equal(registry.resolveTrustedDevice(v1.account_id, "device_unknown_01"), null);
+});
+
+test("production Relay WebSocket rejects forged Manifest identity and accepts the pinned device key", async () => {
+  const root = pair(), device = pair(), attacker = pair();
+  const manifest = first(root, device);
+  const dir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "sucp-manifest-relay-"));
+  const app = createApp({ bridgesConfig: [], env: {
+    NODE_ENV: "production",
+    SUCP_STORE_PATH: nodePath.join(dir, "mailbox.json"),
+    SUCP_STORE_KEY: Buffer.alloc(32, 7).toString("base64"),
+    SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [manifest.account_id]: jwk(root.publicKey) }),
+    SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([manifest])
+  }});
+  let ws;
+  try {
+    const port = await app.listen(0, "127.0.0.1");
+    ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    const inbox = [];
+    ws.on("message", data => inbox.push(JSON.parse(data.toString())));
+    await new Promise((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+    const waitFor = async predicate => {
+      const until = Date.now() + 2500;
+      while (Date.now() < until) {
+        const found = inbox.find(predicate);
+        if (found) return found;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error("Relay response timeout: " + JSON.stringify(inbox));
+    };
+    ws.send(JSON.stringify({ type: "join", room: "MANIFEST01", name: "device-test" }));
+    await waitFor(x => x.type === "joined");
+    const payload = {
+      protocol: "sucp", version: 1, conversation_id: "conversation_000001",
+      event_id: "event_manifest_test_000001", logical_message_id: "logical_manifest_0001",
+      sender_account: manifest.account_id, sender_device: "device_00000001",
+      event_type: "message", content_commitment: "sha256:" + "a".repeat(64),
+      scope: { kind: "account", recipient_account: "account_recipient_0001" },
+      content_type: "application/octet-stream", crypto: { suite: "test-aead-v1", nonce: "nonce-00000001" },
+      ciphertext: "opaque-ciphertext", created_at: 1
+    };
+    const identityPayload = {
+      protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: payload.logical_message_id,
+      conversation_id: payload.conversation_id, sender_account: payload.sender_account,
+      sender_device: payload.sender_device, event_type: payload.event_type,
+      content_commitment: payload.content_commitment
+    };
+    const proof = key => ({ algorithm: "Ed25519", publicKey: jwk(key.publicKey),
+      signature: sign(null, Buffer.from(canonicalJson(identityPayload)), key.privateKey).toString("base64") });
+    ws.send(JSON.stringify({ type: "sucp:publish", envelope: { ...payload, identity_proof: proof(attacker) } }));
+    const forged = await waitFor(x => x.type === "sucp:error" && x.event_id === payload.event_id);
+    assert.match(forged.error, /does not match trusted Device Manifest/);
+    ws.send(JSON.stringify({ type: "sucp:publish", envelope: { ...payload, identity_proof: proof(device) } }));
+    const accepted = await waitFor(x => x.type === "sucp:accepted" && x.event_id === payload.event_id);
+    assert.equal(accepted.duplicate, false);
+  } finally {
+    try { ws?.close(); } catch {}
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
