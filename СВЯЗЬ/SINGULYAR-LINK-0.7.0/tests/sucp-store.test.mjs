@@ -42,6 +42,65 @@ test("SUCP mailbox survives store restart and preserves opaque ciphertext/cursor
 
 
 
+test("SUCP mailbox replaces a logical message with a fresh session ciphertext attempt", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-attempt-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
+  const first = {
+    ...envelope,
+    protocol: "sucp-session",
+    session_id: "session_attempt_0001",
+    epoch: 0,
+    direction: "a2b",
+    sequence: 4,
+    nonce: "nonce-00000001",
+    logical_message_id: envelope.event_id,
+    ciphertext: "FIRST_SESSION_CIPHERTEXT"
+  };
+  const retry = {
+    ...first,
+    session_id: "session_attempt_0002",
+    sequence: 0,
+    nonce: "nonce-00000002",
+    ciphertext: "REENCRYPTED_SESSION_CIPHERTEXT"
+  };
+  const store = createSUCPStore({ filePath });
+  assert.equal(store.publish(first).cursor, 1);
+  const replaced = store.publish(retry);
+  assert.deepEqual(replaced, { ok: true, duplicate: false, replaced: true, cursor: 2 });
+  assert.equal(store.sync(envelope.conversation_id, 0, 100).length, 1);
+  assert.equal(store.sync(envelope.conversation_id, 0, 100)[0].envelope.ciphertext, retry.ciphertext);
+  assert.equal(store.publish(retry).duplicate, true);
+
+  const restarted = createSUCPStore({ filePath });
+  const recovered = restarted.sync(envelope.conversation_id, 1, 100);
+  assert.equal(recovered.length, 1);
+  assert.equal(recovered[0].cursor, 2);
+  assert.equal(recovered[0].envelope.session_id, "session_attempt_0002");
+  assert.equal(restarted.publish(retry).duplicate, true);
+});
+
+test("SUCP mailbox rejects ciphertext changes that reuse the same session coordinates", () => {
+  const store = createSUCPStore();
+  const first = {
+    ...envelope,
+    protocol: "sucp-session",
+    session_id: "session_attempt_0001",
+    epoch: 0,
+    direction: "a2b",
+    sequence: 4,
+    nonce: "nonce-00000001",
+    logical_message_id: envelope.event_id,
+    ciphertext: "FIRST_SESSION_CIPHERTEXT"
+  };
+  assert.equal(store.publish(first).ok, true);
+  const conflict = store.publish({ ...first, ciphertext: "ALTERED_WITHOUT_NEW_NONCE" });
+  assert.equal(conflict.ok, false);
+  assert.match(conflict.error, /event_id collision/);
+  assert.equal(store.sync(envelope.conversation_id, 0, 100).length, 1);
+  assert.equal(store.sync(envelope.conversation_id, 0, 100)[0].envelope.ciphertext, first.ciphertext);
+});
+
 test("SUCP mailbox enforces global conversation, event and ciphertext quotas", () => {
   const store = createSUCPStore({
     maxPerConversation: 5, maxConversations: 1, maxTotalEvents: 2, maxTotalCiphertextBytes: 10

@@ -71,11 +71,43 @@ export function createSUCPStore({
   const itemBytes = item => Buffer.byteLength(item.envelope.ciphertext, "utf8");
 
   function indexItem(item) {
-    ids.set(item.envelope.event_id, {
-      conversation_id: item.envelope.conversation_id,
-      ciphertext: item.envelope.ciphertext,
-      cursor: item.cursor
+    const envelope = item.envelope;
+    ids.set(envelope.event_id, {
+      conversation_id: envelope.conversation_id,
+      ciphertext: envelope.ciphertext,
+      cursor: item.cursor,
+      logical_message_id: envelope.logical_message_id || envelope.event_id,
+      protocol: envelope.protocol,
+      version: envelope.version,
+      sender_account: envelope.sender_account,
+      sender_device: envelope.sender_device,
+      scope: JSON.stringify(envelope.scope),
+      event_type: envelope.event_type,
+      content_type: envelope.content_type,
+      created_at: envelope.created_at ?? null,
+      session_id: envelope.session_id ?? null,
+      epoch: envelope.epoch ?? null,
+      direction: envelope.direction ?? null,
+      sequence: envelope.sequence ?? null
     });
+  }
+  function sameLogicalIdentity(prior, envelope) {
+    return prior.logical_message_id === (envelope.logical_message_id || envelope.event_id)
+      && prior.conversation_id === envelope.conversation_id
+      && prior.protocol === envelope.protocol
+      && prior.version === envelope.version
+      && prior.sender_account === envelope.sender_account
+      && prior.sender_device === envelope.sender_device
+      && prior.scope === JSON.stringify(envelope.scope)
+      && prior.event_type === envelope.event_type
+      && prior.content_type === envelope.content_type
+      && prior.created_at === (envelope.created_at ?? null);
+  }
+  function sameTransportAttempt(prior, envelope) {
+    return prior.session_id === (envelope.session_id ?? null)
+      && prior.epoch === (envelope.epoch ?? null)
+      && prior.direction === (envelope.direction ?? null)
+      && prior.sequence === (envelope.sequence ?? null);
   }
   function persist() {
     if (!filePath) return;
@@ -267,10 +299,45 @@ export function createSUCPStore({
     if (error) return { ok: false, error };
     const prior = ids.get(envelope.event_id);
     if (prior) {
-      if (prior.conversation_id !== envelope.conversation_id || prior.ciphertext !== envelope.ciphertext) {
+      const sameLogical = sameLogicalIdentity(prior, envelope);
+      const sameAttempt = sameTransportAttempt(prior, envelope);
+      if (prior.ciphertext === envelope.ciphertext) {
+        if (!sameLogical || !sameAttempt) return { ok: false, error: "event_id collision" };
+        return { ok: true, duplicate: true, cursor: prior.cursor };
+      }
+
+      // event_id/logical_message_id remains stable across session replacement.
+      // A fresh authenticated session produces a new nonce/ciphertext and new
+      // transport coordinates; replace the mailbox projection instead of
+      // treating that legitimate retry as an event-id collision.
+      if (!sameLogical || envelope.protocol !== "sucp-session" || sameAttempt) {
         return { ok: false, error: "event_id collision" };
       }
-      return { ok: true, duplicate: true, cursor: prior.cursor };
+      const conversationId = envelope.conversation_id;
+      const list = conversations.get(conversationId) || [];
+      const priorIndex = list.findIndex(item => item.envelope.event_id === envelope.event_id);
+      if (priorIndex < 0) return { ok: false, error: "mailbox identity index inconsistent" };
+      const previousItem = list[priorIndex];
+      const nextCiphertextBytes = totalCiphertextBytes - itemBytes(previousItem) + Buffer.byteLength(envelope.ciphertext, "utf8");
+      if (nextCiphertextBytes > maxTotalCiphertextBytes) return { ok: false, error: "mailbox ciphertext quota exceeded" };
+      const item = {
+        cursor: list.length ? list[list.length - 1].cursor + 1 : 1,
+        envelope: structuredClone(envelope),
+        accepted_at: Date.now()
+      };
+      list.splice(priorIndex, 1);
+      list.push(item);
+      indexItem(item);
+      try { persist(); }
+      catch (e) {
+        list.pop();
+        list.splice(priorIndex, 0, previousItem);
+        indexItem(previousItem);
+        persistError = e.message;
+        return { ok: false, error: "durable mailbox write failed" };
+      }
+      totalCiphertextBytes = nextCiphertextBytes;
+      return { ok: true, duplicate: false, replaced: true, cursor: item.cursor };
     }
     const conversationId = envelope.conversation_id;
     const isNewConversation = !knownConversations.has(conversationId);
