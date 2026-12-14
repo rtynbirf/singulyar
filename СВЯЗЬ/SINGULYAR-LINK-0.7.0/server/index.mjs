@@ -444,7 +444,6 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
 
   return {
     server, rooms, hub, sucp,
-    close() { evidenceLedger.close(); releaseSUCPMailboxLock(); },
     async listen(port = Number(env.PORT || 8787), host = env.HOST || "0.0.0.0") {
       try {
         bridges = await loadBridges({ env, hub, config: bridgesConfig });
@@ -460,6 +459,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
         for (const b of bridges) {
           try { b.stop?.(); } catch {}
         }
+        evidenceLedger.close();
         releaseSUCPMailboxLock();
         throw error;
       }
@@ -473,6 +473,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       try {
         if (server.listening) await new Promise(r => server.close(r));
       } finally {
+        evidenceLedger.close();
         releaseSUCPMailboxLock();
       }
     }
