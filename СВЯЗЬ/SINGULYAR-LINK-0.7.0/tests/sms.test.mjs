@@ -119,6 +119,13 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   assert.equal(smsEvidence.evidence.recipientId, "+79001234567");
   assert.equal(smsEvidence.evidence.externalId, "SMfake");
   assert.ok(sent.some(s => s.form.StatusCallback?.includes("/bridge/sms-status?")), "Twilio send must register its delivery callback");
+  const premature = new URLSearchParams({ From: "+79001234567", Body: "ACK msg-sms-outbound-01", MessageSid: "SM-premature" });
+  const prematureSig = twilioSignature("AUTHTOKEN", fullUrl, Object.fromEntries(premature));
+  const prematureAck = await post(port, url, { body: premature.toString(), headers: { "x-twilio-signature": prematureSig } });
+  assert.equal(prematureAck.status, 200);
+  await wait(100);
+  assert.equal(a.count(x => x.type === "channel-evidence" && x.evidence?.status === "HUMAN_ACKNOWLEDGED"), 0,
+    "provider acceptance alone must not authorize a human receipt");
   const statusUrl = new URL(sent.find(s => s.form.StatusCallback)?.form.StatusCallback);
   const statusParams = new URLSearchParams({ MessageSid: "SMfake", MessageStatus: "delivered", To: "+79001234567" });
   const statusSig = twilioSignature("AUTHTOKEN", statusUrl.toString(), Object.fromEntries(statusParams));
