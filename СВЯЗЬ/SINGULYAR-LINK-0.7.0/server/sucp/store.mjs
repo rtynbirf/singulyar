@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 const ID = /^[A-Za-z0-9_-]{16,128}$/;
 const EVENT_ID = /^[A-Za-z0-9_-]{22,128}$/; // 128+ бит по envelope.schema.json
@@ -14,6 +14,7 @@ export function validateEnvelope(e) {
   if (!isLegacyEnvelope && !isSessionEnvelope) return "unsupported protocol version";
   if (!ID.test(e.conversation_id || "")) return "invalid conversation_id";
   if (!EVENT_ID.test(e.event_id || "")) return "invalid event_id (must carry 128+ bits, length >= 22)";
+  if (e.logical_message_id !== undefined && !EVENT_ID.test(e.logical_message_id)) return "invalid logical_message_id";
   if (!ID.test(e.sender_account || "") || !DEVICE.test(e.sender_device || "")) return "invalid sender identity";
   if (!["device", "account", "group"].includes(e.scope?.kind)) return "invalid recipient scope";
   if (e.scope.kind === "device" && !DEVICE.test(e.scope.recipient_device || "")) return "invalid recipient device";
@@ -62,6 +63,8 @@ export function createSUCPStore({
 
   const conversations = new Map();
   const ids = new Map();
+  const logicalIds = new Map();
+  const transportCoordinates = new Map();
   const bindings = new Map();
   const knownConversations = new Set();
   let totalEvents = 0;
@@ -70,13 +73,47 @@ export function createSUCPStore({
 
   const itemBytes = item => Buffer.byteLength(item.envelope.ciphertext, "utf8");
 
+  const logicalIdOf = envelope => envelope.logical_message_id || envelope.event_id;
+  function attemptRecord(envelope) {
+    const logicalMessageId = logicalIdOf(envelope);
+    const fingerprint = createHash("sha256").update(envelope.ciphertext, "utf8").digest("hex");
+    const sessionAttempt = envelope.protocol === "sucp-session";
+    const key = sessionAttempt
+      ? ["session",envelope.session_id,envelope.epoch,envelope.direction,envelope.sequence].join(":")
+      : ["legacy",envelope.event_id].join(":");
+    return {
+      key,
+      logical_message_id: logicalMessageId,
+      event_id: envelope.event_id,
+      session_id: sessionAttempt ? envelope.session_id : null,
+      epoch: sessionAttempt ? envelope.epoch : null,
+      direction: sessionAttempt ? envelope.direction : null,
+      sequence: sessionAttempt ? envelope.sequence : null,
+      fingerprint
+    };
+  }
   function indexItem(item) {
     const envelope = item.envelope;
-    ids.set(envelope.event_id, {
+    const logicalMessageId = logicalIdOf(envelope);
+    const previousLogical = logicalIds.get(logicalMessageId);
+    const incomingAttempts = item.attempts || [attemptRecord(envelope)];
+    const attempts = new Map();
+    for (const attempt of [...(previousLogical?.attempts || []), ...incomingAttempts]) {
+      const priorAttempt = attempts.get(attempt.key);
+      if (priorAttempt && (
+        priorAttempt.event_id !== attempt.event_id ||
+        priorAttempt.logical_message_id !== attempt.logical_message_id ||
+        priorAttempt.fingerprint !== attempt.fingerprint
+      )) throw new Error("SUCP mailbox snapshot contains a transport-attempt identity conflict");
+      attempts.set(attempt.key, attempt);
+    }
+    item.attempts = [...attempts.values()];
+    const indexed = {
+      event_id: envelope.event_id,
       conversation_id: envelope.conversation_id,
       ciphertext: envelope.ciphertext,
       cursor: item.cursor,
-      logical_message_id: envelope.logical_message_id || envelope.event_id,
+      logical_message_id: logicalMessageId,
       protocol: envelope.protocol,
       version: envelope.version,
       sender_account: envelope.sender_account,
@@ -88,11 +125,38 @@ export function createSUCPStore({
       session_id: envelope.session_id ?? null,
       epoch: envelope.epoch ?? null,
       direction: envelope.direction ?? null,
-      sequence: envelope.sequence ?? null
-    });
+      sequence: envelope.sequence ?? null,
+      attempts: item.attempts
+    };
+    ids.set(envelope.event_id, indexed);
+    for (const attempt of item.attempts) {
+      if (!attempt.session_id) continue;
+      const owner = transportCoordinates.get(attempt.key);
+      if (owner && (
+        owner.logical_message_id !== attempt.logical_message_id ||
+        owner.event_id !== attempt.event_id ||
+        owner.fingerprint !== attempt.fingerprint
+      )) throw new Error("SUCP mailbox snapshot reuses transport coordinates");
+      transportCoordinates.set(attempt.key, attempt);
+    }
+    if (!previousLogical || item.cursor >= previousLogical.cursor) logicalIds.set(logicalMessageId, indexed);
+  }
+  function unindexItem(item) {
+    const envelope = item.envelope;
+    const logicalMessageId = logicalIdOf(envelope);
+    const indexed = ids.get(envelope.event_id);
+    if (indexed?.logical_message_id === logicalMessageId) ids.delete(envelope.event_id);
+    if (logicalIds.get(logicalMessageId)?.event_id === envelope.event_id) logicalIds.delete(logicalMessageId);
+    for (const attempt of item.attempts || [attemptRecord(envelope)]) {
+      if (!attempt.session_id) continue;
+      const owner = transportCoordinates.get(attempt.key);
+      if (owner?.event_id === attempt.event_id && owner?.logical_message_id === attempt.logical_message_id) {
+        transportCoordinates.delete(attempt.key);
+      }
+    }
   }
   function sameLogicalIdentity(prior, envelope) {
-    return prior.logical_message_id === (envelope.logical_message_id || envelope.event_id)
+    return prior.logical_message_id === logicalIdOf(envelope)
       && prior.conversation_id === envelope.conversation_id
       && prior.protocol === envelope.protocol
       && prior.version === envelope.version
@@ -102,14 +166,7 @@ export function createSUCPStore({
       && prior.event_type === envelope.event_type
       && prior.content_type === envelope.content_type
       && prior.created_at === (envelope.created_at ?? null);
-  }
-  function sameTransportAttempt(prior, envelope) {
-    return prior.session_id === (envelope.session_id ?? null)
-      && prior.epoch === (envelope.epoch ?? null)
-      && prior.direction === (envelope.direction ?? null)
-      && prior.sequence === (envelope.sequence ?? null);
-  }
-  function persist() {
+  }  function persist() {
     if (!filePath) return;
     const dir = path.dirname(filePath);
     fs.mkdirSync(dir, { recursive: true });
@@ -216,6 +273,8 @@ export function createSUCPStore({
     const previous = {
       conversations: new Map([...conversations].map(([id, list]) => [id, [...list]])),
       ids: new Map(ids),
+      logicalIds: new Map(logicalIds),
+      transportCoordinates: new Map(transportCoordinates),
       knownConversations: new Set(knownConversations),
       bindings: new Map(bindings),
       totalEvents,
@@ -226,7 +285,7 @@ export function createSUCPStore({
       const index = list.findIndex(x => x.envelope.event_id === item.envelope.event_id);
       if (index < 0) continue;
       list.splice(index, 1);
-      ids.delete(item.envelope.event_id);
+      unindexItem(item);
       totalEvents -= 1;
       totalCiphertextBytes -= itemBytes(item);
       if (!list.length) {
@@ -243,6 +302,10 @@ export function createSUCPStore({
       for (const [id, list] of previous.conversations) conversations.set(id, list);
       ids.clear();
       for (const [id, value] of previous.ids) ids.set(id, value);
+      logicalIds.clear();
+      for (const [id, value] of previous.logicalIds) logicalIds.set(id, value);
+      transportCoordinates.clear();
+      for (const [id, value] of previous.transportCoordinates) transportCoordinates.set(id, value);
       knownConversations.clear();
       for (const id of previous.knownConversations) knownConversations.add(id);
       bindings.clear();
@@ -297,48 +360,76 @@ export function createSUCPStore({
     if (!pruneExpired()) return { ok: false, error: "durable mailbox retention write failed" };
     const error = validateEnvelope(envelope);
     if (error) return { ok: false, error };
-    const prior = ids.get(envelope.event_id);
-    if (prior) {
-      const sameLogical = sameLogicalIdentity(prior, envelope);
-      const sameAttempt = sameTransportAttempt(prior, envelope);
-      if (prior.ciphertext === envelope.ciphertext) {
-        if (!sameLogical || !sameAttempt) return { ok: false, error: "event_id collision" };
-        return { ok: true, duplicate: true, cursor: prior.cursor };
-      }
+    const logicalMessageId = logicalIdOf(envelope);
+    const attempt = attemptRecord(envelope);
+    const priorByEvent = ids.get(envelope.event_id);
+    if (priorByEvent && priorByEvent.logical_message_id !== logicalMessageId) {
+      return { ok: false, error: "event_id collision" };
+    }
+    if (envelope.protocol === "sucp-session") {
+      const coordinateOwner = transportCoordinates.get(attempt.key);
+      if (coordinateOwner && (
+        coordinateOwner.logical_message_id !== logicalMessageId ||
+        coordinateOwner.event_id !== envelope.event_id ||
+        coordinateOwner.fingerprint !== attempt.fingerprint
+      )) return { ok: false, error: "transport coordinates collision" };
+    }
 
-      // event_id/logical_message_id remains stable across session replacement.
-      // A fresh authenticated session produces a new nonce/ciphertext and new
-      // transport coordinates; replace the mailbox projection instead of
-      // treating that legitimate retry as an event-id collision.
-      if (!sameLogical || envelope.protocol !== "sucp-session" || sameAttempt) {
+    const prior = logicalIds.get(logicalMessageId);
+    if (prior) {
+      if (!sameLogicalIdentity(prior, envelope)) {
+        return { ok: false, error: "logical_message_id collision" };
+      }
+      const knownAttempt = prior.attempts.find(item => item.key === attempt.key);
+      if (knownAttempt) {
+        if (knownAttempt.event_id === envelope.event_id && knownAttempt.fingerprint === attempt.fingerprint) {
+          return { ok: true, duplicate: true, cursor: prior.cursor };
+        }
+        return { ok: false, error: "transport attempt collision" };
+      }
+      if (prior.attempts.some(item => item.event_id === envelope.event_id) || priorByEvent) {
         return { ok: false, error: "event_id collision" };
       }
+      if (envelope.protocol !== "sucp-session") {
+        return { ok: false, error: "logical_message_id collision" };
+      }
+
       const conversationId = envelope.conversation_id;
       const list = conversations.get(conversationId) || [];
-      const priorIndex = list.findIndex(item => item.envelope.event_id === envelope.event_id);
-      if (priorIndex < 0) return { ok: false, error: "mailbox identity index inconsistent" };
-      const previousItem = list[priorIndex];
-      const nextCiphertextBytes = totalCiphertextBytes - itemBytes(previousItem) + Buffer.byteLength(envelope.ciphertext, "utf8");
+      const priorItems = list.filter(item => logicalIdOf(item.envelope) === logicalMessageId);
+      if (!priorItems.length) return { ok: false, error: "mailbox logical identity index inconsistent" };
+      const priorBytes = priorItems.reduce((sum, item) => sum + itemBytes(item), 0);
+      const nextTotalEvents = totalEvents - priorItems.length + 1;
+      const nextCiphertextBytes = totalCiphertextBytes - priorBytes + Buffer.byteLength(envelope.ciphertext, "utf8");
+      if (nextTotalEvents > maxTotalEvents) return { ok: false, error: "mailbox event quota exceeded" };
       if (nextCiphertextBytes > maxTotalCiphertextBytes) return { ok: false, error: "mailbox ciphertext quota exceeded" };
+
+      const maxCursor = list.reduce((max, item) => Math.max(max, item.cursor), 0);
       const item = {
-        cursor: list.length ? list[list.length - 1].cursor + 1 : 1,
+        cursor: maxCursor + 1,
         envelope: structuredClone(envelope),
-        accepted_at: Date.now()
+        accepted_at: Date.now(),
+        attempts: [...prior.attempts, attempt]
       };
-      list.splice(priorIndex, 1);
-      list.push(item);
+      const nextList = list.filter(existing => logicalIdOf(existing.envelope) !== logicalMessageId);
+      nextList.push(item);
+      for (const previousItem of priorItems) unindexItem(previousItem);
+      conversations.set(conversationId, nextList);
       indexItem(item);
       try { persist(); }
       catch (e) {
-        list.pop();
-        list.splice(priorIndex, 0, previousItem);
-        indexItem(previousItem);
+        unindexItem(item);
+        conversations.set(conversationId, list);
+        for (const previousItem of priorItems) indexItem(previousItem);
         persistError = e.message;
         return { ok: false, error: "durable mailbox write failed" };
       }
+      totalEvents = nextTotalEvents;
       totalCiphertextBytes = nextCiphertextBytes;
       return { ok: true, duplicate: false, replaced: true, cursor: item.cursor };
     }
+
+    if (priorByEvent) return { ok: false, error: "event_id collision" };
     const conversationId = envelope.conversation_id;
     const isNewConversation = !knownConversations.has(conversationId);
     if (isNewConversation && knownConversations.size >= maxConversations) {
@@ -351,10 +442,15 @@ export function createSUCPStore({
     if (nextTotalEvents > maxTotalEvents) return { ok: false, error: "mailbox event quota exceeded" };
     if (nextCiphertextBytes > maxTotalCiphertextBytes) return { ok: false, error: "mailbox ciphertext quota exceeded" };
 
-    const item = { cursor: list.length ? list[list.length - 1].cursor + 1 : 1, envelope: structuredClone(envelope), accepted_at: Date.now() };
+    const item = {
+      cursor: list.length ? list[list.length - 1].cursor + 1 : 1,
+      envelope: structuredClone(envelope),
+      accepted_at: Date.now(),
+      attempts: [attempt]
+    };
     if (evicted) {
       list.shift();
-      ids.delete(evicted.envelope.event_id);
+      unindexItem(evicted);
     }
     list.push(item);
     conversations.set(conversationId, list);
@@ -362,7 +458,7 @@ export function createSUCPStore({
     try { persist(); }
     catch (e) {
       list.pop();
-      ids.delete(envelope.event_id);
+      unindexItem(item);
       if (evicted) {
         list.unshift(evicted);
         indexItem(evicted);
@@ -385,7 +481,7 @@ export function createSUCPStore({
     return (conversations.get(conversationId) || [])
       .filter(x => x.cursor > safeAfter)
       .slice(0, safeLimit)
-      .map(x => structuredClone(x));
+      .map(x => ({ cursor: x.cursor, envelope: structuredClone(x.envelope), accepted_at: x.accepted_at }));
   }
 
   return { publish, sync, bindRoom, unbindRoom, getRoom, validateEnvelope, get persistError() { return persistError; } };

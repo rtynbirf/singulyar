@@ -587,6 +587,15 @@ class SUCPClient {
     finally{if(this.outboxFlushLocks.get(peer.device)===current)this.outboxFlushLocks.delete(peer.device);}
   }
 
+  async logicalReceiptId(item){
+    const source=item.pendingReceiptKey||item.outboxId||item.envelope?.event_id;
+    if(!source)throw new Error("Receipt outbox has no stable source identity");
+    const material="sucp-receipt-logical-v1\\0"+source;
+    const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(material)));
+    const suffix=[...digest.slice(0,20)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+    return "rcpt_"+suffix;
+  }
+
   async flushPendingOutboxOnce(peer){
     const session=this.sessions.get(peer?.device);
     if(!peer?.verified||!session)return 0;
@@ -610,6 +619,8 @@ class SUCPClient {
           metadata.logical_message_id=item.logical.logicalId||metadata.logical_message_id||previousEventId;
           envelope=await encryptSessionRecord(session,metadata,item.logical.text);
         }else if(item.kind==="receipt"&&item.logical.receipt){
+          metadata.logical_message_id=metadata.logical_message_id||await this.logicalReceiptId(item);
+          item.logical.metadata.logical_message_id=metadata.logical_message_id;
           envelope=await encryptSessionRecord(session,metadata,JSON.stringify(item.logical.receipt));
         }else{
           this.status("Неизвестный формат логической записи исходящей очереди");
