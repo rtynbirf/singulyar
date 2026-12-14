@@ -190,8 +190,17 @@ test("two independent Relays converge on the same signed manifest chain and reje
     assert.equal(exported.status, 200);
     const chain = await exported.json();
     assert.equal(chain.latest_version, 2);
-    const imported = await fetch(urlB, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(chain.manifests[1]) });
-    assert.equal(imported.status, 200);
+    const concurrentImports = await Promise.all(Array.from({ length: 8 }, () =>
+      fetch(urlB, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(chain.manifests[1]) })
+    ));
+    const importResults = await Promise.all(concurrentImports.map(async response => {
+      assert.equal(response.status, 200);
+      return response.json();
+    }));
+    assert.equal(importResults.filter(result => result.duplicate === false).length, 1,
+      "concurrent identical updates must have exactly one first application");
+    assert.equal(importResults.filter(result => result.duplicate === true).length, 7,
+      "all other concurrent updates must be idempotent duplicates");
     const [aHistory, bHistory] = await Promise.all([
       (await fetch(urlA + "?account_id=" + encodeURIComponent(v1.account_id))).json(),
       (await fetch(urlB + "?account_id=" + encodeURIComponent(v1.account_id))).json()
