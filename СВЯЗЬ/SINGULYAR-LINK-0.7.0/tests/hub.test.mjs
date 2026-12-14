@@ -87,16 +87,17 @@ test("durable room evidence: chat and channel receipts replay after Relay restar
   const env = { ROOM_EVIDENCE_LEDGER_PATH: ledgerPath };
   let app = createApp({ bridgesConfig: [], env });
   let port = await app.listen(0, "127.0.0.1");
-  let a = client(port); await a.open();
-  a.send({ type: "join", room: ROOM, name: "Папа" });
-  await a.until(m => m.type === "joined");
-  a.send({ type: "chat", logicalMessageId: "logical-durable-1", text: "Сохрани это" });
-  await a.until(m => m.type === "chat" && m.msg.id === "logical-durable-1");
+  // Carrier callback may arrive while every browser is offline.
+  app.hub.post(ROOM, { id: "logical-durable-1", name: "Папа", text: "Сохрани это" });
   app.hub.broadcast(ROOM, { type: "channel-evidence", evidence: {
     messageId: "logical-durable-1", channel: "sms", recipientId: "+70000000000",
     status: "PROVIDER_DELIVERED", provider: "twilio"
   } });
-  await a.until(m => m.type === "channel-evidence" && m.evidence?.messageId === "logical-durable-1");
+  const a = client(port); await a.open();
+  a.send({ type: "join", room: ROOM, name: "Папа" });
+  const firstJoin = await a.until(m => m.type === "joined");
+  assert.ok(firstJoin.history.some(m => m.id === "logical-durable-1"));
+  assert.ok(firstJoin.evidence.some(e => e.messageId === "logical-durable-1"));
   a.ws.close();
   await app.close();
 
