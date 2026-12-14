@@ -483,7 +483,7 @@ class SUCPClient {
           this.outgoingStateCache.set(payload.messageId,projected.state);
           // Retire only after the signed receipt and its replay marker are
           // durable and the monotonic projection has been committed.
-          if(payload.state==="RECEIVED"||payload.state==="UNDERSTOOD"){
+          if(payload.state==="RECEIVED"||payload.state==="ACKNOWLEDGED"||payload.state==="UNDERSTOOD"){
             const queued=await this.vault.getAll("outbox:");
             for(const item of queued){
               if(item.kind==="message"&&item.logical?.logicalId===payload.messageId){
