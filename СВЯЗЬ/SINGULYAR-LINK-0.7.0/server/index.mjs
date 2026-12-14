@@ -8,6 +8,7 @@ import { loadBridges } from "./bridges/index.mjs";
 import { listPlatforms, buildInvitesFromCatalog, catalogMeta } from "./catalog/index.mjs";
 import { createSUCPStore } from "./sucp/store.mjs";
 import { createRoomEvidenceLedger } from "./evidence-ledger.mjs";
+import { createWebRTCCallLifecycle } from "./webrtc-call-lifecycle.mjs";
 import { createDeviceManifestRegistry, createDeviceManifestReplicator, manifestDigest } from "./sucp/device-manifest.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -173,6 +174,8 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     }
   };
 
+  const webRTCCalls = createWebRTCCallLifecycle({ ledger: evidenceLedger, hub });
+
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -303,6 +306,9 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   function leave(ws) {
     const c = clients.get(ws);
     if (!c) return;
+    for (const call of webRTCCalls.active(c.room)) {
+      if (call.participants.includes(c.id)) webRTCCalls.end(call.logicalCallId, c.id, "signaling-disconnected");
+    }
     clients.delete(ws);
     const room = c.room && rooms.get(c.room);
     if (room) {
@@ -383,6 +389,38 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           c.needs = normNeeds(m.needs);
           if (m.name) c.name = clean(m.name, 48) || c.name;
           return broadcast(room, { type: "peer-updated", peer: peerInfo(c) });
+        case "webrtc:call": {
+          if (!room) return;
+          const to = String(m.to || "");
+          if (!room.members.has(to) || to === c.id) return send(ws, { type: "webrtc:error", error: "recipient is not in this room" });
+          const call = webRTCCalls.start({ roomId: c.room, initiatorId: c.id, recipientId: to });
+          send(ws, { type: "webrtc:call-started", call });
+          hub.sendTo(c.room, to, { type: "webrtc:incoming", call });
+          return;
+        }
+        case "webrtc:offer":
+        case "webrtc:answer":
+        case "webrtc:ice": {
+          if (!room) return;
+          const id = String(m.logicalCallId || "");
+          const call = webRTCCalls.active(c.room).find(item => item.logicalCallId === id);
+          if (!call || !call.participants.includes(c.id)) return send(ws, { type: "webrtc:error", error: "unknown call or participant" });
+          const kind = m.type === "webrtc:offer" ? "OFFER" : m.type === "webrtc:answer" ? "ANSWER" : "ICE_CANDIDATE";
+          const target = call.participants.find(id => id !== c.id);
+          if (!webRTCCalls.signal(id, c.id, kind, m.data)) return send(ws, { type: "webrtc:error", error: "invalid or oversized signaling payload" });
+          hub.sendTo(c.room, target, { type: m.type, logicalCallId: id, from: c.id, data: m.data });
+          return;
+        }
+        case "webrtc:connected": {
+          if (!room) return;
+          if (!webRTCCalls.connected(String(m.logicalCallId || ""), c.id)) return send(ws, { type: "webrtc:error", error: "call cannot transition to connected" });
+          return;
+        }
+        case "webrtc:end": {
+          if (!room) return;
+          const ended = webRTCCalls.end(String(m.logicalCallId || ""), c.id, clean(m.reason || "user-ended", 80));
+          return send(ws, { type: "webrtc:end-result", ended });
+        }
         case "signal": {
           if (!room) return;
           const to = String(m.to || "");
@@ -444,7 +482,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   timers.forEach(t => t.unref());
 
   return {
-    server, rooms, hub, sucp,
+    server, rooms, hub, sucp, webRTCCalls,
     async listen(port = Number(env.PORT || 8787), host = env.HOST || "0.0.0.0") {
       try {
         bridges = await loadBridges({ env, hub, config: bridgesConfig });
