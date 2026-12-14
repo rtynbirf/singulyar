@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
@@ -234,6 +234,115 @@ test("three independent Relay processes replicate signed full history and recove
       "all Relay processes must agree on the final signed manifest digest");
     assert.equal(histories.every(history => history.length === 3), true,
       "each Relay must retain the complete three-version history");
+  } finally {
+    await Promise.all(children.map(child => stopRelay(child).catch(() => {})));
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+async function getConflicts(child) {
+  const response = await fetch(child.baseUrl + "/internal/sucp/manifest-conflicts?account_id=" + encodeURIComponent(accountId), {
+    headers: { authorization: "Bearer " + token }
+  });
+  assert.equal(response.status, 200, child.relayId + " conflict endpoint must be available");
+  const body = await response.json();
+  assert.equal(body.account_id, accountId);
+  return body.conflicts;
+}
+function conflictBranch(source, manifests) {
+  return {
+    source,
+    manifests,
+    historyHash: "sha256:" + createHash("sha256").update(canonicalJson(manifests)).digest("hex"),
+    headHash: manifestDigest(manifests.at(-1))
+  };
+}
+test("three independent Relay processes durably exchange signed conflict evidence after a partition", {
+  timeout: 90000
+}, async t => {
+  const root = keyPair(), device = keyPair(), v1 = makeV1(root, device);
+  const rootPublicKey = jwk(root.publicKey);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sucp-three-relay-conflict-"));
+  const ports = await Promise.all([freePort(), freePort(), freePort()]);
+  assert.equal(new Set(ports).size, 3);
+  const peers = ports.map((port, index) => ports.filter((_, peerIndex) => peerIndex !== index)
+    .map(peerPort => "http://127.0.0.1:" + peerPort + "/internal/sucp/device-manifests"));
+  const children = [];
+  const start = async index => {
+    const child = launchRelay({
+      id: ["relay-a", "relay-b", "relay-c"][index], port: ports[index],
+      directory: path.join(directory, ["relay-a", "relay-b", "relay-c"][index]),
+      rootPublicKey, initialManifest: v1, peers: peers[index]
+    });
+    children[index] = child;
+    await waitForHealth(child);
+    return child;
+  };
+  const waitForConflictEverywhere = async expectedId => {
+    const deadline = Date.now() + 15000;
+    let snapshot = [];
+    while (Date.now() < deadline) {
+      snapshot = await Promise.all(children.map(async child => {
+        try { return await getConflicts(child); } catch { return null; }
+      }));
+      if (snapshot.every(items => items && items.some(item => item.id === expectedId))) return snapshot;
+      await new Promise(resolve => setTimeout(resolve, 75));
+    }
+    throw new Error("conflict evidence did not reach all Relay processes: " + JSON.stringify(snapshot));
+  };
+  try {
+    await Promise.all([start(0), start(1), start(2)]);
+    await Promise.all(children.map(getHistory));
+    const branchA = [v1, makeNext(root, v1, { devices: [...v1.devices, {
+      device_id: "branch_a_device", signing_public_key: jwk(keyPair().publicKey), created_at: 110, revoked_at: null
+    }] })];
+    const branchB = [v1, makeNext(root, v1, { devices: [...v1.devices, {
+      device_id: "branch_b_device", signing_public_key: jwk(keyPair().publicKey), created_at: 111, revoked_at: null
+    }] })];
+    assert.notEqual(manifestDigest(branchA[1]), manifestDigest(branchB[1]));
+    const branches = [conflictBranch("partition-A", branchA), conflictBranch("partition-B", branchB)];
+    const evidence = { accountId, reason: "DIVERGENT_SIGNED_MANIFEST_HISTORY", commonPrefixLength: 1, branches };
+    const response = await fetch(children[0].baseUrl + "/internal/sucp/manifest-conflicts", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify(evidence)
+    });
+    assert.equal(response.status, 200);
+    const accepted = await response.json();
+    assert.equal(accepted.ok, true);
+    assert.equal(accepted.duplicate, false);
+    const ledgers = await waitForConflictEverywhere(accepted.id);
+    for (const ledger of ledgers) {
+      const record = ledger.find(item => item.id === accepted.id);
+      assert.equal(record.status, "UNRESOLVED");
+      assert.equal(record.commonPrefixLength, 1);
+      assert.deepEqual(record.branches.map(x => x.headHash).sort(), branches.map(x => x.headHash).sort());
+    }
+    for (const child of children) {
+      const blocked = await fetch(child.baseUrl + "/internal/sucp/device-manifests", {
+        method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+        body: JSON.stringify(makeNext(root, v1, { devices: [...v1.devices, {
+          device_id: "blocked_update", signing_public_key: jwk(keyPair().publicKey), created_at: 120, revoked_at: null
+        }] }))
+      });
+      assert.equal(blocked.status, 403, child.relayId + " must fail closed on unresolved conflict");
+    }
+    const killed = children[2];
+    killed.kill("SIGKILL");
+    const [, signal] = await once(killed, "exit");
+    assert.equal(signal, "SIGKILL");
+    const durablePath = path.join(killed.directory, "mailbox.json.device-manifests");
+    assert.equal(fs.existsSync(durablePath), true);
+    assert.equal(fs.readFileSync(durablePath, "utf8").includes("DIVERGENT_SIGNED_MANIFEST_HISTORY"), false);
+    const recovered = launchRelay({
+      id: "relay-c-restarted", port: ports[2], directory: killed.directory,
+      rootPublicKey, initialManifest: v1, peers: peers[2]
+    });
+    children[2] = recovered;
+    await waitForHealth(recovered);
+    const recoveredLedgers = await waitForConflictEverywhere(accepted.id);
+    assert.equal(new Set(recoveredLedgers.map(items => canonicalJson(items))).size, 1,
+      "all three durable conflict ledgers must be byte-equivalent after restart");
   } finally {
     await Promise.all(children.map(child => stopRelay(child).catch(() => {})));
     fs.rmSync(directory, { recursive: true, force: true });
