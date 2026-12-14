@@ -153,12 +153,19 @@ const chatWait = async (B, re) => (await waitUntil(() => B.msgs.find(x => re.tes
 
   await waitUntil(() => dad.calls.size === 1, 8000);
   await waitUntil(() => dad.evidence.some(e => e.channel === "sip" && e.status === "CALL_CONNECTED"), 3000);
+  const connectedEvidence = () => dad.evidence.filter(e => e.channel === "sip" && e.status === "CALL_CONNECTED");
   t("SIP ACK → отдельное CALL_CONNECTED evidence в общей ленте", () => {
     const e = dad.evidence.find(x => x.channel === "sip" && x.status === "CALL_CONNECTED");
     assert.ok(e.messageId.startsWith("call-"));
     assert.ok(e.sessionId);
+    assert.equal(connectedEvidence().length, 1, "ACK/admit race must produce one connected receipt");
   });
   const callId = [...dad.calls.keys()][0];
+  const duplicateAck = `ACK sip:space@127.0.0.1:${SIPPORT} SIP/2.0${CRLF}Via: SIP/2.0/UDP 127.0.0.1:${phonePort};branch=z9hG4bK-duplicate${CRLF}` +
+    `From: "Бабушка" <sip:+79001234567@127.0.0.1>;tag=phonetag1${CRLF}To: <sip:space@127.0.0.1>;tag=ours${CRLF}Call-ID: ${cid}${CRLF}CSeq: 1 ACK${CRLF}Content-Length: 0${CRLF}${CRLF}`;
+  phone.send(duplicateAck, SIPPORT);
+  await sleep(100);
+  t("повторный SIP ACK идемпотентен", () => assert.equal(connectedEvidence().length, 1));
   t("комната увидела участника-телефон", () => assert.match(dad.calls.get(callId).name, /Телефон: \+79001234567/));
 
   /* браузер говорит → телефон слышит ТЕ ЖЕ самые G.711-кадры (без перекодирования) */
