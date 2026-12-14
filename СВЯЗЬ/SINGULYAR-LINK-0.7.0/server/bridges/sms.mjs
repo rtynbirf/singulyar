@@ -198,7 +198,7 @@ export function smsBridge(cfg, hub) {
       for (const num of numbers) if (admitted(num)) {
         sendSms(num, line, { messageId: msg.id }).then(result => {
           // Provider HTTP acceptance is channel evidence, never proof of handset receipt or human understanding.
-          if (msg.from) hub.sendTo?.(room, msg.from, {
+          hub.broadcast?.(room, {
             type: "channel-evidence",
             evidence: {
               messageId: msg.id, channel: "sms", recipientId: num,
