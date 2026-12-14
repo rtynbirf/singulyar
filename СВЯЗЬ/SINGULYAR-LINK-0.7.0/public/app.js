@@ -62,7 +62,10 @@ if (urlRoom && /^[A-Z0-9_-]{6,32}$/.test(urlRoom)) {
 $("btnCreate").onclick = () => {
   S.title = $("title").value.trim().slice(0, 40) || "Семья";
   S.room = newRoom();
-  history.replaceState(null, "", joinUrl().replace(location.origin, ""));
+  const nextUrl = new URL(joinUrl(), location.href);
+  const clientNamespace = q.get("sucpClient");
+  if (clientNamespace) nextUrl.searchParams.set("sucpClient", clientNamespace);
+  history.replaceState(null, "", nextUrl.pathname + nextUrl.search + nextUrl.hash);
   $("joinTitle").textContent = `Пространство «${S.title}»`;
   show("join");
 };

@@ -30,11 +30,9 @@ const waitFor = async (page, predicate, message, timeout=15000, arg=null) => {
 try {
   port = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${port}`;
-  async function isolatedPage(name) {
-    const context = await browser.newContext();
-    contexts.push(context);
+  async function pageInContext(context,name,url=base) {
     const page = await context.newPage();
-    // Host candidates are sufficient for two local browser contexts; remove public STUN
+    // Host candidates are sufficient for local browser contexts; remove public STUN
     // so the test is deterministic and does not depend on third-party infrastructure.
     await page.route("**/config", route => route.fulfill({
       status: 200, contentType: "application/json",
@@ -43,9 +41,88 @@ try {
     page.on("pageerror", error => console.error("PAGE ERROR", name, error.message));
     page.on("console", message => { if (message.type() === "error") console.error("PAGE CONSOLE ERROR", name, message.text()); });
     page.on("requestfailed", request => console.error("REQUEST FAILED", name, request.url(), request.failure()?.errorText));
-    await page.goto(base);
+    await page.goto(url);
     return page;
   }
+  async function isolatedPage(name) {
+    const context = await browser.newContext();
+    contexts.push(context);
+    return pageInContext(context,name,base);
+  }
+
+  // Two independent client namespaces deliberately share one browser profile
+  // and one IndexedDB database. Their records and device identities must not cross.
+  const sharedContext = await browser.newContext();
+  contexts.push(sharedContext);
+  const sharedA = await pageInContext(sharedContext,"shared-a",base+"?sucpClient=shared-a");
+  await sharedA.fill("#title", "SUCP Shared IndexedDB");
+  await sharedA.click("#btnCreate");
+  const createdNamespace = await sharedA.evaluate(() => new URL(location.href).searchParams.get("sucpClient"));
+  check(createdNamespace==="shared-a", "room creation preserves the selected SUCP client namespace");
+  await sharedA.fill("#name", "Shared Client A");
+  await sharedA.click("#btnJoin");
+  await sharedA.waitForSelector("#view-room:not(.hidden)");
+  await waitFor(sharedA, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "shared-profile client A initialized", identityWaitTimeout);
+  const sharedInvite = new URL(await sharedA.evaluate(() => location.href));
+  sharedInvite.searchParams.set("sucpClient","shared-b");
+  const sharedB = await pageInContext(sharedContext,"shared-b",sharedInvite.href);
+  await sharedB.fill("#name", "Shared Client B");
+  await sharedB.click("#btnJoin");
+  await sharedB.waitForSelector("#view-room:not(.hidden)");
+  await waitFor(sharedB, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "shared-profile client B initialized", identityWaitTimeout);
+
+  const sharedIdentity = await Promise.all([sharedA,sharedB].map(page => page.evaluate(() => ({
+    account:window.__singulyarSUCP.account,
+    device:window.__singulyarSUCP.device,
+    fingerprint:window.__singulyarSUCP.fingerprint,
+    database:window.__singulyarSUCP.vault.db?.name
+  }))));
+  check(sharedIdentity[0].database==="singulyar-sucp-v1"&&sharedIdentity[1].database==="singulyar-sucp-v1",
+    "independent clients open the same IndexedDB database");
+  check(sharedIdentity[0].device!==sharedIdentity[1].device&&sharedIdentity[0].fingerprint!==sharedIdentity[1].fingerprint,
+    "shared-profile clients retain independent device identities");
+
+  await sharedA.evaluate(async()=>window.__singulyarSUCP.vault.put("namespace-probe",{owner:"shared-a"}));
+  const crossReadBeforeWrite = await sharedB.evaluate(async()=>window.__singulyarSUCP.vault.get("namespace-probe"));
+  check(crossReadBeforeWrite===null, "client B cannot read client A's namespaced record");
+  await sharedB.evaluate(async()=>window.__singulyarSUCP.vault.put("namespace-probe",{owner:"shared-b"}));
+  const namespaceIsolation = await Promise.all([
+    sharedA.evaluate(async()=>window.__singulyarSUCP.vault.get("namespace-probe")),
+    sharedB.evaluate(async()=>window.__singulyarSUCP.vault.get("namespace-probe"))
+  ]);
+  check(namespaceIsolation[0]?.owner==="shared-a"&&namespaceIsolation[1]?.owner==="shared-b",
+    "shared IndexedDB stores independent namespaced records");
+  await Promise.all([
+    sharedA.evaluate(async()=>window.__singulyarSUCP.vault.put("parallel-probe",{owner:"shared-a"})),
+    sharedB.evaluate(async()=>window.__singulyarSUCP.vault.put("parallel-probe",{owner:"shared-b"}))
+  ]);
+  const parallelValues = await Promise.all([
+    sharedA.evaluate(async()=>window.__singulyarSUCP.vault.get("parallel-probe")),
+    sharedB.evaluate(async()=>window.__singulyarSUCP.vault.get("parallel-probe"))
+  ]);
+  check(parallelValues[0]?.owner==="shared-a"&&parallelValues[1]?.owner==="shared-b",
+    "concurrent writes from both clients remain isolated");
+  const rawSharedKeys = await sharedA.evaluate(async()=>{
+    const tx=window.__singulyarSUCP.vault.db.transaction("records","readonly");
+    const request=tx.objectStore("records").getAllKeys();
+    return new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+  });
+  check(rawSharedKeys.includes("client:sucp%3Ashared-a:namespace-probe")&&rawSharedKeys.includes("client:sucp%3Ashared-b:namespace-probe"),
+    "both client namespaces coexist in the same IndexedDB object store");
+
+  const sharedBDeviceBeforeRestart = sharedIdentity[1].device;
+  await sharedB.reload();
+  await sharedB.fill("#name", "Shared Client B");
+  await sharedB.click("#btnJoin");
+  await waitFor(sharedB, () => !!window.__singulyarSUCP?.fingerprint && !!window.__singulyarSUCP?.linkId, "shared-profile client B restored after page restart", identityWaitTimeout);
+  const sharedBRecovery = await sharedB.evaluate(async()=>({
+    device:window.__singulyarSUCP.device,
+    own:await window.__singulyarSUCP.vault.get("namespace-probe")
+  }));
+  const sharedAStillLive = await sharedA.evaluate(()=>window.__singulyarSUCP.ws?.readyState===WebSocket.OPEN);
+  check(sharedBRecovery.device===sharedBDeviceBeforeRestart&&sharedBRecovery.own?.owner==="shared-b",
+    "restarted shared-profile client recovers its own identity and data");
+  check(sharedAStillLive, "the other shared-profile client continues while B restarts");
 
   // Create a real LINK room using the same UI flow as the production client.
   const alice = await isolatedPage("alice");
