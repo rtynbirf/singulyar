@@ -59,10 +59,10 @@ export function createRoomEvidenceLedger({ filePath = null } = {}) {
   return {
     append,
     replay(roomId) {
-      const source = roomId === undefined || roomId === null
-        ? [...byRoom.values()].flat()
-        : (byRoom.get(roomId) || []);
-      return source.map(event => ({ roomId: event.roomId, type: event.type, payload: event.payload, eventId: event.eventId }));
+      return (byRoom.get(roomId) || []).map(event => ({ type: event.type, payload: event.payload, eventId: event.eventId }));
+    },
+    replayAll() {
+      return [...byRoom.values()].flat().map(event => ({ roomId: event.roomId, type: event.type, payload: event.payload, eventId: event.eventId }));
     },
     close() { if (fd !== null) { fs.fsyncSync(fd); fs.closeSync(fd); fd = null; } }
   };
