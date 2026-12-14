@@ -147,8 +147,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     members: roomId => [...(rooms.get(roomId)?.members.keys() || [])],
     sendTo(roomId, memberId, v) { const ws = rooms.get(roomId)?.members.get(memberId); if (ws) send(ws, v); },
     broadcast(roomId, v) {
-      const r = rooms.get(roomId);
-      if (!r) return;
+      const r = getRoom(roomId);
       if (v?.type === "channel-evidence" && v.evidence) {
         const event = evidenceLedger.append(roomId, "channel-evidence", v.evidence);
         if (!r.evidence.some(item => item.eventId === event.eventId)) r.evidence.push({ ...v.evidence, eventId: event.eventId });
