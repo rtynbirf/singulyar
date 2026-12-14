@@ -129,6 +129,31 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   const handsetEvidence = await a.until(x => x.type === "channel-evidence" && x.evidence?.messageId === "msg-sms-outbound-01" && x.evidence?.status === "PROVIDER_DELIVERED");
   assert.equal(handsetEvidence.evidence.channel, "sms");
   assert.equal(handsetEvidence.evidence.recipientId, "+79001234567");
+  // Explicit human commands are bound to the exact recipient + logical message ID.
+  const humanCommand = async (from, command) => {
+    const f = new URLSearchParams({ From: from, Body: command, MessageSid: "SM-human-" + command.split(" ")[0] });
+    const sig = twilioSignature("AUTHTOKEN", fullUrl, Object.fromEntries(f));
+    return post(port, url, { body: f.toString(), headers: { "x-twilio-signature": sig } });
+  };
+  const ack = await humanCommand("+79001234567", "ACK msg-sms-outbound-01");
+  assert.equal(ack.status, 200);
+  const acknowledged = await a.until(x => x.type === "channel-evidence" && x.evidence?.status === "HUMAN_ACKNOWLEDGED");
+  assert.equal(acknowledged.evidence.messageId, "msg-sms-outbound-01");
+  assert.equal(acknowledged.evidence.recipientId, "+79001234567");
+  const understood = await humanCommand("+79001234567", "UNDERSTOOD msg-sms-outbound-01");
+  assert.equal(understood.status, 200);
+  const understoodEvidence = await a.until(x => x.type === "channel-evidence" && x.evidence?.status === "HUMAN_UNDERSTOOD");
+  assert.equal(understoodEvidence.evidence.messageId, "msg-sms-outbound-01");
+  const forgedSender = await humanCommand("+79009999999", "ACK msg-sms-outbound-01");
+  assert.equal(forgedSender.status, 200);
+  await wait(100);
+  assert.equal(a.count(x => x.type === "channel-evidence" && x.evidence?.status === "HUMAN_ACKNOWLEDGED"), 1,
+    "a different phone number must not acknowledge another recipient's message");
+  const unknownMessage = await humanCommand("+79001234567", "ACK not-a-real-message");
+  assert.equal(unknownMessage.status, 200);
+  await wait(100);
+  assert.equal(a.count(x => x.type === "channel-evidence" && x.evidence?.messageId === "not-a-real-message"), 0);
+
   const forged = await post(port, statusUrl.pathname + statusUrl.search, {
     body: statusParams.toString(), headers: { "x-twilio-signature": "forged" }
   });
