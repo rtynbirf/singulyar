@@ -65,7 +65,8 @@ function validateTransition(previous, next) {
   return null;
 }
 export function createDeviceManifestRegistry({
-  trustedAccountRootKeys = {}, manifests = [], historyFilePath = null, encryptionKey = null
+  trustedAccountRootKeys = {}, manifests = [], historyFilePath = null, encryptionKey = null,
+  crashAt = null
 } = {}) {
   const histories = new Map();
   const conflicts = new Map();
@@ -89,6 +90,13 @@ export function createDeviceManifestRegistry({
   }
   function persist(target) {
     if (!historyFilePath) return;
+    const crashIfArmed = point => {
+      const armFile = process.env.SUCP_MANIFEST_CRASH_ARM_FILE;
+      if (crashAt === point && armFile && fs.existsSync(armFile)) {
+        // Deliberate SIGKILL fault injection is armed only by an explicit test file.
+        process.kill(process.pid, "SIGKILL");
+      }
+    };
     const directory = path.dirname(historyFilePath);
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
     const plaintext = JSON.stringify({ version: 2, histories: [...target.entries()], conflicts: [...conflicts.entries()] });
@@ -101,9 +109,19 @@ export function createDeviceManifestRegistry({
       ciphertext: ciphertext.toString("base64") });
     const tmp = historyFilePath + ".tmp";
     const fd = fs.openSync(tmp, "w", 0o600);
-    try { fs.writeFileSync(fd, serialized, "utf8"); fs.fsyncSync(fd); }
-    finally { fs.closeSync(fd); }
+    try {
+      crashIfArmed("before-write");
+      const bytes = Buffer.from(serialized, "utf8");
+      const split = Math.max(1, Math.floor(bytes.length / 2));
+      fs.writeSync(fd, bytes, 0, split);
+      crashIfArmed("during-write");
+      fs.writeSync(fd, bytes, split, bytes.length - split);
+      fs.fsyncSync(fd);
+      crashIfArmed("after-file-fsync");
+    } finally { fs.closeSync(fd); }
+    crashIfArmed("before-rename");
     fs.renameSync(tmp, historyFilePath);
+    crashIfArmed("after-rename");
     const dirFd = fs.openSync(directory, "r");
     try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
   }
