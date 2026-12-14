@@ -100,14 +100,19 @@ class LocalVault {
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readonly");
       const q=t.objectStore("records").getAll();
-      let settled=false;
+      let settled=false, requestDone=false, value=[];
       const fail=error=>{if(settled)return;settled=true;reject(error||new Error("IndexedDB getAll transaction failed for "+prefix));};
       q.onsuccess=()=>{
-        if(settled)return;
-        settled=true;
-        resolve(q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value));
+        value=q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value);
+        requestDone=true;
       };
       q.onerror=()=>fail(q.error);
+      t.oncomplete=()=>{
+        if(settled)return;
+        if(!requestDone)return fail(new Error("IndexedDB getAll transaction completed without its request result for "+prefix));
+        settled=true;
+        resolve(value);
+      };
       t.onerror=()=>fail(t.error);
       t.onabort=()=>fail(t.error||new Error("IndexedDB getAll transaction aborted for "+prefix));
     });
@@ -956,7 +961,7 @@ class SUCPClient {
             (committed?.envelope?.event_id===packet.envelope.event_id || committed?.envelope?.logical_message_id===logicalId)
           );
           if(durable && dc.readyState==="open"){
-            this.sendP2PAck(dc,packet.envelope);
+            await this.sendP2PAck(dc,packet.envelope);
           }
         }else if(packet.kind==="ack"){
           const activeSession=this.sessions.get(state.peer.device);
