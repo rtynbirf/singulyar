@@ -42,9 +42,20 @@ const humanSwitchboard = createHumanSwitchboard({
   adapters: [{
     channel: "room",
     send: async message => {
-      if (S.ws?.readyState !== 1) return { status: "unavailable" };
+      if (S.ws?.readyState !== 1) return { status: "unavailable", reason: "Комнатное соединение не открыто" };
       wsSend({ type: "chat", text: message.body });
       return { status: "queued" };
+    }
+  }, {
+    channel: "sucp",
+    send: async (message, recipient) => {
+      const client = window.__singulyarSUCP;
+      if (!client) return { status: "unavailable", reason: "Защищённый канал ещё не инициализирован" };
+      try {
+        return await client.sendHumanMessage(message, recipient);
+      } catch (error) {
+        return { status: "rejected", reason: error.message };
+      }
     }
   }]
 });
@@ -194,10 +205,18 @@ $("chatForm").onsubmit = async e => {
     body
   });
   try {
-    const result = await humanSwitchboard.deliver(message, { id: "room-participants" }, ["room"]);
-    if (result.results[0]?.status === "unavailable") { toast("Связь недоступна: сообщение не отправлено"); return; }
+    const result = await humanSwitchboard.deliver(message, { id: "room-participants" }, ["room", "sucp"]);
+    const roomResult = result.results.find(item => item.channel === "room");
+    const sucpResult = result.results.find(item => item.channel === "sucp");
+    if (roomResult?.status === "unavailable" && sucpResult?.status !== "queued") {
+      toast("Сообщение не отправлено: нет доступного выбранного канала");
+      return;
+    }
     $("msg").value = "";
     wsSend({ type: "caption", text: "", final: true }); // RTT: строка набора гаснет — мысль ушла сообщением
+    if (sucpResult?.status === "unavailable") toast("Комната получила сообщение в очередь; SUCP недоступен: " + (sucpResult.reason || "нет проверенной сессии"));
+    else if (sucpResult?.status === "rejected") toast("SUCP отклонил отправку: " + (sucpResult.reason || "причина не указана"));
+    else if (roomResult?.status === "unavailable") toast("Сообщение поставлено в защищённый SUCP-канал; комната недоступна");
   } catch (error) {
     toast("Не удалось отправить: " + error.message);
   }
