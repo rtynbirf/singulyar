@@ -164,7 +164,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
 
     if (url.pathname === "/internal/sucp/device-manifests" && (req.method === "GET" || req.method === "POST")) {
       const expectedToken = env.SUCP_MANIFEST_REPLICATION_TOKEN || "";
-      const suppliedToken = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+      const suppliedToken = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
       const expectedBytes = Buffer.from(expectedToken);
       const suppliedBytes = Buffer.from(suppliedToken);
       const authorized = expectedBytes.length > 0 && expectedBytes.length === suppliedBytes.length &&

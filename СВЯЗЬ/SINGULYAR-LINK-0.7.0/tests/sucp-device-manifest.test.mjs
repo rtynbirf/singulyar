@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import { WebSocket } from "ws";
+import http from "node:http";
 import { createApp } from "../server/index.mjs";
 import { createDeviceManifestRegistry, createDeviceManifestReplicator, verifyAccountDeviceManifest, canonicalJson, manifestDigest } from "../server/sucp/device-manifest.mjs";
 const pair = () => generateKeyPairSync("ed25519");
@@ -295,5 +296,81 @@ test("network replicator pulls a peer's missing signed revocation over authentic
   } finally {
     await peer.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("two live Relays preserve independent state during a network partition and auto-converge after healing", async () => {
+  const root = pair(), device = pair(), v1 = first(root, device);
+  const v2 = next(root, v1, { devices: [{ ...v1.devices[0], revoked_at: 115 }] });
+  const dirA = fs.mkdtempSync(nodePath.join(os.tmpdir(), "sucp-partition-a-"));
+  const dirB = fs.mkdtempSync(nodePath.join(os.tmpdir(), "sucp-partition-b-"));
+  const token = "partition-test-secret";
+  let connected = false, targetA, targetB;
+  const makeProxy = () => http.createServer(async (req, res) => {
+    if (!connected || !req.url) {
+      res.writeHead(503, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ error: "simulated network partition" }));
+    }
+    try {
+      const target = req.headers["x-test-target"] === "a" ? targetA : targetB;
+      const upstream = await fetch("http://127.0.0.1:" + target + req.url, {
+        method: req.method, headers: { authorization: req.headers.authorization || "", "content-type": req.headers["content-type"] || "" },
+        body: req.method === "GET" ? undefined : await new Promise(resolve => {
+          const chunks = []; req.on("data", c => chunks.push(c)); req.on("end", () => resolve(Buffer.concat(chunks)));
+        })
+      });
+      res.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") || "application/json" });
+      res.end(await upstream.text());
+    } catch (error) {
+      res.writeHead(502); res.end(JSON.stringify({ error: error.message }));
+    }
+  });
+  const proxyA = makeProxy(), proxyB = makeProxy();
+  const listen = server => new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+  const proxyPortA = await listen(proxyA), proxyPortB = await listen(proxyB);
+  const makeRelay = (dir, peerUrl, target) => createApp({ bridgesConfig: [], env: {
+    NODE_ENV: "production",
+    SUCP_STORE_PATH: nodePath.join(dir, "mailbox.json"),
+    SUCP_STORE_KEY: Buffer.alloc(32, 11).toString("base64"),
+    SUCP_MANIFEST_REPLICATION_TOKEN: token,
+    SUCP_MANIFEST_REPLICATION_INTERVAL_MS: "100",
+    SUCP_MANIFEST_REPLICATION_PEERS: JSON.stringify([peerUrl]),
+    SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [v1.account_id]: jwk(root.publicKey) }),
+    SUCP_ACCOUNT_DEVICE_MANIFESTS: JSON.stringify([v1])
+  }});
+  let relayA, relayB;
+  try {
+    targetA = await (relayA = makeRelay(dirA, "http://127.0.0.1:" + proxyPortA + "/internal/sucp/device-manifests", "a")).listen(0, "127.0.0.1");
+    targetB = await (relayB = makeRelay(dirB, "http://127.0.0.1:" + proxyPortB + "/internal/sucp/device-manifests", "b")).listen(0, "127.0.0.1");
+    // Partition: both processes remain alive, but all replication traffic is blocked.
+    const headers = { authorization: "Bearer " + token, "content-type": "application/json" };
+    const update = await fetch("http://127.0.0.1:" + targetA + "/internal/sucp/device-manifests", { method: "POST", headers, body: JSON.stringify(v2) });
+    assert.equal(update.status, 200);
+    const getHistory = async port => (await fetch("http://127.0.0.1:" + port + "/internal/sucp/device-manifests?account_id=" + encodeURIComponent(v1.account_id), { headers })).json();
+    const isolatedA = await getHistory(targetA), isolatedB = await getHistory(targetB);
+    assert.deepEqual(isolatedA.manifests, [v1, v2]);
+    assert.deepEqual(isolatedB.manifests, [v1], "partitioned Relay must retain its independent history");
+    assert.equal(isolatedB.latest_hash, manifestDigest(v1));
+
+    // Heal both directions; periodic reconciliation must converge without manual POST.
+    connected = true;
+    const deadline = Date.now() + 5000;
+    let converged = false;
+    while (Date.now() < deadline) {
+      const [a, b] = await Promise.all([getHistory(targetA), getHistory(targetB)]);
+      if (a.latest_hash === manifestDigest(v2) && b.latest_hash === manifestDigest(v2) &&
+          canonicalJson(a.manifests) === canonicalJson(b.manifests)) { converged = true; break; }
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.equal(converged, true, "Relay histories must automatically converge after connectivity returns");
+    assert.deepEqual((await getHistory(targetA)).manifests, (await getHistory(targetB)).manifests);
+    assert.equal((await getHistory(targetB)).latest_hash, manifestDigest(v2));
+  } finally {
+    connected = true;
+    await Promise.all([relayA?.close(), relayB?.close()]);
+    await Promise.all([new Promise(resolve => proxyA.close(resolve)), new Promise(resolve => proxyB.close(resolve))]);
+    fs.rmSync(dirA, { recursive: true, force: true });
+    fs.rmSync(dirB, { recursive: true, force: true });
   }
 });
