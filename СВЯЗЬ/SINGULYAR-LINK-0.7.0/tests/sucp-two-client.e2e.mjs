@@ -108,6 +108,37 @@ try {
     client.__e2eReceived = [];
     client.__receiptTrace = [];
     const trace = (stage, detail = {}) => client.__receiptTrace.push({ at: performance.now(), stage, ...detail });
+    // Observe native IndexedDB request and transaction lifecycle without changing
+    // production behavior. This distinguishes a stalled request from abort or
+    // transaction completion after LocalVault.getAll() has been entered.
+    let idbTraceSequence = 0;
+    const nativeGetAll = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function(...args) {
+      const request = nativeGetAll.apply(this, args);
+      const transaction = request.transaction;
+      const traceId = ++idbTraceSequence;
+      const detail = {
+        traceId, prefix: client.__idbGetAllPrefix || null,
+        database: transaction?.db?.name || null,
+        store: this.name, mode: transaction?.mode || null
+      };
+      trace("idb:getAll-transaction-created", detail);
+      trace("idb:getAll-request-created", detail);
+      request.addEventListener("success", () => trace("idb:getAll-request-success", {
+        ...detail, resultCount: Array.isArray(request.result) ? request.result.length : null
+      }), { once: true });
+      request.addEventListener("error", () => trace("idb:getAll-request-error", {
+        ...detail, errorName: request.error?.name || null, error: request.error?.message || null
+      }), { once: true });
+      transaction?.addEventListener("error", () => trace("idb:getAll-transaction-error", {
+        ...detail, errorName: transaction.error?.name || null, error: transaction.error?.message || null
+      }), { once: true });
+      transaction?.addEventListener("abort", () => trace("idb:getAll-transaction-abort", {
+        ...detail, errorName: transaction.error?.name || null, error: transaction.error?.message || null
+      }), { once: true });
+      transaction?.addEventListener("complete", () => trace("idb:getAll-transaction-complete", detail), { once: true });
+      return request;
+    };
     const advanceMessageState = client.vault.advanceMessageState.bind(client.vault);
     const getMessage = client.vault.get.bind(client.vault);
     client.vault.advanceMessageState = async (messageId, nextState) => {
@@ -176,6 +207,7 @@ try {
     const getAll = client.vault.getAll.bind(client.vault);
     client.vault.getAll = async prefix => {
       const watched = prefix === "outbox:" || prefix.startsWith("pending-receipt:");
+      client.__idbGetAllPrefix = prefix;
       if (watched) trace("vault:getAll-start", { prefix });
       try {
         const result = await getAll(prefix);
@@ -184,6 +216,8 @@ try {
       } catch (error) {
         if (watched) trace("vault:getAll-error", { prefix, name: error?.name, message: error?.message });
         throw error;
+      } finally {
+        client.__idbGetAllPrefix = null;
       }
     };
     const flushPendingReceipts = client.flushPendingReceipts.bind(client);
