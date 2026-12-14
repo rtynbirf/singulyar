@@ -90,7 +90,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   try {
     const trustedAccountRootKeys = env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS ? JSON.parse(env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS) : {};
     const deviceManifests = env.SUCP_ACCOUNT_DEVICE_MANIFESTS ? JSON.parse(env.SUCP_ACCOUNT_DEVICE_MANIFESTS) : [];
-    const deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests });
+    const deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests, historyFilePath: env.SUCP_DEVICE_MANIFEST_HISTORY_PATH || (sucpStorePath ? `${sucpStorePath}.device-manifests` : null), encryptionKey: env.SUCP_STORE_KEY || null });
     sucp = createSUCPStore({
       maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500),
       maxConversations: Number(env.SUCP_MAX_CONVERSATIONS || 10_000),
@@ -154,6 +154,30 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       `default-src 'self'; script-src 'self' ${inlineScriptHashes.join(" ")}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src ${wsConnectSources}; frame-ancestors 'none'`);
     if (env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000");
 
+    if (url.pathname === "/internal/sucp/device-manifests" && req.method === "POST") {
+      let body = "";
+      req.on("data", chunk => {
+        body += chunk.toString("utf8");
+        if (Buffer.byteLength(body, "utf8") > 65_536) {
+          res.writeHead(413, { "content-type": MIME[".json"] });
+          res.end(JSON.stringify({ error: "manifest update too large" }));
+          req.destroy();
+        }
+      });
+      req.on("end", () => {
+        if (res.writableEnded) return;
+        try {
+          const manifest = JSON.parse(body);
+          const result = deviceRegistry.appendManifest(manifest);
+          res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
+          res.end(JSON.stringify(result));
+        } catch (error) {
+          res.writeHead(403, { "content-type": MIME[".json"], "cache-control": "no-store" });
+          res.end(JSON.stringify({ error: error.message }));
+        }
+      });
+      return;
+    }
     if (url.pathname === "/health") {
       res.writeHead(200, { "content-type": MIME[".json"] });
       return res.end(JSON.stringify({ status: "ok", rooms: rooms.size, clients: clients.size }));

@@ -1,4 +1,6 @@
-import { createHash, createPublicKey, verify } from "node:crypto";
+import { createHash, createPublicKey, verify, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 
 export function canonicalJson(v) {
   if (v === null || typeof v !== "object") return JSON.stringify(v);
@@ -62,23 +64,88 @@ function validateTransition(previous, next) {
   if (old.size) return "manifest update cannot remove historical devices";
   return null;
 }
-export function createDeviceManifestRegistry({ trustedAccountRootKeys = {}, manifests = [] } = {}) {
+export function createDeviceManifestRegistry({
+  trustedAccountRootKeys = {}, manifests = [], historyFilePath = null, encryptionKey = null
+} = {}) {
   const histories = new Map();
-  for (const manifest of manifests) {
+  const key = encryptionKey == null ? null : Buffer.from(encryptionKey, "base64");
+  if (historyFilePath && (!key || key.length !== 32)) throw new TypeError("device manifest history requires a 32-byte encryption key");
+  const aad = Buffer.from("singulyar-device-manifest-history-v1", "utf8");
+
+  function validateAndApply(target, manifest) {
     const root = trustedAccountRootKeys[manifest?.account_id];
     if (!root) throw Error("missing pinned account root key");
     const checked = verifyAccountDeviceManifest(manifest, root);
     if (!checked.ok) throw Error(checked.error);
-    const history = histories.get(manifest.account_id) || [];
+    const history = target.get(manifest.account_id) || [];
     if (!history.length && manifest.manifest_version !== 1) throw Error("manifest history must begin at version 1");
     if (history.length) {
       const transitionError = validateTransition(history[history.length - 1], manifest);
       if (transitionError) throw Error(transitionError);
     }
     history.push(structuredClone(manifest));
-    histories.set(manifest.account_id, history);
+    target.set(manifest.account_id, history);
+  }
+  function persist(target) {
+    if (!historyFilePath) return;
+    const directory = path.dirname(historyFilePath);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const plaintext = JSON.stringify({ version: 1, histories: [...target.entries()] });
+    const nonce = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", key, nonce);
+    cipher.setAAD(aad);
+    const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+    const serialized = JSON.stringify({ version: 1, algorithm: "aes-256-gcm",
+      nonce: nonce.toString("base64"), tag: cipher.getAuthTag().toString("base64"),
+      ciphertext: ciphertext.toString("base64") });
+    const tmp = historyFilePath + ".tmp";
+    const fd = fs.openSync(tmp, "w", 0o600);
+    try { fs.writeFileSync(fd, serialized, "utf8"); fs.fsyncSync(fd); }
+    finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, historyFilePath);
+    const dirFd = fs.openSync(directory, "r");
+    try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
+  }
+  if (historyFilePath && fs.existsSync(historyFilePath)) {
+    const saved = JSON.parse(fs.readFileSync(historyFilePath, "utf8"));
+    if (saved.version !== 1 || saved.algorithm !== "aes-256-gcm") throw Error("unsupported device manifest history snapshot");
+    let plaintext;
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(saved.nonce, "base64"));
+      decipher.setAAD(aad);
+      decipher.setAuthTag(Buffer.from(saved.tag, "base64"));
+      plaintext = Buffer.concat([decipher.update(Buffer.from(saved.ciphertext, "base64")), decipher.final()]);
+    } catch { throw Error("unable to authenticate/decrypt device manifest history"); }
+    const decoded = JSON.parse(plaintext.toString("utf8"));
+    if (decoded.version !== 1 || !Array.isArray(decoded.histories)) throw Error("invalid device manifest history snapshot");
+    for (const [account, history] of decoded.histories) {
+      if (!Array.isArray(history)) throw Error("invalid account manifest history");
+      for (const manifest of history) {
+        if (manifest.account_id !== account) throw Error("manifest account/history mismatch");
+        validateAndApply(histories, manifest);
+      }
+    }
+  }
+  for (const manifest of manifests) {
+    const current = histories.get(manifest?.account_id) || [];
+    const digest = current.length ? manifestDigest(current[current.length - 1]) : null;
+    if (current.length && manifestDigest(manifest) === digest) continue;
+    const candidate = new Map([...histories].map(([account, history]) => [account, [...history]]));
+    validateAndApply(candidate, manifest);
+    persist(candidate);
+    histories.clear();
+    for (const [account, history] of candidate) histories.set(account, history);
   }
   return Object.freeze({
+    appendManifest(manifest) {
+      const candidate = new Map([...histories].map(([account, history]) => [account, [...history]]));
+      validateAndApply(candidate, manifest);
+      persist(candidate);
+      histories.clear();
+      for (const [account, history] of candidate) histories.set(account, history);
+      return { ok: true, accountId: manifest.account_id, manifestVersion: manifest.manifest_version,
+        manifestHash: manifestDigest(manifest) };
+    },
     resolveTrustedDevice(account, device) {
       const history = histories.get(account);
       if (!history?.length) return null;
