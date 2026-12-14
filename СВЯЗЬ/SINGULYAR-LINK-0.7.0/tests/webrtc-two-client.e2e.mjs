@@ -68,22 +68,30 @@ test("two real WebRTC peers signal over two WebSockets; data channel, simultaneo
   const dataChannel = pcA.createDataChannel("human-communicator");
   const offer = await pcA.createOffer();
   await pcA.setLocalDescription(offer);
-  a.send({ type: "webrtc:offer", logicalCallId: callId, data: pcA.localDescription });
+  const offerCandidates = pcA.localDescription.sdp.split(/\r?\n/).filter(x => x.startsWith("a=candidate:"));
+  const offerSdp = pcA.localDescription.sdp.split(/\r?\n/).filter(x => !x.startsWith("a=candidate:") && x !== "a=end-of-candidates").join("\r\n");
+  a.send({ type: "webrtc:offer", logicalCallId: callId, data: { type: "offer", sdp: offerSdp } });
   const receivedOffer = await b.until(x => x.type === "webrtc:offer" && x.logicalCallId === callId);
   await pcB.setRemoteDescription(receivedOffer.data);
-
-  // The SDP carries the gathered host candidates; relay the ICE candidate lines
-  // as distinct, durable signaling evidence as well.
-  for (const line of pcA.localDescription.sdp.split("\\r\\n").filter(x => x.startsWith("a=candidate:"))) {
-    a.send({ type: "webrtc:ice", logicalCallId: callId, data: { candidate: line.slice(2), sdpMid: "0", sdpMLineIndex: 0 } });
+  for (const line of offerCandidates) {
+    const data = { candidate: line.slice(2), sdpMid: "0", sdpMLineIndex: 0 };
+    a.send({ type: "webrtc:ice", logicalCallId: callId, data });
+    const candidate = await b.until(x => x.type === "webrtc:ice" && x.logicalCallId === callId && x.data?.candidate === data.candidate);
+    await pcB.addIceCandidate(candidate.data);
   }
+
   const answer = await pcB.createAnswer();
   await pcB.setLocalDescription(answer);
-  b.send({ type: "webrtc:answer", logicalCallId: callId, data: pcB.localDescription });
+  const answerCandidates = pcB.localDescription.sdp.split(/\r?\n/).filter(x => x.startsWith("a=candidate:"));
+  const answerSdp = pcB.localDescription.sdp.split(/\r?\n/).filter(x => !x.startsWith("a=candidate:") && x !== "a=end-of-candidates").join("\r\n");
+  b.send({ type: "webrtc:answer", logicalCallId: callId, data: { type: "answer", sdp: answerSdp } });
   const receivedAnswer = await a.until(x => x.type === "webrtc:answer" && x.logicalCallId === callId);
   await pcA.setRemoteDescription(receivedAnswer.data);
-  for (const line of pcB.localDescription.sdp.split("\\r\\n").filter(x => x.startsWith("a=candidate:"))) {
-    b.send({ type: "webrtc:ice", logicalCallId: callId, data: { candidate: line.slice(2), sdpMid: "0", sdpMLineIndex: 0 } });
+  for (const line of answerCandidates) {
+    const data = { candidate: line.slice(2), sdpMid: "0", sdpMLineIndex: 0 };
+    b.send({ type: "webrtc:ice", logicalCallId: callId, data });
+    const candidate = await a.until(x => x.type === "webrtc:ice" && x.logicalCallId === callId && x.data?.candidate === data.candidate);
+    await pcA.addIceCandidate(candidate.data);
   }
 
   await Promise.race([channelReady, wait(15000).then(() => { throw new Error("WebRTC data channel did not open"); })]);
