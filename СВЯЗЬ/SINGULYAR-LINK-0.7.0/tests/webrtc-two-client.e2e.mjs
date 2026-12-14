@@ -30,7 +30,7 @@ async function startRelay(port, ledgerPath) {
   child.stderr.setEncoding("utf8").on("data", chunk => { errors += chunk; });
   const deadline = Date.now() + 10000;
   while (Date.now() < deadline) {
-    const line = output.split("\\n").find(value => value.includes('"ready":true'));
+    const line = output.split(/\r?\n/).find(value => value.includes('"ready":true'));
     if (line) return child;
     if (child.exitCode !== null || child.signalCode !== null) throw new Error("Relay exited during startup: " + errors);
     await wait(20);
@@ -43,7 +43,7 @@ async function exited(child) {
   await new Promise(resolve => child.once("exit", resolve));
 }
 function readJournal(filePath) {
-  return fs.readFileSync(filePath, "utf8").trim().split("\\n").filter(Boolean).map(line => JSON.parse(line));
+  return fs.readFileSync(filePath, "utf8").trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line));
 }
 function client(port) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
