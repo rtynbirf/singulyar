@@ -123,6 +123,12 @@ test("production Relay WebSocket rejects forged Manifest identity and accepts th
     assert.equal(accepted.duplicate, false);
 
     const revoked = next(root, manifest, { devices: [{ ...manifest.devices[0], revoked_at: 115 }] });
+    const { signature: ignoredSignature, ...revocationPayload } = revoked;
+    const forgedUpdate = signed(revocationPayload, attacker.privateKey);
+    const forgedUpdateResponse = await fetch("http://127.0.0.1:" + port + "/internal/sucp/device-manifests", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(forgedUpdate)
+    });
+    assert.equal(forgedUpdateResponse.status, 403);
     const updateResponse = await fetch("http://127.0.0.1:" + port + "/internal/sucp/device-manifests", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(revoked)
     });
