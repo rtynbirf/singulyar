@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalize } from "../public/sucp-crypto.js";
+import { deriveTransportEventId } from "../public/sucp-client.js";
 import { createSUCPStore } from "../server/sucp/store.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -44,4 +45,10 @@ test("Relay consumes the same identity vector, deduplicates exact retry and reje
   assert.equal(retry.cursor, first.cursor);
   const rebound = store.publish({ ...envelope, sender_account: "account_attacker_0001" });
   assert.equal(rebound.ok, false, "Relay must reject sender identity rebinding under the same event ID");
+});
+
+test("Browser JS transport-attempt IDs match shared cross-language known-answer vectors", async () => {
+  for (const vector of fixture.transport_vectors) {
+    assert.equal(await deriveTransportEventId(vector.input), vector.transport_event_id, vector.id);
+  }
 });
