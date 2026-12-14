@@ -128,8 +128,10 @@ export function createDeviceManifestRegistry({
   }
   for (const manifest of manifests) {
     const current = histories.get(manifest?.account_id) || [];
-    const digest = current.length ? manifestDigest(current[current.length - 1]) : null;
-    if (current.length && manifestDigest(manifest) === digest) continue;
+    if (current.some(saved => manifestDigest(saved) === manifestDigest(manifest))) continue;
+    if (current.length && manifest.manifest_version <= current[current.length - 1].manifest_version) {
+      throw Error("configured manifest conflicts with persisted history or attempts rollback");
+    }
     const candidate = new Map([...histories].map(([account, history]) => [account, [...history]]));
     validateAndApply(candidate, manifest);
     persist(candidate);
