@@ -1,4 +1,5 @@
 import { startSUCP } from "./sucp-client.js";
+import { createHumanMessage, createHumanSwitchboard } from "./human-switchboard.js";
 // СИНГУЛЯР · ЕДИНОЕ ОКНО — клиент.
 // Идея: отправитель выражает смысл один раз, а канал сам подстраивается под каждого получателя
 // (текст / озвучка / субтитры / вибро-сигнал / брайль / морзе). Вход — одна ссылка из любого мессенджера.
@@ -34,6 +35,19 @@ const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const newRoom = () => [...crypto.getRandomValues(new Uint8Array(10))].map(x => ROOM_ALPHABET[x % 32]).join("");
 const joinUrl = () => `${location.origin}/?r=${S.room}${S.title ? "&t=" + encodeURIComponent(S.title) : ""}`;
 const wsSend = o => { if (S.ws?.readyState === 1) S.ws.send(JSON.stringify(o)); };
+
+// The room WebSocket is the first live adapter behind the canonical switchboard.
+// "queued" means accepted by the local WebSocket send path, not delivered/read.
+const humanSwitchboard = createHumanSwitchboard({
+  adapters: [{
+    channel: "room",
+    send: async message => {
+      if (S.ws?.readyState !== 1) return { status: "unavailable" };
+      wsSend({ type: "chat", text: message.body });
+      return { status: "queued" };
+    }
+  }]
+});
 let toastT;
 function toast(t) { const el = $("toast"); el.textContent = t; el.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add("hidden"), 3500); }
 function show(view) { for (const v of ["start", "join", "room"]) $("view-" + v).classList.toggle("hidden", v !== view); }
@@ -170,11 +184,23 @@ function addMsg(m, { fresh = true } = {}) {
     if (S.morse) vibrateMorse(m.text);                              // тактиль-морзе: слепоглухому под палец
   }
 }
-$("chatForm").onsubmit = e => {
+$("chatForm").onsubmit = async e => {
   e.preventDefault();
-  const t = $("msg").value.trim(); if (!t) return;
-  wsSend({ type: "chat", text: t }); $("msg").value = "";
-  wsSend({ type: "caption", text: "", final: true });   // RTT: строка набора гаснет — мысль ушла сообщением
+  const body = $("msg").value.trim(); if (!body) return;
+  const message = createHumanMessage({
+    id: crypto.randomUUID(),
+    conversationId: "room-" + S.room,
+    sender: { id: S.id || "local-device", displayName: S.name || "Вы" },
+    body
+  });
+  try {
+    const result = await humanSwitchboard.deliver(message, { id: "room-participants" }, ["room"]);
+    if (result.results[0]?.status === "unavailable") { toast("Связь недоступна: сообщение не отправлено"); return; }
+    $("msg").value = "";
+    wsSend({ type: "caption", text: "", final: true }); // RTT: строка набора гаснет — мысль ушла сообщением
+  } catch (error) {
+    toast("Не удалось отправить: " + error.message);
+  }
 };
 
 /* RTT (Real-Time Text, практика RFC 4103 / EAA для глухих): текст едет по буквам,
