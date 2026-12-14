@@ -1039,7 +1039,7 @@ mod tests {
             let _=std::io::stdout().flush();
             loop { std::thread::sleep(std::time::Duration::from_secs(60)); }
         } else if role=="receiver_replay" {
-            let mut receiver=setup(Path::new(&path));
+            let mut receiver=DeliveryStore::open(&path).unwrap();
             let pending=receiver.pending_transport_acks().unwrap();
             assert_eq!(pending,vec![(transport_id.to_owned(),event_id.to_owned())]);
             assert!(receiver.mark_transport_ack_sent(transport_id).unwrap());
