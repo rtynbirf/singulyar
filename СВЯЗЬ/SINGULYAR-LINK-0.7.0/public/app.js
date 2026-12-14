@@ -185,7 +185,7 @@ function addSys(text) {
 function addMsg(m, { fresh = true } = {}) {
   if (S.seen.has(m.id)) return;
   S.seen.add(m.id);
-  const mine = m.from && m.from === S.id;
+  const mine = m.mine === true || (m.from && m.from === S.id);
   const el = document.createElement("div"); el.className = "msg" + (mine ? " mine" : "");
   const who = document.createElement("div"); who.className = "who";
   who.textContent = `${mine ? "Ты" : m.name} · ${new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
