@@ -43,6 +43,17 @@ function setStatus(t, on = false) { $("status").textContent = t; $("dot").classL
 const q = new URLSearchParams(location.search);
 S.title = (q.get("t") || "").slice(0, 40);
 const urlRoom = (q.get("r") || "").toUpperCase();
+const requestedClientNamespace = q.get("sucpClient");
+if (requestedClientNamespace && /^[A-Za-z0-9_-]{1,64}$/.test(requestedClientNamespace)) {
+  sessionStorage.setItem("sucpClient", requestedClientNamespace);
+  if (urlRoom) sessionStorage.setItem("sucpClientRoom", urlRoom);
+  else sessionStorage.removeItem("sucpClientRoom");
+} else if (!(urlRoom && sessionStorage.getItem("sucpClientRoom") === urlRoom)) {
+  // A local device namespace is never copied into a room invite URL. Keep it
+  // only for a reload of the same room in this tab; a new room/tab gets default.
+  sessionStorage.removeItem("sucpClient");
+  sessionStorage.removeItem("sucpClientRoom");
+}
 $("name").value = store.get("name", "");
 for (const [id, k] of [["nSpeak", "speak"], ["nCaps", "captions"], ["nLarge", "large"]]) $(id).checked = store.get("needs", {})[k] || false;
 $("nHaptic").checked = store.get("haptic", true);
@@ -62,6 +73,7 @@ if (urlRoom && /^[A-Z0-9_-]{6,32}$/.test(urlRoom)) {
 $("btnCreate").onclick = () => {
   S.title = $("title").value.trim().slice(0, 40) || "Семья";
   S.room = newRoom();
+  if (sessionStorage.getItem("sucpClient")) sessionStorage.setItem("sucpClientRoom", S.room);
   history.replaceState(null, "", joinUrl().replace(location.origin, ""));
   $("joinTitle").textContent = `Пространство «${S.title}»`;
   show("join");

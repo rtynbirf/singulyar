@@ -10,7 +10,8 @@ const randomId = (n=18) => b64(crypto.getRandomValues(new Uint8Array(n))).replac
 const wait = ms => new Promise(r=>setTimeout(r,ms));
 
 class LocalVault {
-  constructor(name) { this.name=name; this.db=null; }
+  constructor(name) { this.name=name; this.keyPrefix=name==="sucp"?"":"client:"+encodeURIComponent(name)+":"; this.db=null; }
+  storageKey(key) { return this.keyPrefix+key; }
   async open() {
     if (!("indexedDB" in window)) return;
     this.db=await new Promise((resolve,reject)=>{
@@ -23,7 +24,7 @@ class LocalVault {
     if (!this.db) return;
     await new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite");
-      t.objectStore("records").put({key,value});
+      t.objectStore("records").put({key:this.storageKey(key),value});
       t.oncomplete=resolve;
       t.onerror=()=>reject(t.error);
       t.onabort=()=>reject(t.error||new Error("IndexedDB write aborted"));
@@ -38,15 +39,15 @@ class LocalVault {
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite");
       const store=t.objectStore("records");
-      const q=store.get("message:"+logicalMessageId);
+      const q=store.get(this.storageKey("message:"+logicalMessageId));
       let result="stored";
       q.onsuccess=()=>{
         const state=q.result?.value?.state||"UNKNOWN";
         if(state==="RECEIVED"||state==="UNDERSTOOD"){
-          store.delete(key);
+          store.delete(this.storageKey(key));
           result="already-acknowledged";
         }else{
-          store.put({key,value});
+          store.put({key:this.storageKey(key),value});
         }
       };
       q.onerror=()=>reject(q.error||new Error("IndexedDB outbox acknowledgement check failed"));
@@ -64,11 +65,11 @@ class LocalVault {
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite");
       const store=t.objectStore("records");
-      const q=store.get(key);
+      const q=store.get(this.storageKey(key));
       let result=null;
       q.onsuccess=()=>{
         if(q.result?.value) result=q.result.value;
-        else { store.put({key,value}); result=value; }
+        else { store.put({key:this.storageKey(key),value}); result=value; }
       };
       q.onerror=()=>reject(q.error||new Error("IndexedDB receipt outbox lookup failed"));
       t.oncomplete=()=>resolve(result);
@@ -80,7 +81,7 @@ class LocalVault {
     if (!this.db) return null;
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readonly");
-      const q=t.objectStore("records").get(key);
+      const q=t.objectStore("records").get(this.storageKey(key));
       let settled=false, value=null, requestDone=false;
       const fail=error=>{if(settled)return;settled=true;reject(error||new Error("IndexedDB read transaction failed"));};
       q.onsuccess=()=>{value=q.result?.value ?? null;requestDone=true;};
@@ -103,7 +104,8 @@ class LocalVault {
       let settled=false, requestDone=false, value=[];
       const fail=error=>{if(settled)return;settled=true;reject(error||new Error("IndexedDB getAll transaction failed for "+prefix));};
       q.onsuccess=()=>{
-        value=q.result.filter(x=>x.key.startsWith(prefix)).map(x=>x.value);
+        const storagePrefix=this.storageKey(prefix);
+        value=q.result.filter(x=>x.key.startsWith(storagePrefix)).map(x=>x.value);
         requestDone=true;
       };
       q.onerror=()=>fail(q.error);
@@ -122,8 +124,8 @@ class LocalVault {
   // tombstone and can be confirmed again without resurrecting the outbox row.
   async retireOutboxForTransportAck(eventId,transportEventId,sessionId,envelopeSnapshot=null) {
     if (!this.db) throw new Error("Persistent SUCP ACK recovery requires IndexedDB");
-    const outboxKey="outbox:"+eventId;
-    const tombstoneKey="ack-confirmed:"+transportEventId;
+    const outboxKey=this.storageKey("outbox:"+eventId);
+    const tombstoneKey=this.storageKey("ack-confirmed:"+transportEventId);
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
       const ackReq=store.get(tombstoneKey),outboxReq=store.get(outboxKey);
@@ -166,7 +168,7 @@ class LocalVault {
   }
   async delete(key) {
     if (!this.db) return;
-    await new Promise((resolve,reject)=>{const t=this.db.transaction("records","readwrite");t.objectStore("records").delete(key);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||new Error("IndexedDB delete aborted"));});
+    await new Promise((resolve,reject)=>{const t=this.db.transaction("records","readwrite");t.objectStore("records").delete(this.storageKey(key));t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||new Error("IndexedDB delete aborted"));});
   }
   // State projection is a monotonic compare-and-set in one IndexedDB
   // transaction. A late SENT continuation can never overwrite RECEIVED or
@@ -177,7 +179,7 @@ class LocalVault {
     if (!(nextState in ranks)) throw new Error("Unknown SUCP state "+nextState);
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
-      const key="message:"+messageId,q=store.get(key);
+      const key=this.storageKey("message:"+messageId),q=store.get(this.storageKey("message:"+messageId));
       let result=null,error=null;
       q.onsuccess=()=>{
         const record=q.result;
@@ -197,10 +199,10 @@ class LocalVault {
   // IndexedDB transaction. A P2P ACK is sent only after this promise resolves.
   async acceptInbox(envelope, message) {
     if (!this.db) throw new Error("Persistent SUCP inbox requires IndexedDB");
-    const replayKey="replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence].join(":");
+    const replayKey=this.storageKey("replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence].join(":"));
     const logicalId=envelope.logical_message_id||envelope.event_id;
-    const inboxKey="inbox:"+logicalId;
-    const messageKey="message:"+logicalId;
+    const inboxKey=this.storageKey("inbox:"+logicalId);
+    const messageKey=this.storageKey("message:"+logicalId);
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
       const inboxReq=store.get(inboxKey),replayReq=store.get(replayKey);
@@ -224,11 +226,11 @@ class LocalVault {
   }
   async claimReplay(sessionId, epoch, senderDevice, sequence) {
     if (!this.db) throw new Error("Persistent replay protection requires IndexedDB");
-    const key="replay:"+[sessionId,epoch,senderDevice,sequence].join(":");
+    const key=this.storageKey("replay:"+[sessionId,epoch,senderDevice,sequence].join(":"));
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite");
       const store=t.objectStore("records");
-      const q=store.get(key);
+      const q=store.get(this.storageKey(key));
       let claimed=false;
       q.onsuccess=()=>{
         if(q.result) return;
@@ -279,10 +281,15 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();this.receiveLocks=new Map();this.receiptFlushLocks=new Map();this.outboxFlushLocks=new Map();
-    this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
-    this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
-    localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
+    const queryNamespace=new URLSearchParams(location.search).get("sucpClient");
+    const tabNamespace=sessionStorage.getItem("sucpClientRoom")===room?sessionStorage.getItem("sucpClient"):null;
+    const requestedNamespace=queryNamespace||tabNamespace;
+    this.clientNamespace=requestedNamespace&&/^[A-Za-z0-9_-]{1,64}$/.test(requestedNamespace)?requestedNamespace:"default";
+    const localPrefix=this.clientNamespace==="default"?"sg:sucp:":"sg:sucp:"+this.clientNamespace+":";
+    this.vault=new LocalVault(this.clientNamespace==="default"?"sucp":"sucp:"+this.clientNamespace); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();this.receiveLocks=new Map();this.receiptFlushLocks=new Map();this.outboxFlushLocks=new Map();
+    this.account=localStorage.getItem(localPrefix+"account")||randomId(20);
+    this.device=localStorage.getItem(localPrefix+"device")||randomId(14);
+    localStorage.setItem(localPrefix+"account",this.account);localStorage.setItem(localPrefix+"device",this.device);
   }
   async start() {
     makePanel();
@@ -387,7 +394,7 @@ class SUCPClient {
   async receiveOnce(envelope,cursor){
     if(!envelope||envelope.conversation_id!==this.conversationId||envelope.sender_device===this.device)return false;
     const logicalId=envelope.logical_message_id||envelope.event_id;
-    const messageKey="message:"+logicalId;
+    const messageKey=this.storageKey("message:"+logicalId);
     if(envelope.event_type==="message"){
       const prior=await this.vault.get(messageKey);
       if(prior){
@@ -591,6 +598,15 @@ class SUCPClient {
     finally{if(this.outboxFlushLocks.get(peer.device)===current)this.outboxFlushLocks.delete(peer.device);}
   }
 
+  async logicalReceiptId(item){
+    const source=item.pendingReceiptKey||item.outboxId||item.envelope?.event_id;
+    if(!source)throw new Error("Receipt outbox has no stable source identity");
+    const material="sucp-receipt-logical-v1\\0"+source;
+    const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(material)));
+    const suffix=[...digest.slice(0,20)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+    return "rcpt_"+suffix;
+  }
+
   async flushPendingOutboxOnce(peer){
     const session=this.sessions.get(peer?.device);
     if(!peer?.verified||!session)return 0;
@@ -614,6 +630,8 @@ class SUCPClient {
           metadata.logical_message_id=item.logical.logicalId||metadata.logical_message_id||previousEventId;
           envelope=await encryptSessionRecord(session,metadata,item.logical.text);
         }else if(item.kind==="receipt"&&item.logical.receipt){
+          metadata.logical_message_id=metadata.logical_message_id||await this.logicalReceiptId(item);
+          item.logical.metadata.logical_message_id=metadata.logical_message_id;
           envelope=await encryptSessionRecord(session,metadata,JSON.stringify(item.logical.receipt));
         }else{
           this.status("Неизвестный формат логической записи исходящей очереди");
