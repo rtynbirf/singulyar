@@ -31,3 +31,26 @@ test("standalone WebRTC call has stable logical identity, idempotent terminal ev
   assert.ok(restored.every(x => x.logicalCallId === "call-1" && x.sessionId === "rtc-1"));
   ledger.close();
 });
+
+
+test("an active WebRTC call survives process restart and can be ended exactly once", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-webrtc-active-"));
+  const filePath = path.join(dir, "evidence.jsonl");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let ledger = createRoomEvidenceLedger({ filePath });
+  let calls = createWebRTCCallLifecycle({ ledger, hub: { broadcast() {} } });
+  calls.start({ roomId: "ROOM123", initiatorId: "alice", recipientId: "bob", logicalCallId: "call-restart", sessionId: "rtc-restart" });
+  calls.connected("call-restart", "alice");
+  ledger.close();
+
+  ledger = createRoomEvidenceLedger({ filePath });
+  calls = createWebRTCCallLifecycle({ ledger, hub: { broadcast() {} } });
+  assert.equal(calls.active("ROOM123").length, 1);
+  assert.equal(calls.active("ROOM123")[0].logicalCallId, "call-restart");
+  const duplicate = calls.start({ roomId: "ROOM123", initiatorId: "alice", recipientId: "bob", logicalCallId: "call-restart", sessionId: "rtc-restart" });
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(calls.end("call-restart", "bob", "remote-close"), true);
+  assert.equal(calls.end("call-restart", "alice", "duplicate-close"), false);
+  assert.deepEqual(calls.replay("ROOM123").map(event => event.status), ["CALL_STARTED", "MEDIA_CONNECTED", "CALL_ENDED"]);
+  ledger.close();
+});
