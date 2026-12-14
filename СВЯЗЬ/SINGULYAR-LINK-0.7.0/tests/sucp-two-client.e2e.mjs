@@ -519,13 +519,36 @@ try {
 
   const receiptCountBefore = await alice.evaluate(async () =>
     (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length);
-  await bob.evaluate(async id => {
-    const peer = [...window.__singulyarSUCP.peers.values()].find(p => p.verified);
-    await window.__singulyarSUCP.queueReceipt(peer,id,"RECEIVED");
-    await window.__singulyarSUCP.flushPendingReceipts(peer);
+  const concurrentFlush = await bob.evaluate(async id => {
+    const client=window.__singulyarSUCP;
+    const peer=[...client.peers.values()].find(p=>p.verified);
+    await client.queueReceipt(peer,id,"RECEIVED");
+    const transmitted=[];
+    const originalTransmit=client.transmitEnvelope.bind(client);
+    client.transmitEnvelope=async (envelope,target)=>{
+      if(envelope?.event_type==="receipt")transmitted.push(envelope.event_id);
+      return originalTransmit(envelope,target);
+    };
+    try {
+      // Bypass the outer per-peer lock to race the production flush bodies
+      // against the same IndexedDB pending-receipt and outbox records.
+      const results=await Promise.all([
+        client.flushPendingReceiptsOnce(peer),
+        client.flushPendingReceiptsOnce(peer)
+      ]);
+      const pending=await client.vault.getAll("pending-receipt:"+peer.device+":");
+      const outbox=await client.vault.getAll("outbox:");
+      return {results,transmitted,
+        matchingOutbox:outbox.filter(item=>item.kind==="receipt"&&item.pendingReceiptKey?.includes(id)),
+        pendingForMessage:pending.filter(item=>item.messageId===id)};
+    } finally { client.transmitEnvelope=originalTransmit; }
   }, firstEventId);
+  check(new Set(concurrentFlush.transmitted).size===1 && concurrentFlush.transmitted.length===1,
+    "two concurrent receipt flush bodies publish exactly one signed envelope");
+  check(concurrentFlush.matchingOutbox.length===0 && concurrentFlush.pendingForMessage.length===0,
+    "single Relay acceptance retires one receipt projection and its pending source");
   await alice.waitForFunction(async before =>
-    (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length > before,
+    (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length === before + 1,
     receiptCountBefore, { timeout: 10000 });
   const afterStaleReceipt = await alice.evaluate(async id =>
     (await window.__singulyarSUCP.vault.get("message:"+id))?.state, firstEventId);
