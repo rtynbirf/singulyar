@@ -160,6 +160,50 @@ try {
   check(ackRecovery.final.delivered[0]?.session_id==="session_e2e_ack_channel_2",
     "recovered ACK-CONFIRM is sent inside the newly authenticated channel session");
 
+  // Race regression: the peer ACK retires an attempt while the Relay
+  // transmission promise is still pending. The stale flush continuation must
+  // not recreate that exact outbox projection when the promise resolves.
+  const staleFlushRecovery = await alice.evaluate(async () => {
+    const client=window.__singulyarSUCP;
+    const vault=client.vault;
+    const peerDevice="peer_stale_flush_e2e";
+    const sessionId="session_stale_flush_e2e";
+    const eventId="evt_stale_flush_e2e";
+    const envelope={
+      event_id:eventId,session_id:sessionId,epoch:0,direction:"a2b",sequence:9,
+      ciphertext:"AA==",logical_message_id:"logical_stale_flush_e2e"
+    };
+    const item={
+      envelope,outboxId:eventId,queuedAt:Date.now(),kind:"message",peerDevice,
+      logical:{logicalId:"logical_stale_flush_e2e",text:"race regression",metadata:{event_id:eventId}}
+    };
+    await vault.put("outbox:"+eventId,item);
+    client.sessions.set(peerDevice,{sessionId});
+    const originalTransmit=client.transmitEnvelope;
+    client.transmitEnvelope=async attempt=>{
+      const transportEventId=await client.transportEventId(attempt);
+      const retired=await vault.retireOutboxForTransportAck(
+        attempt.event_id,transportEventId,sessionId,JSON.stringify(attempt)
+      );
+      if(retired!=="accepted")throw new Error("test ACK failed to retire pending attempt: "+retired);
+      return {cursor:1};
+    };
+    try{
+      await client.flushPendingOutboxOnce({device:peerDevice,verified:true});
+    }finally{
+      client.transmitEnvelope=originalTransmit;
+      client.sessions.delete(peerDevice);
+    }
+    return {
+      outbox:await vault.get("outbox:"+eventId),
+      tombstone:await vault.get("ack-confirmed:"+await client.transportEventId(envelope))
+    };
+  });
+  check(staleFlushRecovery.outbox===null,
+    "late Relay completion does not resurrect an attempt already retired by peer ACK");
+  check(staleFlushRecovery.tombstone?.eventId==="evt_stale_flush_e2e",
+    "stale-flush race leaves the durable ACK tombstone intact");
+
   await waitFor(alice, () => window.__singulyarSUCP.peers.size === 1, "Alice discovers Bob through LINK signaling/relay");
   await waitFor(bob, () => window.__singulyarSUCP.peers.size === 1, "Bob discovers Alice through LINK signaling/relay");
 
