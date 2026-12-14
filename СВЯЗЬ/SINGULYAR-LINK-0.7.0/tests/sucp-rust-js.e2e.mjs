@@ -370,8 +370,9 @@ try{
   }
   const stored=app.sucp.sync(local.conversationId,0,100);
   const messages=stored.filter(x=>x.envelope?.event_type==="message");
-  check(messages.length===1&&messages[0].envelope.event_id===queued.event_id,
-    "Relay stores one logical message after duplicate ciphertext publication");
+  const recoveredLogical=messages.filter(x=>x.envelope?.logical_message_id===queued.event_id);
+  check(recoveredLogical.length===1&&recoveredLogical[0].envelope.event_id!==queued.event_id,
+    "Relay retains exactly one re-encrypted ciphertext for the recovered logical event (other participants' messages are independent)");
   await new Promise((resolve,reject)=>{
     if(rust.exitCode!==null)return rust.exitCode===0?resolve():reject(new Error("Rust peer exit "+rust.exitCode));
     rust.once("exit",(code)=>code===0?resolve():reject(new Error("Rust peer exit "+code)));
