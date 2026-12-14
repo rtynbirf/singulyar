@@ -79,7 +79,7 @@ export function smsBridge(cfg, hub) {
   const inboundId = externalId => "sms-" + crypto.createHash("sha256").update(`${via}\\0${String(externalId)}`).digest("hex").slice(0, 32);
   const admitted = num => { if (!allow) return true; allow.lastIndex = 0; return allow.test(String(num || "")); };
   const handleHumanCommand = (from, body) => {
-    const match = /^\\s*(ACK|UNDERSTOOD)\\s+([A-Za-z0-9][A-Za-z0-9._:-]{0,127})\\s*$/i.exec(String(body || ""));
+    const match = /^\s*(ACK|UNDERSTOOD)\s+([A-Za-z0-9][A-Za-z0-9._:-]{0,127})\s*$/i.exec(String(body || ""));
     if (!match || !admitted(from)) return false;
     const messageId = match[2];
     const deliveredToSender = (hub.evidence?.(cfg.room) || []).some(e =>
