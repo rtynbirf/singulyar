@@ -562,6 +562,15 @@ try {
   check(receivedCommit.message?.state === "RECEIVED" && !!receivedCommit.witness,
     "Alice durably commits Bob's pinned-key-signed RECEIVED witness after Bob's inbox commit");
 
+  const acknowledgementButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-acknowledge`);
+  await acknowledgementButton.waitFor({ state: "visible", timeout: 10000 });
+  await acknowledgementButton.click();
+  await bob.waitForFunction(async id =>
+    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "ACKNOWLEDGED",
+    firstEventId, { timeout: 10000 });
+  await alice.waitForFunction(async id =>
+    (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "ACKNOWLEDGED",
+    firstEventId, { timeout: 15000 });
   const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
   await understoodButton.waitFor({ state: "visible", timeout: 10000 });
   await understoodButton.click();
