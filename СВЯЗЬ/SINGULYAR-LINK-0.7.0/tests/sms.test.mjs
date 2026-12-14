@@ -58,6 +58,7 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   };
   const app = createApp({ bridgesConfig: [cfg] });
   const port = await app.listen(0, "127.0.0.1");
+  cfg.statusCallbackBaseUrl = `http://127.0.0.1:${port}`;
   const a = client(port); await a.open();
   a.send({ type: "join", room: ROOM, name: "Папа" });
   await a.until(m => m.type === "joined");
@@ -116,6 +117,22 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   assert.equal(smsEvidence.evidence.channel, "sms");
   assert.equal(smsEvidence.evidence.status, "PROVIDER_ACCEPTED");
   assert.equal(smsEvidence.evidence.recipientId, "+79001234567");
+  assert.equal(smsEvidence.evidence.externalId, "SMfake");
+  assert.ok(sent.some(s => s.form.StatusCallback?.includes("/bridge/sms-status?")), "Twilio send must register its delivery callback");
+  const statusUrl = new URL(sent.find(s => s.form.StatusCallback)?.form.StatusCallback);
+  const statusParams = new URLSearchParams({ MessageSid: "SMfake", MessageStatus: "delivered", To: "+79001234567" });
+  const statusSig = twilioSignature("AUTHTOKEN", statusUrl.toString(), Object.fromEntries(statusParams));
+  const delivered = await post(port, statusUrl.pathname + statusUrl.search, {
+    body: statusParams.toString(), headers: { "x-twilio-signature": statusSig }
+  });
+  assert.equal(delivered.status, 200);
+  const handsetEvidence = await a.until(x => x.type === "channel-evidence" && x.evidence?.messageId === "msg-sms-outbound-01" && x.evidence?.status === "PROVIDER_DELIVERED");
+  assert.equal(handsetEvidence.evidence.channel, "sms");
+  assert.equal(handsetEvidence.evidence.recipientId, "+79001234567");
+  const forged = await post(port, statusUrl.pathname + statusUrl.search, {
+    body: statusParams.toString(), headers: { "x-twilio-signature": "forged" }
+  });
+  assert.equal(forged.status, 403, "unsigned carrier callbacks must not enter the evidence ledger");
   a.send({ type: "nudge", kind: "water" });
   await wait(400);
   const texts = sent.map(s => s.form.Body);
