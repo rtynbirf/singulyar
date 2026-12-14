@@ -211,9 +211,17 @@ try {
     client.vault.put = async (key, value) => {
       const witnessWrite = key.startsWith("sng-pending-understanding:");
       const understoodMessageWrite = key.startsWith("message:") && value?.state === "UNDERSTOOD";
+      const outboxWrite = key.startsWith("outbox:");
+      const pendingReceiptWrite = key.startsWith("pending-receipt:");
+      const details = outboxWrite ? {
+        outboxId: value?.outboxId, kind: value?.kind, pendingReceiptKey: value?.pendingReceiptKey,
+        logicalState: value?.logical?.receipt?.payload?.state, peerDevice: value?.peerDevice
+      } : undefined;
       if (witnessWrite) trace("witness:write-start", { key, messageId: value?.payload?.messageId, state: value?.payload?.state });
       if (understoodMessageWrite) trace("message:understood-write-start", { key, messageId: value?.id });
+      if (outboxWrite || pendingReceiptWrite) trace("vault:put-start", { key, ...(details || {}), pendingReceipt: pendingReceiptWrite });
       const result = await put(key, value);
+      if (outboxWrite || pendingReceiptWrite) trace("vault:put-committed", { key, ...(details || {}), pendingReceipt: pendingReceiptWrite });
       if (witnessWrite) trace("witness:write-committed", { key, exists: !!(await client.vault.get(key)) });
       if (understoodMessageWrite) trace("message:understood-write-committed", { key, storedState: (await client.vault.get(key))?.state });
       return result;
