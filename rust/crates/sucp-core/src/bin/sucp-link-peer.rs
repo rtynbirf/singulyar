@@ -172,9 +172,9 @@ fn handle_native_data(
             let transport_event_id = DurableLinkSession::transport_event_id(envelope)?;
             let plaintext = session.decrypt_once(envelope)?;
             if let Some(plaintext) = plaintext {
-                emit(json!({"type":"received_p2p","event_id":event_id,"bytes":plaintext.len()}));
+                emit(json!({"type":"received_p2p","event_id":event_id,"transport_event_id":transport_event_id,"bytes":plaintext.len()}));
             } else {
-                emit(json!({"type":"duplicate_suppressed_p2p","event_id":event_id}));
+                emit(json!({"type":"duplicate_suppressed_p2p","event_id":event_id,"transport_event_id":transport_event_id}));
             }
             // decrypt_once commits the authenticated inbox + replay identity in
             // SQLite before returning. ACKs are idempotent and may be repeated.
