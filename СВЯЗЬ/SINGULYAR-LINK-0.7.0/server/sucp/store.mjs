@@ -117,13 +117,16 @@ export function createSUCPStore({
   // logical ID, sender identity and plaintext digest; the Relay rejects
   // unknown parents before appending a child event to the shared history.
   function verifyLogicalIdentity(envelope) {
-    if (!Array.isArray(envelope.causal_parent_ids)
+    const legacyProof = !Object.prototype.hasOwnProperty.call(envelope, "causal_parent_ids");
+    if (!legacyProof && (!Array.isArray(envelope.causal_parent_ids)
         || envelope.causal_parent_ids.some((id, index) => typeof id !== "string" || !ID.test(id)
           || (index > 0 && envelope.causal_parent_ids[index - 1] >= id))
-        || new Set(envelope.causal_parent_ids).size !== envelope.causal_parent_ids.length) {
+        || new Set(envelope.causal_parent_ids).size !== envelope.causal_parent_ids.length)) {
       return { error: "invalid causal_parent_ids" };
     }
-    const payload = { protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: envelope.logical_message_id, conversation_id: envelope.conversation_id, sender_account: envelope.sender_account, sender_device: envelope.sender_device, event_type: envelope.event_type, content_commitment: envelope.content_commitment, causal_parent_ids: envelope.causal_parent_ids };
+    const payload = legacyProof
+      ? { protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: envelope.logical_message_id, conversation_id: envelope.conversation_id, sender_account: envelope.sender_account, sender_device: envelope.sender_device, event_type: envelope.event_type, content_commitment: envelope.content_commitment }
+      : { protocol: "SUCP-IDENTITY-COMMITMENT-2", logical_message_id: envelope.logical_message_id, conversation_id: envelope.conversation_id, sender_account: envelope.sender_account, sender_device: envelope.sender_device, event_type: envelope.event_type, content_commitment: envelope.content_commitment, causal_parent_ids: envelope.causal_parent_ids };
     const proof = envelope.identity_proof;
     if (typeof resolveTrustedDevice !== "function") return { error: "trusted Device Manifest resolver is required for logical identity" };
     if (!proof || proof.algorithm !== "Ed25519" || !proof.publicKey || typeof proof.signature !== "string") return { error: "missing Ed25519 identity commitment proof" };
@@ -135,7 +138,7 @@ export function createSUCPStore({
       const key = createPublicKey({ key: proof.publicKey, format: "jwk" });
       if (!verifySignature(null, Buffer.from(canonicalJson(payload)), key, Buffer.from(proof.signature, "base64"))) return { error: "invalid identity commitment signature" };
     } catch { return { error: "invalid identity commitment signature" }; }
-    return { payload, trusted_device_manifest_version: trusted.manifestVersion ?? null };
+    return { payload, legacy: legacyProof, trusted_device_manifest_version: trusted.manifestVersion ?? null };
   }
   function logicalIdentity(envelope) {
     if (typeof envelope.logical_message_id !== "string" ||
@@ -149,7 +152,7 @@ export function createSUCPStore({
       sender_device: envelope.sender_device,
       event_type: envelope.event_type,
       content_commitment: envelope.content_commitment,
-      causal_parent_ids: envelope.causal_parent_ids
+      causal_parent_ids: Array.isArray(envelope.causal_parent_ids) ? envelope.causal_parent_ids : []
     };
   }
 
@@ -367,9 +370,17 @@ export function createSUCPStore({
       const verified = verifyLogicalIdentity(envelope);
       if (verified.error) return { ok: false, error: verified.error };
       const history = conversations.get(envelope.conversation_id) || [];
-      const availableParents = new Set(history.map(item => item.envelope.logical_message_id).filter(Boolean));
-      const missingParents = envelope.causal_parent_ids.filter(parentId => !availableParents.has(parentId));
-      if (missingParents.length) return { ok: false, error: "causal parent not found in conversation history: " + missingParents.join(",") };
+      if (verified.legacy) {
+        // v1 proofs did not bind causal parents. Keep them readable/replayable
+        // only for an already durable logical message; all new messages require v2.
+        if (!history.some(item => item.envelope.logical_message_id === envelope.logical_message_id)) {
+          return { ok: false, error: "legacy identity proof cannot introduce a new logical message" };
+        }
+      } else {
+        const availableParents = new Set(history.map(item => item.envelope.logical_message_id).filter(Boolean));
+        const missingParents = envelope.causal_parent_ids.filter(parentId => !availableParents.has(parentId));
+        if (missingParents.length) return { ok: false, error: "causal parent not found in conversation history: " + missingParents.join(",") };
+      }
     }
     const prior = ids.get(envelope.event_id);
     if (prior) {
