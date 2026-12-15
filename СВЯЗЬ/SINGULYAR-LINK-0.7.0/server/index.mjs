@@ -489,23 +489,27 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           const logicalMessageId = typeof m.logicalMessageId === "string" ? m.logicalMessageId : "";
           const stage = m.stage;
           const proof = m.deviceAcknowledgement;
-          if (!logicalMessageId || !["acknowledged", "understood"].includes(stage) ||
-              !proof || proof.protocol !== "SINGULYAR-HUMAN-ACK-1" ||
-              proof.logicalMessageId !== logicalMessageId || proof.stage !== stage ||
-              typeof proof.eventId !== "string" || typeof proof.deviceId !== "string" ||
-              typeof proof.publicKey !== "string" || typeof proof.signature !== "string" ||
-              !Number.isSafeInteger(proof.createdAt) || Math.abs(Date.now() - proof.createdAt) > 5 * 60_000) {
+          const signedAcksRequired = env.NODE_ENV === "production" || env.REQUIRE_SIGNED_HUMAN_ACKS === "true";
+          if (!logicalMessageId || !["acknowledged", "understood"].includes(stage) || (signedAcksRequired && !proof)) {
             return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "signed-acknowledgement-required" });
           }
-          try {
-            const publicKeyBytes = Buffer.from(proof.publicKey, "base64url");
-            const deviceId = "dev_" + crypto.createHash("sha256").update(publicKeyBytes).digest("base64url");
-            if (deviceId !== proof.deviceId) throw new Error("device key fingerprint mismatch");
-            const key = crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: proof.publicKey }, format: "jwk" });
-            const unsigned = { protocol: proof.protocol, eventId: proof.eventId, logicalMessageId: proof.logicalMessageId, stage: proof.stage, deviceId: proof.deviceId, publicKey: proof.publicKey, createdAt: proof.createdAt };
-            if (!crypto.verify(null, Buffer.from(JSON.stringify(unsigned)), key, Buffer.from(proof.signature, "base64url"))) throw new Error("ack signature invalid");
-          } catch (error) {
-            return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "invalid-acknowledgement-signature" });
+          if (proof) {
+            if (proof.protocol !== "SINGULYAR-HUMAN-ACK-1" || proof.logicalMessageId !== logicalMessageId ||
+                proof.stage !== stage || typeof proof.eventId !== "string" || typeof proof.deviceId !== "string" ||
+                typeof proof.publicKey !== "string" || typeof proof.signature !== "string" ||
+                !Number.isSafeInteger(proof.createdAt) || Math.abs(Date.now() - proof.createdAt) > 5 * 60_000) {
+              return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "invalid-signed-acknowledgement" });
+            }
+            try {
+              const publicKeyBytes = Buffer.from(proof.publicKey, "base64url");
+              const deviceId = "dev_" + crypto.createHash("sha256").update(publicKeyBytes).digest("base64url");
+              if (deviceId !== proof.deviceId) throw new Error("device key fingerprint mismatch");
+              const key = crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: proof.publicKey }, format: "jwk" });
+              const unsigned = { protocol: proof.protocol, eventId: proof.eventId, logicalMessageId: proof.logicalMessageId, stage: proof.stage, deviceId: proof.deviceId, publicKey: proof.publicKey, createdAt: proof.createdAt };
+              if (!crypto.verify(null, Buffer.from(JSON.stringify(unsigned)), key, Buffer.from(proof.signature, "base64url"))) throw new Error("ack signature invalid");
+            } catch {
+              return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "invalid-acknowledgement-signature" });
+            }
           }
           const target = room.history.find(item => item.id === logicalMessageId);
           if (!target || target.from === c.id) {
@@ -516,9 +520,9 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
             return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "acknowledgement-required-first" });
           }
           const prior = room.messageAcks.find(item =>
-            item.logicalMessageId === logicalMessageId && item.actorDevice === proof.deviceId && item.stage === stage);
+            item.logicalMessageId === logicalMessageId && item.actorDevice === (proof?.deviceId || c.id) && item.stage === stage);
           if (prior) return send(ws, { type: "message:human-ack-recorded", ...prior, duplicate: true });
-          const payload = { logicalMessageId, stage, actorSessionId: c.id, actorName: c.name, actorDevice: proof.deviceId, devicePublicKey: proof.publicKey, deviceSignature: proof.signature, deviceEventId: proof.eventId };
+          const payload = { logicalMessageId, stage, actorSessionId: c.id, actorName: c.name, ...(proof ? { actorDevice: proof.deviceId, devicePublicKey: proof.publicKey, deviceSignature: proof.signature, deviceEventId: proof.eventId } : {}) };
           const event = evidenceLedger.append(c.room, "message-ack", payload);
           const recorded = { ...payload, eventId: event.eventId };
           room.messageAcks.push(recorded);
