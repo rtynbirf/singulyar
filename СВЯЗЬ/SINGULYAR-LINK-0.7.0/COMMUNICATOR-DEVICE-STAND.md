@@ -110,3 +110,6 @@ This is persistent *device-key continuity*, not verified civil identity. A first
 The Relay receipt means the Relay's configured evidence journal accepted and fsynced the message. It does not mean the recipient device received it or that a human acknowledged or understood it. Human acknowledgements remain separate events and are not yet signed by this persistent device key.
 
 The new E2E test covers server-side signature verification and same-device retry after a new WebSocket session. Real browser IndexedDB persistence, tab-concurrency, browser restart, storage eviction, and physical-device recovery still require browser automation and operational acceptance; code publication alone is not a PASS.
+
+
+Production policy: the Relay rejects unsigned WebSocket chat messages when `NODE_ENV=production`. Test/development deployments can exercise the fail-closed policy explicitly with `REQUIRE_DEVICE_SIGNATURES=true`. Legacy unsigned WebSocket clients therefore need migration before production rollout; internal bridge calls into the room hub are a separate trust boundary and are not covered by this WebSocket device signature.
