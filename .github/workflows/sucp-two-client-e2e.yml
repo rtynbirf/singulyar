@@ -5,6 +5,7 @@ on:
     branches:
       - test/sucp-two-client-playwright
       - feat/rust-core-foundation
+      - feat/communicator-device-stand
     paths:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
       - "rust/**"
