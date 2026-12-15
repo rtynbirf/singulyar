@@ -366,7 +366,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let logical_message_id=format!("evt_{}",random_url(20));
                 let content_commitment=format!("sha256:{:x}",Sha256::digest(plaintext));
                 let identity_proof=create_identity_commitment_proof(
-                    &seed,&logical_message_id,conversation,&account,device,"message",&content_commitment
+                    &seed,&logical_message_id,conversation,&account,device,"message",&content_commitment,&[]
                 )?;
                 let metadata=json!({
                     "conversation_id":conversation,
