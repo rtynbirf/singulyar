@@ -505,7 +505,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
             if (proof.protocol !== "SINGULYAR-HUMAN-ACK-1" || proof.logicalMessageId !== logicalMessageId ||
                 proof.stage !== stage || typeof proof.eventId !== "string" || typeof proof.deviceId !== "string" ||
                 typeof proof.publicKey !== "string" || typeof proof.signature !== "string" ||
-                !Number.isSafeInteger(proof.createdAt) || Math.abs(Date.now() - proof.createdAt) > 5 * 60_000) {
+                !Number.isSafeInteger(proof.createdAt) || proof.createdAt > Date.now() + 5 * 60_000) {
               return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "invalid-signed-acknowledgement" });
             }
             try {
