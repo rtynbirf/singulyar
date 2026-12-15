@@ -1000,6 +1000,13 @@ try {
   // Canonical two-sided journal reconciliation. Compare every logical message
   // and its monotonic state, then bind the shared Relay event/transport ledger
   // (ciphertext SHA-256, proof, causal parents and superseded attempts) into one digest.
+  for(const logicalId of [firstEventId,fallbackEventId,queuedEventId]){
+    await Promise.all([alice,bob].map(page=>page.waitForFunction(async id=>{
+      const message=await window.__singulyarSUCP.vault.get("message:"+id);
+      const rank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
+      return message&&(rank[message.state]??-1)>=rank.RECEIVED;
+    },logicalId,{timeout:15000})));
+  }
   const [aliceLocal,bobLocal]=await Promise.all([alice,bob].map(page=>page.evaluate(async()=>{
     const vault=window.__singulyarSUCP.vault;
     const [messages,inbox,outbox,ackConfirmed]=await Promise.all([
