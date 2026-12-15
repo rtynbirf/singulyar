@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import net from "node:net";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -69,10 +70,48 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   fs.mkdirSync(profileA); fs.mkdirSync(profileB);
   const journal = path.join(temp, "room-evidence.jsonl");
   let app, a, b, baseUrl;
+  const waitForTcp = async (port, child) => {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) throw new Error(`Relay exited before listening: ${child.exitCode}`);
+      const connected = await new Promise(resolve => {
+        const socket = net.createConnection({ host: "127.0.0.1", port });
+        socket.once("connect", () => { socket.destroy(); resolve(true); });
+        socket.once("error", () => resolve(false));
+      });
+      if (connected) return;
+      await delay(100);
+    }
+    throw new Error("Relay TCP readiness timeout");
+  };
   const startRelay = async () => {
-    app = createApp({ env: { ...process.env, NODE_ENV: "test", REQUIRE_SIGNED_HUMAN_ACKS: "true", ROOM_EVIDENCE_LEDGER_PATH: journal } });
-    const port = await app.listen(0, "127.0.0.1");
+    const reservation = net.createServer();
+    await new Promise((resolve, reject) => reservation.listen(0, "127.0.0.1", resolve).once("error", reject));
+    const port = reservation.address().port;
+    await new Promise(resolve => reservation.close(resolve));
+    const serverEntry = new URL("../server/index.mjs", import.meta.url);
+    app = spawn(process.execPath, [serverEntry.pathname], {
+      env: { ...process.env, NODE_ENV: "test", HOST: "127.0.0.1", PORT: String(port),
+        REQUIRE_SIGNED_HUMAN_ACKS: "true", ROOM_EVIDENCE_LEDGER_PATH: journal },
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    let output = "";
+    app.stdout.setEncoding("utf8"); app.stderr.setEncoding("utf8");
+    app.stdout.on("data", chunk => { output += chunk; });
+    app.stderr.on("data", chunk => { output += chunk; });
+    await waitForTcp(port, app).catch(error => { throw new Error(error.message + "\\n" + output); });
     baseUrl = `http://127.0.0.1:${port}`;
+  };
+  const stopRelay = async () => {
+    if (!app) return;
+    const child = app;
+    app = null;
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, "exit");
+      child.kill("SIGKILL");
+      await Promise.race([exited, delay(5000)]);
+      if (child.exitCode === null && child.signalCode === null) throw new Error("Relay did not exit after SIGKILL");
+    }
   };
   const openBrowserPair = async () => {
     a = await launchProfile(profileA);
@@ -84,7 +123,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   };
   t.after(async () => {
     await killProfile(a); await killProfile(b);
-    if (app) await app.close();
+    await stopRelay();
     fs.rmSync(temp, { recursive: true, force: true });
   });
 
@@ -102,10 +141,10 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
     return { deviceId: identity.deviceId, publicKey: identity.publicKey };
   });
   // Simulate a full outage: stop Relay and SIGKILL both independent Chromium processes.
-  await app.close(); app = null;
+  await stopRelay();
   await killProfile(a); a = null; await killProfile(b); b = null;
 
-  // Relaunch the same two persistent profiles against a fresh Relay process.
+  // Relaunch the same two persistent profiles against a genuinely new Relay OS process.
   await startRelay();
   [pageA, pageB] = await openBrowserPair();
   const recoveredA = await pageA.evaluate(async () => {
@@ -195,7 +234,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   assert.equal(parsed.filter(event => event.type === "message-ack" && event.payload?.deviceEventId === pendingAck.eventId).length, 1);
   assert.equal(parsed.filter(event => event.type === 'message-ack' && event.payload?.deviceEventId === understood.eventId).length, 1);
 
-  // Restart Relay once more and compare the complete durable journal byte-for-byte.
+  // SIGKILL the Relay OS process once more and compare the complete durable journal byte-for-byte.
   await app.close(); app = null;
   await startRelay();
   const afterRestart = fs.readFileSync(journal);
