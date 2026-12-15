@@ -149,14 +149,29 @@ jobs:
       - name: Generate and validate CycloneDX production dependency SBOM
         working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
         run: |
-          npm ci --omit=dev
+          # Generate from the complete lockfile-backed install first: npm sbom
+          # resolves the lock graph, while npm ci --omit=dev prunes node_modules
+          # and can leave npm's inventory view inconsistent on some npm 10 builds.
+          npm ci
           npm sbom --omit=dev --sbom-format=cyclonedx > "$RUNNER_TEMP/sucp-production-sbom.cdx.json"
           node --input-type=module -e '
             import fs from "node:fs";
             const sbom = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/sucp-production-sbom.cdx.json", "utf8"));
-            const ws = (sbom.components || []).find(component => component.name === "ws");
+            const components = sbom.components || [];
+            const ws = components.find(component => component.name === "ws");
+            const playwright = components.find(component => component.name === "playwright" || component.name === "playwright-core");
             if (!ws || ws.version !== "8.23.2") throw new Error("CycloneDX SBOM does not contain ws@8.23.2");
-            console.log("CycloneDX production SBOM validated: " + (sbom.components || []).length + " components; ws@8.23.2 present");
+            if (playwright) throw new Error("Development-only Playwright leaked into production SBOM");
+            console.log("CycloneDX production SBOM validated: " + components.length + " components; ws@8.23.2 present; Playwright excluded");
+          '
+          npm prune --omit=dev
+          node --input-type=module -e '
+            import fs from "node:fs";
+            for (const name of ["ws", "werift"]) {
+              if (!fs.existsSync("node_modules/" + name + "/package.json")) throw new Error("Missing production dependency: " + name);
+            }
+            if (fs.existsSync("node_modules/playwright")) throw new Error("Development dependency Playwright remains after production prune");
+            console.log("Production-only node_modules verified after npm prune --omit=dev");
           '
       - name: Upload CycloneDX production dependency SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
