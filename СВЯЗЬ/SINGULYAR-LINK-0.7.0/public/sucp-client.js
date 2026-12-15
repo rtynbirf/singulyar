@@ -132,6 +132,21 @@ class LocalVault {
     if (!this.db) throw new Error("Persistent SUCP ACK recovery requires IndexedDB");
     const outboxKey="outbox:"+eventId;
     const tombstoneKey="ack-confirmed:"+transportEventId;
+    let envelopeEvidence={};
+    if(envelopeSnapshot){
+      let envelope;
+      try{envelope=JSON.parse(envelopeSnapshot);}catch{throw new Error("ACK snapshot is not valid envelope JSON");}
+      if(envelope?.event_id!==eventId)throw new Error("ACK snapshot event_id does not match the retired outbox attempt");
+      const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(envelope.ciphertext||"")));
+      envelopeEvidence={
+        logicalMessageId:envelope.logical_message_id||eventId,
+        ciphertextSha256:[...digest].map(byte=>byte.toString(16).padStart(2,"0")).join(""),
+        contentCommitment:envelope.content_commitment||null,
+        causalParentIds:Array.isArray(envelope.causal_parent_ids)?envelope.causal_parent_ids:[],
+        senderDevice:envelope.sender_device||null,
+        identityProofSignature:envelope.identity_proof?.signature||null
+      };
+    }
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
       const ackReq=store.get(tombstoneKey),outboxReq=store.get(outboxKey);
@@ -159,7 +174,7 @@ class LocalVault {
           result="stale";
           return;
         }
-        store.put({key:tombstoneKey,value:{eventId,transportEventId,sessionId,confirmedAt:Date.now()}});
+        store.put({key:tombstoneKey,value:{eventId,transportEventId,sessionId,confirmedAt:Date.now(),...envelopeEvidence}});
         store.delete(outboxKey);
         result="accepted";
       };
