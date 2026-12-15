@@ -99,5 +99,5 @@ test("ACKNOWLEDGED is a separate signed human action between device receipt and 
     localDevice: "device_sender", conversationId: "conv_test_03",
     messageId: "evt_message_03", expectedState: "ACKNOWLEDGED"
   }), true);
-  assert.throws(() => toSngCommReceiptEvent(signed), /separate explicit perceived event/);
+  assert.throws(() => toSngCommReceiptEvent(signed), /state-specific human acknowledgement\/perceived event/);
 });

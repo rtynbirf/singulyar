@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign as signBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,8 +20,27 @@ test("Browser JS canonicalizer consumes shared SUCP identity vectors", () => {
 });
 
 test("Relay consumes the same identity vector, deduplicates exact retry and rejects sender rebinding", () => {
-  const store = createSUCPStore();
   const identity = fixture.vectors[0].input;
+  // Logical identity now requires a trusted device key (Device Manifest) and a
+  // signed identity commitment over the canonical payload.
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const signingPublicKey = publicKey.export({ format: "jwk" });
+  const commitment = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-1",
+    logical_message_id: identity.logical_message_id,
+    conversation_id: identity.conversation_id,
+    sender_account: identity.sender_account,
+    sender_device: identity.sender_device,
+    event_type: identity.event_type,
+    content_commitment: identity.content_commitment
+  };
+  const proof = {
+    algorithm: "Ed25519", publicKey: signingPublicKey,
+    signature: signBytes(null, Buffer.from(canonicalize(commitment), "utf8"), privateKey).toString("base64")
+  };
+  const trusted = (account, device) => account === identity.sender_account && device === identity.sender_device
+    ? { status: "active", signingPublicKey, manifestVersion: 1 } : null;
+  const store = createSUCPStore({ resolveTrustedDevice: trusted });
   const envelope = {
     protocol: "sucp", version: 1,
     conversation_id: identity.conversation_id,
@@ -34,7 +53,8 @@ test("Relay consumes the same identity vector, deduplicates exact retry and reje
     scope: { kind: "account", recipient_account: "account_recipient_0001" },
     content_type: "application/octet-stream",
     crypto: { suite: "test-aead-v1", nonce: "nonce-00000001" },
-    ciphertext: "opaque-ciphertext-for-vector"
+    ciphertext: "opaque-ciphertext-for-vector",
+    identity_proof: proof
   };
   const first = store.publish(envelope);
   assert.equal(first.ok, true);

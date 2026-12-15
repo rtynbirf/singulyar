@@ -356,7 +356,7 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
     ? { status: "active", signingPublicKey, manifestVersion: 4 } : null;
   const store = createSUCPStore({ filePath, resolveTrustedDevice: trusted });
-  const logical = { ...envelope, ...commitment, identity_proof: proofFor(commitment) };
+  const logical = { ...envelope, ...commitment, protocol: "sucp", version: 1, identity_proof: proofFor(commitment) };
   assert.equal(store.publish({ ...logical, identity_proof: undefined }).ok, false);
   const first = store.publish(logical);
   assert.equal(first.ok, true);
@@ -374,7 +374,7 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
 
   const reboundPayload = { ...commitment, content_commitment: "sha256:" + "b".repeat(64) };
   const rebound = store.publish({
-    ...logical, ...reboundPayload, event_id: "event_persist_000000000003",
+    ...logical, ...reboundPayload, protocol: "sucp", version: 1, event_id: "event_persist_000000000003",
     identity_proof: proofFor(reboundPayload)
   });
   assert.equal(rebound.ok, false);

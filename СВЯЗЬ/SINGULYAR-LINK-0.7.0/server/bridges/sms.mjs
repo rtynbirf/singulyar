@@ -175,6 +175,13 @@ export function smsBridge(cfg, hub) {
             }
             const from = params.From || "";
             if (!admitted(from)) { res.writeHead(200); res.end("{}"); return; }   // вне семьи — не проходит
+            // Явные человеческие команды (ACK/UNDERSTOOD) — не обычные сообщения:
+            // превращаются в channel-evidence и не публикуются в комнату как чат.
+            if (handleHumanCommand(from, params.Body)) {
+              res.writeHead(200, { "content-type": "application/json" });
+              res.end(JSON.stringify({ ok: true, recorded: true }));
+              return;
+            }
             const ok = !!hub.post(cfg.room, { id: params.MessageSid ? inboundId(params.MessageSid) : undefined, externalId: params.MessageSid || null, name: nameOf(from), text: clip(params.Body), via });
             res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
             res.end(JSON.stringify({ ok }));
