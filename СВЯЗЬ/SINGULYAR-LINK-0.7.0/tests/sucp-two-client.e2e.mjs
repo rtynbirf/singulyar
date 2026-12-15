@@ -939,19 +939,22 @@ try {
   // after its first queued write. IndexedDB must roll back every queued write.
   const receiptAbortProbe = await alice.evaluate(async ({id,envelope}) => {
     const client=window.__singulyarSUCP, vault=client.vault;
-    const messageKey="message:"+id;
     const cursorKey="cursor:"+client.conversationId;
-    const witnessKey="sng-receipt-event:"+id+":RECEIVED";
+    const originalMessage=await vault.get("message:"+id);
+    const probeMessageId="abort-probe:"+envelope.event_id;
+    const messageKey="message:"+probeMessageId;
+    const witnessKey="sng-receipt-event:"+probeMessageId+":RECEIVED";
+    await vault.put(messageKey,{...structuredClone(originalMessage.value),state:"SENT"});
     const before={
       inbox:await vault.get("inbox:abort-probe:"+envelope.event_id),
       replay:await vault.get("replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence+1000000].join(":")),
-      message:await vault.get(messageKey),witness:await vault.get("sng-receipt-event:abort-probe:"+id+":RECEIVED"),
+      message:await vault.get(messageKey),witness:await vault.get(witnessKey),
       cursor:await vault.get(cursorKey)
     };
     const probe={...structuredClone(envelope),event_id:"abort-probe-"+envelope.event_id,
       logical_message_id:"abort-probe:"+envelope.event_id,sequence:envelope.sequence+1000000};
-    const probeWitness={...structuredClone(await vault.get(witnessKey)) ,abort_probe:true};
-    const payload={state:"RECEIVED",messageId:id,signed:probeWitness};
+    const probeWitness={...structuredClone((await vault.get("sng-receipt-event:"+id+":RECEIVED")).value),abort_probe:true};
+    const payload={state:"RECEIVED",messageId:probeMessageId,signed:probeWitness};
     const proto=IDBObjectStore.prototype,originalPut=proto.put;
     let fired=false,abortError=null;
     try {
@@ -967,7 +970,7 @@ try {
     const afterAbort={
       inbox:await vault.get("inbox:"+probe.logical_message_id),
       replay:await vault.get("replay:"+[probe.session_id,probe.epoch,probe.sender_device,probe.sequence].join(":")),
-      message:await vault.get(messageKey),witness:await vault.get("sng-receipt-event:"+id+":RECEIVED"),
+      message:await vault.get(messageKey),witness:await vault.get(witnessKey),
       cursor:await vault.get(cursorKey)
     };
     const unchanged=JSON.stringify(before.message)===JSON.stringify(afterAbort.message)&&
@@ -977,13 +980,13 @@ try {
     const afterRetry={
       inbox:await vault.get("inbox:"+probe.logical_message_id),
       replay:await vault.get("replay:"+[probe.session_id,probe.epoch,probe.sender_device,probe.sequence].join(":")),
-      message:await vault.get(messageKey),witness:await vault.get("sng-receipt-event:"+id+":RECEIVED"),
+      message:await vault.get(messageKey),witness:await vault.get(witnessKey),
       cursor:await vault.get(cursorKey)
     };
     return {fired,abortError,unchanged,retry,afterRetry:{
       inbox:!!afterRetry.inbox,replay:!!afterRetry.replay,message:!!afterRetry.message,
       witness:!!afterRetry.witness,cursor:afterRetry.cursor?.value??null
-    }};
+    },probeMessageId};
   }, {id:firstEventId,envelope:receivedReceiptEnvelope});
   check(receiptAbortProbe.fired&&receiptAbortProbe.unchanged,
     "commitReceipt abort rolls back Inbox, replay, message, witness and cursor atomically: "+JSON.stringify(receiptAbortProbe));
