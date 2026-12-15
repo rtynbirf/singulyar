@@ -1047,22 +1047,31 @@ try {
       cursor:await vault.get(cursorKey)
     };
     const result={fired,abortError,unchanged,retry,afterRetry:{
-      inbox:!!afterRetry.inbox,replay:!!afterRetry.replay,message:!!afterRetry.message,
-      witness:!!afterRetry.witness,cursor:afterRetry.cursor??null
+      inbox:!!afterRetry.inbox,
+      inboxEnvelopeMatches:JSON.stringify(afterRetry.inbox?.value?.envelope)===JSON.stringify(probe),
+      replay:!!afterRetry.replay,
+      replaySequence:afterRetry.replay?.value?.sequence??probe.sequence,
+      message:!!afterRetry.message,
+      messageState:afterRetry.message?.value?.state??null,
+      witness:!!afterRetry.witness,
+      cursor:afterRetry.cursor?.value??afterRetry.cursor??null,
+      expectedCursor:Number(before.cursor?.value??before.cursor??0)+1
     },probeMessageId};
     // Keep the synthetic fault-injection fixture out of the real Alice/Bob journal.
     await Promise.all([
       vault.delete("inbox:"+probe.logical_message_id),
       vault.delete("replay:"+[probe.session_id,probe.epoch,probe.sender_device,probe.sequence].join(":")),
-      vault.delete(messageKey),vault.delete(witnessKey)
+      vault.delete(messageKey),vault.delete(witnessKey),vault.delete(cursorKey)
     ]);
     return result;
   }, {id:firstEventId,envelope:receivedReceiptEnvelope});
   check(receiptAbortProbe.fired&&receiptAbortProbe.unchanged,
     "commitReceipt abort rolls back Inbox, replay, message, witness and cursor atomically: "+JSON.stringify(receiptAbortProbe));
   check(receiptAbortProbe.retry?.accepted==="accepted"&&receiptAbortProbe.afterRetry.inbox&&
-    receiptAbortProbe.afterRetry.replay&&receiptAbortProbe.afterRetry.message&&
-    receiptAbortProbe.afterRetry.witness&&receiptAbortProbe.afterRetry.cursor!==null,
+    receiptAbortProbe.afterRetry.replay&&receiptAbortProbe.afterRetry.inboxEnvelopeMatches&&
+    receiptAbortProbe.afterRetry.message&&receiptAbortProbe.afterRetry.messageState==="RECEIVED"&&
+    receiptAbortProbe.afterRetry.witness&&
+    receiptAbortProbe.afterRetry.cursor===receiptAbortProbe.afterRetry.expectedCursor,
     "same receipt transition succeeds after an aborted IndexedDB transaction: "+JSON.stringify(receiptAbortProbe));
   const tamperedReceiptReplay = await alice.evaluate(async ({id,envelope}) => {
     const client=window.__singulyarSUCP;
