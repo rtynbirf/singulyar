@@ -582,6 +582,10 @@ test("SUCP mailbox preserves two concurrent message-history branches from one ca
   const branchB = makeBranch("device_branch_b", "logical_branch_b_0001", "event_branch_b_0000000001", [parent.logical_message_id], "c");
   const store = createSUCPStore({ filePath, resolveTrustedDevice: resolver });
 
+  const orphan = store.publish(branchA);
+  assert.equal(orphan.ok, false, "Relay must reject a signed causal parent that is not in this conversation history");
+  assert.match(orphan.error, /causal parent not found/);
+
   assert.equal(store.publish(parent).ok, true);
   assert.equal(store.publish(branchA).ok, true);
   assert.equal(store.publish(branchB).ok, true);
