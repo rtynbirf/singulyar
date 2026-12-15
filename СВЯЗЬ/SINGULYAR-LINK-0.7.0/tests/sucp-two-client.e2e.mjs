@@ -1200,9 +1200,21 @@ try {
   check(displayedCount === 1 && persisted?.id === queuedEventId,
     "reconnect sync persists and displays the queued event exactly once (duplicate sync attempts are deduplicated)");
 
+  // Reverse the direction: Bob now sends to Alice. Shared facts must reconcile
+  // identically while the sender/receiver projections remain role-specific.
+  const reversePayload = "SUCP-REVERSE-DIRECTION-" + crypto.randomUUID();
+  await bob.fill("#sucpText", reversePayload);
+  await bob.locator("#sucpForm button[type=submit]").click();
+  const reverseEventId = await bob.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
+  check(reverseEventId, "reverse-direction message has a stable event_id");
+  await alice.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), reversePayload, { timeout: 15000 });
+  await alice.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), reverseEventId, { timeout: 10000 });
+  const reversePersisted = await alice.evaluate(id => window.__singulyarSUCP.vault.get("message:"+id), reverseEventId);
+  check(reversePersisted?.id === reverseEventId, "reverse-direction delivery is durably applied on Alice");
+
   // The LINK server stores ciphertext events; verify the relay has a persisted event.
   const stored = app.sucp.sync(await alice.evaluate(() => window.__singulyarSUCP.conversationId), 0, 100);
-  check(stored.filter(item => item.envelope?.event_type === "message").length >= 3, "local SUCP relay persisted P2P, fallback and outage events");
+  check(stored.filter(item => item.envelope?.event_type === "message").length >= 4, "local SUCP relay persisted P2P, fallback, outage and reverse-direction events");
   check(stored.every(item => typeof item.envelope?.ciphertext === "string"), "relay records ciphertext envelopes only");
   const relayIds = stored.map(item => item.envelope.event_id);
   check(new Set(relayIds).size === relayIds.length, "Relay event_id index contains no duplicate deliveries");
@@ -1210,13 +1222,15 @@ try {
   // Canonical two-sided journal reconciliation. Compare every logical message
   // and its monotonic state, then bind the shared Relay event/transport ledger
   // (ciphertext SHA-256, proof, causal parents and superseded attempts) into one digest.
-  for(const logicalId of [firstEventId,fallbackEventId,queuedEventId]){
-    await alice.waitForFunctionAsync(async id=>{
+  const messageFlows=[{id:firstEventId,sender:alice,receiver:bob,senderName:"Alice",receiverName:"Bob"},{id:fallbackEventId,sender:alice,receiver:bob,senderName:"Alice",receiverName:"Bob"},{id:queuedEventId,sender:alice,receiver:bob,senderName:"Alice",receiverName:"Bob"},{id:reverseEventId,sender:bob,receiver:alice,senderName:"Bob",receiverName:"Alice"}];
+  for(const flow of messageFlows){
+    const logicalId=flow.id;
+    await flow.sender.waitForFunctionAsync(async id=>{
       const message=await window.__singulyarSUCP.vault.get("message:"+id);
       const rank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
       return message&&(rank[message.state]??-1)>=rank.SENT;
     },logicalId,{timeout:15000});
-    await bob.waitForFunctionAsync(async id=>{
+    await flow.receiver.waitForFunctionAsync(async id=>{
       const message=await window.__singulyarSUCP.vault.get("message:"+id);
       const rank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
       return message&&(rank[message.state]??-1)>=rank.RECEIVED;
@@ -1244,12 +1258,14 @@ try {
   const localStates=records=>new Map(records.filter(message=>message?.type!=="receipt"&&typeof message?.id==="string")
     .map(message=>[message.id,message.state||"UNKNOWN"]));
   const aliceStates=localStates(aliceLocal.messages),bobStates=localStates(bobLocal.messages);
-  for(const logicalId of [firstEventId,fallbackEventId,queuedEventId]){
-    const senderState=aliceStates.get(logicalId),receiverState=bobStates.get(logicalId);
+  for(const flow of messageFlows){
+    const senderStates=flow.senderName==="Alice"?aliceStates:bobStates;
+    const receiverStates=flow.receiverName==="Alice"?aliceStates:bobStates;
+    const senderState=senderStates.get(flow.id),receiverState=receiverStates.get(flow.id);
     check((stateRank[senderState]??-1)>=stateRank.SENT,
-      "Alice sender projection is at least SENT for "+logicalId+": "+senderState);
+      flow.senderName+" sender projection is at least SENT for "+flow.id+": "+senderState);
     check((stateRank[receiverState]??-1)>=stateRank.RECEIVED,
-      "Bob receiver projection is at least RECEIVED for "+logicalId+": "+receiverState);
+      flow.receiverName+" receiver projection is at least RECEIVED for "+flow.id+": "+receiverState);
   }
   check(new Set(aliceMessages.map(message=>message.logical_message_id)).size===aliceMessages.length
     &&new Set(bobMessages.map(message=>message.logical_message_id)).size===bobMessages.length,
