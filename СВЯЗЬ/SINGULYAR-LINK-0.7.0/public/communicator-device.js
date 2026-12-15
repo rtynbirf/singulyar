@@ -1,6 +1,6 @@
 import { CommunicatorDeviceStore } from "./communicator-device-store.js";
 const $ = id => document.getElementById(id);
-const state = { ws:null, room:"", name:"", id:null, retry:0, seen:new Set(), pending:new Map(), acknowledgements:new Map(), intentional:false, deviceStore:null, deviceIdentity:null, flushing:false };
+const state = { ws:null, room:"", name:"", id:null, retry:0, seen:new Set(), pending:new Map(), acknowledgements:new Map(), intentional:false, deviceStore:null, deviceIdentity:null, flushing:false, outboxRetryTimer:null };
 const params = new URLSearchParams(location.search);
 $("room").value = params.get("room") || "";
 function status(text,good=false){$("connection").textContent=text;$("connection").dataset.state=good?"connected":"waiting";}
@@ -40,6 +40,7 @@ async function initializeDevice(){
   state.deviceIdentity=await state.deviceStore.open();
   const badge=document.getElementById("device-identity");
   if(badge)badge.textContent="Устройство · "+state.deviceIdentity.deviceId.slice(0,16);
+  if(!state.outboxRetryTimer)state.outboxRetryTimer=setInterval(()=>flushOutbox(),5000);
   status("Локальная идентичность устройства сохранена",true);
 }
 async function flushOutbox(){
