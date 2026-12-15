@@ -434,8 +434,11 @@ try{
       relayEvidence
     },null,2));
   }
-  check(recoveredLogical.length===1&&recoveredLogical[0].envelope.event_id!==queued.event_id,
-    "Relay retains exactly one re-encrypted ciphertext for the recovered logical event (other participants' messages are independent)");
+  check(recoveredLogical.length===1
+      && recoveredLogical[0].envelope.event_id===queued.event_id
+      && recoveredLogical[0].envelope.logical_message_id===queued.event_id
+      && recoveredLogical[0].envelope.ciphertext!==queued.ciphertext,
+    "Relay retains exactly one fresh ciphertext under the unchanged Logical Message ID");
   await new Promise((resolve,reject)=>{
     if(rust.exitCode!==null)return rust.exitCode===0?resolve():reject(new Error("Rust peer exit "+rust.exitCode));
     rust.once("exit",(code)=>code===0?resolve():reject(new Error("Rust peer exit "+code)));
