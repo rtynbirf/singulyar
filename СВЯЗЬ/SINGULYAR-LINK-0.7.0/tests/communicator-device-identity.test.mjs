@@ -50,7 +50,7 @@ test("device-signed message is verified and same device can retry same logical I
   assert.equal(chat.msg.senderDevice,signed.deviceId);
   assert.equal(chat.msg.senderSignature,signed.signature);
 
-  sender.close();await once(sender,"close");
+  const senderClosed=once(sender,"close");sender.close();await senderClosed;
   sender=await join(url,"Alice снова");sockets.push(sender);
   const retry=nextMessage(sender,x=>x.type==="message:relay-stored"&&x.logicalMessageId===signed.logicalMessageId);
   sender.send(JSON.stringify({type:"chat",logicalMessageId:signed.logicalMessageId,text:signed.text,kind:signed.kind,deviceMessage:signed}));
