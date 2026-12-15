@@ -491,6 +491,57 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
 });
 
 
+test("SUCP v1 proofs remain replayable only for existing root messages; new messages require v2", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const signingPublicKey = publicKey.export({ format: "jwk" });
+  const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
+    : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+    : "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
+  const proofFor = payload => ({
+    algorithm: "Ed25519", publicKey: signingPublicKey,
+    signature: signBytes(null, Buffer.from(canonical(payload)), privateKey).toString("base64")
+  });
+  const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
+    ? { status: "active", signingPublicKey, manifestVersion: 8 } : null;
+  const store = createSUCPStore({ resolveTrustedDevice: trusted });
+  const logicalId = "logical_legacy_root_0001";
+  const contentCommitment = "sha256:" + "f".repeat(64);
+  const v2Payload = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-2",
+    logical_message_id: logicalId,
+    conversation_id: envelope.conversation_id,
+    sender_account: envelope.sender_account,
+    sender_device: envelope.sender_device,
+    event_type: "message",
+    content_commitment: contentCommitment,
+    causal_parent_ids: []
+  };
+  const v2Envelope = { ...envelope, ...v2Payload, identity_proof: proofFor(v2Payload) };
+  assert.equal(store.publish(v2Envelope).ok, true);
+
+  const v1Payload = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-1",
+    logical_message_id: logicalId,
+    conversation_id: envelope.conversation_id,
+    sender_account: envelope.sender_account,
+    sender_device: envelope.sender_device,
+    event_type: "message",
+    content_commitment: contentCommitment
+  };
+  const legacyReplay = { ...v2Envelope, event_id: "event_legacy_replay_00000001",
+    identity_proof: proofFor(v1Payload) };
+  delete legacyReplay.causal_parent_ids;
+  assert.equal(store.publish(legacyReplay).ok, true,
+    "a legacy v1 proof may replay/re-encrypt an already durable root logical message");
+
+  const newV1Payload = { ...v1Payload, logical_message_id: "logical_legacy_new_000001" };
+  const legacyNewMessage = { ...envelope, event_id: "event_legacy_new_00000001",
+    ...newV1Payload, identity_proof: proofFor(newV1Payload) };
+  assert.equal(store.publish(legacyNewMessage).ok, false,
+    "a v1 proof without signed causal parents cannot introduce a new logical message");
+  assert.match(store.publish(legacyNewMessage).error, /legacy identity proof cannot introduce/);
+});
+
 test("SUCP revalidates revocation before exact replay and re-encryption on an existing session", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-revoked-replay-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
