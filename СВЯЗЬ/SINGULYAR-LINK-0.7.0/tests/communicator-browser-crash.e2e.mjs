@@ -190,7 +190,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
 
   const beforeRestart = fs.readFileSync(journal);
   const beforeDigest = crypto.createHash("sha256").update(beforeRestart).digest("hex");
-  const parsed = beforeRestart.toString("utf8").trim().split("\\n").map(line => JSON.parse(line));
+  const parsed = beforeRestart.toString("utf8").trim().split(String.fromCharCode(10)).map(line => JSON.parse(line));
   assert.equal(parsed.filter(event => event.type === "chat" && event.payload?.id === created.logicalMessageId).length, 1);
   assert.equal(parsed.filter(event => event.type === "message-ack" && event.payload?.deviceEventId === pendingAck.eventId).length, 1);
   assert.equal(parsed.filter(event => event.type === 'message-ack' && event.payload?.deviceEventId === understood.eventId).length, 1);
