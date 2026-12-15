@@ -291,7 +291,9 @@ try {
     const advanceMessageState = client.vault.advanceMessageState.bind(client.vault);
     const getMessage = client.vault.get.bind(client.vault);
     client.vault.advanceMessageState = async (messageId, nextState) => {
+      trace("state:advance-read-start", { messageId, nextState });
       const before = await getMessage("message:" + messageId);
+      trace("state:advance-read-finished", { messageId, nextState, before: before?.state });
       trace("state:advance-start", { messageId, nextState, before: before?.state });
       try {
         const result = await advanceMessageState(messageId, nextState);
