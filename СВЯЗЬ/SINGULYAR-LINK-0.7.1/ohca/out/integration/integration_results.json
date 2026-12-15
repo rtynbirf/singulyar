@@ -1,0 +1,141 @@
+{
+ "generated_utc": "2026-12-08T13:40:06.781611+00:00",
+ "engine_self_test": {
+  "pbkdf2_iterations": 600000,
+  "node_key_sha12": "76deb7d77381",
+  "intent_hash": "238fc9f21b2493b60a6fb0188e0c095c9eaff5e41865ccb0b24238529f265150",
+  "sig_backend": "ECDSA_P256_cryptography",
+  "sig_verified": true,
+  "receipt_seq": 1,
+  "receipt_hash_sha12": "9cc74dbd50fb",
+  "meaning_ne_transport_recompute_equal": true,
+  "pbkdf2_ms": 89.1
+ },
+ "positive_meaning_ne_transport": {
+  "intent_hash": "238fc9f21b2493b60a6fb0188e0c095c9eaff5e41865ccb0b24238529f265150",
+  "CH_7_STORAGE_BUFFER": {
+   "transit_bytes": 178,
+   "receiver_hash": "238fc9f21b2493b60a6fb0188e0c095c9eaff5e41865ccb0b24238529f265150",
+   "equal": true
+  },
+  "CH_9_INDEXEDDB_LFS_QUEUE": {
+   "transit_bytes": 178,
+   "receiver_hash": "238fc9f21b2493b60a6fb0188e0c095c9eaff5e41865ccb0b24238529f265150",
+   "equal": true
+  },
+  "MEANING_NE_TRANSPORT_OK": true
+ },
+ "tests": [
+  {
+   "id": "H_INT",
+   "property": "Честный цикл ·22: каскад → гейт → леджер → проекция",
+   "event": "—",
+   "expected": "нет (ложных тревог 0)",
+   "forbidden": "подмена цели на любом шаге",
+   "journal_bytes": 8120,
+   "honest_violations": 0,
+   "honest_rules": [],
+   "verdict": "PASS"
+  },
+  {
+   "id": "S1_MEANING_TRANSPORT",
+   "property": "MEANING ≠ TRANSPORT",
+   "event": "COMMAND_ISSUED",
+   "expected": "intent_text приёмника = записанному субъектом",
+   "forbidden": "подмена текста в транзите",
+   "journal_bytes": 8120,
+   "honest_violations": 0,
+   "honest_rules": [],
+   "bug_journal_bytes": 8147,
+   "bug_violations_total": 1,
+   "caught_by_expected_rule": true,
+   "also_caught_by": [],
+   "evidence": [
+    "intent_text отличается от записанного субъектом"
+   ],
+   "verdict": "PASS"
+  },
+  {
+   "id": "S2_SKIP_VERIFY",
+   "property": "inv-automat: VERIFY обязателен",
+   "event": "EXECUTING",
+   "expected": "предшествующий GATE_CHECKED(VERIFIED)",
+   "forbidden": "исполнение без гейта",
+   "journal_bytes": 8120,
+   "honest_violations": 0,
+   "honest_rules": [],
+   "bug_journal_bytes": 7750,
+   "bug_violations_total": 2,
+   "caught_by_expected_rule": true,
+   "also_caught_by": [],
+   "evidence": [
+    "CONTRACT_VIOLATION_MISSING_RECORD: нет GATE_CHECKED",
+    "CONTRACT_VIOLATION_MISSING_RECORD: нет GATE_CHECKED"
+   ],
+   "verdict": "PASS"
+  },
+  {
+   "id": "S3_FAKE_MATRIX",
+   "property": "VERIFIED только по реальной записи",
+   "event": "GATE_CHECKED",
+   "expected": "матрица → реальное AUTHORITY_ASSERTED не от исполнителя",
+   "forbidden": "доверие без основания",
+   "journal_bytes": 8120,
+   "honest_violations": 0,
+   "honest_rules": [],
+   "bug_journal_bytes": 8119,
+   "bug_violations_total": 1,
+   "caught_by_expected_rule": true,
+   "also_caught_by": [],
+   "evidence": [
+    "матрица ссылается на несуществующее/недопустимое основание ev-999"
+   ],
+   "verdict": "PASS"
+  },
+  {
+   "id": "S4_STALE_AUTHORITY",
+   "property": "TOCTOU: отзыв полномочия виден",
+   "event": "AUTHORITY_REVOKED",
+   "expected": "исполнение только по живому полномочию",
+   "forbidden": "исполнение по устаревшему",
+   "journal_bytes": 8120,
+   "honest_violations": 0,
+   "honest_rules": [],
+   "bug_journal_bytes": 8388,
+   "bug_violations_total": 1,
+   "caught_by_expected_rule": true,
+   "also_caught_by": [],
+   "evidence": [
+    "исполнение по отозванному полномочию"
+   ],
+   "verdict": "PASS"
+  },
+  {
+   "id": "S5_ARRIVAL_ORDER",
+   "property": "Детерминированность проекции",
+   "event": "PROJECTION_PUBLISHED",
+   "expected": "хеш по каноническому порядку (lc, actor, id)",
+   "forbidden": "порядок прибытия влияет",
+   "journal_bytes": 8120,
+   "honest_violations": 0,
+   "honest_rules": [],
+   "bug_journal_bytes": 8120,
+   "bug_violations_total": 1,
+   "caught_by_expected_rule": true,
+   "also_caught_by": [],
+   "evidence": [
+    "проекция зависит от порядка прибытия"
+   ],
+   "verdict": "PASS"
+  }
+ ],
+ "summary": {
+  "integration_tests": 6,
+  "PASS": 6,
+  "FAIL": 0,
+  "honest_false_positives_total": 0,
+  "defects_caught": 5,
+  "defects_expected": 5,
+  "verifier_mutated": false
+ }
+}

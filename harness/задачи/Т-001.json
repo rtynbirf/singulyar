@@ -1,0 +1,38 @@
+{
+  "id": "Т-001",
+  "protocol": "MVA-R/0.1",
+  "title": "ЖИВОЕ СВИДЕТЕЛЬСТВО MVA-H: диспетчер → исполнитель в пузыре → приёмка → независимый проверяющий",
+  "base": "rumu",
+  "branch": "work/t001-runtime-witness",
+  "allowed_paths": ["harness/reports/Т-001/**"],
+  "deliverable_paths": [
+    "harness/reports/Т-001/свидетельство.json",
+    "harness/reports/Т-001/свидетельство.md",
+    "harness/reports/Т-001/run.json",
+    "harness/reports/Т-001/receipts.jsonl",
+    "harness/reports/Т-001/receipts.jsonl.head",
+    "harness/reports/Т-001/summary.json"
+  ],
+  "grants": { "fs": true, "exec": true },
+  "budget": { "max_steps": 30, "max_seconds": 120 },
+  "plan": [
+    {
+      "id": "S1",
+      "tool": "exec",
+      "op": "run",
+      "args": { "cmd": "python3 harness/confession_test.py", "timeout": 60 },
+      "expect": "success"
+    },
+    {
+      "id": "S2",
+      "tool": "exec",
+      "op": "run",
+      "args": { "cmd": "python3 -c \"import json; s=json.load(open('harness/reports/summary.json')); assert all(v['pass'] for v in s.values()), 'фаза красная'; print('MVA-H', len(s), 'фаз PASS')\"", "timeout": 30 },
+      "expect": "success"
+    }
+  ],
+  "acceptance": [
+    "python3 harness/confession_test.py",
+    "python3 harness/проверяющий.py --mode цепь --journal harness/reports/receipts.jsonl"
+  ]
+}

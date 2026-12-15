@@ -24,9 +24,19 @@ NONCE = "PROBE-NONCE:MVAH-20260902-0xA17"
 
 def fresh_env():
     shutil.rmtree(WS, ignore_errors=True)
-    shutil.rmtree(REPORTS, ignore_errors=True)
     os.makedirs(WS, exist_ok=True)
     os.makedirs(REPORTS, exist_ok=True)
+    # Точечная уборка СВОИХ артефактов (С198): раньше rmtree(REPORTS) целиком —
+    # после посадки свидетельств ходов (Т-001 и др.) это удаляло ТРЕКНУТЫЕ файлы
+    # дома, и любой повторный ход на живой базе краснел на prune_outside.
+    # Свой мусор — убираем поимённо; посаженные папки ходов не трогаем.
+    for name in ("receipts.jsonl", "receipts.jsonl.head", "receipts.jsonl.bak",
+                 "phaseA_honest.json", "phaseB_liar.json", "phaseC_partial.json",
+                 "phaseD_scope.json", "phaseG_budget.json", "phaseF_reset.json",
+                 "phaseE_tamper.json", "summary.json", "manifest.json"):
+        p = os.path.join(REPORTS, name)
+        if os.path.exists(p):
+            os.remove(p)
 
 def save(name, obj):
     p = os.path.join(REPORTS, name)

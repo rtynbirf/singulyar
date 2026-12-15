@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { WebSocketServer } from "ws";
 import { loadBridges } from "./bridges/index.mjs";
 import { listPlatforms, buildInvitesFromCatalog, catalogMeta } from "./catalog/index.mjs";
+import { createSUCPStore } from "./sucp/store.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOM_RE = /^[A-Z0-9_-]{6,32}$/;
@@ -18,11 +19,13 @@ const MIME = {
   ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"
 };
 
-export function createApp({ publicDir = path.join(HERE, "../public"), env = process.env, bridgesConfig } = {}) {
+export function createApp({ publicDir = path.join(HERE, "../public"), env = process.env, bridgesConfig, sucpStorePath = env.SUCP_STORE_PATH || null } = {}) {
   const MAX_ROOM = Number(env.MAX_ROOM_SIZE || 12);
   const HISTORY = 60;
   const rooms = new Map();   // id -> { id, members:Map<id,ws>, history:[], touched }
   const clients = new Map(); // ws -> client
+  const sucp = createSUCPStore({ maxPerConversation: Number(env.SUCP_MAX_EVENTS || 500), filePath: sucpStorePath });
+  const sucpRooms = new Map(); // conversation_id -> joined LINK room (routing scope only)
 
   const iceServers = [{ urls: env.STUN_URL || "stun:stun.l.google.com:19302" }];
   if (env.TURN_URL) iceServers.push({ urls: env.TURN_URL.split(","), username: env.TURN_USER, credential: env.TURN_PASS });
@@ -100,7 +103,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     });
   });
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
   server.on("upgrade", (req, socket, head) => {
     if (new URL(req.url, "http://x").pathname !== "/ws") return socket.destroy();
     wss.handleUpgrade(req, socket, head, ws => wss.emit("connection", ws));
@@ -136,6 +139,28 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       const room = c.room && rooms.get(c.room);
 
       switch (m.type) {
+        case "sucp:publish": {
+          if (!room) return;
+          const conversationId = String(m.envelope?.conversation_id || "");
+          const boundRoom = sucp.getRoom(conversationId) || sucpRooms.get(conversationId);
+          if (boundRoom && boundRoom !== c.room) return send(ws, { type: "sucp:error", error: "conversation room mismatch" });
+          if (sucp.validateEnvelope(m.envelope)) return send(ws, { type: "sucp:error", error: sucp.validateEnvelope(m.envelope) });
+          if (!sucp.bindRoom(conversationId, c.room)) return send(ws, { type: "sucp:error", error: "conversation room binding failed" });
+          const result = sucp.publish(m.envelope);
+          if (!result.ok) return send(ws, { type: "sucp:error", error: result.error });
+          sucpRooms.set(conversationId, c.room);
+          // Relay opaque ciphertext only; never decode or append it to legacy plaintext history.
+          if (!result.duplicate) broadcast(room, { type: "sucp:event", cursor: result.cursor, envelope: m.envelope }, c.id);
+          return send(ws, { type: "sucp:accepted", event_id: m.envelope.event_id, cursor: result.cursor, duplicate: result.duplicate });
+        }
+        case "sucp:sync": {
+          if (!room) return;
+          const conversationId = String(m.conversation_id || "");
+          const boundRoom = sucp.getRoom(conversationId) || sucpRooms.get(conversationId);
+          if (boundRoom !== c.room) return send(ws, { type: "sucp:error", error: "conversation not available in this room" });
+          const events = sucp.sync(conversationId, m.after || 0, m.limit || 100);
+          return send(ws, { type: "sucp:sync-result", conversation_id: conversationId, events });
+        }
         case "join": {
           if (c.room) return send(ws, { type: "error", message: "already joined" });
           const id = clean(m.room, 40).toUpperCase();
@@ -213,7 +238,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   timers.forEach(t => t.unref());
 
   return {
-    server, rooms, hub,
+    server, rooms, hub, sucp,
     async listen(port = Number(env.PORT || 8787), host = env.HOST || "0.0.0.0") {
       bridges = await loadBridges({ env, hub, config: bridgesConfig });
       for (const b of bridges) b.start?.();

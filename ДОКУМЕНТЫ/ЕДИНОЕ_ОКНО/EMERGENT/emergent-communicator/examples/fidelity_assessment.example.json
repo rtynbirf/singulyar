@@ -1,0 +1,120 @@
+{
+  "message_id": "m-2026-12-12-001",
+  "route_id": "speech-ru>text-ru>braille-ru",
+  "categories": [
+    {
+      "category": "negation",
+      "risk": 1.0,
+      "basis": "back_translation",
+      "notes": [
+        "back_translation: changed: «утверждение» → «отрицание»",
+        "declared_loses: заявленная потеря «negation_risk»"
+      ]
+    },
+    {
+      "category": "number",
+      "risk": 0.4,
+      "basis": "interpretation_uncertainty",
+      "notes": [
+        "interpretation_uncertainty: уверенность интерпретации 0.60; альтернативы: 06:00 (0.40)"
+      ]
+    },
+    {
+      "category": "prosody",
+      "risk": 0.5,
+      "basis": "declared_loses",
+      "notes": ["declared_loses: заявленная потеря «prosody»"]
+    }
+  ],
+  "overall_risk": 0.63,
+  "risk_model": "uncalibrated_weighted_mean",
+  "decision": "require_clarification",
+  "decision_reasons": [
+    "сквозной риск 0.63 ≥ порога уточнения 0.6",
+    "критическая категория «negation» с риском 1.00 ≥ 0.5: сообщение не выдаётся как однозначное — требуется уточнение"
+  ],
+  "requires_human_confirmation": true,
+  "confirmation_reason": "understood устанавливается только явным действием человека (принципы 6 и 11)",
+  "alternatives_shown": [
+    {
+      "category": "number",
+      "surface": "в шесть",
+      "value": "18:00",
+      "alternatives": [
+        { "value": "06:00", "confidence": 0.4 }
+      ]
+    }
+  ],
+  "thresholds": {
+    "proceed_below": 0.2,
+    "clarify_above": 0.6,
+    "critical_clarify_above": 0.5
+  },
+  "semantic_core": {
+    "message_id": "m-2026-12-12-001",
+    "representation_ref": "text-ru",
+    "language": "ru-RU",
+    "modality": "text",
+    "model_version": "asr-local@1.0.0",
+    "items": [
+      { "category": "person", "value": "я", "surface": "Я", "certainty": 1.0 },
+      { "category": "negation", "value": "утверждение", "surface": "приду", "certainty": 0.95 },
+      { "category": "number", "value": "18:00", "surface": "в шесть", "certainty": 0.6,
+        "alternatives": [["06:00", 0.4]] }
+    ]
+  },
+  "provenance": {
+    "chain_ok": true,
+    "steps": [
+      {
+        "step": { "stage": "source", "output_ref": "payload#audio-1", "input_ref": null, "adapter_id": null, "confidence": 1.0, "model_version": null, "notes": "исходная запись, хранится по политике владельца" },
+        "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "hash": "8f4b1c0d2e5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e"
+      },
+      {
+        "step": { "stage": "interpretation", "output_ref": "core#text-ru", "input_ref": "payload#audio-1", "adapter_id": "ehc.adapter.asr", "confidence": 0.95, "model_version": "asr-local@1.0.0", "notes": "распознавание речи" },
+        "prev": "8f4b1c0d2e5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e",
+        "hash": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091"
+      },
+      {
+        "step": { "stage": "representation", "output_ref": "repr#braille-ru", "input_ref": "core#text-ru", "adapter_id": "ehc.adapter.braille", "confidence": 0.99, "model_version": "braille@1.0.0", "notes": "вывод на брайлевский дисплей" },
+        "prev": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091",
+        "hash": "2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2"
+      }
+    ]
+  },
+  "clarification": {
+    "message_id": "m-2026-12-12-001",
+    "route_id": "speech-ru>text-ru>braille-ru",
+    "questions": [
+      {
+        "category": "number",
+        "surface": "в шесть",
+        "question": "Какое именно число или количество имелось в виду в «в шесть»?",
+        "options": ["18:00", "06:00"]
+      }
+    ]
+  },
+  "safe_form": {
+    "message_id": "m-2026-12-12-001",
+    "statements": [
+      { "category": "person", "value": "я" }
+    ],
+    "uncertain": [
+      {
+        "category": "number",
+        "surface": "в шесть",
+        "value": "18:00",
+        "certainty": 0.6,
+        "alternatives": ["06:00"]
+      }
+    ],
+    "overall_risk": 0.63,
+    "decision": "require_clarification",
+    "note": "Часть содержания не показана как установленная — требуется уточнение. Понимание подтверждается только человеком."
+  },
+  "back_translation_diffs": [
+    { "category": "negation", "kind": "changed", "original": "утверждение", "back": "отрицание" },
+    { "category": "person", "kind": "match", "original": "я", "back": "я" }
+  ]
+}

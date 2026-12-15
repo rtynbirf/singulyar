@@ -1,0 +1,58 @@
+{
+  "_comment": "СИНТЕТИЧЕСКИЙ пример wire-конверта и расписки приёма (v4.0). Значения ключей/шифротекстов вымышлены — пример описывает ФОРМАТ, а не содержит реального сообщения. Честные границы: TLS транспорта не заявляется; дедупликация получателя — ReplayGuard.",
+  "outer_sealed": {
+    "wire_v": 1,
+    "sender_device": "vasya-device",
+    "sealed": {
+      "v": 1,
+      "eph": "z8Wk3Q1mRr7xV0nE2cLd5oPp9uYy6tT4sS2aA1bB0cD=",
+      "nonce": "N0nc3N0nc3N0nc3N",
+      "ct": "Zm9vLWJhci1iYXotY2lwaGVydGV4dC1zeW50aGV0aWM="
+    }
+  },
+  "inner_plaintext_mode": {
+    "wire_v": 1,
+    "sender_device": "vasya-device",
+    "signed_message": {
+      "id": "msg-vasya-0f1e2d3c4b5a",
+      "sender": "vasya",
+      "nonce": "6f6e63652d6e6f6e63652d31",
+      "idempotency_key": "msg-vasya-0f1e2d3c4b5a",
+      "payload": {"audio_tokens": ["w_greet", "w_time18"]},
+      "timestamps": {"captured": "2026-12-13T10:00:00Z"},
+      "signature": "c3ludGhldGljLWVkMjU1MTktc2lnbmF0dXJl"
+    },
+    "representation": {"text": "[привет?] [18:00?]"},
+    "route": {
+      "path": ["audio", "text", "user"],
+      "adapters": ["asr-reference-lossy", "text-reference"],
+      "latency_p95_ms": 410,
+      "worst_privacy": "trusted-edge",
+      "loses": ["prosody", "emotion"],
+      "status": "within_policy",
+      "consent_needed": []
+    },
+    "provenance_root": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "receipt_ok": {
+    "wire_v": 1,
+    "accepted": true,
+    "state": "perceived",
+    "duplicate": false,
+    "message_id": "msg-vasya-0f1e2d3c4b5a",
+    "evidence": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "receipt_duplicate": {
+    "wire_v": 1,
+    "accepted": true,
+    "state": "perceived",
+    "duplicate": true,
+    "message_id": "msg-vasya-0f1e2d3c4b5a",
+    "evidence": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "receipt_refused": {
+    "wire_v": 1,
+    "accepted": false,
+    "error": "SECURITY: распечатка не удалась: InvalidTag"
+  }
+}

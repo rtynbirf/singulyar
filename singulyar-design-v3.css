@@ -276,3 +276,159 @@ main.glass-void>section{margin-top:var(--void-md)}
   *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
   .skip-link{transition:none}
 }
+
+/* ============================================================
+   ЛАТКА С195 «ДОМ ВИДЕН ВСЕМ» · 2026-12-07 · forced-colors (C-30)
+   ------------------------------------------------------------
+   Дефект (улика — index.html, inline <style>):
+     .sng-crystal-title{background:linear-gradient(180deg,#F8FAFE
+     0%,#CDD3DE 52%,#8E97A6 100%);-webkit-background-clip:text;
+     background-clip:text;color:transparent}
+     → в Windows High Contrast Mode фон снесён, color:transparent
+       остаётся — заголовок «СИНГУЛЯР» (после PR #121 — первый
+       элемент DOM) становится НЕВИДИМЫМ.
+   До латки: forced-colors-декларации покрывали 2 селектора
+     (skip-link + focus-visible — блок выше в этом же файле).
+   После: 39 селекторов. Только системные цвета (Canvas/
+     CanvasText/ButtonFace/ButtonText/Field/FieldText/LinkText/
+     Highlight) — без хардкода: тему подставляет сам режим.
+   Файл в обязательном ядре SW — латка едёт офлайн. sw15.js не
+     тронут — поколение кэша не бампается (зона воркера).
+   Граница честно: страницы ЛАДОМА ·31 несут свои слои
+     (sngAdaptStyle/kv12style) — раскатка туда отдельный ход.
+   Приёмка (правило 23 — клейм несёт свидетеля): Windows →
+     Спец. возможности → Контрастные темы → применить:
+     а) заголовок СИНГУЛЯР читается;
+     б) сетка дверей видна рамками, фокус = Highlight;
+     в) ввод намере́ния — пара Field/FieldText.
+   ============================================================ */
+
+@media (forced-colors: active) {
+
+  /* 1. ГЛАВНЫЙ ЗАГОЛОВОК — был невидим; вернуть канонический текст */
+  .sng-crystal-title {
+    background: none;
+    background-clip: border-box;
+    -webkit-background-clip: border-box;
+    -webkit-text-fill-color: CanvasText;
+    color: CanvasText !important;
+    text-shadow: none !important;
+  }
+
+  /* 2. СТЕКЛЯННЫЕ ПРИМИТИВЫ — фон-стекло исчезает; вернуть опору */
+  .glass-panel,
+  .glass-card,
+  .glass-void,
+  .bento {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+  .glass-card:hover,
+  .glass-card:focus-visible {
+    border: 2px solid Highlight;
+  }
+
+  /* 3. ФАСЕТ-БЕЙДЖИ — цветные rgba-фоны пропадают; системная пара */
+  .facet-badge,
+  .facet-badge[data-facet] {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    color: CanvasText;
+  }
+
+  /* 4. КНОПКИ И ВВОДЫ — базовые системные пары */
+  button,
+  input,
+  select,
+  textarea {
+    border: 1px solid ButtonText;
+  }
+  button {
+    background: ButtonFace;
+    color: ButtonText;
+  }
+  input,
+  select,
+  textarea {
+    background: Field;
+    color: FieldText;
+  }
+
+  /* 5. КАРТА ДВЕРЕЙ (#двериНаверх) — градиентная карта и
+        полупрозрачные двери теряют фон; рамки возвращают сетку дома */
+  #двериНаверх {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+  #двериНаверх::before {
+    color: CanvasText;
+  }
+  #двериНаверх .дом-тихо {
+    color: CanvasText;
+  }
+  #двериНаверх .дверь {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    color: LinkText;
+  }
+  #двериНаверх .дверь i {
+    color: CanvasText;
+  }
+  #двериНаверх .дверь:hover,
+  #двериНаверх .дверь:focus-visible {
+    background: Canvas;
+    border: 2px solid Highlight;
+    color: LinkText;
+  }
+  #двериНаверх .дверь.пройдена {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+
+  /* 6. ВВОД НАМЕРЕНИЯ (окно семьи, «Я сам») */
+  .намерение-ввод,
+  .ариадна-ввод {
+    background: Field;
+    color: FieldText;
+    border: 1px solid FieldText;
+  }
+  .намерение-кнопка,
+  .намерение-сам {
+    background: ButtonFace;
+    color: ButtonText;
+    border: 1px solid ButtonText;
+  }
+
+  /* 7. ТЕКСТОВЫЕ СЛОИ ХАБА — живут на полупрозрачных подложках */
+  .obj-chip {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    color: CanvasText;
+  }
+  .motto,
+  .aio-sub,
+  .тихо-подсказка,
+  .пульт-хозяина,
+  .намерение-вопрос {
+    color: CanvasText;
+  }
+
+  /* 8. КРИСТАЛЛ-КНОПКА — цель нажатия остаётся видимой */
+  .кристалл-кнопка:focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 6px;
+  }
+
+  /* 9. СТРАХОВКА: инлайн-градиентный текст не растворяется */
+  [style*="text-fill-color"],
+  [style*="background-clip"] {
+    -webkit-text-fill-color: CanvasText;
+    color: CanvasText !important;
+  }
+
+  /* 10. ФОКУС — единый системный сигнал поверх всех слоёв дома */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 2px;
+  }
+}

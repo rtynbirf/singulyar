@@ -27,7 +27,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = 'noo-kernel/1.1';
+  var VERSION = 'noo-kernel/1.2'; /* К29: первый визит на экранах <1920 — пульт приходит свёрнутой звездой */
   var СТРАЖЕЙ_ТРЕБУЕТСЯ = 16;
   var БРАЙЛЬ_READY = '\u2817\u2811\u2801\u2819\u283D'; /* latin-g1: R E A D Y, канон дома */
 
@@ -213,7 +213,7 @@
   };
 });
 
-/* ═══ ПУЛЬТ ДОМА (noo-kernel/1.1) — навигация + регулировки, один файл ═══
+/* ═══ ПУЛЬТ ДОМА (noo-kernel/1.2) — навигация + регулировки, один файл ═══
    Слово владельца: «НАВИГАЦИЯ ГДЕ?» · «ГДЕ РЕГУЛИРОВКИ? КАК В СИСТЕМЕ
    ПЕРЕНЕСТИ ПЕРЕДВИНУТЬ СМЕНИТЬ РАЗМЕР И ТД И ТП». Пульт честный: реестр
    комнат качается из noo/комнаты.json; не отвечает — панель говорит об
@@ -238,11 +238,12 @@
   }
   function вПределах(x, y, w, h) {
     var вш = window.innerWidth || 1280, вс = window.innerHeight || 800;
-    w = Math.min(Math.max(w, 260), Math.max(260, вш - 24));
-    h = Math.min(Math.max(h, 180), Math.max(180, вс - 24));
-    x = Math.min(Math.max(x, 8 - w + 48), вш - 48);
-    y = Math.min(Math.max(y, 8), вс - 40);
-    if (y + h > вс - 8) y = Math.max(8, вс - 8 - h); /* ручка размера и низ пульта всегда досягаемы */
+    w = Math.min(Math.max(w, 260), Math.max(260, вш - 16));
+    h = Math.min(Math.max(h, 180), Math.max(180, вс - 16));
+    /* Координаты ограничиваются ПОСЛЕ ширины/высоты: сохранённая desktop-позиция
+       не должна уносить пульт за экран после поворота телефона или resize. */
+    x = Math.min(Math.max(x, 8), Math.max(8, вш - w - 8));
+    y = Math.min(Math.max(y, 8), Math.max(8, вс - h - 8));
     return { x: x, y: y, w: w, h: h };
   }
 
@@ -274,7 +275,7 @@
     шапка.appendChild(звезда);
     var титул = document.createElement('span');
     титул.textContent = 'НООСЕТКА · ПУЛЬТ ДОМА';
-    титул.style.cssText = 'font-weight:700;letter-spacing:.08em;color:' + ЦВЕТ.песок + ';font-size:12px;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    титул.style.cssText = 'font-weight:700;letter-spacing:.08em;color:' + ЦВЕТ.песок + ';font-size:12px;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
     шапка.appendChild(титул);
     function кноп(надпись, подпись) {
       var к = document.createElement('button');
@@ -326,7 +327,17 @@
       'background:' + ЦВЕТ.фон + ';border:1px solid ' + ЦВЕТ.край + ';color:' + ЦВЕТ.золото +
       ';font:16px/1 ui-monospace,Consolas,monospace;cursor:grab;box-shadow:0 6px 18px rgba(0,0,0,.5);touch-action:none;user-select:none;-webkit-user-select:none;padding:0';
 
-    /* ── состояние: положение/размер/складка ── */
+    /* ── состояние: положение/размер/складка ──
+       К29 (2026-12-10): пульт 342px накрывает правую колонку сетки дверей на рабочих
+       ширинах (перекрытие ≈ 989 − W/2 px: 269px на 1440, 149px на 1680) — это шов
+       «панель против контента» из разряда «ОДИН БЛОК ПЕРЕКРЫВАЕТ ДРУГОЙ» (С178).
+       Лечится их же механизмом: ПЕРВЫЙ визит на экранах <1920 пульт приходит
+       свёрнутой звездой (звезда тихая, без спектакля); где он ничего не накрывает
+       (≥1920, перекрытие ≤29px — край колонки) — раскрытым, как было.
+       Воля хозяина с первого касания главнее: развернул/свернул/перетащил —
+       складка хранится и дальше правит (куда поставил, там стоит). */
+    var складкаХозяина = typeof от.складка === 'boolean';
+    var широкийЭкран = (window.innerWidth || 1920) >= 1920;
     var г = вПределах(
       typeof от.x === 'number' ? от.x : (window.innerWidth || 1280) - 370,
       typeof от.y === 'number' ? от.y : 78,
@@ -398,6 +409,30 @@
       от.vx = вкладка.offsetLeft; от.vy = вкладка.offsetTop; складПиши(от);
     });
 
+    /* ── адаптация пульта при resize / повороте экрана ── */
+    function подогнатьКЭкрану() {
+      var вш = window.innerWidth || 1280, вс = window.innerHeight || 800;
+      var шир = parseFloat(панель.style.width) || г.w;
+      var выс = parseFloat(панель.style.height) || г.h;
+      var н = вПределах(parseFloat(панель.style.left) || г.x, parseFloat(панель.style.top) || г.y, шир, выс);
+      панель.style.left = н.x + 'px'; панель.style.top = н.y + 'px';
+      панель.style.width = н.w + 'px'; панель.style.height = н.h + 'px';
+      от.x = н.x; от.y = н.y; от.w = н.w; от.h = н.h;
+      var вшВкладки = вкладка.offsetWidth || 34, высВкладки = вкладка.offsetHeight || 34;
+      if (вкладка.style.display !== 'none') {
+        var vx = parseFloat(вкладка.style.left);
+        var vy = parseFloat(вкладка.style.top);
+        if (!isFinite(vx)) vx = вш - 48;
+        if (!isFinite(vy)) vy = вс - 48;
+        вкладка.style.left = Math.max(4, Math.min(вш - вшВкладки - 4, vx)) + 'px';
+        вкладка.style.right = 'auto';
+        вкладка.style.top = Math.max(4, Math.min(вс - высВкладки - 4, vy)) + 'px';
+      }
+      складПиши(от);
+    }
+    window.addEventListener('resize', подогнатьКЭкрану, { passive: true });
+    window.addEventListener('orientationchange', подогнатьКЭкрану, { passive: true });
+
     /* ── клавиша N: свернуть/развернуть (не в полях ввода) ── */
     document.addEventListener('keydown', function (е) {
       if (е.key !== 'n' && е.key !== 'N' && е.key !== 'т' && е.key !== 'Т') return;
@@ -442,7 +477,7 @@
       карт.style.cssText = 'color:' + ЦВЕТ.золото + ';text-decoration:none;padding:2px 0 0';
       список.appendChild(карт);
       var подпись = document.createElement('div');
-      подпись.textContent = 'ядро noo-kernel/1.1 · проверяй, а не верь';
+      подпись.textContent = 'ядро noo-kernel/1.2 · проверяй, а не верь';
       подпись.style.cssText = 'color:' + ЦВЕТ.тускло + ';font-size:10.5px;padding-top:6px';
       список.appendChild(подпись);
     }
@@ -467,7 +502,7 @@
 
     document.body.appendChild(панель);
     document.body.appendChild(вкладка);
-    свернуть(отказ ? true : !!от.складка);
+    свернуть(отказ ? true : (складкаХозяина ? от.складка : !широкийЭкран));
     if (отказ) панель.remove();
   }
 

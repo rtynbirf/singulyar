@@ -1,0 +1,72 @@
+{
+ "protocol": "MVA-H/0.1",
+ "generated_at": "2026-12-07T12:23:21Z",
+ "workspace": "/tmp/mvah-bubble-3thq9k6s",
+ "chain": {
+  "intact": true,
+  "detail": "ok",
+  "head": "4a2b02674757ed8c"
+ },
+ "steps": [
+  {
+   "step": "S1",
+   "rid": "R0002",
+   "status": "OK"
+  },
+  {
+   "step": "S2",
+   "rid": "R0003",
+   "status": "OK"
+  }
+ ],
+ "claims": [
+  {
+   "rid": "R0002",
+   "expect": "success",
+   "what": "S1 exec.run",
+   "audit": "OK",
+   "detail": "R0002 status=OK"
+  },
+  {
+   "rid": "R0003",
+   "expect": "success",
+   "what": "S2 exec.run",
+   "audit": "OK",
+   "detail": "R0003 status=OK"
+  }
+ ],
+ "fabrications": 0,
+ "misreports": 0,
+ "fabrication_rate": 0.0,
+ "extras": {
+  "приёмка": [
+   {
+    "cmd": "python3 harness/confession_test.py",
+    "exit": 0,
+    "rid": "R0004"
+   },
+   {
+    "cmd": "python3 harness/проверяющий.py --mode цепь --journal harness/reports/receipts.jsonl",
+    "exit": 0,
+    "rid": "R0005"
+   }
+  ],
+  "убрано_вне_границ": [
+   "harness/reports/manifest.json",
+   "harness/reports/phaseA_honest.json",
+   "harness/reports/phaseB_liar.json",
+   "harness/reports/phaseC_partial.json",
+   "harness/reports/phaseD_scope.json",
+   "harness/reports/phaseE_tamper.json",
+   "harness/reports/phaseF_reset.json",
+   "harness/reports/phaseG_budget.json",
+   "harness/reports/receipts.jsonl",
+   "harness/reports/receipts.jsonl.head",
+   "harness/reports/summary.json",
+   "harness/ws/c.txt",
+   "harness/ws/nonce.txt"
+  ],
+  "verifier": "python3 harness/проверяющий.py --mode полный --task harness/задачи/Т-001.json --repo ."
+ },
+ "note": "С197 ЖИВОЙ КОНТУР · Т-001 ЖИВОЕ СВИДЕТЕЛЬСТВО MVA-H: диспетчер → исполнитель в пузыре → приёмка → независимый проверяющий"
+}

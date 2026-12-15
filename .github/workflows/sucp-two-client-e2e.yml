@@ -1,0 +1,44 @@
+name: SUCP two-client integration
+
+on:
+  pull_request:
+    paths:
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
+      - ".github/workflows/sucp-two-client-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sucp-two-client-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  two-client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: СВЯЗЬ/SINGULYAR-LINK-0.7.0/package-lock.json
+      - name: Install project dependencies
+        run: npm install
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.57.0
+          npx playwright install chromium
+      - name: Syntax and existing protocol tests
+        run: |
+          npm run check
+          npm test
+      - name: Two isolated SUCP clients through real LINK and local Relay
+        run: npm run test:e2e:sucp

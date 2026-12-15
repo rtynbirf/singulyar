@@ -1,3 +1,4 @@
+import { startSUCP } from "./sucp-client.js";
 // СИНГУЛЯР · ЕДИНОЕ ОКНО — клиент.
 // Идея: отправитель выражает смысл один раз, а канал сам подстраивается под каждого получателя
 // (текст / озвучка / субтитры / вибро-сигнал / брайль / морзе). Вход — одна ссылка из любого мессенджера.
@@ -83,6 +84,7 @@ $("btnJoin").onclick = () => {
   show("room");
   $("roomTitle").textContent = S.title || "Пространство";
   connect();
+  startSUCP({ room: S.room, name: S.name }).catch(e => console.warn("SUCP init", e));
 };
 
 /* 0.5.1: любой жест будит звук — труба микса не должна висеть suspended у тех,
@@ -457,7 +459,8 @@ $("btnPhone").onclick = () => {
 /* ---------- приглашения ---------- */
 function openInvite() {
   const url = joinUrl();
-  const text = `Присоединяйся к разговору${S.title ? " «" + S.title + "»" : ""}. Нажми ссылку — ничего устанавливать не нужно:\n${url}`;
+  const text = `Присоединяйся к разговору${S.title ? " «" + S.title + "»" : ""}. Нажми ссылку — ничего устанавливать не нужно:
+${url}`;
   const e = encodeURIComponent;
   $("inviteUrl").value = url;
   try { const qr = qrcode(0, "M"); qr.addData(url); qr.make(); $("qr").innerHTML = qr.createSvgTag({ scalable: true, margin: 0, cellSize: 4 }); } catch { $("qr").textContent = ""; }
@@ -676,6 +679,6 @@ function openLetter() {
 }
 $("btnLetter").onclick = openLetter;
 
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register(new URL("sw.js", document.baseURI).href).catch(() => {});
 window.__sg = S; // отладочный доступ для тестов
 window.__sgUI = { addMsg, addSys, toast }; // двери для duet.js (прямая связь без дома)

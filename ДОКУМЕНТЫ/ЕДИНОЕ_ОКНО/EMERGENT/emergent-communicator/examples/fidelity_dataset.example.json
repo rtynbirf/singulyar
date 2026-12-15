@@ -1,0 +1,112 @@
+{
+  "name": "fidelity-threshold-smoke",
+  "version": "0.1.0",
+  "source": "synthetic",
+  "protocol_id": "DATASETS-PROTOCOL-v0 (docs/DATASETS.md)",
+  "note": "СИНТЕТИЧЕСКИЙ пример механики: никогда не выдавать за валидацию порогов на людях (ADR-011/022).",
+  "items": [
+    {
+      "item_id": "it-0001",
+      "split": "train",
+      "signal": "я не пятнадцать прийти 18:00",
+      "context": "аудио-фраза через ASR-маршрут",
+      "votes": {
+        "negation": [
+          {
+            "by": "ann-a",
+            "distorted": true
+          },
+          {
+            "by": "ann-b",
+            "distorted": true
+          }
+        ],
+        "number": [
+          {
+            "by": "ann-a",
+            "distorted": true
+          },
+          {
+            "by": "ann-b",
+            "distorted": false
+          }
+        ]
+      },
+      "consent_ids": [
+        "c-consent-001"
+      ],
+      "digest": "45b47fa317b98ea2fb805fe1e997f096f0b5baa27634af8564b170fed1310346"
+    },
+    {
+      "item_id": "it-0002",
+      "split": "train",
+      "signal": "привет 18:00",
+      "context": "аудио-фраза без отрицаний и чисел с путаницей",
+      "votes": {
+        "time": [
+          {
+            "by": "ann-a",
+            "distorted": false
+          },
+          {
+            "by": "ann-b",
+            "distorted": false
+          }
+        ]
+      },
+      "consent_ids": [
+        "c-consent-002"
+      ],
+      "digest": "3cda160ac9e0c5134827e25fa1d74224a25190949df05c53560716c11c20a9ab"
+    },
+    {
+      "item_id": "it-0003",
+      "split": "calibration",
+      "signal": "Анна прийти завтра",
+      "context": "текст через локальный маршрут",
+      "votes": {
+        "name": [
+          {
+            "by": "ann-a",
+            "distorted": false
+          },
+          {
+            "by": "ann-b",
+            "distorted": true
+          },
+          {
+            "by": "ann-c",
+            "distorted": false
+          }
+        ]
+      },
+      "consent_ids": [
+        "c-consent-003"
+      ],
+      "digest": "e2dc10ed27d528d60da131636e2a2939396977fe348d03baf4cf7f0b7d870dbc"
+    },
+    {
+      "item_id": "it-0004",
+      "split": "holdout",
+      "signal": "мы не пятьдесят нести",
+      "context": "аудио-фраза, holdout не участвует в подборе",
+      "votes": {
+        "number": [
+          {
+            "by": "ann-b",
+            "distorted": true
+          },
+          {
+            "by": "ann-c",
+            "distorted": true
+          }
+        ]
+      },
+      "consent_ids": [
+        "c-consent-004"
+      ],
+      "digest": "1e0a6ffd5e899765592639a5ed41bec3150be1dfcccd171306945014d25d41e2"
+    }
+  ],
+  "digest": "dbef44a31578ae3e19b1cc65ed4cc6a02464d4300e3eff7a611eaae38dac6e2f"
+}

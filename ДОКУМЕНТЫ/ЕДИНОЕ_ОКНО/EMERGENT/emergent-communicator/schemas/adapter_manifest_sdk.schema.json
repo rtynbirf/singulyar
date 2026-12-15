@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ehc/adapter_manifest_sdk/3.4.json",
+  "title": "AdapterManifest + SDK contract (v3.4)",
+  "description": "Манифест адаптера 3.2 (неизменный, ADR-007) плюс необязательный sdk_contract 3.4: направления, детерминизм, конформационные пробы. Манифесты без sdk_contract остаются валидными 3.2 — обратная совместимость.",
+  "allOf": [
+    {
+      "$ref": "https://example.org/ehc/adapter_manifest/3.2.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "sdk_contract": {
+          "type": "object",
+          "required": ["directions"],
+          "properties": {
+            "deterministic": {
+              "type": "boolean",
+              "default": false,
+              "description": "если true: повторные прогоны на том же входе байт-в-байт равны (проверяет conformance determinism_promise)"
+            },
+            "directions": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": ["decode", "encode"]
+              },
+              "description": "decode — сырой сигнал в SemanticCore; encode — SemanticCore в представление модальности"
+            },
+            "uncertainty_policy": {
+              "enum": ["flag_or_refuse"],
+              "default": "flag_or_refuse",
+              "description": "неизвестное содержание либо помечается (certainty < 1, альтернативы), либо адаптер отказывается (UNCERTAIN_INPUT)"
+            },
+            "conformance_probes": {
+              "type": "object",
+              "required": ["unknown", "ok", "malformed"],
+              "properties": {
+                "unknown": {
+                  "description": "проба с содержанием, которое адаптер не знает: ожидается честная неуверенность или UNCERTAIN_INPUT"
+                },
+                "ok": {
+                  "description": "базовая рабочая проба для проверок provenance/детерминизма"
+                },
+                "malformed": {
+                  "type": "array",
+                  "items": {},
+                  "description": "пробы неверной формы: ожидается AdapterError"
+                }
+              }
+            },
+            "notes": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

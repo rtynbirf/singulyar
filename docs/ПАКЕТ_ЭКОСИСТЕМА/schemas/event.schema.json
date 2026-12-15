@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rtynbirf.github.io/singulyar/schemas/event-0.1.json",
+  "title": "Singulyar Evidence Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "event_id", "task_id", "sequence", "occurred_at", "actor", "kind", "payload", "previous_hash"],
+  "properties": {
+    "schema": {"const": "singulyar.event/0.1"},
+    "event_id": {"type": "string", "minLength": 1},
+    "task_id": {"type": "string", "minLength": 1},
+    "sequence": {"type": "integer", "minimum": 0},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "actor": {"type": "object", "required": ["id", "kind"], "properties": {"id": {"type": "string"}, "kind": {"enum": ["human", "agent", "adapter", "verifier", "system"]}}, "additionalProperties": false},
+    "kind": {"enum": ["task.created", "task.authorized", "step.started", "step.completed", "artifact.created", "verification.completed", "task.completed", "task.failed", "task.partial"]},
+    "payload": {"type": "object"},
+    "previous_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+    "event_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  }
+}
