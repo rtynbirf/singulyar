@@ -141,6 +141,7 @@ class LocalVault {
       envelopeEvidence={
         logicalMessageId:envelope.logical_message_id||eventId,
         ciphertextSha256:[...digest].map(byte=>byte.toString(16).padStart(2,"0")).join(""),
+        eventType:envelope.event_type||null,
         contentCommitment:envelope.content_commitment||null,
         causalParentIds:Array.isArray(envelope.causal_parent_ids)?envelope.causal_parent_ids:[],
         senderDevice:envelope.sender_device||null,
