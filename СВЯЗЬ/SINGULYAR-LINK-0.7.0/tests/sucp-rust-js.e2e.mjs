@@ -371,6 +371,28 @@ try{
   const stored=app.sucp.sync(local.conversationId,0,100);
   const messages=stored.filter(x=>x.envelope?.event_type==="message");
   const recoveredLogical=messages.filter(x=>x.envelope?.logical_message_id===queued.event_id);
+  if(recoveredLogical.length!==1||recoveredLogical[0].envelope.event_id===queued.event_id){
+    const relayEvidence=stored.map((item,index)=>({
+      index,
+      event_id:item.envelope?.event_id??null,
+      logical_message_id:item.envelope?.logical_message_id??null,
+      event_type:item.envelope?.event_type??null,
+      session_id:item.envelope?.session_id??null,
+      sender_device:item.envelope?.sender_device??item.envelope?.from_device??null,
+      recipient_device:item.envelope?.recipient_device??item.envelope?.to_device??null,
+      ciphertext_bytes:typeof item.envelope?.ciphertext==="string"?Buffer.byteLength(item.envelope.ciphertext):null,
+      has_ciphertext:typeof item.envelope?.ciphertext==="string"&&item.envelope.ciphertext.length>0,
+      cursor:item.cursor??null
+    }));
+    console.error("RELAY RE-ENCRYPTION FORENSICS",JSON.stringify({
+      conversation_id:local.conversationId,
+      recovered_logical_event_id:queued.event_id,
+      original_ciphertext_bytes:Buffer.byteLength(queued.ciphertext),
+      relay_message_count:messages.length,
+      matching_logical_count:recoveredLogical.length,
+      relayEvidence
+    },null,2));
+  }
   check(recoveredLogical.length===1&&recoveredLogical[0].envelope.event_id!==queued.event_id,
     "Relay retains exactly one re-encrypted ciphertext for the recovered logical event (other participants' messages are independent)");
   await new Promise((resolve,reject)=>{
