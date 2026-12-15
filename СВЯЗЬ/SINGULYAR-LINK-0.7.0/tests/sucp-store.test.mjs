@@ -395,7 +395,7 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
 
   const reboundPayload = { ...commitment, content_commitment: "sha256:" + "b".repeat(64) };
   const rebound = store.publish({
-    ...logical, ...reboundPayload, event_id: "event_persist_000000000003",
+    ...logical, ...proofFields(reboundPayload), event_id: "event_persist_000000000003",
     identity_proof: proofFor(reboundPayload)
   });
   assert.equal(rebound.ok, false);
