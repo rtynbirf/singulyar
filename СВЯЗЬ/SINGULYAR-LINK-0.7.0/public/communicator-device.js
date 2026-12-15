@@ -1,5 +1,6 @@
+import { CommunicatorDeviceStore } from "./communicator-device-store.js";
 const $ = id => document.getElementById(id);
-const state = { ws:null, room:"", name:"", id:null, retry:0, seen:new Set(), pending:new Map(), acknowledgements:new Map(), intentional:false };
+const state = { ws:null, room:"", name:"", id:null, retry:0, seen:new Set(), pending:new Map(), acknowledgements:new Map(), intentional:false, deviceStore:null, deviceIdentity:null, flushing:false };
 const params = new URLSearchParams(location.search);
 $("room").value = params.get("room") || "";
 function status(text,good=false){$("connection").textContent=text;$("connection").dataset.state=good?"connected":"waiting";}
@@ -33,25 +34,46 @@ function applyHumanAck(event){
   const el=document.querySelector('[data-logical-message-id="'+CSS.escape(event.logicalMessageId)+'"] .message-receipt');
   if(el)el.textContent=acknowledgementLabel(state.acknowledgements.get(event.logicalMessageId));
 }
+async function initializeDevice(){
+  if(state.deviceStore)return;
+  state.deviceStore=new CommunicatorDeviceStore();
+  state.deviceIdentity=await state.deviceStore.open();
+  const badge=document.getElementById("device-identity");
+  if(badge)badge.textContent="Устройство · "+state.deviceIdentity.deviceId.slice(0,16);
+  status("Локальная идентичность устройства сохранена",true);
+}
+async function flushOutbox(){
+  if(state.flushing||state.ws?.readyState!==WebSocket.OPEN||!state.deviceStore)return;
+  state.flushing=true;
+  try{
+    const queued=await state.deviceStore.pending();
+    for(const envelope of queued){
+      if(state.ws?.readyState!==WebSocket.OPEN)break;
+      state.ws.send(JSON.stringify({type:"chat",logicalMessageId:envelope.logicalMessageId,text:envelope.text,kind:envelope.kind,deviceMessage:envelope}));
+    }
+    if(queued.length)status("В очереди на доставку: "+queued.length);
+  }catch(error){status("Очередь устройства недоступна: "+error.message)}
+  finally{state.flushing=false}
+}
 function connect(){
   state.intentional=false;const scheme=location.protocol==="https:"?"wss:":"ws:";
   const ws=new WebSocket(`${scheme}//${location.host}/ws`);state.ws=ws;status("Подключаемся…");
   ws.onopen=()=>ws.send(JSON.stringify({type:"join",room:state.room,name:state.name,needs:{}}));
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
     if(m.type==="welcome"){state.id=m.id;return}
-    if(m.type==="joined"){state.id=m.id;state.retry=0;status("Связь установлена",true);$("entry").classList.add("hidden");$("conversation").classList.remove("hidden");$("room-title").textContent="Разговор · "+state.room;$("members").textContent=`Участников сейчас: ${(m.peers||[]).length+1}`;for(const item of m.messageAcks||[])applyHumanAck(item);for(const item of m.history||[])addMessage(item);return}
+    if(m.type==="joined"){state.id=m.id;state.retry=0;status("Связь установлена",true);$("entry").classList.add("hidden");$("conversation").classList.remove("hidden");$("room-title").textContent="Разговор · "+state.room;$("members").textContent=`Участников сейчас: ${(m.peers||[]).length+1}`;for(const item of m.messageAcks||[])applyHumanAck(item);for(const item of m.history||[])addMessage(item);flushOutbox();return}
     if(m.type==="peer-joined"||m.type==="peer-left"){$("members").textContent=m.type==="peer-joined"?"К разговору присоединился участник":"Участник отключился";return}
     if(m.type==="chat")addMessage(m.msg);
     if(m.type==="message:human-ack-recorded")applyHumanAck(m);
     if(m.type==="message:ack-rejected")status("Подтверждение отклонено: "+m.reason);
-    if(m.type==="message:relay-stored")status("Relay сохранил сообщение · "+m.logicalMessageId,true);
+    if(m.type==="message:relay-stored"){state.deviceStore?.markRelayStored(m.logicalMessageId).then(()=>status("Relay сохранил сообщение · "+m.logicalMessageId,true)).catch(error=>status("Не удалось закрыть запись очереди: "+error.message));}
     if(m.type==="message:rejected")status("Сообщение отклонено: "+m.reason);
     if(m.type==="error")status("Ошибка: "+m.message);
   };
   ws.onclose=()=>{if(state.intentional)return;status("Связь потеряна · повторное подключение");setTimeout(()=>{if(!state.intentional)connect()},Math.min(1000*2**state.retry++,15000))};
   ws.onerror=()=>status("Ошибка сетевого соединения");
 }
-$("join-form").addEventListener("submit",e=>{e.preventDefault();state.room=$("room").value.trim().toUpperCase();state.name=$("name").value.trim();if(state.room.length<6||!state.name)return;params.set("room",state.room);history.replaceState(null,"",location.pathname+"?"+params);connect()});
-$("send-form").addEventListener("submit",e=>{e.preventDefault();const text=$("body").value.trim();if(!text||state.ws?.readyState!==WebSocket.OPEN)return;const id=crypto.randomUUID();state.pending.set(id,text);state.ws.send(JSON.stringify({type:"chat",logicalMessageId:id,text,kind:"text"}));$("body").value=""});
+$("join-form").addEventListener("submit",async e=>{e.preventDefault();state.room=$("room").value.trim().toUpperCase();state.name=$("name").value.trim();if(state.room.length<6||!state.name)return;try{await initializeDevice();params.set("room",state.room);history.replaceState(null,"",location.pathname+"?"+params);connect()}catch(error){status("Нельзя безопасно открыть устройство: "+error.message)}});
+$("send-form").addEventListener("submit",async e=>{e.preventDefault();const text=$("body").value.trim();if(!text)return;try{await initializeDevice();const envelope=await state.deviceStore.enqueue(text,"text");state.pending.set(envelope.logicalMessageId,text);$("body").value="";if(state.ws?.readyState===WebSocket.OPEN)state.ws.send(JSON.stringify({type:"chat",logicalMessageId:envelope.logicalMessageId,text:envelope.text,kind:envelope.kind,deviceMessage:envelope}));else status("Сообщение сохранено на устройстве · ждёт связи")}catch(error){status("Сообщение не поставлено в очередь: "+error.message)}});
 $("copy-invite").addEventListener("click",async()=>{const url=new URL(location.href);url.searchParams.set("room",state.room);try{await navigator.clipboard.writeText(url.href);$("copy-invite").textContent="Ссылка скопирована"}catch{$("copy-invite").textContent=url.href}});
 window.addEventListener("pagehide",()=>{state.intentional=true;state.ws?.close()});
