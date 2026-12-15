@@ -530,8 +530,14 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (!target || target.from === c.id) {
             return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "message-not-acknowledgeable" });
           }
+          // Signed device identity survives reconnects and Relay restarts; a
+          // transient WebSocket session ID does not. Bind UNDERSTOOD to the
+          // same verified device when a signed proof is present.
+          const sameAcknowledgingActor = item => proof?.deviceId
+            ? item.actorDevice === proof.deviceId
+            : item.actorSessionId === c.id;
           if (stage === "understood" && !room.messageAcks.some(item =>
-            item.logicalMessageId === logicalMessageId && item.actorSessionId === c.id && item.stage === "acknowledged")) {
+            item.logicalMessageId === logicalMessageId && sameAcknowledgingActor(item) && item.stage === "acknowledged")) {
             return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "acknowledgement-required-first" });
           }
           const prior = room.messageAcks.find(item =>
