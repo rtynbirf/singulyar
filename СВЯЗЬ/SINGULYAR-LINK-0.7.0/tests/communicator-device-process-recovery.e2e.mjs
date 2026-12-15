@@ -93,9 +93,6 @@ test("two client processes and Relay can all die; journal restores message and h
   };
   const startClient = async (url, name) => {
     const child = startChild(["--input-type=module", "-e", clientProgram], { ...baseEnv, RELAY_URL: url, CLIENT_NAME: name });
-    child.on("error", e => console.error("DBG client spawn error:", name, e.message));
-    child.stderr.on("data", c => console.error("DBG client stderr:", name, c.toString().trim().slice(0, 200)));
-    child.stdout.on("data", c => console.error("DBG client stdout:", name, c.toString().trim().slice(0, 120)));
     const joined = await waitFor(child, value => value.type === "joined");
     return { child, joined };
   };
