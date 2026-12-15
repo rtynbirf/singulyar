@@ -108,7 +108,8 @@ pub fn create_identity_commitment_proof(
         || !digest.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
         || causal_parent_ids.iter().any(|id| id.is_empty() || id.len() < 16 || id.len() > 128
             || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'))
-        || causal_parent_ids.iter().collect::<std::collections::HashSet<_>>().len() != causal_parent_ids.len() {
+        || causal_parent_ids.iter().collect::<std::collections::HashSet<_>>().len() != causal_parent_ids.len()
+        || causal_parent_ids.windows(2).any(|pair| pair[0] >= pair[1]) {
         return Err(SessionError::InvalidMessage);
     }
     let payload = json!({
