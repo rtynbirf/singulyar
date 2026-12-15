@@ -99,7 +99,7 @@ The ordinary communicator page now uses `public/communicator-device-store.js`:
 - First use creates an Ed25519 device keypair. The private key is re-imported as a non-extractable WebCrypto `CryptoKey` and stored in IndexedDB; only the raw public key is sent to Relay.
 - `deviceId` is the SHA-256 fingerprint of that public key. The browser identity survives reloads and Relay restarts while the origin's IndexedDB remains available.
 - Every outgoing message is signed over the protocol name, Logical Message ID, device fingerprint, public key, text, and kind.
-- The complete signed envelope is committed to the local IndexedDB outbox before WebSocket transmission.
+- The complete signed envelope is committed to the local IndexedDB outbox in a read-write transaction requesting `durability: strict`, before WebSocket transmission.
 - The outbox entry is deleted only after a `message:relay-stored` response. On reconnect, pending envelopes are replayed unchanged with the same Logical Message ID.
 - Relay verifies the Ed25519 signature and the public-key fingerprint. Duplicate retries from the same device are idempotent across new WebSocket sessions; a changed payload or invalid signature is rejected.
 
