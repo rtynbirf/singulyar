@@ -202,7 +202,28 @@ test("mailbox writer lock rejects a live second Relay and recovers after SIGKILL
     crypto: { suite: "test-aead-v1", nonce: "nonce-lock-recovery-01" },
     ciphertext: "OPAQUE_LOCK_RECOVERY_CIPHERTEXT"
   };
-  const seed = createSUCPStore({ filePath: mailboxPath, encryptionKey });
+  const commitment = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-2",
+    logical_message_id: "logical_lock_recovery_00000001",
+    conversation_id: conversationId,
+    sender_account: accountId,
+    sender_device: "device_three_process_01",
+    event_type: "message",
+    content_commitment: "sha256:" + createHash("sha256").update(seededEnvelope.ciphertext).digest("hex"),
+    causal_parent_ids: []
+  };
+  Object.assign(seededEnvelope, Object.fromEntries(
+    Object.entries(commitment).filter(([key]) => key !== "protocol")
+  ));
+  seededEnvelope.identity_proof = {
+    algorithm: "Ed25519",
+    publicKey: jwk(device.publicKey),
+    signature: sign(null, Buffer.from(canonicalJson(commitment)), device.privateKey).toString("base64")
+  };
+  const seed = createSUCPStore({ filePath: mailboxPath, encryptionKey,
+    resolveTrustedDevice: (account, deviceId) => account === accountId && deviceId === "device_three_process_01"
+      ? { status: "active", signingPublicKey: jwk(device.publicKey), manifestVersion: 1 } : null
+  });
   assert.equal(seed.bindRoom(conversationId, roomId), true);
   assert.equal(seed.publish(seededEnvelope).ok, true, "seed one real SUCP event before starting Relay");
   const seededHistory = seed.sync(conversationId);
