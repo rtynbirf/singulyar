@@ -2,6 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import os from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { WebSocketServer } from "ws";
 import { loadBridges } from "./bridges/index.mjs";
@@ -36,13 +37,42 @@ function acquireSUCPMailboxLock(storePath) {
     try {
       const metadata = JSON.parse(fs.readFileSync(lockPath, "utf8"));
       owner = `pid=${metadata.pid || "?"}, host=${metadata.hostname || "?"}, since=${metadata.startedAt || "?"}`;
-    } catch {}
-    throw new Error(`SUCP mailbox already has a writer lock (${owner}). Stop the other process; after a crash verify it is gone before removing ${lockPath}`);
+      // Reclaim only a lock whose owner is provably on this host and no longer
+      // exists. Unknown/remote owners fail closed: PID values are host-local.
+      const lockStat = fs.statSync(lockPath);
+      const sameHost = metadata.hostname === os.hostname();
+      const validPid = Number.isSafeInteger(metadata.pid) && metadata.pid > 0;
+      let ownerAlive = true;
+      if (sameHost && validPid) {
+        try { process.kill(metadata.pid, 0); }
+        catch (probeError) {
+          if (probeError.code === "ESRCH") ownerAlive = false;
+          else if (probeError.code === "EPERM") ownerAlive = true;
+          else throw probeError;
+        }
+      }
+      if (sameHost && validPid && !ownerAlive) {
+        // Recheck the inode before unlinking so a concurrent replacement lock
+        // is never removed by a process that observed the previous stale file.
+        const current = fs.statSync(lockPath);
+        if (current.dev === lockStat.dev && current.ino === lockStat.ino) {
+          fs.unlinkSync(lockPath);
+          const dirFd = fs.openSync(directory, "r");
+          try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
+          fd = fs.openSync(lockPath, "wx", 0o600);
+        }
+      }
+    } catch (recoveryError) {
+      if (recoveryError.code !== "ENOENT") throw recoveryError;
+    }
+    if (fd === undefined) {
+      throw new Error(`SUCP mailbox already has a live or unverifiable writer lock (${owner}). Refusing unsafe lock reclamation at ${lockPath}`);
+    }
   }
   try {
     fs.writeFileSync(fd, JSON.stringify({
       pid: process.pid,
-      hostname: process.env.HOSTNAME || "unknown",
+      hostname: os.hostname(),
       startedAt: new Date().toISOString(),
       token
     }));
