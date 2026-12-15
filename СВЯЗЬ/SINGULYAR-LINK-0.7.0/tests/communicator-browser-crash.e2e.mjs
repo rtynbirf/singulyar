@@ -7,11 +7,8 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
-import WebSocket from "ws";
 import { createApp } from "../server/index.mjs";
 
-const ROOT = new URL("../public/", import.meta.url);
-const b64url = value => Buffer.from(value).toString("base64url");
 async function launchProfile(profileDir) {
   const child = spawn(chromium.executablePath(), [
     "--headless=new", "--no-sandbox", "--disable-dev-shm-usage",
@@ -53,9 +50,15 @@ async function connectBrowserRoom(page, name) {
   }), name);
 }
 async function sendBrowser(page, message) { await page.evaluate(value => window.__relaySocket.send(JSON.stringify(value)), message); }
-async function waitBrowserEvent(page, predicate, timeout=10000) {
-  await page.waitForFunction(fn => window.__relayEvents?.some(fn), predicate, {timeout});
-  return page.evaluate(fn => { const i=window.__relayEvents.findIndex(fn); return window.__relayEvents.splice(i,1)[0]; }, predicate);
+async function waitBrowserEvent(page, type, field, value, timeout=10000) {
+  const match = { type, field, value };
+  await page.waitForFunction(({type,field,value}) =>
+    window.__relayEvents?.some(event => event.type === type && event[field] === value),
+    match, {timeout});
+  return page.evaluate(({type,field,value}) => {
+    const index = window.__relayEvents.findIndex(event => event.type === type && event[field] === value);
+    return window.__relayEvents.splice(index,1)[0];
+  }, match);
 }
 
 test("two real Chromium profiles survive SIGKILL with IndexedDB identity, message and human ACK outboxes", async t => {
@@ -125,14 +128,14 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
 
   // Replay the exact durable envelope after recovery; Relay must persist it once.
   await Promise.all([connectBrowserRoom(pageA, "Alice"), connectBrowserRoom(pageB, "Bob")]);
-  const stored = waitBrowserEvent(pageA, event => event.type === "message:relay-stored" && event.logicalMessageId === created.logicalMessageId);
+  const stored = waitBrowserEvent(pageA, "message:relay-stored", "logicalMessageId", created.logicalMessageId);
   const message = recoveredA.pending[0];
   await sendBrowser(pageA, { type:"chat", logicalMessageId:message.logicalMessageId, text:message.text, kind:message.kind, deviceMessage:message });
   const receipt = await stored;
   assert.equal(receipt.durable, true);
   assert.equal(receipt.duplicate, false);
 
-  await waitBrowserEvent(pageB, event => event.type === "chat" && event.id === created.logicalMessageId);
+  await waitBrowserEvent(pageB, "chat", "id", created.logicalMessageId);
   const pendingAck = await pageB.evaluate(async ({ logicalMessageId }) => {
     const { CommunicatorDeviceStore } = await import("/communicator-device-store.js");
     const store = new CommunicatorDeviceStore(); await store.open();
@@ -153,7 +156,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   assert.equal(ackRecovery.pending.length, 1);
   assert.equal(ackRecovery.pending[0].eventId, pendingAck.eventId);
   await Promise.all([connectBrowserRoom(pageA, "Alice"), connectBrowserRoom(pageB, "Bob")]);
-  const ackRecorded = waitBrowserEvent(pageB, event => event.type === "message:human-ack-recorded" && event.deviceEventId === pendingAck.eventId);
+  const ackRecorded = waitBrowserEvent(pageB, "message:human-ack-recorded", "deviceEventId", pendingAck.eventId);
   await sendBrowser(pageB, { type:"message:human-ack", logicalMessageId:pendingAck.logicalMessageId, stage:pendingAck.stage, deviceAcknowledgement:pendingAck });
   const ackEvent = await ackRecorded;
 
