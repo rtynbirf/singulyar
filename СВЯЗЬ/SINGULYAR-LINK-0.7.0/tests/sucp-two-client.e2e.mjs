@@ -296,11 +296,24 @@ try {
         throw error;
       }
     };
+    const send = client.send.bind(client);
+    client.send = message => {
+      trace("relay:send", { type: message?.type, eventId: message?.envelope?.event_id, eventType: message?.envelope?.event_type });
+      try { const result = send(message); trace("relay:send-return", { type: message?.type, eventId: message?.envelope?.event_id }); return result; }
+      catch (error) { trace("relay:send-error", { type: message?.type, eventId: message?.envelope?.event_id, name: error?.name, message: error?.message }); throw error; }
+    };
     const transmit = client.transmitEnvelope.bind(client);
-    client.transmitEnvelope = (envelope, peer) => {
+    client.transmitEnvelope = async (envelope, peer) => {
       client.__e2eSent.push(envelope.event_id);
-      trace("transport:transmit-call", { eventType: envelope.event_type, eventId: envelope.event_id, sessionId: envelope.session_id });
-      return transmit(envelope, peer);
+      trace("transport:transmit-call", { eventType: envelope.event_type, eventId: envelope.event_id, metadataEventId: envelope.metadata?.event_id, sessionId: envelope.session_id });
+      try {
+        const result = await transmit(envelope, peer);
+        trace("transport:transmit-result", { eventId: envelope.event_id, metadataEventId: envelope.metadata?.event_id, via: result?.via, cursor: result?.cursor });
+        return result;
+      } catch (error) {
+        trace("transport:transmit-error", { eventId: envelope.event_id, metadataEventId: envelope.metadata?.event_id, name: error?.name, message: error?.message });
+        throw error;
+      }
     };
     const withReceiptLock = client.withReceiptLock.bind(client);
     client.withReceiptLock = async (lockKey, callback) => {
