@@ -377,6 +377,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "scope":{"kind":"group","group_id":conversation,"epoch":0},
                     "event_type":"message","content_type":"text/plain; charset=utf-8",
                     "content_commitment":content_commitment,
+                    "causal_parent_ids":[],
                     "identity_proof":identity_proof,
                     "created_at":now_ms()
                 });
