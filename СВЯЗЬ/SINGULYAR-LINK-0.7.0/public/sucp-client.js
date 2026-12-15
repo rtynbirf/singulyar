@@ -593,7 +593,7 @@ class SUCPClient {
         const durableInbox=await this.vault.get("inbox:"+(envelope.logical_message_id||envelope.event_id));
         const allowExactReplay=!!durableInbox?.envelope
           && JSON.stringify(durableInbox.envelope)===JSON.stringify(envelope);
-        const raw=await decryptSessionRecord(session,envelope,{allowExactReplay});
+        const raw=await decryptSessionRecord(session,envelope,{allowExactReplay,deferReplayCommit:true});
         const signed=JSON.parse(raw);
         const payload=signed?.payload;
         if(!payload||!(await verifyReceipt(signed,{
@@ -611,6 +611,10 @@ class SUCPClient {
           // cursor checkpoint are one IndexedDB commit. No crash can expose a
           // partially applied receipt that recovery must guess how to complete.
           const committed=await this.vault.commitReceipt(envelope,{...payload,signed},witnessEvent,cursor,this.conversationId);
+          // Replay protection becomes visible in memory only after the same
+          // event has a durable IndexedDB commit. A failed verification or
+          // aborted transaction must remain retryable after reconnect/recovery.
+          session.rxSeen.add(envelope.sequence);
           const accepted=committed.accepted;
           const projected=committed.projected;
           this.outgoingStateCache.set(payload.messageId,projected.state);
