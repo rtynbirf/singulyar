@@ -402,7 +402,8 @@ class SUCPClient {
       sender_account:metadata.sender_account,
       sender_device:metadata.sender_device,
       event_type:metadata.event_type,
-      content_commitment:contentCommitment
+      content_commitment:contentCommitment,
+      causal_parent_ids:metadata.causal_parent_ids
     });
     return metadata;
   }
@@ -1313,8 +1314,11 @@ class SUCPClient {
       ? [...this.peers.values()].find(candidate=>candidate.device===options.peerDeviceId&&candidate.verified)
       : [...this.peers.values()].find(candidate=>candidate.verified);
     if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
+    const causalParentIds=options.causalParentIds??[];
+    if(!Array.isArray(causalParentIds)||causalParentIds.some(id=>typeof id!=="string"||!/^[A-Za-z0-9_-]{16,128}$/.test(id))
+      ||new Set(causalParentIds).size!==causalParentIds.length)throw new TypeError("Некорректные причинные родители сообщения");
     const meta={...this.baseMeta("message"),content_type:options.contentType||"text/plain; charset=utf-8",
-      created_at:options.createdAt??Date.now()};
+      causal_parent_ids:[...causalParentIds],created_at:options.createdAt??Date.now()};
     const session=this.sessions.get(peer.device);if(!session)throw new Error("Защищённая сессия ещё не установлена");
     const logicalId=options.logicalMessageId||meta.event_id;
     meta.logical_message_id=logicalId;
