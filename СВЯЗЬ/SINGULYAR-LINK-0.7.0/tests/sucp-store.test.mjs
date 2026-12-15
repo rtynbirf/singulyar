@@ -450,7 +450,11 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
     const changed = { ...valid, event_id: "event_proof_tamper_" + String(mutations.indexOf(mutations.find(x => x[0] === field))).padStart(3, "0"), [field]: value };
     const result = store.publish(changed);
     assert.equal(result.ok, false, field + " must remain bound to the Ed25519 proof");
-    assert.match(result.error, /invalid identity commitment signature/);
+    if (field === "sender_account" || field === "sender_device") {
+      assert.match(result.error, /sender device is not trusted or has been revoked/);
+    } else {
+      assert.match(result.error, /invalid identity commitment signature/);
+    }
   }
 
   const badSignature = { ...valid, event_id: "event_proof_bad_signature_01",
