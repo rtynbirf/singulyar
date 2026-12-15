@@ -114,7 +114,7 @@ pub fn create_identity_commitment_proof(
         return Err(SessionError::InvalidMessage);
     }
     let payload = json!({
-        "protocol":"SUCP-IDENTITY-COMMITMENT-1",
+        "protocol":"SUCP-IDENTITY-COMMITMENT-2",
         "logical_message_id":logical_message_id,
         "conversation_id":conversation_id,
         "sender_account":sender_account,
@@ -746,7 +746,7 @@ mod tests {
         let public: Ed25519Jwk = serde_json::from_value(valid["publicKey"].clone()).unwrap();
         let signature = valid["signature"].as_str().unwrap();
         let payload = json!({
-            "protocol":"SUCP-IDENTITY-COMMITMENT-1",
+            "protocol":"SUCP-IDENTITY-COMMITMENT-2",
             "logical_message_id":"logical_message_proof_0001",
             "conversation_id":"conversation_proof_0001",
             "sender_account":"account_proof_0001",
@@ -786,7 +786,7 @@ mod tests {
         ).unwrap();
         let public: Ed25519Jwk = serde_json::from_value(proof["publicKey"].clone()).unwrap();
         let payload = json!({
-            "protocol":"SUCP-IDENTITY-COMMITMENT-1",
+            "protocol":"SUCP-IDENTITY-COMMITMENT-2",
             "logical_message_id":"logical_child_message_0001",
             "conversation_id":"conversation_proof_0001",
             "sender_account":"account_proof_0001",
