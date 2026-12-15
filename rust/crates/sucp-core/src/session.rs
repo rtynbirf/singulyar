@@ -773,4 +773,40 @@ mod tests {
         }
     }
 
+    #[test]
+    fn identity_commitment_proof_binds_and_validates_causal_parents() {
+        let seed = [0x44u8; 32];
+        let parents = vec!["logical_parent_message_0001".to_owned()];
+        let commitment = format!("sha256:{}", "b".repeat(64));
+        let proof = create_identity_commitment_proof(
+            &seed, "logical_child_message_0001", "conversation_proof_0001",
+            "account_proof_0001", "device_proof_0001", "message", &commitment, &parents
+        ).unwrap();
+        let public: Ed25519Jwk = serde_json::from_value(proof["publicKey"].clone()).unwrap();
+        let payload = json!({
+            "protocol":"SUCP-IDENTITY-COMMITMENT-1",
+            "logical_message_id":"logical_child_message_0001",
+            "conversation_id":"conversation_proof_0001",
+            "sender_account":"account_proof_0001",
+            "sender_device":"device_proof_0001",
+            "event_type":"message",
+            "content_commitment":commitment,
+            "causal_parent_ids":parents
+        });
+        verify_sig(&decode_url32(&public.x).unwrap(), &canonical(&payload).unwrap(),
+            proof["signature"].as_str().unwrap()).unwrap();
+
+        let duplicate = vec!["logical_parent_message_0001".to_owned(),
+            "logical_parent_message_0001".to_owned()];
+        assert_eq!(create_identity_commitment_proof(
+            &seed, "logical_child_message_0001", "conversation_proof_0001",
+            "account_proof_0001", "device_proof_0001", "message", &commitment, &duplicate
+        ), Err(SessionError::InvalidMessage));
+        let malformed = vec!["bad".to_owned()];
+        assert_eq!(create_identity_commitment_proof(
+            &seed, "logical_child_message_0001", "conversation_proof_0001",
+            "account_proof_0001", "device_proof_0001", "message", &commitment, &malformed
+        ), Err(SessionError::InvalidMessage));
+    }
+
 }
