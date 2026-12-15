@@ -34,11 +34,12 @@ async function launchProfile(profileDir) {
 }
 async function killProfile(instance) {
   if (!instance) return;
-  try { await instance.browser.close(); } catch {}
+  // Kill the actual Chromium OS process first; do not ask Playwright for graceful shutdown.
   if (instance.child.exitCode === null) {
     instance.child.kill("SIGKILL");
     await Promise.race([once(instance.child, "exit"), delay(5000)]);
   }
+  try { await instance.browser.close(); } catch {}
 }
 async function waitForMessage(ws, predicate, timeout = 10000) {
   return new Promise((resolve, reject) => {
