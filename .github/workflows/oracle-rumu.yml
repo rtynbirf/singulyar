@@ -13,8 +13,9 @@ on:
     branches: [rumu]
   workflow_dispatch:
 concurrency:
-  group: oracle-rumu-w2 # С190h «НОВАЯ ОЧЕРЕДЬ»: группа oracle-rumu отравлена призраком 45646737343 (queued, 0 джоб, cancel 500→409) — новые раны в чистой очереди
-  cancel-in-progress: true # С190f «ПРИЗРАК В ОЧЕРЕДИ»: диспатч-ран 45646737343 (queued, 0 джоб, cancel 500×3) держал группу 40+ мин и не пускал push-ран 88fb9faf; новейший пуш = актуальная сверка, устаревшие прогоны отменяются
+  # PR runs are isolated from the rumu push oracle; newer commits in the same PR supersede older runs.
+  group: oracle-rumu-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   statuses: write
   issues: write
@@ -39,11 +40,14 @@ jobs:
           done
           echo "ПИН УСТАРЕЛ НАДЛОГО: make pins --write в cell-swarm"
           exit 2
-      - name: "Set status — красит только failure, отменённый гонкой прогон уступил правду (С190f)"
-        if: always()
+      - name: "Set status — never turn a cancelled oracle run green"
+        if: ${{ always() && !cancelled() }}
         run: |
-          STATE="success"; DESC="пин тела rumu сверен"
-          if [ "${{ job.status }}" = "failure" ]; then STATE="failure"; DESC="пин тела rumu устарел надолго — make pins --write в cell-swarm"; fi
+          case "${{ job.status }}" in
+            success) STATE="success"; DESC="пин тела rumu сверен" ;;
+            failure) STATE="failure"; DESC="пин тела rumu устарел надолго — make pins --write в cell-swarm" ;;
+            *) STATE="error"; DESC="сверка пина не завершилась успешно (job status: ${{ job.status }})" ;;
+          esac
           curl -s -X POST \
             -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
             -H "Accept: application/vnd.github.v3+json" \
