@@ -73,7 +73,7 @@ export class CommunicatorDeviceStore {
     if (!this.identity) throw new Error("Device identity is not initialized");
     const normalizedText = String(text).replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, 2000);
     if (!normalizedText) throw new Error("Cannot queue an empty message");
-    const logicalMessageId = crypto.randomUUID();
+    const logicalMessageId = this.crypto.randomUUID();
     const unsigned = {
       protocol: "SINGULYAR-DEVICE-MESSAGE-1",
       logicalMessageId,
@@ -87,6 +87,23 @@ export class CommunicatorDeviceStore {
     // Commit locally before the caller is allowed to send anything over WebSocket.
     await transaction(this.db, "readwrite", store => store.put({ key: "outbox:" + logicalMessageId, value: envelope }));
     return envelope;
+  }
+
+  async signHumanAcknowledgement(logicalMessageId, stage) {
+    if (!this.identity) throw new Error("Device identity is not initialized");
+    if (typeof logicalMessageId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(logicalMessageId)) throw new Error("Invalid Logical Message ID");
+    if (!["acknowledged", "understood"].includes(stage)) throw new Error("Invalid human acknowledgement stage");
+    const unsigned = {
+      protocol: "SINGULYAR-HUMAN-ACK-1",
+      eventId: this.crypto.randomUUID(),
+      logicalMessageId,
+      stage,
+      deviceId: this.identity.deviceId,
+      publicKey: this.identity.publicKey,
+      createdAt: Date.now()
+    };
+    const signature = b64url(await this.crypto.subtle.sign("Ed25519", this.identity.privateKey, enc.encode(JSON.stringify(unsigned))));
+    return { ...unsigned, signature };
   }
   async pending() {
     const all = await requestResult(this.db.transaction(STORE, "readonly").objectStore(STORE).getAll());
