@@ -857,6 +857,22 @@ try {
     "re-delivery of the same event_id does not create a second logical receipt or alter its witness");
   check(duplicateReceiptReplay.state==="UNDERSTOOD",
     "duplicate receipt replay preserves the monotonic UNDERSTOOD state");
+  const tamperedReceiptReplay = await alice.evaluate(async ({id,envelope}) => {
+    const client=window.__singulyarSUCP;
+    const witnessKey="sng-receipt-event:"+id+":RECEIVED";
+    const beforeWitness=await client.vault.get(witnessKey);
+    const beforeMessage=await client.vault.get("message:"+id);
+    const tampered=structuredClone(envelope);
+    tampered.ciphertext=(tampered.ciphertext[0]==="A"?"B":"A")+tampered.ciphertext.slice(1);
+    client.seenEvents.delete(tampered.event_id);
+    const result=await client.receive(tampered,0);
+    return {result,beforeWitness,afterWitness:await client.vault.get(witnessKey),
+      beforeMessage,afterMessage:await client.vault.get("message:"+id)};
+  }, {id:firstEventId,envelope:receivedReceiptEnvelope});
+  check(tamperedReceiptReplay.result===false
+    && JSON.stringify(tamperedReceiptReplay.beforeWitness)===JSON.stringify(tamperedReceiptReplay.afterWitness)
+    && JSON.stringify(tamperedReceiptReplay.beforeMessage)===JSON.stringify(tamperedReceiptReplay.afterMessage),
+    "changed ciphertext reusing an accepted receipt event is rejected without changing the durable history");
   const afterStaleReceipt = await alice.evaluate(async id =>
     (await window.__singulyarSUCP.vault.get("message:"+id))?.state, firstEventId);
   check(afterStaleReceipt === "UNDERSTOOD",
