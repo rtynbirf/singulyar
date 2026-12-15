@@ -93,10 +93,11 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const clients = new Map(); // ws -> client
   let sucp;
   let manifestReplicator = null;
+  let deviceRegistry = null;
   try {
     const trustedAccountRootKeys = env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS ? JSON.parse(env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS) : {};
     const deviceManifests = env.SUCP_ACCOUNT_DEVICE_MANIFESTS ? JSON.parse(env.SUCP_ACCOUNT_DEVICE_MANIFESTS) : [];
-    const deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests, historyFilePath: env.SUCP_DEVICE_MANIFEST_HISTORY_PATH || (env.NODE_ENV === "production" && sucpStorePath ? `${sucpStorePath}.device-manifests` : null), encryptionKey: env.SUCP_STORE_KEY || null, crashAt: env.SUCP_MANIFEST_CRASH_AT || null });
+    deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests, historyFilePath: env.SUCP_DEVICE_MANIFEST_HISTORY_PATH || (env.NODE_ENV === "production" && sucpStorePath ? `${sucpStorePath}.device-manifests` : null), encryptionKey: env.SUCP_STORE_KEY || null, crashAt: env.SUCP_MANIFEST_CRASH_AT || null });
     const replicationPeers = env.SUCP_MANIFEST_REPLICATION_PEERS ? JSON.parse(env.SUCP_MANIFEST_REPLICATION_PEERS) : [];
     if (!Array.isArray(replicationPeers) || replicationPeers.some(peer => typeof peer !== "string")) {
       throw new Error("SUCP_MANIFEST_REPLICATION_PEERS must be a JSON array of URLs");
@@ -470,6 +471,13 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
               const unsigned = { protocol: proof.protocol, logicalMessageId: proof.logicalMessageId, deviceId: proof.deviceId, publicKey: proof.publicKey, text: proof.text, kind: proof.kind };
               const valid = crypto.verify(null, Buffer.from(JSON.stringify(unsigned)), key, Buffer.from(proof.signature, "base64url"));
               if (!valid) throw new Error("device message signature invalid");
+              if (env.NODE_ENV === "production") {
+                const registered = deviceRegistry.getAccountIds().some(accountId => {
+                  const trusted = deviceRegistry.resolveTrustedDevice(accountId, deviceId);
+                  return trusted?.status === "active" && trusted.signingPublicKey?.x === proof.publicKey;
+                });
+                if (!registered) throw new Error("device is not registered or has been revoked");
+              }
               deviceProof = { senderDevice: deviceId, senderPublicKey: proof.publicKey, senderSignature: proof.signature };
             } catch (error) {
               return send(ws, { type: "message:rejected", logicalMessageId, reason: "invalid-device-signature", detail: error.message });
