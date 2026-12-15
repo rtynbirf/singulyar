@@ -1,0 +1,50 @@
+name: account-organism acceptance · Semantic Core
+
+on:
+  push:
+    branches: [feat/communicator-device-stand]
+  pull_request:
+    paths:
+      - "БИБЛИОТЕКИ/кристалл/**"
+      - "БИБЛИОТЕКИ/рантайм-намерений/**"
+      - "БИБЛИОТЕКИ/adapter-os/**"
+      - "ИНСТРУМЕНТЫ/test_crystal_*.mjs"
+      - "ИНСТРУМЕНТЫ/test_meaning_router.mjs"
+      - "ИНСТРУМЕНТЫ/test_eir_рантайм.py"
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/translate.js"
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/public/use-translation-bridge.js"
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/translate.test.mjs"
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/use-translation-bridge.test.mjs"
+      - ".github/workflows/account-organism-semantic-core.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  semantic-core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Crystal semantic-event and bridge contracts
+        run: |
+          node --test ИНСТРУМЕНТЫ/test_crystal_logic.mjs ИНСТРУМЕНТЫ/test_crystal_bridges.mjs
+      - name: Meaning Router selection, determinism and honest refusal
+        run: node ИНСТРУМЕНТЫ/test_meaning_router.mjs
+      - name: EIR runtime, durability, policy and GitHub adapter contract
+        run: python3 ИНСТРУМЕНТЫ/test_eir_рантайм.py
+      - name: Install locked translator dependencies
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+        run: npm ci
+      - name: USE translation bridge tests
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+        run: node --test tests/translate.test.mjs tests/use-translation-bridge.test.mjs
