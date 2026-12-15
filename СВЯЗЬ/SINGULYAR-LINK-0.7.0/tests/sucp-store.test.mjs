@@ -369,8 +369,15 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   });
   assert.equal(reencrypted.ok, true);
   assert.equal(reencrypted.logical_duplicate, true);
+  assert.equal(reencrypted.reencrypted, true);
   assert.equal(reencrypted.cursor, first.cursor);
   assert.equal(store.sync(envelope.conversation_id).length, 1);
+  const afterReencrypt = store.sync(envelope.conversation_id)[0];
+  assert.equal(afterReencrypt.envelope.event_id, "event_persist_000000000002");
+  assert.equal(afterReencrypt.envelope.ciphertext, "NEW_CIPHERTEXT");
+  assert.equal(afterReencrypt.superseded_attempts.length, 1);
+  assert.equal(afterReencrypt.superseded_attempts[0].event_id, logical.event_id);
+  assert.match(afterReencrypt.superseded_attempts[0].ciphertext_sha256, /^[a-f0-9]{64}$/);
 
   const reboundPayload = { ...commitment, content_commitment: "sha256:" + "b".repeat(64) };
   const rebound = store.publish({
