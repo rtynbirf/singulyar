@@ -1240,6 +1240,11 @@ try {
   const reverseEventId = await bob.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
   check(reverseEventId, "reverse-direction message has a stable event_id");
   await alice.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), reversePayload, { timeout: 15000 });
+  const reverseDebug = await Promise.all([
+    bob.evaluate(() => ({ status: document.querySelector("#sucpStatus")?.textContent || "", sentCount: window.__singulyarSUCP.__e2eSent.length })),
+    alice.evaluate(() => ({ status: document.querySelector("#sucpStatus")?.textContent || "", receivedCount: window.__singulyarSUCP.__e2eReceived.length }))
+  ]);
+  console.log("REVERSE-DEBUG bob:", JSON.stringify(reverseDebug[0]), "alice:", JSON.stringify(reverseDebug[1]));
   await alice.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), reverseEventId, { timeout: 10000 });
   const reversePersisted = await alice.evaluate(id => window.__singulyarSUCP.vault.get("message:"+id), reverseEventId);
   check(reversePersisted?.id === reverseEventId, "reverse-direction delivery is durably applied on Alice");
