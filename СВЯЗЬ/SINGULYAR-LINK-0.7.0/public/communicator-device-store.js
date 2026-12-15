@@ -1,0 +1,111 @@
+const DB_NAME = "singulyar-communicator-device-v1";
+const STORE = "records";
+const enc = new TextEncoder();
+const b64url = bytes => {
+  let binary = "";
+  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+};
+const fromB64url = value => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const canonicalPayload = value => JSON.stringify({
+  protocol: value.protocol,
+  logicalMessageId: value.logicalMessageId,
+  deviceId: value.deviceId,
+  publicKey: value.publicKey,
+  text: value.text,
+  kind: value.kind
+});
+
+function transaction(db, mode, action) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, mode);
+    const store = tx.objectStore(STORE);
+    let result;
+    try { result = action(store); } catch (error) { reject(error); return; }
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(tx.error || new Error("Device store transaction failed"));
+    tx.onabort = () => reject(tx.error || new Error("Device store transaction aborted"));
+  });
+}
+function requestResult(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("IndexedDB request failed"));
+  });
+}
+
+export class CommunicatorDeviceStore {
+  constructor({ indexedDBImpl = globalThis.indexedDB, cryptoImpl = globalThis.crypto } = {}) {
+    this.indexedDB = indexedDBImpl;
+    this.crypto = cryptoImpl;
+    this.db = null;
+    this.identity = null;
+  }
+  async open() {
+    if (!this.indexedDB || !this.crypto?.subtle) throw new Error("Persistent device identity requires IndexedDB and WebCrypto");
+    this.db = await new Promise((resolve, reject) => {
+      const request = this.indexedDB.open(DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE, { keyPath: "key" });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Cannot open device identity database"));
+    });
+    this.identity = await this.#loadOrCreateIdentity();
+    return this.identity;
+  }
+  async #loadOrCreateIdentity() {
+    const existing = await requestResult(this.db.transaction(STORE, "readonly").objectStore(STORE).get("identity"));
+    if (existing?.value?.privateKey && existing?.value?.publicKey && existing?.value?.deviceId) return existing.value;
+    // Generate extractable only for the short migration step needed to export the
+    // public half. Re-import the private half as non-extractable before persistence.
+    const pair = await this.crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    const publicRaw = await this.crypto.subtle.exportKey("raw", pair.publicKey);
+    const privatePkcs8 = await this.crypto.subtle.exportKey("pkcs8", pair.privateKey);
+    const privateKey = await this.crypto.subtle.importKey("pkcs8", privatePkcs8, { name: "Ed25519" }, false, ["sign"]);
+    new Uint8Array(privatePkcs8).fill(0);
+    const deviceId = "dev_" + b64url(await this.crypto.subtle.digest("SHA-256", publicRaw));
+    const value = { version: 1, deviceId, publicKey: b64url(publicRaw), privateKey, createdAt: Date.now() };
+    await transaction(this.db, "readwrite", store => store.put({ key: "identity", value }));
+    return value;
+  }
+  async enqueue(text, kind = "text") {
+    if (!this.identity) throw new Error("Device identity is not initialized");
+    const logicalMessageId = crypto.randomUUID();
+    const unsigned = {
+      protocol: "SINGULYAR-DEVICE-MESSAGE-1",
+      logicalMessageId,
+      deviceId: this.identity.deviceId,
+      publicKey: this.identity.publicKey,
+      text: String(text),
+      kind: kind === "speech" ? "speech" : "text"
+    };
+    const signature = b64url(await this.crypto.subtle.sign("Ed25519", this.identity.privateKey, enc.encode(canonicalPayload(unsigned))));
+    const envelope = { ...unsigned, signature, queuedAt: Date.now() };
+    // Commit locally before the caller is allowed to send anything over WebSocket.
+    await transaction(this.db, "readwrite", store => store.put({ key: "outbox:" + logicalMessageId, value: envelope }));
+    return envelope;
+  }
+  async pending() {
+    const all = await requestResult(this.db.transaction(STORE, "readonly").objectStore(STORE).getAll());
+    return all.filter(record => record.key.startsWith("outbox:")).map(record => record.value).sort((a,b) => a.queuedAt-b.queuedAt);
+  }
+  async markRelayStored(logicalMessageId) {
+    await transaction(this.db, "readwrite", store => store.delete("outbox:" + logicalMessageId));
+  }
+  async close() { this.db?.close(); this.db = null; }
+}
+
+export async function verifyDeviceMessage(envelope, cryptoImpl = globalThis.crypto) {
+  try {
+    if (!envelope || envelope.protocol !== "SINGULYAR-DEVICE-MESSAGE-1" ||
+        typeof envelope.logicalMessageId !== "string" || typeof envelope.deviceId !== "string" ||
+        typeof envelope.publicKey !== "string" || typeof envelope.signature !== "string" ||
+        typeof envelope.text !== "string" || !["text", "speech"].includes(envelope.kind)) return false;
+    const raw = fromB64url(envelope.publicKey);
+    const digest = await cryptoImpl.subtle.digest("SHA-256", raw);
+    if ("dev_" + b64url(digest) !== envelope.deviceId) return false;
+    const key = await cryptoImpl.subtle.importKey("raw", raw, { name: "Ed25519" }, false, ["verify"]);
+    return cryptoImpl.subtle.verify("Ed25519", key, fromB64url(envelope.signature), enc.encode(canonicalPayload(envelope)));
+  } catch { return false; }
+}
