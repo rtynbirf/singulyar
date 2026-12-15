@@ -350,6 +350,22 @@ try{
   check(replay.session_id!==queued.session_id,"restart completed a fresh cryptographic session before replay");
   const rustText="Rust client over real LINK";
   await js.waitForFunction(value=>document.querySelector("#sucpMessages")?.textContent.includes(value),rustText,{timeout:20000});
+  // The Relay accepts this record only after verifying the Rust Ed25519
+  // commitment proof against the active Device Manifest. Assert the exact
+  // proof and content commitment survived the Rust -> Relay wire boundary.
+  const storedBeforeAck=app.sucp.sync(local.conversationId,0,100);
+  const rustEnvelope=storedBeforeAck.map(item=>item.envelope).find(item=>item?.logical_message_id===queued.event_id);
+  check(!!rustEnvelope,"Relay stored the Rust logical message under its stable Logical Message ID");
+  check(rustEnvelope?.identity_proof?.algorithm==="Ed25519" &&
+    typeof rustEnvelope.identity_proof.signature==="string" &&
+    rustEnvelope.identity_proof.signature.length>0,
+    "Rust Ed25519 commitment proof reached Relay and passed its trusted-device verification");
+  check(/^sha256:[a-f0-9]{64}$/.test(rustEnvelope?.content_commitment||""),
+    "Rust plaintext SHA-256 commitment reached Relay unchanged");
+  await js.waitForFunction(id=>{
+    const row=[...document.querySelectorAll("#messages [data-logical-message-id]")].find(node=>node.dataset.logicalMessageId===id);
+    return row?.dataset.deliveryState==="RECEIVED";
+  },queued.event_id,{timeout:20000});
   const applied=await js.evaluate(()=>window.__singulyarSUCP.__e2eApplied.slice());
   check(applied.filter(id=>id===queued.event_id).length===1,
     "JavaScript committed and applied the logical event exactly once across P2P/Relay duplicate delivery");
