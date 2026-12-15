@@ -27,10 +27,19 @@ function acknowledgementLabel(stage){return stage==="understood"?"Человек
 async function sendHumanAck(logicalMessageId,stage){
   try{
     await initializeDevice();
-    const deviceAcknowledgement=await state.deviceStore.signHumanAcknowledgement(logicalMessageId,stage);
-    if(state.ws?.readyState!==WebSocket.OPEN)return status("Нет связи: подтверждение не отправлено");
-    state.ws.send(JSON.stringify({type:"message:human-ack",logicalMessageId,stage,deviceAcknowledgement}));
+    await state.deviceStore.signHumanAcknowledgement(logicalMessageId,stage);
+    await flushHumanAckOutbox();
+    if(state.ws?.readyState!==WebSocket.OPEN)status("Подтверждение сохранено на устройстве · ждёт связи");
   }catch(error){status("Не удалось подписать подтверждение: "+error.message)}
+}
+async function flushHumanAckOutbox(){
+  if(state.ws?.readyState!==WebSocket.OPEN||!state.deviceStore)return;
+  try{
+    for(const deviceAcknowledgement of await state.deviceStore.pendingHumanAcknowledgements()){
+      if(state.ws?.readyState!==WebSocket.OPEN)break;
+      state.ws.send(JSON.stringify({type:"message:human-ack",logicalMessageId:deviceAcknowledgement.logicalMessageId,stage:deviceAcknowledgement.stage,deviceAcknowledgement}));
+    }
+  }catch(error){status("Очередь подтверждений недоступна: "+error.message)}
 }
 function applyHumanAck(event){
   const current=state.acknowledgements.get(event.logicalMessageId);
@@ -44,7 +53,7 @@ async function initializeDevice(){
   state.deviceIdentity=await state.deviceStore.open();
   const badge=document.getElementById("device-identity");
   if(badge)badge.textContent="Устройство · "+state.deviceIdentity.deviceId.slice(0,16);
-  if(!state.outboxRetryTimer)state.outboxRetryTimer=setInterval(()=>flushOutbox(),5000);
+  if(!state.outboxRetryTimer)state.outboxRetryTimer=setInterval(()=>{flushOutbox();flushHumanAckOutbox()},5000);
   status("Локальная идентичность устройства сохранена",true);
 }
 async function flushOutbox(){
@@ -69,7 +78,7 @@ function connect(){
     if(m.type==="joined"){state.id=m.id;state.retry=0;status("Связь установлена",true);$("entry").classList.add("hidden");$("conversation").classList.remove("hidden");$("room-title").textContent="Разговор · "+state.room;$("members").textContent=`Участников сейчас: ${(m.peers||[]).length+1}`;for(const item of m.messageAcks||[])applyHumanAck(item);for(const item of m.history||[])addMessage(item);flushOutbox();return}
     if(m.type==="peer-joined"||m.type==="peer-left"){$("members").textContent=m.type==="peer-joined"?"К разговору присоединился участник":"Участник отключился";return}
     if(m.type==="chat")addMessage(m.msg);
-    if(m.type==="message:human-ack-recorded")applyHumanAck(m);
+    if(m.type==="message:human-ack-recorded"){applyHumanAck(m);if(m.deviceEventId)state.deviceStore?.markHumanAcknowledgementStored(m.deviceEventId).catch(error=>status("Не удалось закрыть очередь подтверждений: "+error.message));}
     if(m.type==="message:ack-rejected")status("Подтверждение отклонено: "+m.reason);
     if(m.type==="message:relay-stored"){state.deviceStore?.markRelayStored(m.logicalMessageId).then(()=>status("Relay сохранил сообщение · "+m.logicalMessageId,true)).catch(error=>status("Не удалось закрыть запись очереди: "+error.message));}
     if(m.type==="message:rejected")status("Сообщение отклонено: "+m.reason);
