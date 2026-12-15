@@ -42,11 +42,14 @@ jobs:
           exit 2
       - name: "Set status — never turn a cancelled oracle run green"
         if: ${{ always() && !cancelled() }}
+        env:
+          JOB_STATUS: ${{ job.status }}
         run: |
-          case "${{ job.status }}" in
+          # zizmor (code injection via template expansion): статус приходит через env, не в тело скрипта
+          case "$JOB_STATUS" in
             success) STATE="success"; DESC="пин тела rumu сверен" ;;
             failure) STATE="failure"; DESC="пин тела rumu устарел надолго — make pins --write в cell-swarm" ;;
-            *) STATE="error"; DESC="сверка пина не завершилась успешно (job status: ${{ job.status }})" ;;
+            *) STATE="error"; DESC="сверка пина не завершилась успешно (job status: $JOB_STATUS)" ;;
           esac
           curl -s -X POST \
             -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
