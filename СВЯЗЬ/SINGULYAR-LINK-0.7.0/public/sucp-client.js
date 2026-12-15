@@ -1271,6 +1271,14 @@ class SUCPClient {
       logical:{text,metadata:meta,logicalId}
     });
     this.renderMessage("Вы",text,true,logicalId,"PENDING_SEND",peer);
+    // Project the durable logical message into the shared conversation timeline
+    // before transport I/O. Relay may be slow or unavailable; the user must
+    // still see the locally committed message and its PENDING_SEND state.
+    try {
+      window.__sgUI?.addMsg({id:logicalId,mine:true,name:"Вы",text,at:meta.created_at,via:"SUCP",deliveryState:"PENDING_SEND"});
+    } catch(error) {
+      this.status("Сообщение сохранено локально; общая лента не обновилась: "+error.message);
+    }
     // Serialize the transport submission and SENT projection with receipt
     // application. A fast RECEIVED receipt must never be overwritten by a
     // late SENT write from this sendText continuation.
@@ -1298,9 +1306,9 @@ class SUCPClient {
       if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
     }
     $("sucpText").value="";
-    try {
-      window.__sgUI?.addMsg({id:logicalId,mine:true,name:"Вы",text,at:meta.created_at,via:"SUCP",deliveryState:finalState});
-    } catch(error) { this.status("SUCP отправлено; общая лента не обновилась: "+error.message); }
+    // The shared timeline entry already exists; advance its monotonic state
+    // rather than adding a second DOM projection after transport completion.
+    window.__sgUI?.updateMsgStatus(logicalId,finalState);
     return {status:"queued",messageId:logicalId,eventId:envelope.event_id,via,cursor:relayCursor};
   }
   async restore(){
