@@ -57,7 +57,7 @@ jobs:
       - name: Install Playwright browser
         run: |
           npm install --no-save playwright@1.57.0
-          npx playwright install ${{ matrix.browser }}
+          npx playwright install --with-deps ${{ matrix.browser }}
       - name: Syntax checks
         run: npm run check
       - name: Two isolated SUCP clients through real LINK, DataChannel and Relay fallback
@@ -100,7 +100,7 @@ jobs:
       - name: Install Playwright browser
         run: |
           npm install --no-save playwright@1.57.0
-          npx playwright install ${{ matrix.browser }}
+          npx playwright install --with-deps ${{ matrix.browser }}
       - name: Start isolated TURN server for relay-only verification
         id: turn
         run: |
