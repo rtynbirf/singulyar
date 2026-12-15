@@ -1,10 +1,12 @@
 // Full browser-process restart test for durable SUCP identity, peer pins and logical outbox.
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../server/index.mjs";
+import { createTestAccount, signTestManifest, appendTestManifest } from "./helpers/sucp-test-manifest.mjs";
 import { createTestAccount, signTestManifest, appendTestManifest } from "./helpers/sucp-test-manifest.mjs";
 const require=createRequire(import.meta.url);
 const pw=require(process.env.PLAYWRIGHT_PATH||"playwright");
