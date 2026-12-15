@@ -460,6 +460,21 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
     }
   }
 
+  const duplicateParentsPayload = {
+    ...payload,
+    logical_message_id: "logical_message_proof_0004",
+    causal_parent_ids: ["logical_parent_message_0001", "logical_parent_message_0001"]
+  };
+  const duplicateParents = {
+    ...envelope,
+    event_id: "event_proof_duplicate_parents_01",
+    ...duplicateParentsPayload,
+    identity_proof: proofFor(duplicateParentsPayload)
+  };
+  const duplicateParentsResult = store.publish(duplicateParents);
+  assert.equal(duplicateParentsResult.ok, false);
+  assert.match(duplicateParentsResult.error, /invalid causal_parent_ids/);
+
   const badSignature = { ...valid, event_id: "event_proof_bad_signature_01",
     identity_proof: { ...valid.identity_proof, signature: Buffer.alloc(64).toString("base64") } };
   assert.equal(store.publish(badSignature).ok, false);
