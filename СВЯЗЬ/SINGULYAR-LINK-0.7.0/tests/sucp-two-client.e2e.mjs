@@ -2,13 +2,20 @@
 // Run from this directory: node tests/sucp-two-client.e2e.mjs
 // Requires Playwright to be installed and its Chromium browser available.
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { createApp } from "../server/index.mjs";
+import { createTestAccount, signTestManifest, appendTestManifest } from "./helpers/sucp-test-manifest.mjs";
 const require = createRequire(import.meta.url);
 const pw = require(process.env.PLAYWRIGHT_PATH || "playwright");
 const engine = process.env.SG_ENGINE || "chromium";
 const identityWaitTimeout = engine === "webkit" ? 30000 : 15000;
 const browser = await pw[engine].launch({ headless: true });
-const app = createApp({ bridgesConfig: [], env: { STUN_URL: "stun:127.0.0.1:9" } });
+const testAccount = createTestAccount();
+const app = createApp({ bridgesConfig: [], env: {
+  STUN_URL: "stun:127.0.0.1:9",
+  SUCP_TRUSTED_ACCOUNT_ROOT_KEYS: JSON.stringify({ [testAccount.accountId]: testAccount.rootPublicKey }),
+  SUCP_MANIFEST_REPLICATION_TOKEN: testAccount.token
+} });
 let port;
 const contexts = [];
 const check = (condition, message) => { if (!condition) throw new Error("FAIL: " + message); console.log("PASS: " + message); };
@@ -34,6 +41,10 @@ try {
     const context = await browser.newContext();
     contexts.push(context);
     const page = await context.newPage();
+    await page.addInitScript(({ accountId, deviceId }) => {
+      localStorage.setItem("sg:sucp:account", accountId);
+      localStorage.setItem("sg:sucp:device", deviceId);
+    }, { accountId: testAccount.accountId, deviceId: "device_" + name + "_e2e" });
     // Host candidates are sufficient for two local browser contexts; remove public STUN
     // so the test is deterministic and does not depend on third-party infrastructure.
     await page.route("**/config", route => route.fulfill({
@@ -87,9 +98,27 @@ try {
   const identities = await Promise.all([alice,bob].map(p => p.evaluate(() => ({
     account: window.__singulyarSUCP.account,
     device: window.__singulyarSUCP.device,
-    fingerprint: window.__singulyarSUCP.fingerprint
+    fingerprint: window.__singulyarSUCP.fingerprint,
+    signingPublicKey: window.__singulyarSUCP.identity.signingPublicKey
   }))));
   check(identities[0].device !== identities[1].device, "isolated clients have independent device identities");
+  check(identities.every(identity => identity.account === testAccount.accountId),
+    "both browser devices belong to the same pinned test account");
+  const manifestIssuedAt = Date.now();
+  const testManifest = signTestManifest({
+    accountId: testAccount.accountId,
+    rootPrivateKey: testAccount.rootPrivateKey,
+    issuedAt: manifestIssuedAt,
+    devices: identities.map(identity => ({
+      device_id: identity.device,
+      created_at: manifestIssuedAt,
+      revoked_at: null,
+      signing_public_key: identity.signingPublicKey
+    }))
+  });
+  const manifestResult = await appendTestManifest({ baseUrl: base, token: testAccount.token, manifest: testManifest });
+  check(manifestResult.ok && manifestResult.applied === 1,
+    "Relay accepts a root-signed Device Manifest for both independent browser devices");
 
   // Exercise the production DataChannel ACK handler. Drop the first
   // ACK-CONFIRM at the wire boundary, then replay the same immutable ACK over
@@ -545,18 +574,41 @@ try {
     return message?.id || null;
   }, payload);
   if (!sentLogicalMessageId) throw new Error("Sent SUCP event has no durable logical_message_id");
+  const deliveryRank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
+  // Relay acceptance metadata is committed before the following message-state
+  // CAS. Wait for both durable state and the common DOM projection instead of
+  // sampling the intentional intermediate PENDING_SEND window.
+  await alice.waitForFunction(async id => {
+    const client=window.__singulyarSUCP;
+    const message=await client.vault.get("message:"+id);
+    const node=[...document.querySelectorAll("#messages [data-logical-message-id]")]
+      .find(item=>item.dataset.logicalMessageId===id);
+    return message && (deliveryRank[message.state]??-1)>=deliveryRank.SENT
+      && node && node.dataset.deliveryState===message.state
+      && !!node.querySelector("[data-delivery-state]")?.textContent;
+  }, sentLogicalMessageId, { timeout: 10000 });
   const senderTimelineState = await alice.locator(`#messages [data-logical-message-id="${sentLogicalMessageId}"]`).evaluate(node => ({
     state: node.dataset.deliveryState,
     label: node.querySelector("[data-delivery-state]")?.textContent || ""
   }));
-  // The receiver may advance the same logical message before this assertion
-  // runs. SENT is therefore a minimum durable state, not the only valid state.
-  const deliveryRank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
+  const durableSenderState = await alice.evaluate(async id =>
+    (await window.__singulyarSUCP.vault.get("message:"+id))?.state, sentLogicalMessageId);
   check(deliveryRank[senderTimelineState?.state]>=deliveryRank.SENT
+    && senderTimelineState.state===durableSenderState
     && senderTimelineState.label.length>0,
-    "Relay-accepted state is visible in common timeline; observed="+JSON.stringify(senderTimelineState)
+    "durable SUCP state and common timeline agree after Relay acceptance; observed="
+      +JSON.stringify({timeline:senderTimelineState,durable:durableSenderState})
       +"; matchingNodes="+JSON.stringify(await alice.locator("#messages [data-logical-message-id]").evaluateAll(nodes=>nodes.map(node=>({id:node.dataset.logicalMessageId,state:node.dataset.deliveryState,label:node.querySelector("[data-delivery-state]")?.textContent||""}))))
       +"; seen="+JSON.stringify(await alice.evaluate(id=>({seen:window.__sg?.seen?.has(id),seenCount:window.__sg?.seen?.size}),sentLogicalMessageId)));
+  const conversationId = await alice.evaluate(() => window.__singulyarSUCP.conversationId);
+  const storedEnvelope = app.sucp.sync(conversationId, 0, 100)
+    .map(item => item.envelope).find(envelope => envelope?.logical_message_id === sentLogicalMessageId);
+  check(storedEnvelope?.identity_proof?.algorithm === "Ed25519"
+    && typeof storedEnvelope.identity_proof.signature === "string",
+    "Relay stores the browser message with its verified Ed25519 logical identity proof");
+  const expectedCommitment = "sha256:" + createHash("sha256").update(payload, "utf8").digest("hex");
+  check(storedEnvelope?.content_commitment === expectedCommitment,
+    "Relay stores the exact SHA-256 commitment of the original UTF-8 message bytes");
   await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
   console.log("PASS: Bob decrypts Alice's SUCP message");
   const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
