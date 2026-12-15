@@ -1318,7 +1318,7 @@ class SUCPClient {
     if(!Array.isArray(causalParentIds)||causalParentIds.some(id=>typeof id!=="string"||!/^[A-Za-z0-9_-]{16,128}$/.test(id))
       ||new Set(causalParentIds).size!==causalParentIds.length)throw new TypeError("Некорректные причинные родители сообщения");
     const meta={...this.baseMeta("message"),content_type:options.contentType||"text/plain; charset=utf-8",
-      causal_parent_ids:[...causalParentIds],created_at:options.createdAt??Date.now()};
+      causal_parent_ids:[...causalParentIds].sort(),created_at:options.createdAt??Date.now()};
     const session=this.sessions.get(peer.device);if(!session)throw new Error("Защищённая сессия ещё не установлена");
     const logicalId=options.logicalMessageId||meta.event_id;
     meta.logical_message_id=logicalId;
