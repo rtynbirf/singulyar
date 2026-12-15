@@ -451,6 +451,10 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (++c.chatN > 20) return send(ws, { type: "error", message: "Слишком часто" });
           const logicalMessageId = typeof m.logicalMessageId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(m.logicalMessageId) ? m.logicalMessageId : null;
           if (!logicalMessageId) return send(ws, { type: "message:rejected", reason: "invalid-logical-message-id" });
+          const signedDeviceMessagesRequired = env.NODE_ENV === "production" || env.REQUIRE_DEVICE_SIGNATURES === "true";
+          if (signedDeviceMessagesRequired && m.deviceMessage?.protocol !== "SINGULYAR-DEVICE-MESSAGE-1") {
+            return send(ws, { type: "message:rejected", logicalMessageId, reason: "device-signature-required" });
+          }
           let deviceProof = null;
           if (m.deviceMessage?.protocol === "SINGULYAR-DEVICE-MESSAGE-1") {
             const proof = m.deviceMessage;
