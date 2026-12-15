@@ -315,6 +315,22 @@ try {
         throw error;
       }
     };
+    const acceptInbox = client.vault.acceptInbox.bind(client.vault);
+    client.vault.acceptInbox = async (envelope, message) => {
+      trace("inbox:accept-start", {
+        eventId: envelope?.event_id, logicalId: envelope?.logical_message_id,
+        sender: envelope?.sender_device, sequence: envelope?.sequence, epoch: envelope?.epoch,
+        eventType: envelope?.event_type
+      });
+      try {
+        const result = await acceptInbox(envelope, message);
+        trace("inbox:accept-result", { eventId: envelope?.event_id, logicalId: envelope?.logical_message_id, result });
+        return result;
+      } catch (error) {
+        trace("inbox:accept-error", { eventId: envelope?.event_id, name: error?.name, message: error?.message });
+        throw error;
+      }
+    };
     const withReceiptLock = client.withReceiptLock.bind(client);
     client.withReceiptLock = async (lockKey, callback) => {
       trace("receipt-lock:queued", { lockKey, hadPrevious: client.receiptLocks.has(lockKey) });
@@ -823,10 +839,11 @@ try {
     const afterWitness=await client.vault.get(witnessKey);
     const afterCount=(await client.vault.getAll("message:")).filter(m=>m.type==="receipt"&&m.state==="RECEIVED").length;
     return {eventId:envelope.event_id,first,second,beforeWitness,afterWitness,beforeCount,afterCount,
+      status:client.statusText||client.status||null,
       state:(await client.vault.get("message:"+id))?.state};
   }, {id:firstEventId,envelope:concurrentFlush.signedEnvelope});
   check(duplicateReceiptReplay.first===true&&duplicateReceiptReplay.second===true,
-    "same signed RECEIVED envelope can be replayed through the durable inbox path");
+    "same signed RECEIVED envelope can be replayed through the durable inbox path: "+JSON.stringify(duplicateReceiptReplay));
   check(duplicateReceiptReplay.beforeCount===duplicateReceiptReplay.afterCount&&
     JSON.stringify(duplicateReceiptReplay.beforeWitness)===JSON.stringify(duplicateReceiptReplay.afterWitness),
     "re-delivery of the same event_id does not create a second logical receipt or alter its witness");
