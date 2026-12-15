@@ -47,6 +47,7 @@ async function killBrowserProcess(context){
     await Promise.race([exited,delay(5000)]);
   }
   if(child.exitCode===null&&child.signalCode===null)throw new Error("Chromium did not exit after SIGKILL");
+  if(child.signalCode!=="SIGKILL")throw new Error("Chromium exited without the required SIGKILL: "+child.signalCode);
 }
 const testAccount=createTestAccount();
 const app=createApp({bridgesConfig:[],env:{
