@@ -830,6 +830,38 @@ try {
   check(senderSharedReceived?.includes("Принято устройством") && receiverSharedReceived?.includes("Принято устройством"),
     "RECEIVED state is visible to both participants in the common timeline");
 
+  // Deterministic stale-projection race: once RECEIVED is visible, a delayed
+  // SENT continuation must not regress the shared timeline. Exercise the
+  // actual shared UI entry point, not a copied implementation.
+  const staleSentProjection = await alice.evaluate(id => {
+    const item=document.querySelector(`#messages [data-logical-message-id="${id}"]`);
+    const before=item?.dataset.deliveryState||null;
+    window.__sgUI.updateMsgStatus(id,"SENT");
+    const after=item?.dataset.deliveryState||null;
+    return {before,after,label:item?.querySelector("[data-delivery-state]")?.textContent||null};
+  }, firstEventId);
+  check(staleSentProjection.before==="RECEIVED"&&staleSentProjection.after==="RECEIVED",
+    "delayed SENT projection cannot regress RECEIVED in the shared timeline: "+JSON.stringify(staleSentProjection));
+
+  // Verify the production per-message lock serializes overlapping state
+  // transitions and releases the next callback only after the first settles.
+  const receiptLockOrder = await alice.evaluate(async id => {
+    const client=window.__singulyarSUCP,order=[];
+    let releaseFirst;
+    const gate=new Promise(resolve=>{releaseFirst=resolve;});
+    const first=client.withReceiptLock(id,async()=>{order.push("first:start");await gate;order.push("first:end");});
+    await Promise.resolve();
+    const second=client.withReceiptLock(id,async()=>{order.push("second:start");order.push("second:end");});
+    await Promise.resolve();
+    const beforeRelease=[...order];
+    releaseFirst();
+    await Promise.all([first,second]);
+    return {beforeRelease,afterRelease:order};
+  }, firstEventId);
+  check(JSON.stringify(receiptLockOrder.beforeRelease)===JSON.stringify(["first:start"])
+    &&JSON.stringify(receiptLockOrder.afterRelease)===JSON.stringify(["first:start","first:end","second:start","second:end"]),
+    "withReceiptLock serializes same-message operations in FIFO order: "+JSON.stringify(receiptLockOrder));
+
   const acknowledgementButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-acknowledge`);
   await acknowledgementButton.waitFor({ state: "visible", timeout: 10000 });
   await acknowledgementButton.click();
