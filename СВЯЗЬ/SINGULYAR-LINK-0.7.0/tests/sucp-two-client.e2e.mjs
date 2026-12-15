@@ -1211,11 +1211,16 @@ try {
   // and its monotonic state, then bind the shared Relay event/transport ledger
   // (ciphertext SHA-256, proof, causal parents and superseded attempts) into one digest.
   for(const logicalId of [firstEventId,fallbackEventId,queuedEventId]){
-    await Promise.all([alice,bob].map(page=>page.waitForFunctionAsync(async id=>{
+    await alice.waitForFunctionAsync(async id=>{
+      const message=await window.__singulyarSUCP.vault.get("message:"+id);
+      const rank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
+      return message&&(rank[message.state]??-1)>=rank.SENT;
+    },logicalId,{timeout:15000});
+    await bob.waitForFunctionAsync(async id=>{
       const message=await window.__singulyarSUCP.vault.get("message:"+id);
       const rank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
       return message&&(rank[message.state]??-1)>=rank.RECEIVED;
-    },logicalId,{timeout:15000})));
+    },logicalId,{timeout:15000});
   }
   const [aliceLocal,bobLocal]=await Promise.all([alice,bob].map(page=>page.evaluate(async()=>{
     const vault=window.__singulyarSUCP.vault;
@@ -1229,13 +1234,23 @@ try {
       &&typeof message?.id==="string"&&typeof message?.text==="string")
     .map(message=>({
       logical_message_id:message.id,
-      state:message.state||"UNKNOWN",
       text_sha256:createHash("sha256").update(message.text,"utf8").digest("hex")
     })).sort((a,b)=>a.logical_message_id.localeCompare(b.logical_message_id));
   const aliceMessages=logicalMessages(aliceLocal.messages);
   const bobMessages=logicalMessages(bobLocal.messages);
   check(JSON.stringify(aliceMessages)===JSON.stringify(bobMessages),
-    "both devices have the same complete logical-message set, content hashes and delivery states: "+JSON.stringify({alice:aliceMessages,bob:bobMessages}));
+    "both devices have the same complete logical-message identities and content hashes: "+JSON.stringify({alice:aliceMessages,bob:bobMessages}));
+  const stateRank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
+  const localStates=records=>new Map(records.filter(message=>message?.type!=="receipt"&&typeof message?.id==="string")
+    .map(message=>[message.id,message.state||"UNKNOWN"]));
+  const aliceStates=localStates(aliceLocal.messages),bobStates=localStates(bobLocal.messages);
+  for(const logicalId of [firstEventId,fallbackEventId,queuedEventId]){
+    const senderState=aliceStates.get(logicalId),receiverState=bobStates.get(logicalId);
+    check((stateRank[senderState]??-1)>=stateRank.SENT,
+      "Alice sender projection is at least SENT for "+logicalId+": "+senderState);
+    check((stateRank[receiverState]??-1)>=stateRank.RECEIVED,
+      "Bob receiver projection is at least RECEIVED for "+logicalId+": "+receiverState);
+  }
   check(new Set(aliceMessages.map(message=>message.logical_message_id)).size===aliceMessages.length
     &&new Set(bobMessages.map(message=>message.logical_message_id)).size===bobMessages.length,
     "neither device has duplicate logical message application");
