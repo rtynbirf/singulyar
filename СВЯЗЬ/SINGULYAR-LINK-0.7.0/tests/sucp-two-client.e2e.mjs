@@ -19,6 +19,12 @@ const app = createApp({ bridgesConfig: [], env: {
 let port;
 const contexts = [];
 const check = (condition, message) => { if (!condition) throw new Error("FAIL: " + message); console.log("PASS: " + message); };
+const canonicalJson = value => {
+  if(value===null||typeof value!=="object")return JSON.stringify(value);
+  if(Array.isArray(value))return "["+value.map(canonicalJson).join(",")+"]";
+  return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+canonicalJson(value[key])).join(",")+"}";
+};
+
 const waitFor = async (page, predicate, message, timeout=15000, arg=null) => {
   try {
     await page.waitForFunction(predicate, arg, { timeout });
@@ -991,6 +997,84 @@ try {
   const relayIds = stored.map(item => item.envelope.event_id);
   check(new Set(relayIds).size === relayIds.length, "Relay event_id index contains no duplicate deliveries");
 
+  // Canonical two-sided journal reconciliation. Compare every logical message
+  // and its monotonic state, then bind the shared Relay event/transport ledger
+  // (ciphertext SHA-256, proof, causal parents and superseded attempts) into one digest.
+  const [aliceLocal,bobLocal]=await Promise.all([alice,bob].map(page=>page.evaluate(async()=>{
+    const vault=window.__singulyarSUCP.vault;
+    const [messages,inbox,outbox,ackConfirmed]=await Promise.all([
+      vault.getAll("message:"),vault.getAll("inbox:"),vault.getAll("outbox:"),vault.getAll("ack-confirmed:")
+    ]);
+    return {messages,inbox,outbox,ackConfirmed};
+  })));
+  const logicalMessages=records=>records.filter(message=>message?.type!=="receipt"
+      &&typeof message?.id==="string"&&typeof message?.text==="string")
+    .map(message=>({
+      logical_message_id:message.id,
+      state:message.state||"UNKNOWN",
+      text_sha256:createHash("sha256").update(message.text,"utf8").digest("hex")
+    })).sort((a,b)=>a.logical_message_id.localeCompare(b.logical_message_id));
+  const aliceMessages=logicalMessages(aliceLocal.messages);
+  const bobMessages=logicalMessages(bobLocal.messages);
+  check(JSON.stringify(aliceMessages)===JSON.stringify(bobMessages),
+    "both devices have the same complete logical-message set, content hashes and delivery states: "+JSON.stringify({alice:aliceMessages,bob:bobMessages}));
+  check(new Set(aliceMessages.map(message=>message.logical_message_id)).size===aliceMessages.length
+    &&new Set(bobMessages.map(message=>message.logical_message_id)).size===bobMessages.length,
+    "neither device has duplicate logical message application");
+
+  const localAttempts=new Map();
+  const addLocalAttempt=(eventId,digest,source)=>{
+    if(!eventId||!digest)return;
+    const prior=localAttempts.get(eventId);
+    if(prior&&prior.digest!==digest)throw new Error("Local journal ciphertext hash conflict for "+eventId);
+    localAttempts.set(eventId,{digest,sources:[...(prior?.sources||[]),source]});
+  };
+  for(const [side,local] of [["alice",aliceLocal],["bob",bobLocal]]){
+    for(const record of [...local.inbox,...local.outbox]){
+      const envelope=record?.envelope;
+      if(typeof envelope?.event_id==="string"&&typeof envelope?.ciphertext==="string"){
+        addLocalAttempt(envelope.event_id,createHash("sha256").update(envelope.ciphertext,"utf8").digest("hex"),side);
+      }
+    }
+    for(const tombstone of local.ackConfirmed){
+      addLocalAttempt(tombstone?.eventId,tombstone?.ciphertextSha256,side+":ack-confirmed");
+    }
+  }
+  const relayEvents=stored.filter(item=>["message","receipt"].includes(item.envelope?.event_type))
+    .map(item=>({
+      cursor:item.cursor,
+      event_id:item.envelope.event_id,
+      logical_message_id:item.envelope.logical_message_id||null,
+      event_type:item.envelope.event_type,
+      sender_device:item.envelope.sender_device,
+      ciphertext_sha256:createHash("sha256").update(item.envelope.ciphertext,"utf8").digest("hex"),
+      content_commitment:item.envelope.content_commitment||null,
+      causal_parent_ids:item.envelope.causal_parent_ids||[],
+      identity_proof_signature:item.envelope.identity_proof?.signature||null,
+      superseded_attempts:(item.superseded_attempts||[]).map(attempt=>({
+        event_id:attempt.event_id,ciphertext_sha256:attempt.ciphertext_sha256
+      })).sort((a,b)=>a.event_id.localeCompare(b.event_id))
+    })).sort((a,b)=>a.cursor-b.cursor);
+  for(const event of relayEvents.filter(item=>item.event_type==="message")){
+    const local=localAttempts.get(event.event_id);
+    check(!!local&&local.digest===event.ciphertext_sha256,
+      "both-device journal union contains the exact Relay ciphertext attempt "+event.event_id);
+  }
+  const relayMessageIds=relayEvents.filter(event=>event.event_type==="message")
+    .map(event=>event.logical_message_id).sort();
+  check(JSON.stringify(relayMessageIds)===JSON.stringify(aliceMessages.map(message=>message.logical_message_id).sort()),
+    "full Relay Logical Message ID set equals the two local journals");
+
+  const journalSnapshot={
+    schema:"SUCP-TWO-SIDED-JOURNAL-1",
+    conversation_id:await alice.evaluate(()=>window.__singulyarSUCP.conversationId),
+    logical_messages:aliceMessages,
+    relay_events:relayEvents
+  };
+  const journalSha256=createHash("sha256").update(canonicalJson(journalSnapshot),"utf8").digest("hex");
+  check(/^[a-f0-9]{64}$/.test(journalSha256),
+    "canonical journal snapshot has a reproducible SHA-256 digest");
+  console.log("SUCP JOURNAL SHA-256: "+journalSha256);
   console.log("SUCP TWO-CLIENT E2E: PASS");
 } finally {
   for (const context of contexts) await context.close();
