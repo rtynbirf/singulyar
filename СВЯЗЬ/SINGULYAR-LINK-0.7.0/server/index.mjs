@@ -169,7 +169,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
         || room.history.find(item => item.id === logicalId);
       if (byLogicalId) {
         const sameContent = byLogicalId.text === normalizedText && byLogicalId.kind === kind &&
-          byLogicalId.via === via;
+          byLogicalId.via === via && byLogicalId.from === from;
         return sameContent ? byLogicalId : null;
       }
       if (externalId && via) {
