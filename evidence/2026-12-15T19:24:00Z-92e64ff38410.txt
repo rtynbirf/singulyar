@@ -1,0 +1,3 @@
+Error: A request was placed against a transaction which is currently not active, or which is finished.\n    at proto.put (debugger eval code line 290 > eval:26:35)\n    at decide (http://127.0.0.1:36787/sucp-client.js:299:17)\n    at EventHandlerNonNull*commitReceipt/< (http://127.0.0.1:36787/sucp-client.j
+Error: Failed to execute 'put' on 'IDBObjectStore': The transaction has finished.\n    at proto.put (eval at evaluate (:290:30), <anonymous>:26:35)\n    at IDBRequest.decide (http://127.0.0.1:42475/sucp-client.js:299:17)
+Error: Failed to store record in an IDBObjectStore: The transaction is inactive or finished.\n    at put ([native code]:0:0)\n    at unknown (:26:40)\n    at decide (http://127.0.0.1:36725/sucp-client.js:299:20)
