@@ -41,3 +41,27 @@ Open `http://localhost:8787/communicator-device.html` in two independent browser
 ## Verification
 
 `npm run check` now includes syntax validation of `public/communicator-device.js`. Full `npm test` and browser E2E must pass in CI before this stand is accepted.
+
+
+## Human acknowledgement evidence (current protocol slice)
+
+The conversation UI exposes two explicit actions on messages received from another
+participant: **Получил** (`acknowledged`) and **Понял** (`understood`).
+They are persisted as separate `message-ack` events in the append-only room
+evidence journal. The Relay returns/broadcasts the recorded event only after the
+journal append has completed; room join replays these events from disk.
+
+Rules:
+- An acknowledgement must reference an existing message in the same room.
+- A participant cannot acknowledge their own message.
+- `understood` is accepted only after that same connection session has an
+  `acknowledged` event for the message.
+- Repeating the same stage from the same connection session is idempotent.
+- `acknowledged` and `understood` remain separate evidence events.
+
+**Trust boundary:** the current room join still uses a display name and an
+ephemeral Relay connection ID. Therefore these events prove that a participant
+connection explicitly pressed the action; they do not prove a verified civil
+identity or a cryptographically authenticated person. A new connection after
+reconnect is a new session and cannot impersonate the previous session's
+acknowledgements. Do not present this as strong human identity or non-repudiation.
