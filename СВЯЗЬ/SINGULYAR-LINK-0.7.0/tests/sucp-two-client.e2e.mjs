@@ -117,7 +117,7 @@ try {
     }))
   });
   const manifestResult = await appendTestManifest({ baseUrl: base, token: testAccount.token, manifest: testManifest });
-  check(manifestResult.ok && manifestResult.applied === 1,
+  check(manifestResult.ok && manifestResult.duplicate === false && manifestResult.manifestVersion === 1,
     "Relay accepts a root-signed Device Manifest for both independent browser devices");
 
   // Exercise the production DataChannel ACK handler. Drop the first
