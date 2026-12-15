@@ -84,12 +84,13 @@ test("two real WebRTC peers signal over two WebSockets; data channel, simultaneo
   let resolveAudioA, resolveAudioB;
   const audioReceivedA = new Promise(resolve => { resolveAudioA = resolve; });
   const audioReceivedB = new Promise(resolve => { resolveAudioB = resolve; });
-  pcB.ontrack.subscribe(({ track }) => {
+  // werift 0.27 exposes ontrack as a settable callback property, not an emitter.
+  pcB.ontrack = ({ track }) => {
     if (track.kind === "audio") track.onReceiveRtp.subscribe(packet => resolveAudioA(packet));
-  });
-  pcA.ontrack.subscribe(({ track }) => {
+  };
+  pcA.ontrack = ({ track }) => {
     if (track.kind === "audio") track.onReceiveRtp.subscribe(packet => resolveAudioB(packet));
-  });
+  };
   t.after(async () => {
     await closePeer(pcA); await closePeer(pcB);
     try { a.ws.close(); b.ws.close(); } catch {}
@@ -112,11 +113,11 @@ test("two real WebRTC peers signal over two WebSockets; data channel, simultaneo
   const channelReady = new Promise(resolve => { resolveChannel = resolve; });
   let resolveMessage;
   const messageReceived = new Promise(resolve => { resolveMessage = resolve; });
-  pcB.ondatachannel.subscribe(({ channel }) => {
+  pcB.ondatachannel = ({ channel }) => {
     channel.onmessage = event => resolveMessage(event.data);
     if (channel.readyState === "open") resolveChannel(channel);
     else channel.onopen = () => resolveChannel(channel);
-  });
+  };
   const dataChannel = pcA.createDataChannel("human-communicator");
   const offer = await pcA.createOffer();
   await pcA.setLocalDescription(offer);
