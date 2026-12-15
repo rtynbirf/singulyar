@@ -91,6 +91,31 @@ fn static_identity_ecdh(identity_seed: &[u8;32]) -> Result<SecretKey, SessionErr
     Err(SessionError::KeyDerivation)
 }
 
+/// Sign the stable logical identity commitment used by the Relay mailbox.
+/// The proof binds the logical message to its conversation, sender device,
+/// event type and plaintext commitment; re-encryption must reuse these fields.
+pub fn create_identity_commitment_proof(
+    identity_seed: &[u8;32], logical_message_id: &str, conversation_id: &str,
+    sender_account: &str, sender_device: &str, event_type: &str, content_commitment: &str
+) -> Result<Value, SessionError> {
+    if logical_message_id.is_empty() || conversation_id.is_empty() || sender_account.is_empty()
+        || sender_device.is_empty() || event_type.is_empty()
+        || !content_commitment.starts_with("sha256:") {
+        return Err(SessionError::InvalidMessage);
+    }
+    let payload = json!({
+        "protocol":"SUCP-IDENTITY-COMMITMENT-1",
+        "logical_message_id":logical_message_id,
+        "conversation_id":conversation_id,
+        "sender_account":sender_account,
+        "sender_device":sender_device,
+        "event_type":event_type,
+        "content_commitment":content_commitment
+    });
+    let signature = sign_seed(identity_seed, &canonical(&payload)?);
+    Ok(json!({"algorithm":"Ed25519","publicKey":identity_jwk(identity_seed),"signature":signature}))
+}
+
 /// Build the same public identity package published by the JavaScript LINK client.
 /// The identity fingerprint is stable for the lifetime of identity_seed, including restarts.
 pub fn create_identity_key_package(
