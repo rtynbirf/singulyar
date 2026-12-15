@@ -554,7 +554,9 @@ try {
   const deliveryRank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
   check(deliveryRank[senderTimelineState?.state]>=deliveryRank.SENT
     && senderTimelineState.label.length>0,
-    "Relay-accepted SENT-or-later state is visible in the common human message timeline");
+    "Relay-accepted state is visible in common timeline; observed="+JSON.stringify(senderTimelineState)
+      +"; matchingNodes="+JSON.stringify(await alice.locator("#messages [data-logical-message-id]").evaluateAll(nodes=>nodes.map(node=>({id:node.dataset.logicalMessageId,state:node.dataset.deliveryState,label:node.querySelector("[data-delivery-state]")?.textContent||""}))))
+      +"; seen="+JSON.stringify(await alice.evaluate(id=>({seen:window.__sg?.seen?.has(id),seenCount:window.__sg?.seen?.size}),sentLogicalMessageId)));
   await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
   console.log("PASS: Bob decrypts Alice's SUCP message");
   const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
