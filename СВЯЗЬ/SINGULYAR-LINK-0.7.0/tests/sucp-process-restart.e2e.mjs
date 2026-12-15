@@ -26,7 +26,7 @@ async function launchHardKillProfile(dir){
     child.stderr.setEncoding("utf8");
     child.stderr.on("data",chunk=>{
       output+=chunk;
-      const match=output.match(/DevTools listening on (ws:\/\/[^\\s]+)/);
+      const match=output.match(/DevTools listening on (ws:\/\/[^\s]+)/);
       if(match){clearTimeout(timer);resolve(match[1]);}
     });
     child.once("exit",code=>{clearTimeout(timer);reject(new Error("Chromium exited before CDP attach: "+code+" "+output));});
