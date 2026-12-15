@@ -75,7 +75,7 @@ function connect(){
   ws.onopen=()=>ws.send(JSON.stringify({type:"join",room:state.room,name:state.name,needs:{}}));
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
     if(m.type==="welcome"){state.id=m.id;return}
-    if(m.type==="joined"){state.id=m.id;state.retry=0;status("Связь установлена",true);$("entry").classList.add("hidden");$("conversation").classList.remove("hidden");$("room-title").textContent="Разговор · "+state.room;$("members").textContent=`Участников сейчас: ${(m.peers||[]).length+1}`;for(const item of m.messageAcks||[])applyHumanAck(item);for(const item of m.history||[])addMessage(item);flushOutbox();return}
+    if(m.type==="joined"){state.id=m.id;state.retry=0;status("Связь установлена",true);$("entry").classList.add("hidden");$("conversation").classList.remove("hidden");$("room-title").textContent="Разговор · "+state.room;$("members").textContent=`Участников сейчас: ${(m.peers||[]).length+1}`;for(const item of m.messageAcks||[])applyHumanAck(item);for(const item of m.history||[])addMessage(item);flushOutbox();flushHumanAckOutbox();return}
     if(m.type==="peer-joined"||m.type==="peer-left"){$("members").textContent=m.type==="peer-joined"?"К разговору присоединился участник":"Участник отключился";return}
     if(m.type==="chat")addMessage(m.msg);
     if(m.type==="message:human-ack-recorded"){applyHumanAck(m);if(m.deviceEventId)state.deviceStore?.markHumanAcknowledgementStored(m.deviceEventId).catch(error=>status("Не удалось закрыть очередь подтверждений: "+error.message));}
