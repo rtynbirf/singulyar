@@ -113,7 +113,7 @@ export function createSUCPStore({
     return "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonicalJson(value[k])).join(",") + "}";
   }
 
-  // SUCP-IDENTITY-COMMITMENT-1 v2 binds causal_parent_ids alongside the
+  // SUCP-IDENTITY-COMMITMENT-2 binds causal_parent_ids alongside the
   // logical ID, sender identity and plaintext digest; the Relay rejects
   // unknown parents before appending a child event to the shared history.
   function verifyLogicalIdentity(envelope) {
