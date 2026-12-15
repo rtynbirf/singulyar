@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
-import { createApp } from "../server/index.mjs";
 
 async function launchProfile(profileDir) {
   const child = spawn(chromium.executablePath(), [
@@ -184,7 +183,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   }, { logicalMessageId: created.logicalMessageId });
 
   // Crash again after the recipient has actually seen the message and signed its human ACK.
-  await app.close(); app = null;
+  await stopRelay();
   await killProfile(a); a = null; await killProfile(b); b = null;
   await startRelay();
   [pageA, pageB] = await openBrowserPair();
@@ -236,7 +235,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   assert.equal(parsed.filter(event => event.type === 'message-ack' && event.payload?.deviceEventId === understood.eventId).length, 1);
 
   // SIGKILL the Relay OS process once more and compare the complete durable journal byte-for-byte.
-  await app.close(); app = null;
+  await stopRelay();
   await startRelay();
   const afterRestart = fs.readFileSync(journal);
   const afterDigest = crypto.createHash("sha256").update(afterRestart).digest("hex");
