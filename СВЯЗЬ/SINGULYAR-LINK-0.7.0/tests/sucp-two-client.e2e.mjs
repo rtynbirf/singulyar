@@ -895,6 +895,11 @@ try {
     if(!envelope)throw new Error("captured signed receipt envelope is missing");
     const witnessKey="sng-receipt-event:"+id+":RECEIVED";
     const beforeWitness=await client.vault.get(witnessKey);
+    const inboxKey="inbox:"+(envelope.logical_message_id||envelope.event_id);
+    const durableInbox=await client.vault.get(inboxKey);
+    const replayKey="replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence].join(":");
+    const durableReplay=await client.vault.get(replayKey);
+    const exactEnvelope=!!durableInbox?.envelope&&JSON.stringify(durableInbox.envelope)===JSON.stringify(envelope);
     const beforeCount=(await client.vault.getAll("message:")).filter(m=>m.type==="receipt"&&m.state==="RECEIVED").length;
     // Simulate a fresh process-local replay cache while retaining the durable IndexedDB inbox.
     client.seenEvents.delete(envelope.event_id);
@@ -904,7 +909,10 @@ try {
     const afterWitness=await client.vault.get(witnessKey);
     const afterCount=(await client.vault.getAll("message:")).filter(m=>m.type==="receipt"&&m.state==="RECEIVED").length;
     return {eventId:envelope.event_id,first,second,beforeWitness,afterWitness,beforeCount,afterCount,
-      status:client.statusText||client.status||null,
+      durableInbox:!!durableInbox,durableInboxEventId:durableInbox?.envelope?.event_id||null,
+      durableInboxLogicalId:durableInbox?.envelope?.logical_message_id||null,exactEnvelope,
+      durableReplay:!!durableReplay,sequence:envelope.sequence,rxSeen:client.sessions.get(envelope.sender_device)?.rxSeen?.has(envelope.sequence)||false,
+      status:document.getElementById("sucpStatus")?.textContent||null,
       state:(await client.vault.get("message:"+id))?.state};
   }, {id:firstEventId,envelope:receivedReceiptEnvelope});
   check(duplicateReceiptReplay.first===true&&duplicateReceiptReplay.second===true,
