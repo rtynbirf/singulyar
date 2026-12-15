@@ -4,9 +4,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
+import { webcrypto } from "node:crypto";
 import WebSocket from "ws";
 import { createApp } from "../server/index.mjs";
 
+const b64url = value => Buffer.from(value).toString("base64url");
+async function signedAck(logicalMessageId, stage, pair) {
+  const raw = await webcrypto.subtle.exportKey("raw", pair.publicKey);
+  const publicKey = b64url(raw);
+  const deviceId = "dev_" + b64url(await webcrypto.subtle.digest("SHA-256", raw));
+  const unsigned = { protocol:"SINGULYAR-HUMAN-ACK-1", eventId:webcrypto.randomUUID(), logicalMessageId, stage, deviceId, publicKey, createdAt:Date.now() };
+  const signature = b64url(await webcrypto.subtle.sign("Ed25519", pair.privateKey, new TextEncoder().encode(JSON.stringify(unsigned))));
+  return { ...unsigned, signature };
+}
 function nextMessage(ws, predicate, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { ws.off("message", onMessage); reject(new Error("WebSocket message timeout")); }, timeoutMs);
@@ -37,7 +47,7 @@ test("two independent browser clients exchange a logical message and history sur
     fs.rmSync(dir, { recursive: true, force: true });
   });
   const start = async () => {
-    app = createApp({ env: { ...process.env, NODE_ENV: "test", ROOM_EVIDENCE_LEDGER_PATH: journal } });
+    app = createApp({ env: { ...process.env, NODE_ENV: "test", REQUIRE_SIGNED_HUMAN_ACKS: "true", ROOM_EVIDENCE_LEDGER_PATH: journal } });
     const port = await app.listen(0, "127.0.0.1");
     return `ws://127.0.0.1:${port}/ws`;
   };
@@ -65,16 +75,17 @@ test("two independent browser clients exchange a logical message and history sur
   assert.equal(fromB.msg.id, "stand-message-0001");
   assert.equal(fromB.msg.text, "Проверка связи");
 
+  const ackKey = await webcrypto.subtle.generateKey({name:"Ed25519"}, false, ["sign","verify"]);
   const ack = nextMessage(b.ws, m => m.type === "message:human-ack-recorded" && m.stage === "acknowledged");
-  b.ws.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: "stand-message-0001", stage: "acknowledged" }));
+  b.ws.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: "stand-message-0001", stage: "acknowledged", deviceAcknowledgement: await signedAck("stand-message-0001","acknowledged",ackKey) }));
   const ackEvent = await ack;
   assert.equal(ackEvent.actorSessionId, b.joined.id);
   const understood = nextMessage(b.ws, m => m.type === "message:human-ack-recorded" && m.stage === "understood");
-  b.ws.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: "stand-message-0001", stage: "understood" }));
+  b.ws.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: "stand-message-0001", stage: "understood", deviceAcknowledgement: await signedAck("stand-message-0001","understood",ackKey) }));
   const understoodEvent = await understood;
   assert.equal(understoodEvent.logicalMessageId, "stand-message-0001");
   const duplicateAck = nextMessage(b.ws, m => m.type === "message:human-ack-recorded" && m.stage === "acknowledged");
-  b.ws.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: "stand-message-0001", stage: "acknowledged" }));
+  b.ws.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: "stand-message-0001", stage: "acknowledged", deviceAcknowledgement: await signedAck("stand-message-0001","acknowledged",ackKey) }));
   assert.equal((await duplicateAck).duplicate, true);
 
   a.ws.close(); b.ws.close();
