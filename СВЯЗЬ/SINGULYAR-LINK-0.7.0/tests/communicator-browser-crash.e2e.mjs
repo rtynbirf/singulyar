@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import net from "node:net";
+import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -89,8 +90,8 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
     await new Promise((resolve, reject) => reservation.listen(0, "127.0.0.1", resolve).once("error", reject));
     const port = reservation.address().port;
     await new Promise(resolve => reservation.close(resolve));
-    const serverEntry = new URL("../server/index.mjs", import.meta.url);
-    app = spawn(process.execPath, [serverEntry.pathname], {
+    const serverEntry = fileURLToPath(new URL("../server/index.mjs", import.meta.url));
+    app = spawn(process.execPath, [serverEntry], {
       env: { ...process.env, NODE_ENV: "test", HOST: "127.0.0.1", PORT: String(port),
         REQUIRE_SIGNED_HUMAN_ACKS: "true", ROOM_EVIDENCE_LEDGER_PATH: journal },
       stdio: ["ignore", "pipe", "pipe"]
