@@ -24,9 +24,13 @@ function addMessage(m){
   state.pending.delete(m.id);
 }
 function acknowledgementLabel(stage){return stage==="understood"?"Человек подтвердил понимание":stage==="acknowledged"?"Человек подтвердил получение":""}
-function sendHumanAck(logicalMessageId,stage){
-  if(state.ws?.readyState!==WebSocket.OPEN)return status("Нет связи: подтверждение не отправлено");
-  state.ws.send(JSON.stringify({type:"message:human-ack",logicalMessageId,stage}));
+async function sendHumanAck(logicalMessageId,stage){
+  try{
+    await initializeDevice();
+    const deviceAcknowledgement=await state.deviceStore.signHumanAcknowledgement(logicalMessageId,stage);
+    if(state.ws?.readyState!==WebSocket.OPEN)return status("Нет связи: подтверждение не отправлено");
+    state.ws.send(JSON.stringify({type:"message:human-ack",logicalMessageId,stage,deviceAcknowledgement}));
+  }catch(error){status("Не удалось подписать подтверждение: "+error.message)}
 }
 function applyHumanAck(event){
   const current=state.acknowledgements.get(event.logicalMessageId);
