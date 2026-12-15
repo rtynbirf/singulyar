@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { randomBytes, createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createApp } from "../server/index.mjs";
+import { signTestManifest, appendTestManifest } from "./helpers/sucp-test-manifest.mjs";
 const require=createRequire(import.meta.url);
 const pw=require(process.env.PLAYWRIGHT_PATH || "playwright");
 const browserName=process.env.SG_ENGINE || "chromium";
@@ -42,13 +43,15 @@ const rootPrivateKey=createPrivateKey({key:Buffer.concat([Buffer.from("302e02010
 const rootPublicKey=createPublicKey(rootPrivateKey).export({format:"jwk"});
 const accountId="acct_"+createHash("sha256").update(seed).digest().subarray(0,15).toString("base64url");
 const issuedAt=Date.now();
+const manifestToken=randomBytes(32).toString("base64url");
 const unsignedManifest={schema:"sucp-account-device-manifest",version:1,account_id:accountId,
   manifest_version:1,issued_at:issuedAt,previous_manifest_hash:null,
   devices:[{device_id:"------------------------",created_at:issuedAt,revoked_at:null,signing_public_key:rustPublicKey}]};
 const signedManifest={...unsignedManifest,signature:sign(null,Buffer.from(canonicalJson(unsignedManifest)),rootPrivateKey).toString("base64")};
 const app=createApp({bridgesConfig:[],env:{...process.env,STUN_URL:"stun:127.0.0.1:9",
   SUCP_TRUSTED_ACCOUNT_ROOT_KEYS:JSON.stringify({[accountId]:rootPublicKey}),
-  SUCP_ACCOUNT_DEVICE_MANIFESTS:JSON.stringify([signedManifest])}});
+  SUCP_ACCOUNT_DEVICE_MANIFESTS:JSON.stringify([signedManifest]),
+  SUCP_MANIFEST_REPLICATION_TOKEN:manifestToken}});
 const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
 const waitPage=async(page,predicate,message,timeout=20000)=>{await page.waitForFunction(predicate,null,{timeout});console.log("PASS: "+message);};
 const contexts=[];
@@ -103,6 +106,10 @@ try{
     iceServers,iceTransportPolicy:turnOnly?"relay":"all"
   })}));
   js.on("pageerror",e=>console.error("JS PAGE ERROR",e.message));
+  await js.addInitScript(({accountId,deviceId})=>{
+    localStorage.setItem("sg:sucp:account",accountId);
+    localStorage.setItem("sg:sucp:device",deviceId);
+  },{accountId,deviceId:"device_js_rust_e2e"});
   await js.addInitScript(()=>{
     window.__sucpIceTrace=[];
     const NativePeer=window.RTCPeerConnection;
@@ -133,10 +140,27 @@ try{
   const local=await js.evaluate(()=>({
     room:new URL(location.href).searchParams.get("r"),
     conversationId:window.__singulyarSUCP.conversationId,
+    account:window.__singulyarSUCP.account,
     device:window.__singulyarSUCP.device,
-    fingerprint:window.__singulyarSUCP.fingerprint
+    fingerprint:window.__singulyarSUCP.fingerprint,
+    signingPublicKey:window.__singulyarSUCP.identity.signingPublicKey
   }));
   check(!!local.room&&!!local.conversationId,"real LINK room and SUCP conversation are established");
+  check(local.account===accountId,"JavaScript device is bound to the same account as the native Rust device");
+  const browserDeviceManifest=signTestManifest({
+    accountId,
+    rootPrivateKey,
+    manifestVersion:2,
+    issuedAt:issuedAt+1,
+    previousManifest:signedManifest,
+    devices:[
+      ...signedManifest.devices,
+      {device_id:local.device,created_at:issuedAt+1,revoked_at:null,signing_public_key:local.signingPublicKey}
+    ]
+  });
+  const browserRegistration=await appendTestManifest({baseUrl:base,token:manifestToken,manifest:browserDeviceManifest});
+  check(browserRegistration.ok&&browserRegistration.manifestVersion===2,
+    "root-signed Device Manifest v2 registers the JavaScript device without replacing Rust identity");
 
   const crashPoint=process.env.SUCP_CRASH_POINT||"after_receive_before_ack";
   const crashBeforeSend=crashPoint==="before_send";
@@ -308,6 +332,13 @@ try{
       // the test itself has made impossible, before P2P transmission can begin.
       await js.evaluate(()=>window.__singulyarSUCP.sendText("Browser P2P reply").then(()=>true));
       const browserEventId=await js.evaluate(()=>window.__singulyarSUCP.__e2eSent.at(-1));
+      const browserStored=app.sucp.sync(local.conversationId,0,100)
+        .map(item=>item.envelope).find(envelope=>envelope?.logical_message_id===browserEventId);
+      check(browserStored?.identity_proof?.algorithm==="Ed25519"
+        && typeof browserStored.identity_proof.signature==="string",
+        "JavaScript Ed25519 commitment proof reached Relay and passed Device Manifest verification");
+      check(/^sha256:[a-f0-9]{64}$/.test(browserStored?.content_commitment||""),
+        "JavaScript plaintext SHA-256 commitment reached Relay unchanged");
       // The receiver may first observe a control/receipt frame on the same
       // DataChannel. Match the exact message event rather than the first
       // generic received_p2p notification.
