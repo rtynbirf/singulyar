@@ -41,24 +41,20 @@ async function killProfile(instance) {
   }
   try { await instance.browser.close(); } catch {}
 }
-async function waitForMessage(ws, predicate, timeout = 10000) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { ws.off("message", onMessage); reject(new Error("WebSocket event timeout")); }, timeout);
-    function onMessage(raw) {
-      let event; try { event = JSON.parse(raw.toString()); } catch { return; }
-      if (!predicate(event)) return;
-      clearTimeout(timer); ws.off("message", onMessage); resolve(event);
-    }
-    ws.on("message", onMessage);
-  });
+async function connectBrowserRoom(page, name) {
+  await page.evaluate(name => new Promise((resolve, reject) => {
+    const ws = new WebSocket('ws://' + location.host + '/ws');
+    window.__relayEvents = []; window.__relaySocket = ws;
+    ws.addEventListener('message', event => { let value; try { value=JSON.parse(event.data); } catch { return; } window.__relayEvents.push(value); if(value.type==='joined') resolve(); });
+    ws.addEventListener('open', () => ws.send(JSON.stringify({type:'join',room:'BROWSER01',name,needs:{}})));
+    ws.addEventListener('error', () => reject(new Error('Browser WebSocket connection failed')));
+    setTimeout(() => reject(new Error('Browser room join timeout')),10000);
+  }), name);
 }
-async function connectRoom(url, name) {
-  const ws = new WebSocket(url);
-  await once(ws, "open");
-  const joined = waitForMessage(ws, event => event.type === "joined");
-  ws.send(JSON.stringify({ type: "join", room: "BROWSER01", name, needs: {} }));
-  await joined;
-  return ws;
+async function sendBrowser(page, message) { await page.evaluate(value => window.__relaySocket.send(JSON.stringify(value)), message); }
+async function waitBrowserEvent(page, predicate, timeout=10000) {
+  await page.waitForFunction(fn => window.__relayEvents?.some(fn), predicate, {timeout});
+  return page.evaluate(fn => { const i=window.__relayEvents.findIndex(fn); return window.__relayEvents.splice(i,1)[0]; }, predicate);
 }
 
 test("two real Chromium profiles survive SIGKILL with IndexedDB identity, message and human ACK outboxes", async t => {
@@ -67,7 +63,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   const profileB = path.join(temp, "profile-b");
   fs.mkdirSync(profileA); fs.mkdirSync(profileB);
   const journal = path.join(temp, "room-evidence.jsonl");
-  let app, a, b, wsA, wsB, baseUrl;
+  let app, a, b, baseUrl;
   const startRelay = async () => {
     app = createApp({ env: { ...process.env, NODE_ENV: "test", REQUIRE_SIGNED_HUMAN_ACKS: "true", ROOM_EVIDENCE_LEDGER_PATH: journal } });
     const port = await app.listen(0, "127.0.0.1");
@@ -82,7 +78,6 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
     return [pageA, pageB];
   };
   t.after(async () => {
-    for (const ws of [wsA, wsB]) try { ws?.close(); } catch {}
     await killProfile(a); await killProfile(b);
     if (app) await app.close();
     fs.rmSync(temp, { recursive: true, force: true });
@@ -136,17 +131,16 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   assert.equal(recoveredB.pending[0].eventId, pendingAck.eventId);
 
   // Replay the exact durable envelope after recovery; Relay must persist it once.
-  wsA = await connectRoom(`ws://127.0.0.1:${new URL(baseUrl).port}/ws`, "Alice");
-  wsB = await connectRoom(`ws://127.0.0.1:${new URL(baseUrl).port}/ws`, "Bob");
-  const stored = waitForMessage(wsA, event => event.type === "message:relay-stored" && event.logicalMessageId === created.logicalMessageId);
+  await Promise.all([connectBrowserRoom(pageA, "Alice"), connectBrowserRoom(pageB, "Bob")]);
+  const stored = waitBrowserEvent(pageA, event => event.type === "message:relay-stored" && event.logicalMessageId === created.logicalMessageId);
   const message = recoveredA.pending[0];
-  wsA.send(JSON.stringify({ type: "chat", logicalMessageId: message.logicalMessageId, text: message.text, kind: message.kind, deviceMessage: message }));
+  await sendBrowser(pageA, { type:"chat", logicalMessageId:message.logicalMessageId, text:message.text, kind:message.kind, deviceMessage:message });
   const receipt = await stored;
   assert.equal(receipt.durable, true);
   assert.equal(receipt.duplicate, false);
 
-  const ackRecorded = waitForMessage(wsB, event => event.type === "message:human-ack-recorded" && event.deviceEventId === pendingAck.eventId);
-  wsB.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: pendingAck.logicalMessageId, stage: pendingAck.stage, deviceAcknowledgement: pendingAck }));
+  const ackRecorded = waitBrowserEvent(pageB, event => event.type === "message:human-ack-recorded" && event.deviceEventId === pendingAck.eventId);
+  await sendBrowser(pageB, { type:"message:human-ack", logicalMessageId:pendingAck.logicalMessageId, stage:pendingAck.stage, deviceAcknowledgement:pendingAck });
   const ackEvent = await ackRecorded;
   assert.equal(ackEvent.deviceSignature, pendingAck.signature);
   await pageB.evaluate(async eventId => {
@@ -162,8 +156,8 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   assert.equal(remaining.length, 0);
 
   // A second send with the same logical ID and exact envelope is idempotent.
-  const duplicateReceipt = waitForMessage(wsA, event => event.type === "message:relay-stored" && event.logicalMessageId === created.logicalMessageId);
-  wsA.send(JSON.stringify({ type: "chat", logicalMessageId: message.logicalMessageId, text: message.text, kind: message.kind, deviceMessage: message }));
+  const duplicateReceipt = waitBrowserEvent(pageA, event => event.type === "message:relay-stored" && event.logicalMessageId === created.logicalMessageId);
+  await sendBrowser(pageA, { type:"chat", logicalMessageId:message.logicalMessageId, text:message.text, kind:message.kind, deviceMessage:message });
   assert.equal((await duplicateReceipt).duplicate, true);
   assert.ok(fs.existsSync(journal));
 });
