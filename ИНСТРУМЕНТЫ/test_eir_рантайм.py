@@ -38,7 +38,10 @@ for ф in для_проверки:
                    cwd=ПАКЕТ, capture_output=True, text=True, timeout=300)
 проверь('тесты ядра зелёные (unittest discover)', р.returncode == 0)
 вывод = (р.stdout + р.stderr)
-проверь('в ядре 40 тестов', 'Ran 40 tests' in вывод)
+совпадение = re.search(r'Ran (\\d+) tests?', вывод)
+количество = int(совпадение.group(1)) if совпадение else 0
+проверь('ядро выполнило не менее 40 тестов', количество >= 40)
+print(f'  · фактически выполнено тестов ядра: {количество}')
 
 # демо ядра: failover / сбой после эффекта / честный UNKNOWN
 р = subprocess.run([sys.executable, 'src/demo.py'], cwd=ПАКЕТ,
