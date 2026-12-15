@@ -1,0 +1,34 @@
+name: Communicator browser crash recovery
+
+on:
+  pull_request:
+    branches: [feat/communicator-ack-recovery]
+    paths:
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
+      - ".github/workflows/communicator-browser-crash.yml"
+  push:
+    branches: [feat/communicator-device-stand]
+    paths:
+      - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
+      - ".github/workflows/communicator-browser-crash.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  chromium-two-profile-crash-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: СВЯЗЬ/SINGULYAR-LINK-0.7.0/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:browser-recovery
