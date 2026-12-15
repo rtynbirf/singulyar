@@ -9,11 +9,11 @@ import WebSocket from "ws";
 import { createApp } from "../server/index.mjs";
 
 const b64url = value => Buffer.from(value).toString("base64url");
-async function signedAck(logicalMessageId, stage, pair) {
+async function signedAck(logicalMessageId, stage, pair, createdAt = Date.now()) {
   const raw = await webcrypto.subtle.exportKey("raw", pair.publicKey);
   const publicKey = b64url(raw);
   const deviceId = "dev_" + b64url(await webcrypto.subtle.digest("SHA-256", raw));
-  const unsigned = { protocol:"SINGULYAR-HUMAN-ACK-1", eventId:webcrypto.randomUUID(), logicalMessageId, stage, deviceId, publicKey, createdAt:Date.now() };
+  const unsigned = { protocol:"SINGULYAR-HUMAN-ACK-1", eventId:webcrypto.randomUUID(), logicalMessageId, stage, deviceId, publicKey, createdAt };
   const signature = b64url(await webcrypto.subtle.sign("Ed25519", pair.privateKey, new TextEncoder().encode(JSON.stringify(unsigned))));
   return { ...unsigned, signature };
 }
@@ -76,8 +76,9 @@ test("two independent browser clients exchange a logical message and history sur
   assert.equal(fromB.msg.text, "Проверка связи");
 
   const ackKey = await webcrypto.subtle.generateKey({name:"Ed25519"}, false, ["sign","verify"]);
+  const ackProof = await signedAck("stand-message-0001","acknowledged",ackKey,Date.now() - 24 * 60 * 60_000);
   const ack = nextMessage(b.ws, m => m.type === "message:human-ack-recorded" && m.stage === "acknowledged");
-  b.ws.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: "stand-message-0001", stage: "acknowledged", deviceAcknowledgement: await signedAck("stand-message-0001","acknowledged",ackKey) }));
+  b.ws.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: "stand-message-0001", stage: "acknowledged", deviceAcknowledgement: ackProof }));
   const ackEvent = await ack;
   assert.equal(ackEvent.actorSessionId, b.joined.id);
   const understood = nextMessage(b.ws, m => m.type === "message:human-ack-recorded" && m.stage === "understood");
@@ -85,7 +86,7 @@ test("two independent browser clients exchange a logical message and history sur
   const understoodEvent = await understood;
   assert.equal(understoodEvent.logicalMessageId, "stand-message-0001");
   const duplicateAck = nextMessage(b.ws, m => m.type === "message:human-ack-recorded" && m.stage === "acknowledged");
-  b.ws.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: "stand-message-0001", stage: "acknowledged", deviceAcknowledgement: await signedAck("stand-message-0001","acknowledged",ackKey) }));
+  b.ws.send(JSON.stringify({ type: "message:human-ack", logicalMessageId: "stand-message-0001", stage: "acknowledged", deviceAcknowledgement: ackProof }));
   assert.equal((await duplicateAck).duplicate, true);
 
   a.ws.close(); b.ws.close();
