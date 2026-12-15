@@ -33,7 +33,11 @@ const canonicalJson=value=>{
 };
 const seed=Buffer.from(stableEnv.SUCP_IDENTITY_SEED,"hex");
 const rustPrivateKey=createPrivateKey({key:Buffer.concat([Buffer.from("302e020100300506032b657004220420","hex"),seed]),format:"der",type:"pkcs8"});
-const rustPublicKey=createPublicKey(rustPrivateKey).export({format:"jwk"});
+const exportedRustPublicKey=createPublicKey(rustPrivateKey).export({format:"jwk"});
+// Match the exact public JWK shape emitted by Rust identity_jwk(). Node's
+// export omits the Rust key_ops=["verify"] member, causing a false trust-key
+// mismatch even though both runtimes derive the same Ed25519 public bytes.
+const rustPublicKey={kty:"OKP",crv:"Ed25519",x:exportedRustPublicKey.x,key_ops:["verify"],ext:true};
 const rootPrivateKey=createPrivateKey({key:Buffer.concat([Buffer.from("302e020100300506032b657004220420","hex"),randomBytes(32)]),format:"der",type:"pkcs8"});
 const rootPublicKey=createPublicKey(rootPrivateKey).export({format:"jwk"});
 const accountId="acct_"+createHash("sha256").update(seed).digest().subarray(0,15).toString("base64url");
