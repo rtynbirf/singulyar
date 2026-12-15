@@ -396,7 +396,11 @@ class SUCPClient {
     const previous=this.receiveLocks.get(eventId)||Promise.resolve();
     const current=previous.catch(()=>{}).then(async()=>{
       const logicalId=envelope.logical_message_id||eventId;
-      if(this.seenEvents.has(eventId))return true;
+      // Receipt replay must reach the durable inbox projection even when the
+      // transport event is already in the in-memory seen set. A prior attempt
+      // may have marked it seen before the signed witness/state projection was
+      // committed; acceptInbox() is the durable idempotency arbiter.
+      if(this.seenEvents.has(eventId)&&envelope.event_type!=="receipt")return true;
       // A receipt's inbox marker may have committed just before a process
       // crash interrupted its message-state/witness projection. Re-run the
       // idempotent receipt projection on recovery instead of skipping it.
