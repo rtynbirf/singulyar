@@ -54,6 +54,12 @@ jobs:
           cache-dependency-path: СВЯЗЬ/SINGULYAR-LINK-0.7.0/package-lock.json
       - name: Install project dependencies
         run: npm install
+      - name: Remove unavailable third-party apt feed from ephemeral runner
+        run: |
+          # Playwright's dependency installer runs apt-get update. The hosted
+          # runner's unrelated Microsoft feed can intermittently return 403,
+          # aborting browser setup before any project test starts.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       - name: Install Playwright browser
         run: |
           npm install --no-save playwright@1.57.0
@@ -97,6 +103,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install project dependencies
         run: npm install
+      - name: Remove unavailable third-party apt feed from ephemeral runner
+        run: |
+          # Playwright's dependency installer runs apt-get update. The hosted
+          # runner's unrelated Microsoft feed can intermittently return 403,
+          # aborting browser setup before any project test starts.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       - name: Install Playwright browser
         run: |
           npm install --no-save playwright@1.57.0
