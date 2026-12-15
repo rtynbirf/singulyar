@@ -179,6 +179,48 @@ test("manifest persistence survives SIGKILL at all five atomic-write boundaries"
   }
 });
 
+test("mailbox writer lock rejects a live second Relay and recovers after SIGKILL", {
+  timeout: 30000
+}, async () => {
+  const root = keyPair(), device = keyPair(), v1 = makeV1(root, device);
+  const rootPublicKey = jwk(root.publicKey);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sucp-mailbox-lock-recovery-"));
+  const firstPort = await freePort(), secondPort = await freePort(), recoveredPort = await freePort();
+  let first, second, recovered;
+  try {
+    first = launchRelay({
+      id: "lock-owner", port: firstPort, directory, rootPublicKey, initialManifest: v1, peers: []
+    });
+    await waitForHealth(first);
+
+    second = launchRelay({
+      id: "lock-contender", port: secondPort, directory, rootPublicKey, initialManifest: v1, peers: []
+    });
+    const [secondCode, secondSignal] = await once(second, "exit");
+    assert.equal(secondSignal, null, "live-lock contender must exit normally");
+    assert.notEqual(secondCode, 0, "live-lock contender must be rejected");
+    assert.match(second.outputText(), /live or unverifiable writer lock/,
+      "second Relay must fail closed while the first writer is alive");
+
+    const firstExit = once(first, "exit");
+    first.kill("SIGKILL");
+    const [, firstSignal] = await firstExit;
+    assert.equal(firstSignal, "SIGKILL", "lock owner must be killed, not gracefully closed");
+
+    recovered = launchRelay({
+      id: "lock-recovered", port: recoveredPort, directory, rootPublicKey, initialManifest: v1, peers: []
+    });
+    await waitForHealth(recovered);
+    assert.deepEqual(await getHistory(recovered), [v1],
+      "recovered Relay must open the same durable mailbox after stale-lock reclamation");
+  } finally {
+    await stopRelay(first).catch(() => {});
+    await stopRelay(second).catch(() => {});
+    await stopRelay(recovered).catch(() => {});
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 async function getHistory(child) {
   const response = await fetch(child.baseUrl + "/internal/sucp/device-manifests?account_id=" + encodeURIComponent(accountId), {
     headers: { authorization: "Bearer " + token }
