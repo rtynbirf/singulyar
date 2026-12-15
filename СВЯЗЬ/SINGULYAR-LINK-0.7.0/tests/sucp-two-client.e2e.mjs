@@ -945,9 +945,9 @@ try {
     const durableWitness=await client.vault.get(witnessKey);
     const durableCursor=await client.vault.get("cursor:"+client.conversationId);
     const exactEnvelope=!!durableInbox?.envelope&&JSON.stringify(durableInbox.envelope)===JSON.stringify(envelope);
-    const replayMatches=!!durableReplay&&durableReplay.value?.sessionId===envelope.session_id&&
-      durableReplay.value?.epoch===envelope.epoch&&durableReplay.value?.senderDevice===envelope.sender_device&&
-      durableReplay.value?.sequence===envelope.sequence;
+    const replayMatches=!!durableReplay&&durableReplay.sessionId===envelope.session_id&&
+      durableReplay.epoch===envelope.epoch&&durableReplay.senderDevice===envelope.sender_device&&
+      durableReplay.sequence===envelope.sequence;
     const beforeCount=(await client.vault.getAll("message:")).filter(m=>m.type==="receipt"&&m.state==="RECEIVED").length;
     // Simulate a fresh process-local replay cache while retaining the durable IndexedDB inbox.
     client.seenEvents.delete(envelope.event_id);
@@ -961,7 +961,7 @@ try {
       durableInboxLogicalId:durableInbox?.envelope?.logical_message_id||null,exactEnvelope,
       durableReplay:!!durableReplay,replayMatches,durableMessage:!!durableMessage,
       durableMessageState:durableMessage?.state||null,durableWitness:!!durableWitness,
-      durableCursor:durableCursor?.value??null,sequence:envelope.sequence,
+      durableCursor:durableCursor??null,sequence:envelope.sequence,
       rxSeen:client.sessions.get(envelope.sender_device)?.rxSeen?.has(envelope.sequence)||false,
       status:document.getElementById("sucpStatus")?.textContent||null,
       state:(await client.vault.get("message:"+id))?.state};
