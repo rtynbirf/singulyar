@@ -92,7 +92,7 @@ try {
       status: 200, contentType: "application/json",
       body: JSON.stringify({ iceServers: [] })
     }));
-    page.on("pageerror", error => console.error("PAGE ERROR", name, error.message));
+    page.on("pageerror", error => console.error("PAGE ERROR", name, JSON.stringify({message:error.message,stack:error.stack,name:error.name})));
     page.on("console", message => { if (message.type() === "error") console.error("PAGE CONSOLE ERROR", name, message.text()); });
     page.on("requestfailed", request => console.error("REQUEST FAILED", name, request.url(), request.failure()?.errorText));
     await page.goto(base);
