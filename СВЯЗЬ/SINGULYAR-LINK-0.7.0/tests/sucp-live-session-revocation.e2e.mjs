@@ -186,14 +186,16 @@ test("SUCP revocation invalidates an already-open WebSocket, retries, new sessio
     ciphertext: "OPAQUE_NEW_LOGICAL_CIPHERTEXT"
   }, "revoked key must not introduce a new logical message");
 
+  const liveClosed = once(live, "close");
   live.close();
-  await once(live, "close");
+  await liveClosed;
   const newSession = await join(url);
   sockets.push(newSession);
   await expectRevoked(newSession, envelope, "a new WebSocket session must not revive the revoked device");
 
+  const newSessionClosed = once(newSession, "close");
   newSession.close();
-  await once(newSession, "close");
+  await newSessionClosed;
   await app.close();
   app = null;
 
