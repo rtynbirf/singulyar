@@ -1,0 +1,235 @@
+name: SUCP acceptance autopilot
+
+# Автопилот приёмки: дом сам будит свою матрицу two-client, глотает
+# флейки повтором упавших заданий и пишет вердикт-ледгер на отдельную
+# ветку autopilot-verdicts. Матрицу не дублирует — крутит существующий
+# workflow «SUCP two-client integration».
+on:
+  schedule:
+    - cron: "*/40 * * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Ветка или SHA приёмки (пусто = feat/communicator-device-stand)"
+        required: false
+        default: ""
+      rerun_failed:
+        description: "Повторять упавшие задания при флейке (true/false)"
+        required: false
+        default: "true"
+
+permissions:
+  actions: write
+  contents: write
+  issues: write
+
+concurrency:
+  group: sucp-acceptance-autopilot
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: gate · dispatch → absorb flakes → verdict ledger
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      BRANCH: feat/communicator-device-stand
+    steps:
+      - name: Resolve acceptance target
+        id: target
+        run: |
+          REF="${{ github.event.inputs.ref }}"
+          test -n "$REF" || REF="$BRANCH"
+          SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq '.sha')"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "приёмка: $REF @ ${SHA:0:12}"
+
+      - name: Find the house acceptance workflow
+        id: wf
+        run: |
+          WF_ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows" \
+            --jq '.workflows[] | select(.name == "SUCP two-client integration") | .id' | head -n 1)"
+          test -n "$WF_ID" || { echo "workflow «SUCP two-client integration» не найден"; exit 1; }
+          echo "wf_id=$WF_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Reuse a recent completed run, otherwise dispatch a fresh one
+        id: run
+        run: |
+          WF_ID="${{ steps.wf.outputs.wf_id }}"
+          SHA="${{ steps.target.outputs.sha }}"
+          RECENT="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WF_ID/runs?head_sha=$SHA&per_page=1" \
+            --jq '.workflow_runs[0] | select(.status == "completed") | .id // ""')"
+          if test -n "$RECENT"; then
+            echo "использую свежий завершённый прогон #$RECENT"
+            RUN_ID="$RECENT"
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$WF_ID/dispatches" \
+              -f ref="${{ steps.target.outputs.ref }}"
+            RUN_ID=""
+            for attempt in $(seq 1 30); do
+              sleep 10
+              RUN_ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WF_ID/runs?head_sha=$SHA&per_page=1" \
+                --jq '.workflow_runs[0] | select(.status != "completed") | .id // ""')"
+              test -n "$RUN_ID" && break
+            done
+            test -n "$RUN_ID" || { echo "диспетч не породил прогон за 300с"; exit 1; }
+            echo "диспетч в полёте: прогон #$RUN_ID"
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the acceptance matrix to complete
+        id: wait
+        run: |
+          RUN_ID="${{ steps.run.outputs.run_id }}"
+          deadline=$(( $(date +%s) + 60 * 60 ))
+          while :; do
+            READ="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+              --jq '.status + "/" + (.conclusion // "")')"
+            echo "прогон #$RUN_ID: $READ"
+            case "$READ" in
+              completed/*) break ;;
+            esac
+            test "$(date +%s)" -lt "$deadline" || { echo "тайм-аут ожидания 60 мин"; exit 1; }
+            sleep 30
+          done
+          CONCLUSION="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.conclusion')"
+          ATTEMPT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.run_attempt')"
+          echo "conclusion=$CONCLUSION" >> "$GITHUB_OUTPUT"
+          echo "attempt=$ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: Absorb flakes — rerun failed jobs once
+        id: rerun
+        if: steps.wait.outputs.conclusion != 'success' && github.event.inputs.rerun_failed != 'false'
+        run: |
+          RUN_ID="${{ steps.run.outputs.run_id }}"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs" && echo "повтор упавших заданий отправлен"
+          deadline=$(( $(date +%s) + 60 * 60 ))
+          while :; do
+            READ="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.status + "/" + (.conclusion // "")')"
+            echo "повтор: $READ"
+            case "$READ" in completed/*) break ;; esac
+            test "$(date +%s)" -lt "$deadline" || { echo "тайм-аут повтора 60 мин"; exit 1; }
+            sleep 30
+          done
+          CONCLUSION="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.conclusion')"
+          ATTEMPT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.run_attempt')"
+          echo "conclusion=$CONCLUSION" >> "$GITHUB_OUTPUT"
+          echo "attempt=$ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: Collect fail evidence (улики)
+        if: (steps.wait.outputs.conclusion != 'success' || steps.rerun.outputs.conclusion != '') && steps.rerun.outputs.conclusion != 'success'
+        run: |
+          RUN_ID="${{ steps.run.outputs.run_id }}"
+          mkdir -p evidence
+          gh run view "$RUN_ID" -R "$GITHUB_REPOSITORY" --log-failed > evidence/failed.log 2>/dev/null || true
+          grep -oE '(FAIL: [^"]{0,300}|Error: [^"]{0,300}|AssertionError[^"]{0,200})' evidence/failed.log \
+            | grep -vE 'PAGE CONSOLE|REQUEST FAILED|TODO' | sort -u | head -n 40 > evidence/uliki.txt || true
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure") | .name' > evidence/failed-jobs.txt || true
+          wc -l evidence/uliki.txt evidence/failed-jobs.txt || true
+
+      - name: Write verdict to the durable ledger branch
+        if: always()
+        run: |
+          TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          SHA="${{ steps.target.outputs.sha }}"
+          FIRST="${{ steps.wait.outputs.conclusion }}"
+          FINAL="${{ steps.rerun.outputs.conclusion }}"
+          test -n "$FINAL" || FINAL="$FIRST"
+          ATTEMPT="${{ steps.rerun.outputs.attempt || steps.wait.outputs.attempt }}"
+          RUN_ID="${{ steps.run.outputs.run_id }}"
+          OVERALL="PASS"; test "$FINAL" = "success" || OVERALL="FAIL"
+          jq -nc \
+            --arg ts "$TS" --arg sha "$SHA" --arg overall "$OVERALL" \
+            --arg first "$FIRST" --arg final "$FINAL" --arg attempt "$ATTEMPT" \
+            --arg run "$RUN_ID" --arg trigger "${{ github.event_name }}" \
+            '{ts:$ts, sha:$sha, overall:$overall, first_try:$first, final:$final, attempts:$attempt, run_id:$run, trigger:$trigger}' \
+            > /tmp/verdict.json
+          cat /tmp/verdict.json
+          rm -rf ledger
+          if git clone --depth 1 --branch autopilot-verdicts \
+               "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git" ledger 2>/dev/null; then
+            echo "ледгер существует"
+          else
+            echo "ледгер отсутствует — создаю"
+            git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git" ledger
+            cd ledger
+            git checkout -q --orphan autopilot-verdicts
+            git rm -rfq . 2>/dev/null || true
+            cat > README.md << 'LEDGER'
+          # autopilot-verdicts · вердикт-ледгер автопилота приёмки
+
+          Одна строка JSONL на прогон gate-а: ts, sha, overall, first_try, final,
+          attempts, run_id, trigger. Улики упавших прогонов — в evidence/.
+          Ветка чисто служебная: только автопилот пишет, все только читают.
+          LEDGER
+          mkdir -p evidence
+            cd ..
+          fi
+          cd ledger
+          mkdir -p evidence
+          cp -f /tmp/verdict.json .
+          EV_NAME="${TS}-${SHA:0:12}"
+          if test -f ../evidence/uliki.txt && test -s ../evidence/uliki.txt; then
+            cp -f ../evidence/uliki.txt "evidence/${EV_NAME}.txt"
+          fi
+          printf '%s\n' "$(cat /tmp/verdict.json)" >> VERDICTS.jsonl
+          git add -A
+          git -c user.name="sucp-acceptance-autopilot" -c user.email="autopilot@users.noreply.github.com" \
+            commit -qm "автопилот: вердикт ${OVERALL} ${SHA:0:12} (прогон #$RUN_ID)"
+          PUSHED=0
+          for attempt in 1 2 3; do
+            if git push -u origin autopilot-verdicts 2>/dev/null; then PUSHED=1; break; fi
+            echo "пуш-гонка $attempt — ребейз на ледгер"
+            git pull --rebase -q origin autopilot-verdicts 2>/dev/null || true
+            sleep 10
+          done
+          test "$PUSHED" = "1" || { echo "ледгер не записан за 3 попытки"; exit 1; }
+          echo "вердикт записан в ledger"
+
+      - name: Open a durable red-rails issue on FAIL
+        if: always()
+        run: |
+          FINAL="${{ steps.rerun.outputs.conclusion }}"
+          test -n "$FINAL" || FINAL="${{ steps.wait.outputs.conclusion }}"
+          test "$FINAL" != "success" || { echo "зелено — issue не требуется"; exit 0; }
+          TITLE="АВТОПИЛОТ · красные рубежи приёмки"
+          BODY=$(mktemp)
+          {
+            echo "## Красный вердикт автопилота"
+            echo "- голова: \`${{ steps.target.outputs.sha }}\` (\`${{ steps.target.outputs.ref }}\`)"
+            echo "- прогон: #${{ steps.run.outputs.run_id }}, попыток: ${{ steps.rerun.outputs.attempt || steps.wait.outputs.attempt }}"
+            echo "- first_try=${{ steps.wait.outputs.conclusion }}, final=$FINAL"
+            echo ""
+            echo "### Улики"
+            echo '```'
+            head -c 4000 evidence/uliki.txt 2>/dev/null || echo "(улики не извлечены)"
+            echo '```'
+            echo ""
+            echo "### Упавшие задания"
+            echo '```'
+            cat evidence/failed-jobs.txt 2>/dev/null || true
+            echo '```'
+            echo ""
+            echo "Ледгер: ветка \`autopilot-verdicts\`, файл \`VERDICTS.jsonl\`."
+          } > "$BODY"
+          NUM="$(gh issue list -R "$GITHUB_REPOSITORY" --label autopilot --state open --json number --jq '.[0].number' 2>/dev/null || true)"
+          if test -n "$NUM"; then
+            gh issue comment "$NUM" -R "$GITHUB_REPOSITORY" --body-file "$BODY"
+            echo "дописано в issue #$NUM"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --label autopilot --body-file "$BODY" || {
+              echo "не удалось создать issue с лейблом — создаю без лейбла";
+              gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$BODY";
+            }
+            echo "создан issue красных рубежей"
+          fi
+
+      - name: Echo final verdict
+        if: always()
+        run: |
+          FINAL="${{ steps.rerun.outputs.conclusion }}"
+          test -n "$FINAL" || FINAL="${{ steps.wait.outputs.conclusion }}"
+          echo "ВЕРДИКТ АВТОПИЛОТА: $FINAL · ${{ steps.target.outputs.sha }}"
