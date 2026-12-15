@@ -364,6 +364,21 @@ class SUCPClient {
     return {conversation_id:this.conversationId,event_id:"evt_"+randomId(20),sender_account:this.account,sender_device:this.device,
       scope:{kind:"group",group_id:this.conversationId,epoch:0},event_type:type,content_type:"application/octet-stream"};
   }
+  async attachIdentityCommitment(metadata,plaintext){
+    const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(plaintext)));
+    const contentCommitment="sha256:"+[...digest].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+    metadata.content_commitment=contentCommitment;
+    metadata.identity_proof=await signIdentity(this.identity,{
+      protocol:"SUCP-IDENTITY-COMMITMENT-1",
+      logical_message_id:metadata.logical_message_id,
+      conversation_id:metadata.conversation_id,
+      sender_account:metadata.sender_account,
+      sender_device:metadata.sender_device,
+      event_type:metadata.event_type,
+      content_commitment:contentCommitment
+    });
+    return metadata;
+  }
   async publishKey(){
     const meta=this.baseMeta("key-package");
     const payload={account:this.account,device:this.device,name:this.name,linkId:this.linkId,publicKey:this.identity.publicKey,signingPublicKey:this.identity.signingPublicKey,fingerprint:this.fingerprint,issuedAt:Date.now(),protocol:"SUCP-IDENTITY-1"};
@@ -634,6 +649,8 @@ class SUCPClient {
         const metadata={...item.logical.metadata,event_id:"evt_"+randomId(20)};
         if(item.kind==="message"&&typeof item.logical.text==="string"){
           metadata.logical_message_id=item.logical.logicalId||metadata.logical_message_id||previousEventId;
+          await this.attachIdentityCommitment(metadata,item.logical.text);
+          item.logical.metadata=metadata;
           envelope=await encryptSessionRecord(session,metadata,item.logical.text);
         }else if(item.kind==="receipt"&&item.logical.receipt){
           envelope=await encryptSessionRecord(session,metadata,JSON.stringify(item.logical.receipt));
@@ -1263,6 +1280,7 @@ class SUCPClient {
     const session=this.sessions.get(peer.device);if(!session)throw new Error("Защищённая сессия ещё не установлена");
     const logicalId=options.logicalMessageId||meta.event_id;
     meta.logical_message_id=logicalId;
+    await this.attachIdentityCommitment(meta,text);
     const envelope=await encryptSessionRecord(session,meta,text);
     const message={text,from:"Вы",toDevice:peer.device,toName:peer.name,at:meta.created_at,id:logicalId,state:"PENDING_SEND"};
     await this.vault.put("message:"+logicalId,message);
