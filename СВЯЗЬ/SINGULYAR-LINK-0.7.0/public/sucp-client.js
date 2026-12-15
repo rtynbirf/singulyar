@@ -246,6 +246,79 @@ class LocalVault {
       t.onabort=()=>reject(t.error||new Error("SUCP inbox transaction aborted"));
     });
   }
+  // A verified receipt is one durable state transition: replay claim, inbox
+  // evidence, monotonic message projection, signed witness and sync cursor commit
+  // together. Recovery can therefore observe either the whole transition or none.
+  async commitReceipt(envelope,payload,witnessEvent,cursor,conversationId) {
+    if(!this.db)throw new Error("Persistent SUCP receipt commit requires IndexedDB");
+    const ranks={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
+    if(!(payload?.state in ranks)||!payload?.messageId)throw new Error("Invalid receipt projection");
+    const replayKey="replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence].join(":");
+    const logicalId=envelope.logical_message_id||envelope.event_id;
+    const inboxKey="inbox:"+logicalId;
+    const messageKey="message:"+payload.messageId;
+    const witnessKey=witnessEvent
+      ?"sng-receipt-event:"+payload.messageId+":"+payload.state
+      :payload.state==="ACKNOWLEDGED"?"sng-pending-acknowledgement:"+payload.messageId
+      :payload.state==="UNDERSTOOD"?"sng-pending-understanding:"+payload.messageId:null;
+    const cursorKey="cursor:"+conversationId;
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
+      const requests={
+        inbox:store.get(inboxKey),replay:store.get(replayKey),
+        message:store.get(messageKey),cursor:store.get(cursorKey)
+      };
+      if(witnessKey)requests.witness=store.get(witnessKey);
+      let remaining=Object.keys(requests).length,error=null,result=null;
+      const decide=()=>{
+        if(--remaining!==0)return;
+        const inbox=requests.inbox.result;
+        const replay=requests.replay.result;
+        const messageRecord=requests.message.result;
+        if(inbox&&JSON.stringify(inbox.value?.envelope)!==JSON.stringify(envelope)){
+          error=new Error("Receipt event conflicts with its durable inbox evidence");t.abort();return;
+        }
+        if(replay&&!inbox){
+          error=new Error("Receipt replay marker exists without matching inbox evidence");t.abort();return;
+        }
+        if(!messageRecord){
+          error=new Error("Receipt references a missing logical message");t.abort();return;
+        }
+        const message=messageRecord.value;
+        const currentRank=ranks[message.state]??-1;
+        if(currentRank<ranks.SENT){
+          error=new Error("Receipt cannot advance a message that was not durably sent");t.abort();return;
+        }
+        if(ranks[payload.state]>currentRank+1){
+          error=new Error("Receipt state transition is not monotonic");t.abort();return;
+        }
+        const projected={...message};
+        if(ranks[payload.state]>currentRank)projected.state=payload.state;
+        if(!inbox){
+          store.put({key:replayKey,value:{sessionId:envelope.session_id,epoch:envelope.epoch,senderDevice:envelope.sender_device,sequence:envelope.sequence,claimedAt:Date.now()}});
+          store.put({key:inboxKey,value:{envelope,acceptedAt:Date.now()}});
+        }
+        store.put({key:messageKey,value:projected});
+        if(witnessKey){
+          const witness=requests.witness?.result;
+          if(witness&&JSON.stringify(witness.value)!==JSON.stringify(witnessEvent||payload.signed)){
+            error=new Error("Receipt witness conflicts with its durable evidence");t.abort();return;
+          }
+          if(!witness)store.put({key:witnessKey,value:witnessEvent||payload.signed});
+        }
+        const priorCursor=Number(requests.cursor.result?.value)||0;
+        store.put({key:cursorKey,value:Math.max(priorCursor,Number(cursor)||0)});
+        result={accepted:inbox?"duplicate":"accepted",projected};
+      };
+      for(const request of Object.values(requests)){
+        request.onsuccess=decide;
+        request.onerror=()=>{error=request.error;t.abort();};
+      }
+      t.oncomplete=()=>error?reject(error):resolve(result);
+      t.onerror=()=>reject(t.error||error||new Error("Atomic SUCP receipt transaction failed"));
+      t.onabort=()=>reject(error||t.error||new Error("Atomic SUCP receipt transaction aborted"));
+    });
+  }
   async claimReplay(sessionId, epoch, senderDevice, sequence) {
     if (!this.db) throw new Error("Persistent replay protection requires IndexedDB");
     const key="replay:"+[sessionId,epoch,senderDevice,sequence].join(":");
@@ -534,22 +607,12 @@ class SUCPClient {
           const rank={SENT:0,RECEIVED:1,ACKNOWLEDGED:2,UNDERSTOOD:3};
           const currentRank=rank[current],incomingRank=rank[payload.state];
           if(currentRank===undefined||incomingRank===undefined||incomingRank>currentRank+1)throw new Error("Нарушен порядок SENT → RECEIVED → ACKNOWLEDGED → UNDERSTOOD");
-          // Commit the signed receipt to the durable replay/inbox ledger
-          // before changing the message projection or retiring its outbox item.
-          // A crash before this commit must leave the logical message recoverable.
-          const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
-          if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
-          // The same event can arrive from live transport and sync replay.
-          // IndexedDB's atomic inbox result is the final cross-path arbiter.
-          // A duplicate inbox marker is not a completed projection: a prior
-          // process may have crashed after acceptInbox() and before witness,
-          // message state, or cursor were committed. Continue idempotently.
-          // A duplicate or stale receipt preserves the newest state from the
-          // in-memory projection; never write an older snapshot over it.
-          const projected=await this.vault.advanceMessageState(payload.messageId,payload.state);
-          if(witnessEvent)await this.vault.put("sng-receipt-event:"+payload.messageId+":"+payload.state,witnessEvent);
-          else if(payload.state==="ACKNOWLEDGED")await this.vault.put("sng-pending-acknowledgement:"+payload.messageId,signed);
-          else if(payload.state==="UNDERSTOOD")await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
+          // Inbox/replay evidence, signed witness, monotonic projection and
+          // cursor checkpoint are one IndexedDB commit. No crash can expose a
+          // partially applied receipt that recovery must guess how to complete.
+          const committed=await this.vault.commitReceipt(envelope,{...payload,signed},witnessEvent,cursor,this.conversationId);
+          const accepted=committed.accepted;
+          const projected=committed.projected;
           this.outgoingStateCache.set(payload.messageId,projected.state);
           // Retire only after the signed receipt and its replay marker are
           // durable and the monotonic projection has been committed.
@@ -563,7 +626,6 @@ class SUCPClient {
           }
           this.seenEvents.add(envelope.event_id);
           this.cursor=Math.max(this.cursor,cursor||0);
-          await this.vault.put("cursor:"+this.conversationId,this.cursor);
           this.updateMessageStatus(payload.messageId,projected.state,peer);
           return accepted==="accepted"||accepted==="duplicate";
         });
