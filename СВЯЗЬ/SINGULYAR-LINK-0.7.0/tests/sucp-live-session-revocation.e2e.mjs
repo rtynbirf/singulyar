@@ -14,10 +14,11 @@ const sha256 = value => createHash("sha256").update(value).digest("hex");
 
 async function makeSigningIdentity() {
   const pair = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const raw = await webcrypto.subtle.exportKey("raw", pair.publicKey);
   return {
     publicKey: await webcrypto.subtle.exportKey("jwk", pair.publicKey),
     privateKey: pair.privateKey,
-    deviceId: "device_live_revocation_001"
+    deviceId: "dev_" + createHash("sha256").update(Buffer.from(raw)).digest("base64url")
   };
 }
 
