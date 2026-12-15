@@ -59,7 +59,12 @@ const profiles=mkdtempSync(join(tmpdir(),"sucp-process-restart-"));
 const aliceDir=join(profiles,"alice"),bobDir=join(profiles,"bob");
 let aliceContext,bobContext,port;
 const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
-const wait=(page,predicate,message,timeout=30000,arg=null)=>page.waitForFunction(predicate,arg,{timeout}).then(()=>console.log("PASS: "+message));
+const wait=(page,predicate,message,timeout=30000,arg=null)=>{
+  const body=predicate.constructor.name==="AsyncFunction"
+    ?pollUntil(page,predicate,arg,timeout)
+    :page.waitForFunction(predicate,arg,{timeout}).then(()=>true);
+  return body.then(()=>console.log("PASS: "+message));
+};
 async function openProfile(dir,label,url,name){
   const context=await launchHardKillProfile(dir);
   const page=context.pages()[0]||await context.newPage();
@@ -160,6 +165,7 @@ try{
   // Relaunch two distinct browser processes with the exact same persistent profiles.
   ({context:aliceContext,page:alice}=await openProfile(aliceDir,"Alice restarted",invite,"Restart Alice"));
   ({context:bobContext,page:bob}=await openProfile(bobDir,"Bob restarted",invite,"Restart Bob"));
+  await Promise.all([alice,bob].map(page=>pollUntil(page,()=>!!window.__singulyarSUCP?.fingerprint,null,30000)));
   const restored=await Promise.all([alice,bob].map(page=>page.evaluate(()=>({
     device:window.__singulyarSUCP.device,fingerprint:window.__singulyarSUCP.fingerprint
   }))));

@@ -53,6 +53,40 @@ const app=createApp({bridgesConfig:[],env:{...process.env,STUN_URL:"stun:127.0.0
   SUCP_ACCOUNT_DEVICE_MANIFESTS:JSON.stringify([signedManifest]),
   SUCP_MANIFEST_REPLICATION_TOKEN:manifestToken}});
 const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
+
+// Playwright waitForFunction (1.57, проверено экспериментом: async () => false
+// резолвится за ~20 мс со значением false) разрешается при ПЕРВОМ settle
+// async-предиката, не проверяя истинность. Контракт «ждать до truthy» держится
+// только для sync-предикатов. Приёмка двух устройств обязана ждать
+// ДОЛГОВРЕМЕННОЕ durable-состояние — async-условия опрашиваются явно.
+const pollUntil = async (page, pageFunction, arg = null, timeout = 15000, step = 100) => {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const value = await page.evaluate(pageFunction, arg);
+    if (value) return value;
+    if (Date.now() >= deadline) {
+      const probe = await page.evaluate(async () => {
+        const c = window.__singulyarSUCP;
+        if (!c) return { client: "null" };
+        let outbox = null; try { outbox = (await c.vault.getAll("outbox:")).map(i => ({ kind: i.kind, ack: !!i.relayAcceptedSessionId, id: (i.outboxId || "").slice(0, 12) })); } catch (e) { outbox = "ERR:" + e.message; }
+        let tombstones = null; try { tombstones = (await c.vault.getAll("ack-confirmed:")).map(t => t.eventId?.slice(0, 10) + "/" + t.transportEventId?.slice(0, 10)); } catch (e) { tombstones = "ERR:" + e.message; }
+        return {
+          status: document.querySelector("#sucpStatus")?.textContent || null,
+          sentIds: (c.__e2eSent || []).map(id => id.slice(0, 10)),
+          verified: [...c.peers.values()].filter(p => p.verified).length,
+          peers: c.peers.size, sessions: c.sessions.size, ws: c.ws?.readyState,
+          pending: [...(c.pending || new Map()).keys()].map(k => k.slice(0, 10)),
+          messages: (await c.vault.getAll("message:")).map(m => ({ id: m.id?.slice(0, 10), state: m.state || m.type || "?", from: m.from, to: m.toDevice })),
+          inbox: (await c.vault.getAll("inbox:")).length,
+          tombstones, outbox
+        };
+      }).catch(e => ({ probe: "ERR:" + e.message }));
+      throw new Error("pollUntil: условие не выполнилось за " + timeout + " мс; probe=" + JSON.stringify(probe));
+    }
+    await page.waitForTimeout(step);
+  }
+};
+
 const waitPage=async(page,predicate,message,timeout=20000)=>{await page.waitForFunction(predicate,null,{timeout});console.log("PASS: "+message);};
 const contexts=[];
 let port, rust;
@@ -91,6 +125,7 @@ try{
   const base=`http://127.0.0.1:${port}`;
   const context=await browser.newContext();contexts.push(context);
   const js=await context.newPage();
+  js.waitForFunctionAsync = (pageFunction, arg, options = {}) => pollUntil(js, pageFunction, arg, options.timeout ?? 15000);
   // Keep the browser and native peer on the same ICE policy; otherwise
   // this test can accidentally validate two different candidate topologies.
   const turnOnly=process.env.SUCP_ICE_POLICY==="relay";
@@ -372,7 +407,7 @@ try{
       // IndexedDB deletion. Wait for that durable effect instead of sampling
       // the outbox in the same event-loop turn as the peer's send.
       try {
-        await js.waitForFunction(async id=>
+        await js.waitForFunctionAsync(async id=>
           !(await window.__singulyarSUCP.vault.get("outbox:"+id)),browserEventId,{timeout:10000});
       } catch(error) {
         const diagnostics=await js.evaluate(async id=>{
