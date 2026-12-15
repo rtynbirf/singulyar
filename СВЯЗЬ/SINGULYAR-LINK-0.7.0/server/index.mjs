@@ -521,7 +521,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           }
           const prior = room.messageAcks.find(item =>
             item.logicalMessageId === logicalMessageId && item.actorDevice === (proof?.deviceId || c.id) && item.stage === stage);
-          if (prior) return send(ws, { type: "message:human-ack-recorded", ...prior, duplicate: true });
+          if (prior) return send(ws, { type: "message:human-ack-recorded", ...prior, deviceEventId: proof?.eventId || prior.deviceEventId, duplicate: true });
           const payload = { logicalMessageId, stage, actorSessionId: c.id, actorName: c.name, ...(proof ? { actorDevice: proof.deviceId, devicePublicKey: proof.publicKey, deviceSignature: proof.signature, deviceEventId: proof.eventId } : {}) };
           const event = evidenceLedger.append(c.room, "message-ack", payload);
           const recorded = { ...payload, eventId: event.eventId };
