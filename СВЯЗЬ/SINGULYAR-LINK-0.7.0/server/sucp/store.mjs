@@ -347,7 +347,35 @@ export function createSUCPStore({
       if (logical?.error) return { ok: false, error: logical.error };
       if (logical?.duplicate) {
         if (logical.conversation_id !== envelope.conversation_id) return { ok: false, error: "logical_message_id conversation conflict" };
-        return { ok: true, duplicate: true, logical_duplicate: true, cursor: logical.cursor };
+        // A logical message may be re-encrypted for a fresh SUCP session.
+        // Keep one current mailbox ciphertext while retaining a verifiable
+        // fingerprint of every superseded transport attempt.
+        const list = conversations.get(logical.conversation_id) || [];
+        const index = list.findIndex(item => item.cursor === logical.cursor);
+        if (index < 0) return { ok: false, error: "logical duplicate index is inconsistent" };
+        const prior = list[index];
+        const superseded = Array.isArray(prior.superseded_attempts) ? prior.superseded_attempts.slice() : [];
+        superseded.push({
+          event_id: prior.envelope.event_id,
+          ciphertext_sha256: createHash("sha256").update(prior.envelope.ciphertext, "utf8").digest("hex"),
+          session_id: prior.envelope.session_id ?? null,
+          epoch: prior.envelope.epoch ?? null,
+          sequence: prior.envelope.sequence ?? null
+        });
+        const replacement = { ...prior, envelope: structuredClone(envelope), superseded_attempts: superseded };
+        list[index] = replacement;
+        ids.delete(prior.envelope.event_id);
+        indexItem(replacement);
+        try { persist(); }
+        catch (e) {
+          list[index] = prior;
+          ids.delete(envelope.event_id);
+          indexItem(prior);
+          persistError = e.message;
+          return { ok: false, error: "durable mailbox re-encryption update failed" };
+        }
+        totalCiphertextBytes += Buffer.byteLength(envelope.ciphertext, "utf8") - itemBytes(prior);
+        return { ok: true, duplicate: true, logical_duplicate: true, reencrypted: true, cursor: logical.cursor };
       }
     }
     const conversationId = envelope.conversation_id;
