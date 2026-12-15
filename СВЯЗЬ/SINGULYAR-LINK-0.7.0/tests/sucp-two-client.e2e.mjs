@@ -899,7 +899,13 @@ try {
     const durableInbox=await client.vault.get(inboxKey);
     const replayKey="replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence].join(":");
     const durableReplay=await client.vault.get(replayKey);
+    const durableMessage=await client.vault.get("message:"+id);
+    const durableWitness=await client.vault.get(witnessKey);
+    const durableCursor=await client.vault.get("cursor:"+client.conversationId);
     const exactEnvelope=!!durableInbox?.envelope&&JSON.stringify(durableInbox.envelope)===JSON.stringify(envelope);
+    const replayMatches=!!durableReplay&&durableReplay.value?.sessionId===envelope.session_id&&
+      durableReplay.value?.epoch===envelope.epoch&&durableReplay.value?.senderDevice===envelope.sender_device&&
+      durableReplay.value?.sequence===envelope.sequence;
     const beforeCount=(await client.vault.getAll("message:")).filter(m=>m.type==="receipt"&&m.state==="RECEIVED").length;
     // Simulate a fresh process-local replay cache while retaining the durable IndexedDB inbox.
     client.seenEvents.delete(envelope.event_id);
@@ -911,7 +917,10 @@ try {
     return {eventId:envelope.event_id,first,second,beforeWitness,afterWitness,beforeCount,afterCount,
       durableInbox:!!durableInbox,durableInboxEventId:durableInbox?.envelope?.event_id||null,
       durableInboxLogicalId:durableInbox?.envelope?.logical_message_id||null,exactEnvelope,
-      durableReplay:!!durableReplay,sequence:envelope.sequence,rxSeen:client.sessions.get(envelope.sender_device)?.rxSeen?.has(envelope.sequence)||false,
+      durableReplay:!!durableReplay,replayMatches,durableMessage:!!durableMessage,
+      durableMessageState:durableMessage?.state||null,durableWitness:!!durableWitness,
+      durableCursor:durableCursor?.value??null,sequence:envelope.sequence,
+      rxSeen:client.sessions.get(envelope.sender_device)?.rxSeen?.has(envelope.sequence)||false,
       status:document.getElementById("sucpStatus")?.textContent||null,
       state:(await client.vault.get("message:"+id))?.state};
   }, {id:firstEventId,envelope:receivedReceiptEnvelope});
@@ -920,6 +929,10 @@ try {
   check(duplicateReceiptReplay.beforeCount===duplicateReceiptReplay.afterCount&&
     JSON.stringify(duplicateReceiptReplay.beforeWitness)===JSON.stringify(duplicateReceiptReplay.afterWitness),
     "re-delivery of the same event_id does not create a second logical receipt or alter its witness");
+  check(duplicateReceiptReplay.durableInbox&&duplicateReceiptReplay.durableReplay&&
+    duplicateReceiptReplay.replayMatches&&duplicateReceiptReplay.durableMessage&&
+    duplicateReceiptReplay.durableWitness&&duplicateReceiptReplay.durableCursor!==null,
+    "receipt commit leaves a complete durable Inbox/replay/witness/message/cursor snapshot: "+JSON.stringify(duplicateReceiptReplay));
   check(duplicateReceiptReplay.state==="UNDERSTOOD",
     "duplicate receipt replay preserves the monotonic UNDERSTOOD state");
   const tamperedReceiptReplay = await alice.evaluate(async ({id,envelope}) => {
