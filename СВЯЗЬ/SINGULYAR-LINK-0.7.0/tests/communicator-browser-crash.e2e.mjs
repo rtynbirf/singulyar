@@ -160,6 +160,21 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   const ackRecorded = waitBrowserEvent(pageB, "message:human-ack-recorded", "deviceEventId", pendingAck.eventId);
   await sendBrowser(pageB, { type:"message:human-ack", logicalMessageId:pendingAck.logicalMessageId, stage:pendingAck.stage, deviceAcknowledgement:pendingAck });
   const ackEvent = await ackRecorded;
+  assert.equal(ackEvent.deviceSignature, pendingAck.signature);
+  const understood = await pageB.evaluate(async logicalMessageId => {
+    const { CommunicatorDeviceStore } = await import('/communicator-device-store.js');
+    const store = new CommunicatorDeviceStore(); await store.open();
+    return store.signHumanAcknowledgement(logicalMessageId, 'understood');
+  }, created.logicalMessageId);
+  const understoodRecorded = waitBrowserEvent(pageB, 'message:human-ack-recorded', 'deviceEventId', understood.eventId);
+  await sendBrowser(pageB, { type:'message:human-ack', logicalMessageId:understood.logicalMessageId, stage:understood.stage, deviceAcknowledgement:understood });
+  const understoodEvent = await understoodRecorded;
+  assert.equal(understoodEvent.deviceSignature, understood.signature);
+  await pageB.evaluate(async eventIds => {
+    const { CommunicatorDeviceStore } = await import('/communicator-device-store.js');
+    const store = new CommunicatorDeviceStore(); await store.open();
+    for (const eventId of eventIds) await store.markHumanAcknowledgementStored(eventId);
+  }, [pendingAck.eventId, understood.eventId]);
 
   await pageB.evaluate(async eventId => {
     const { CommunicatorDeviceStore } = await import("/communicator-device-store.js");
@@ -183,6 +198,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   const parsed = beforeRestart.toString("utf8").trim().split("\\n").map(line => JSON.parse(line));
   assert.equal(parsed.filter(event => event.type === "chat" && event.payload?.id === created.logicalMessageId).length, 1);
   assert.equal(parsed.filter(event => event.type === "message-ack" && event.payload?.deviceEventId === pendingAck.eventId).length, 1);
+  assert.equal(parsed.filter(event => event.type === 'message-ack' && event.payload?.deviceEventId === understood.eventId).length, 1);
 
   // Restart Relay once more and compare the complete durable journal byte-for-byte.
   await app.close(); app = null;
