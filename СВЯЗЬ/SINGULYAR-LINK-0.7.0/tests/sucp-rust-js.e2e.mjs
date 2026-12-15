@@ -147,15 +147,16 @@ try{
   }));
   check(!!local.room&&!!local.conversationId,"real LINK room and SUCP conversation are established");
   check(local.account===accountId,"JavaScript device is bound to the same account as the native Rust device");
+  const browserIssuedAt=Date.now();
   const browserDeviceManifest=signTestManifest({
     accountId,
     rootPrivateKey,
     manifestVersion:2,
-    issuedAt:issuedAt+1,
+    issuedAt:browserIssuedAt,
     previousManifest:signedManifest,
     devices:[
       ...signedManifest.devices,
-      {device_id:local.device,created_at:issuedAt+1,revoked_at:null,signing_public_key:local.signingPublicKey}
+      {device_id:local.device,created_at:browserIssuedAt,revoked_at:null,signing_public_key:local.signingPublicKey}
     ]
   });
   const browserRegistration=await appendTestManifest({baseUrl:base,token:manifestToken,manifest:browserDeviceManifest});
