@@ -126,10 +126,11 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const getRoom = id => {
     let r = rooms.get(id);
     if (!r) {
-      r = { id, members: new Map(), history: [], evidence: [], touched: Date.now() };
+      r = { id, members: new Map(), history: [], evidence: [], messageAcks: [], touched: Date.now() };
       for (const event of evidenceLedger.replay(id)) {
         if (event.type === "chat") r.history.push(event.payload);
         else if (event.type === "channel-evidence" || event.type === "call-evidence") r.evidence.push(event.payload);
+        else if (event.type === "message-ack") r.messageAcks.push({ ...event.payload, eventId: event.eventId });
       }
       r.history = r.history.slice(-HISTORY);
       rooms.set(id, r);
@@ -391,7 +392,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           c.room = id; c.name = clean(m.name, 48) || "Гость"; c.needs = normNeeds(m.needs);
           const peers = [...r.members.keys()].map(pid => peerInfo([...clients.values()].find(x => x.id === pid)));
           r.members.set(c.id, ws);
-          send(ws, { type: "joined", room: id, id: c.id, peers, history: r.history, evidence: r.evidence, bridges: bridges.map(b => b.type), calls: [...webRTCCalls.active(id), ...bridges.flatMap(b => b.activeCalls?.() || [])] });
+          send(ws, { type: "joined", room: id, id: c.id, peers, history: r.history, evidence: r.evidence, messageAcks: r.messageAcks, bridges: bridges.map(b => b.type), calls: [...webRTCCalls.active(id), ...bridges.flatMap(b => b.activeCalls?.() || [])] });
           broadcast(r, { type: "peer-joined", peer: peerInfo(c) }, c.id);
           membersChanged(id);
           return;
@@ -454,6 +455,31 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           // append() completed synchronously before hub.post returns: this receipt
           // acknowledges durable Relay journal acceptance, never human delivery.
           send(ws, { type: "message:relay-stored", logicalMessageId, durable: true, duplicate: !!prior, storedAt: msg.at });
+          return;
+        }
+        case "message:human-ack": {
+          if (!room) return;
+          const logicalMessageId = typeof m.logicalMessageId === "string" ? m.logicalMessageId : "";
+          const stage = m.stage;
+          if (!logicalMessageId || !["acknowledged", "understood"].includes(stage)) {
+            return send(ws, { type: "message:ack-rejected", reason: "invalid-acknowledgement" });
+          }
+          const target = room.history.find(item => item.id === logicalMessageId);
+          if (!target || target.from === c.id) {
+            return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "message-not-acknowledgeable" });
+          }
+          if (stage === "understood" && !room.messageAcks.some(item =>
+            item.logicalMessageId === logicalMessageId && item.actorSessionId === c.id && item.stage === "acknowledged")) {
+            return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "acknowledgement-required-first" });
+          }
+          const prior = room.messageAcks.find(item =>
+            item.logicalMessageId === logicalMessageId && item.actorSessionId === c.id && item.stage === stage);
+          if (prior) return send(ws, { type: "message:human-ack-recorded", ...prior, duplicate: true });
+          const payload = { logicalMessageId, stage, actorSessionId: c.id, actorName: c.name };
+          const event = evidenceLedger.append(c.room, "message-ack", payload);
+          const recorded = { ...payload, eventId: event.eventId };
+          room.messageAcks.push(recorded);
+          broadcast(room, { type: "message:human-ack-recorded", ...recorded, duplicate: false });
           return;
         }
         case "caption":
