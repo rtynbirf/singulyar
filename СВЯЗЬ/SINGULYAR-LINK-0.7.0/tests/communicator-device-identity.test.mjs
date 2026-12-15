@@ -61,3 +61,15 @@ test("device-signed message is verified and same device can retry same logical I
   sender.send(JSON.stringify({type:"chat",logicalMessageId:invalid.logicalMessageId,text:invalid.text,kind:invalid.kind,deviceMessage:invalid}));
   assert.equal((await rejected).reason,"invalid-device-signature");
 });
+
+
+test("Relay can fail closed when production requires signed device messages",async t=>{
+  const app=createApp({env:{...process.env,NODE_ENV:"test",REQUIRE_DEVICE_SIGNATURES:"true"}});
+  const port=await app.listen(0,"127.0.0.1"),url=`ws://127.0.0.1:${port}/ws`;
+  const sockets=[];
+  t.after(async()=>{for(const ws of sockets)if(ws.readyState===WebSocket.OPEN)ws.close();await app.close()});
+  const sender=await join(url,"Unsigned client");sockets.push(sender);
+  const rejected=nextMessage(sender,x=>x.type==="message:rejected");
+  sender.send(JSON.stringify({type:"chat",logicalMessageId:"unsigned-device-message-001",text:"must be rejected"}));
+  assert.equal((await rejected).reason,"device-signature-required");
+});
