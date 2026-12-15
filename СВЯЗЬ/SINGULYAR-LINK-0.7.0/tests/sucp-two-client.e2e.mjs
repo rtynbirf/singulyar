@@ -983,10 +983,17 @@ try {
       message:await vault.get(messageKey),witness:await vault.get(witnessKey),
       cursor:await vault.get(cursorKey)
     };
-    return {fired,abortError,unchanged,retry,afterRetry:{
+    const result={fired,abortError,unchanged,retry,afterRetry:{
       inbox:!!afterRetry.inbox,replay:!!afterRetry.replay,message:!!afterRetry.message,
       witness:!!afterRetry.witness,cursor:afterRetry.cursor??null
     },probeMessageId};
+    // Keep the synthetic fault-injection fixture out of the real Alice/Bob journal.
+    await Promise.all([
+      vault.delete("inbox:"+probe.logical_message_id),
+      vault.delete("replay:"+[probe.session_id,probe.epoch,probe.sender_device,probe.sequence].join(":")),
+      vault.delete(messageKey),vault.delete(witnessKey)
+    ]);
+    return result;
   }, {id:firstEventId,envelope:receivedReceiptEnvelope});
   check(receiptAbortProbe.fired&&receiptAbortProbe.unchanged,
     "commitReceipt abort rolls back Inbox, replay, message, witness and cursor atomically: "+JSON.stringify(receiptAbortProbe));
