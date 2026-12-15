@@ -95,6 +95,7 @@ fn static_identity_ecdh(identity_seed: &[u8;32]) -> Result<SecretKey, SessionErr
 /// SUCP identity commitment v2 signs causal parents with the logical ID,
 /// sender identity and plaintext digest. The same canonical parent set must
 /// survive re-encryption, retry, Relay recovery and history reconciliation.
+/// Parent references are sorted and unique before canonical serialization.
 pub fn create_identity_commitment_proof(
     identity_seed: &[u8;32], logical_message_id: &str, conversation_id: &str,
     sender_account: &str, sender_device: &str, event_type: &str, content_commitment: &str,
