@@ -293,8 +293,21 @@ class LocalVault {
         message:store.get(messageKey),cursor:store.get(cursorKey)
       };
       if(witnessKey)requests.witness=store.get(witnessKey);
-      let remaining=Object.keys(requests).length,error=null,result=null;
+      let remaining=Object.keys(requests).length,error=null,result=null,aborting=false;
+      // A synchronous abort can deactivate this transaction before the
+      // remaining writes in the same request callback are queued. Stop at
+      // that boundary and let onabort reject the atomic transition normally.
+      const queueWrite=record=>{
+        if(aborting||error)return false;
+        try{store.put(record);return true;}
+        catch(cause){
+          error=cause;aborting=true;
+          try{t.abort();}catch{}
+          return false;
+        }
+      };
       const decide=()=>{
+        if(aborting||error)return;
         if(--remaining!==0)return;
         const inbox=requests.inbox.result;
         const replay=requests.replay.result;
@@ -319,16 +332,16 @@ class LocalVault {
         const projected={...message};
         if(ranks[payload.state]>currentRank)projected.state=payload.state;
         if(!inbox){
-          store.put({key:replayKey,value:{sessionId:envelope.session_id,epoch:envelope.epoch,senderDevice:envelope.sender_device,sequence:envelope.sequence,claimedAt:Date.now()}});
-          store.put({key:inboxKey,value:{envelope,acceptedAt:Date.now()}});
+          if(!queueWrite({key:replayKey,value:{sessionId:envelope.session_id,epoch:envelope.epoch,senderDevice:envelope.sender_device,sequence:envelope.sequence,claimedAt:Date.now()}}))return;
+          if(!queueWrite({key:inboxKey,value:{envelope,acceptedAt:Date.now()}}))return;
           // The accepted receipt itself is durable evidence: one message-store
           // record per receipt event, keyed by the receipt envelope's own
           // event_id — the same projection the inbox path commits for logical
           // messages. Replay hits the duplicate branch and must not create a
           // second record.
-          store.put({key:"message:"+envelope.event_id,value:{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at||new Date().toISOString()}});
+          if(!queueWrite({key:"message:"+envelope.event_id,value:{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at||new Date().toISOString()}}))return;
         }
-        store.put({key:messageKey,value:projected});
+        if(!queueWrite({key:messageKey,value:projected}))return;
         if(witnessKey){
           const witness=requests.witness?.result;
           if(witness){
@@ -345,11 +358,11 @@ class LocalVault {
               error=new Error("Receipt witness conflicts with its durable evidence");t.abort();return;
             }
           }else{
-            store.put({key:witnessKey,value:witnessEvent||payload.signed});
+            if(!queueWrite({key:witnessKey,value:witnessEvent||payload.signed}))return;
           }
         }
         const priorCursor=Number(requests.cursor.result?.value)||0;
-        store.put({key:cursorKey,value:Math.max(priorCursor,Number(cursor)||0)});
+        if(!queueWrite({key:cursorKey,value:Math.max(priorCursor,Number(cursor)||0)}))return;
         result={accepted:inbox?"duplicate":"accepted",projected};
       };
       for(const request of Object.values(requests)){
