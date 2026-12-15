@@ -84,10 +84,23 @@ export function createSUCPStore({
   function indexItem(item) {
     ids.set(item.envelope.event_id, {
       conversation_id: item.envelope.conversation_id,
-      ciphertext: item.envelope.ciphertext,
+      ciphertext_sha256: createHash("sha256").update(item.envelope.ciphertext, "utf8").digest("hex"),
       identity_fingerprint: identityFingerprint(item.envelope),
       cursor: item.cursor
     });
+    // Retain immutable idempotency aliases for superseded transport attempts.
+    // Otherwise an old ciphertext replay after reconnect could roll the mailbox
+    // backwards and replace the newest session ciphertext.
+    for (const attempt of item.superseded_attempts || []) {
+      if (!attempt.event_id || !attempt.ciphertext_sha256) continue;
+      ids.set(attempt.event_id, {
+        conversation_id: item.envelope.conversation_id,
+        ciphertext_sha256: attempt.ciphertext_sha256,
+        identity_fingerprint: attempt.identity_fingerprint || null,
+        cursor: item.cursor,
+        superseded: true
+      });
+    }
   }
   function canonicalJson(value) {
     if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -333,7 +346,8 @@ export function createSUCPStore({
     const prior = ids.get(envelope.event_id);
     if (prior) {
       const incomingIdentity = identityFingerprint(envelope);
-      if (prior.conversation_id !== envelope.conversation_id || prior.ciphertext !== envelope.ciphertext
+      const incomingCiphertextHash = createHash("sha256").update(envelope.ciphertext, "utf8").digest("hex");
+      if (prior.conversation_id !== envelope.conversation_id || prior.ciphertext_sha256 !== incomingCiphertextHash
           || (prior.identity_fingerprint && incomingIdentity && prior.identity_fingerprint !== incomingIdentity)) {
         return { ok: false, error: "event_id collision" };
       }
@@ -362,13 +376,13 @@ export function createSUCPStore({
         superseded.push({
           event_id: prior.envelope.event_id,
           ciphertext_sha256: createHash("sha256").update(prior.envelope.ciphertext, "utf8").digest("hex"),
+          identity_fingerprint: identityFingerprint(prior.envelope),
           session_id: prior.envelope.session_id ?? null,
           epoch: prior.envelope.epoch ?? null,
           sequence: prior.envelope.sequence ?? null
         });
         const replacement = { ...prior, envelope: structuredClone(envelope), superseded_attempts: superseded };
         list[index] = replacement;
-        ids.delete(prior.envelope.event_id);
         indexItem(replacement);
         try { persist(); }
         catch (e) {
