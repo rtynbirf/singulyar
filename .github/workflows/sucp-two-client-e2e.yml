@@ -236,3 +236,39 @@ jobs:
           test -f "$data_dir/mailbox.json.lock"
           docker stop --time 10 "$container"
           test ! -e "$data_dir/mailbox.json.lock"
+
+  rust-core:
+    name: Rust SUCP Core workspace tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: JavaScript compatibility vectors
+        run: node СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/sucp-compat-vectors.mjs
+      - name: Test complete Rust workspace
+        run: cargo test --workspace
+        working-directory: rust
+
+  joint-acceptance:
+    name: joint acceptance · same HEAD
+    if: always()
+    needs: [two-client, rust-js, container, rust-core]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all browser, Rust↔JS, production-container and Rust-core checks
+        env:
+          TWO_CLIENT: ${{ needs.two-client.result }}
+          RUST_JS: ${{ needs.rust-js.result }}
+          CONTAINER: ${{ needs.container.result }}
+          RUST_CORE: ${{ needs.rust-core.result }}
+        run: |
+          printf 'two-client=%s rust-js=%s container=%s rust-core=%s\\n' "$TWO_CLIENT" "$RUST_JS" "$CONTAINER" "$RUST_CORE"
+          test "$TWO_CLIENT" = success
+          test "$RUST_JS" = success
+          test "$CONTAINER" = success
+          test "$RUST_CORE" = success
+          echo "JOINT ACCEPTANCE: PASS"
