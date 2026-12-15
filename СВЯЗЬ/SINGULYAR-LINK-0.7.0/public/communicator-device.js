@@ -21,6 +21,8 @@ function connect(){
     if(m.type==="joined"){state.id=m.id;state.retry=0;status("Связь установлена",true);$("entry").classList.add("hidden");$("conversation").classList.remove("hidden");$("room-title").textContent="Разговор · "+state.room;$("members").textContent=`Участников сейчас: ${(m.peers||[]).length+1}`;for(const item of m.history||[])addMessage(item);return}
     if(m.type==="peer-joined"||m.type==="peer-left"){$("members").textContent=m.type==="peer-joined"?"К разговору присоединился участник":"Участник отключился";return}
     if(m.type==="chat")addMessage(m.msg);
+    if(m.type==="message:relay-stored")status("Relay сохранил сообщение · "+m.logicalMessageId,true);
+    if(m.type==="message:rejected")status("Сообщение отклонено: "+m.reason);
     if(m.type==="error")status("Ошибка: "+m.message);
   };
   ws.onclose=()=>{if(state.intentional)return;status("Связь потеряна · повторное подключение");setTimeout(()=>{if(!state.intentional)connect()},Math.min(1000*2**state.retry++,15000))};
