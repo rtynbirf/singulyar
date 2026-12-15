@@ -401,7 +401,20 @@ class SUCPClient {
   }
   async start() {
     makePanel();
-    try { await this.vault.open(); } catch(e) { this.status("IndexedDB недоступна: "+e.message); }
+    // A browser process can be hard-killed while its IndexedDB lock is still
+    // held. Retrying the open is required; fabricating a fresh identity
+    // because the durable key could not be read is forbidden — that would
+    // silently break device pins and the non-copyable key contract.
+    let vaultError=null;
+    for(let attempt=0;attempt<10&&!this.vault.db;attempt++){
+      try{ await this.vault.open(); }
+      catch(error){ vaultError=error; }
+      if(!this.vault.db) await new Promise(resolve=>setTimeout(resolve,300));
+    }
+    if(!this.vault.db){
+      this.status("IndexedDB недоступна: "+(vaultError?.message||"хранилище не открылось"));
+      throw new Error("Persistent SUCP storage unavailable: "+(vaultError?.message||"IndexedDB did not open after retries"));
+    }
     this.identity=await this.vault.get("identity:local");
     if(!this.identity?.signingPrivateKey) this.identity=await createIdentity();
     else this.identity=await protectIdentity(this.identity);

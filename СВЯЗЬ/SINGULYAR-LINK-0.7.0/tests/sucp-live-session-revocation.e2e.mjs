@@ -22,13 +22,13 @@ async function makeSigningIdentity() {
   };
 }
 
-async function signManifest(root, accountId, version, devices, previous) {
+async function signManifest(root, accountId, version, devices, previous, issuedAt = Date.now()) {
   const payload = {
     schema: "sucp-account-device-manifest",
     version: 1,
     account_id: accountId,
     manifest_version: version,
-    issued_at: Date.now(),
+    issued_at: issuedAt,
     previous_manifest_hash: previous ? manifestDigest(previous) : null,
     devices
   };
@@ -80,9 +80,14 @@ test("SUCP revocation invalidates an already-open WebSocket, retries, new sessio
     created_at: createdAt,
     revoked_at: null
   };
-  const v1 = await signManifest(root, accountId, 1, [entry], null);
-  const revokeAt = Date.now();
-  const v2 = await signManifest(root, accountId, 2, [{ ...entry, revoked_at: revokeAt }], v1);
+  // issued_at has millisecond resolution and the registry enforces strict
+  // monotonic growth; signing v1 and v2 back-to-back collides within one
+  // millisecond. Give the history an explicit strictly increasing ladder and
+  // keep revoked_at >= v2.issued_at (backdated revocation is rejected).
+  const manifestBase = Date.now();
+  const v1 = await signManifest(root, accountId, 1, [entry], null, manifestBase - 2000);
+  const revokeAt = manifestBase;
+  const v2 = await signManifest(root, accountId, 2, [{ ...entry, revoked_at: revokeAt }], v1, manifestBase);
   const token = "test-manifest-replication-token";
   const env = {
     ...process.env,
