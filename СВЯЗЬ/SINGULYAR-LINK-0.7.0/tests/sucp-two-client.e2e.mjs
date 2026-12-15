@@ -974,6 +974,7 @@ try {
       cursor:await vault.get(cursorKey)
     };
     const unchanged=JSON.stringify(before.message)===JSON.stringify(afterAbort.message)&&
+      JSON.stringify(before.witness)===JSON.stringify(afterAbort.witness)&&
       JSON.stringify(before.cursor)===JSON.stringify(afterAbort.cursor)&&
       !afterAbort.inbox&&!afterAbort.replay;
     const retry=await vault.commitReceipt(probe,payload,probeWitness,Number(before.cursor?.value||0)+1,client.conversationId);
