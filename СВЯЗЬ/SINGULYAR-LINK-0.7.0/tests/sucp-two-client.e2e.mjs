@@ -302,6 +302,21 @@ try {
       trace("transport:transmit-call", { eventType: envelope.event_type, eventId: envelope.event_id, sessionId: envelope.session_id });
       return transmit(envelope, peer);
     };
+    const receiveOnce = client.receiveOnce.bind(client);
+    client.receiveOnce = async (envelope, cursor) => {
+      trace("receiveOnce:start", {
+        eventId: envelope?.event_id, eventType: envelope?.event_type, cursor,
+        receiveLocks: client.receiveLocks.size, receiptLocks: client.receiptLocks.size
+      });
+      try {
+        const result = await receiveOnce(envelope, cursor);
+        trace("receiveOnce:result", { eventId: envelope?.event_id, eventType: envelope?.event_type, result });
+        return result;
+      } catch (error) {
+        trace("receiveOnce:error", { eventId: envelope?.event_id, eventType: envelope?.event_type, name: error?.name, message: error?.message });
+        throw error;
+      }
+    };
     const receive = client.receive.bind(client);
     client.receive = async (envelope, cursor) => {
       if (envelope?.event_type === "message") client.__e2eReceived.push(envelope.event_id);
@@ -633,7 +648,10 @@ try {
     message: await window.__singulyarSUCP.vault.get("message:"+id),
     witness: await window.__singulyarSUCP.vault.get("sng-receipt-event:"+id+":RECEIVED"),
     status: document.querySelector("#sucpStatus")?.textContent || "",
-    trace: window.__singulyarSUCP.__receiptTrace || []
+    trace: window.__singulyarSUCP.__receiptTrace || [],
+    receiveLocks: [...window.__singulyarSUCP.receiveLocks.keys()],
+    receiptLocks: [...window.__singulyarSUCP.receiptLocks.keys()],
+    outgoingStateCache: window.__singulyarSUCP.outgoingStateCache.get(id) || null
   }), firstEventId);
   const bobReceiptEvidence = await bob.evaluate(async () => ({
     device: window.__singulyarSUCP.device,
