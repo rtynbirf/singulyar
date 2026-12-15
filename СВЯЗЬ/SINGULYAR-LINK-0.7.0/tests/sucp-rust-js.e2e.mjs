@@ -340,6 +340,8 @@ try{
         "JavaScript Ed25519 commitment proof reached Relay and passed Device Manifest verification");
       check(/^sha256:[a-f0-9]{64}$/.test(browserStored?.content_commitment||""),
         "JavaScript plaintext SHA-256 commitment reached Relay unchanged");
+      check(Array.isArray(browserStored?.causal_parent_ids)&&browserStored.causal_parent_ids.length===0,
+        "JavaScript root message signs and persists an explicit empty causal-parent list");
       // The receiver may first observe a control/receipt frame on the same
       // DataChannel. Match the exact message event rather than the first
       // generic received_p2p notification.
@@ -431,6 +433,8 @@ try{
     "Rust Ed25519 commitment proof reached Relay and passed its trusted-device verification");
   check(/^sha256:[a-f0-9]{64}$/.test(rustEnvelope?.content_commitment||""),
     "Rust plaintext SHA-256 commitment reached Relay unchanged");
+  check(Array.isArray(rustEnvelope?.causal_parent_ids)&&rustEnvelope.causal_parent_ids.length===0,
+    "Rust root message signs and persists an explicit empty causal-parent list");
   await js.waitForFunction(id=>{
     const row=[...document.querySelectorAll("#messages [data-logical-message-id]")].find(node=>node.dataset.logicalMessageId===id);
     return row?.dataset.deliveryState==="RECEIVED";
