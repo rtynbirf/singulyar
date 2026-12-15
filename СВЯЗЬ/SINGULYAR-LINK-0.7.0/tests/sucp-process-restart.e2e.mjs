@@ -4,13 +4,50 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { createApp } from "../server/index.mjs";
 import { createTestAccount, signTestManifest, appendTestManifest } from "./helpers/sucp-test-manifest.mjs";
 const require=createRequire(import.meta.url);
 const pw=require(process.env.PLAYWRIGHT_PATH||"playwright");
 const engine=process.env.SG_ENGINE||"chromium";
-const type=pw[engine];
-if(!type?.launchPersistentContext)throw new Error("Persistent browser contexts unavailable for "+engine);
+if(engine!=="chromium")throw new Error("Hard-kill process recovery currently requires Chromium, got "+engine);
+const type=pw.chromium;
+async function launchHardKillProfile(dir){
+  const child=spawn(type.executablePath(),[
+    "--headless=new","--no-sandbox","--disable-dev-shm-usage",
+    "--remote-debugging-port=0","--remote-allow-origins=*",
+    `--user-data-dir=${dir}`,"about:blank"
+  ],{stdio:["ignore","ignore","pipe"]});
+  let output="";
+  const endpoint=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error("Chromium DevTools endpoint timeout: "+output)),15000);
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data",chunk=>{
+      output+=chunk;
+      const match=output.match(/DevTools listening on (ws:\/\/[^\\s]+)/);
+      if(match){clearTimeout(timer);resolve(match[1]);}
+    });
+    child.once("exit",code=>{clearTimeout(timer);reject(new Error("Chromium exited before CDP attach: "+code+" "+output));});
+  });
+  const browser=await type.connectOverCDP(endpoint);
+  const context=browser.contexts()[0];
+  if(!context)throw new Error("Chromium persistent profile did not expose a browser context");
+  context.__hardKillChild=child;
+  return context;
+}
+async function killBrowserProcess(context){
+  if(!context)return;
+  const child=context.__hardKillChild;
+  if(!child)throw new Error("Refusing graceful context close: missing owned Chromium process handle");
+  if(child.exitCode===null&&child.signalCode===null){
+    const exited=once(child,"exit");
+    child.kill("SIGKILL");
+    await Promise.race([exited,delay(5000)]);
+  }
+  if(child.exitCode===null&&child.signalCode===null)throw new Error("Chromium did not exit after SIGKILL");
+}
 const testAccount=createTestAccount();
 const app=createApp({bridgesConfig:[],env:{
   STUN_URL:"stun:127.0.0.1:9",
@@ -23,7 +60,7 @@ let aliceContext,bobContext,port;
 const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
 const wait=(page,predicate,message,timeout=30000,arg=null)=>page.waitForFunction(predicate,arg,{timeout}).then(()=>console.log("PASS: "+message));
 async function openProfile(dir,label,url,name){
-  const context=await type.launchPersistentContext(dir,{headless:true});
+  const context=await launchHardKillProfile(dir);
   const page=context.pages()[0]||await context.newPage();
   await page.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
   page.on("pageerror",error=>console.error("PAGE ERROR",label,error.message));
@@ -37,7 +74,7 @@ async function openProfile(dir,label,url,name){
 try{
   port=await app.listen(0,"127.0.0.1");
   const base="http://127.0.0.1:"+port;
-  aliceContext=await type.launchPersistentContext(aliceDir,{headless:true});
+  aliceContext=await launchHardKillProfile(aliceDir);
   let alice=aliceContext.pages()[0]||await aliceContext.newPage();
   await alice.addInitScript(({accountId,deviceId})=>{
     localStorage.setItem("sg:sucp:account",accountId);
@@ -52,7 +89,7 @@ try{
   await alice.waitForSelector("#view-room:not(.hidden)");
   await wait(alice,()=>!!window.__singulyarSUCP?.fingerprint&&!!window.__singulyarSUCP?.linkId,"Alice initial identity initialized");
   const invite=await alice.evaluate(()=>location.href);
-  bobContext=await type.launchPersistentContext(bobDir,{headless:true});
+  bobContext=await launchHardKillProfile(bobDir);
   let bob=bobContext.pages()[0]||await bobContext.newPage();
   await bob.addInitScript(({accountId,deviceId})=>{
     localStorage.setItem("sg:sucp:account",accountId);
@@ -93,7 +130,7 @@ try{
   await wait(bob,()=>window.__singulyarSUCP.sessions.size===1,"initial Bob authenticated session");
 
   // Stop Bob's entire browser process, not merely its network connection.
-  await bobContext.close();bobContext=null;
+  await killBrowserProcess(bobContext);bobContext=null;
   await wait(alice,()=>[...window.__singulyarSUCP.rtc.values()].every(s=>!s.channel||s.channel.readyState!=="open"),
     "Bob process termination observed by Alice",10000).catch(()=>{});
   const queuedText="SUCP-PROCESS-RESTART-"+crypto.randomUUID();
@@ -117,7 +154,7 @@ try{
     await new Promise(resolve=>setTimeout(resolve,50));
   }
   check(beforeStop.some(item=>item.envelope?.event_id===oldTransportId),"Relay durably stored the pre-restart ciphertext");
-  await aliceContext.close();aliceContext=null;
+  await killBrowserProcess(aliceContext);aliceContext=null;
 
   // Relaunch two distinct browser processes with the exact same persistent profiles.
   ({context:aliceContext,page:alice}=await openProfile(aliceDir,"Alice restarted",invite,"Restart Alice"));
@@ -164,8 +201,8 @@ try{
   check(true,"sender outbox remains empty after durable receipt processing");
   console.log("SUCP FULL PROCESS RESTART E2E: PASS");
 }finally{
-  if(bobContext)await bobContext.close().catch(()=>{});
-  if(aliceContext)await aliceContext.close().catch(()=>{});
+  if(bobContext)await killBrowserProcess(bobContext).catch(()=>{});
+  if(aliceContext)await killBrowserProcess(aliceContext).catch(()=>{});
   if(port!==undefined)await app.close();
   rmSync(profiles,{recursive:true,force:true});
 }
