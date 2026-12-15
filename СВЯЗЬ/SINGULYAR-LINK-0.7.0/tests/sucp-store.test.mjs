@@ -493,7 +493,8 @@ test("SUCP revalidates revocation before exact replay and re-encryption on an ex
     sender_account: envelope.sender_account,
     sender_device: envelope.sender_device,
     event_type: "message",
-    content_commitment: "sha256:" + "e".repeat(64)
+    content_commitment: "sha256:" + "e".repeat(64),
+    causal_parent_ids: []
   };
   const signed = {
     ...envelope,
