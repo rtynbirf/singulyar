@@ -70,6 +70,12 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   fs.mkdirSync(profileA); fs.mkdirSync(profileB);
   const journal = path.join(temp, "room-evidence.jsonl");
   let app, a, b, baseUrl;
+  // IndexedDB is origin-scoped. Keep the same port across Relay restarts or
+  // Chromium will correctly open a different database after recovery.
+  const reservation = net.createServer();
+  await new Promise((resolve, reject) => reservation.listen(0, "127.0.0.1", resolve).once("error", reject));
+  const relayPort = reservation.address().port;
+  await new Promise(resolve => reservation.close(resolve));
   const waitForTcp = async (port, child) => {
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
@@ -85,10 +91,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
     throw new Error("Relay TCP readiness timeout");
   };
   const startRelay = async () => {
-    const reservation = net.createServer();
-    await new Promise((resolve, reject) => reservation.listen(0, "127.0.0.1", resolve).once("error", reject));
-    const port = reservation.address().port;
-    await new Promise(resolve => reservation.close(resolve));
+    const port = relayPort;
     const serverEntry = fileURLToPath(new URL("../server/index.mjs", import.meta.url));
     app = spawn(process.execPath, [serverEntry], {
       env: { ...process.env, NODE_ENV: "test", HOST: "127.0.0.1", PORT: String(port),
