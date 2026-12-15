@@ -73,4 +73,10 @@ test("two independent browser clients exchange a logical message and history sur
   assert.equal(joined.history.length, 1);
   assert.equal(joined.history[0].id, "stand-message-0001");
   assert.equal(joined.history[0].text, "Проверка связи");
+  const recoveredStored = nextMessage(recovered.ws, m => m.type === "message:relay-stored");
+  recovered.ws.send(JSON.stringify({ type: "chat", logicalMessageId: "stand-message-0001", text: "Проверка связи" }));
+  assert.equal((await recoveredStored).duplicate, true);
+  const verifyAgain = await join(url, "Bob после перезапуска");
+  clients.push(verifyAgain.ws);
+  assert.equal((await verifyAgain.joined).history.length, 1);
 });
