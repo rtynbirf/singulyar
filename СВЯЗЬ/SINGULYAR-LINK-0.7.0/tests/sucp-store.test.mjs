@@ -7,10 +7,9 @@ import { generateKeyPairSync, sign as signBytes } from "node:crypto";
 import { createSUCPStore } from "../server/sucp/store.mjs";
 import { backupSUCPMailbox, restoreSUCPMailbox, rotateSUCPBackups, rotateSUCPStoreKey } from "../server/sucp/snapshot-tools.mjs";
 
-const proofFields = payload => {
-  const { protocol: _proofProtocol, ...fields } = payload;
-  return fields;
-};
+const proofFields = payload => Object.fromEntries(
+  Object.entries(payload).filter(([key]) => key !== "protocol")
+);
 
 const envelope = {
   protocol: "sucp", version: 1,
