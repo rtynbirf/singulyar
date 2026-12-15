@@ -1,15 +1,22 @@
 // Full browser-process restart test for durable SUCP identity, peer pins and logical outbox.
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../server/index.mjs";
+import { createTestAccount, signTestManifest, appendTestManifest } from "./helpers/sucp-test-manifest.mjs";
 const require=createRequire(import.meta.url);
 const pw=require(process.env.PLAYWRIGHT_PATH||"playwright");
 const engine=process.env.SG_ENGINE||"chromium";
 const type=pw[engine];
 if(!type?.launchPersistentContext)throw new Error("Persistent browser contexts unavailable for "+engine);
-const app=createApp({bridgesConfig:[],env:{STUN_URL:"stun:127.0.0.1:9"}});
+const testAccount=createTestAccount();
+const app=createApp({bridgesConfig:[],env:{
+  STUN_URL:"stun:127.0.0.1:9",
+  SUCP_TRUSTED_ACCOUNT_ROOT_KEYS:JSON.stringify({[testAccount.accountId]:testAccount.rootPublicKey}),
+  SUCP_MANIFEST_REPLICATION_TOKEN:testAccount.token
+}});
 const profiles=mkdtempSync(join(tmpdir(),"sucp-process-restart-"));
 const aliceDir=join(profiles,"alice"),bobDir=join(profiles,"bob");
 let aliceContext,bobContext,port;
@@ -32,6 +39,10 @@ try{
   const base="http://127.0.0.1:"+port;
   aliceContext=await type.launchPersistentContext(aliceDir,{headless:true});
   let alice=aliceContext.pages()[0]||await aliceContext.newPage();
+  await alice.addInitScript(({accountId,deviceId})=>{
+    localStorage.setItem("sg:sucp:account",accountId);
+    localStorage.setItem("sg:sucp:device",deviceId);
+  },{accountId:testAccount.accountId,deviceId:"device_restart_alice"});
   await alice.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
   await alice.goto(base);
   await alice.fill("#title","SUCP process restart");
@@ -43,6 +54,10 @@ try{
   const invite=await alice.evaluate(()=>location.href);
   bobContext=await type.launchPersistentContext(bobDir,{headless:true});
   let bob=bobContext.pages()[0]||await bobContext.newPage();
+  await bob.addInitScript(({accountId,deviceId})=>{
+    localStorage.setItem("sg:sucp:account",accountId);
+    localStorage.setItem("sg:sucp:device",deviceId);
+  },{accountId:testAccount.accountId,deviceId:"device_restart_bob"});
   await bob.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
   await bob.goto(invite);
   await bob.fill("#name","Restart Bob");
@@ -50,8 +65,26 @@ try{
   await bob.waitForSelector("#view-room:not(.hidden)");
   await wait(bob,()=>!!window.__singulyarSUCP?.fingerprint&&!!window.__singulyarSUCP?.linkId,"Bob initial identity initialized");
   const initial=await Promise.all([alice,bob].map(page=>page.evaluate(()=>({
-    device:window.__singulyarSUCP.device,fingerprint:window.__singulyarSUCP.fingerprint
+    account:window.__singulyarSUCP.account,
+    device:window.__singulyarSUCP.device,
+    fingerprint:window.__singulyarSUCP.fingerprint,
+    signingPublicKey:window.__singulyarSUCP.identity.signingPublicKey
   }))));
+  check(initial.every(identity=>identity.account===testAccount.accountId),
+    "both persistent browser profiles belong to the same pinned account");
+  const manifestIssuedAt=Date.now();
+  const testManifest=signTestManifest({
+    accountId:testAccount.accountId,
+    rootPrivateKey:testAccount.rootPrivateKey,
+    issuedAt:manifestIssuedAt,
+    devices:initial.map(identity=>({
+      device_id:identity.device,created_at:manifestIssuedAt,revoked_at:null,
+      signing_public_key:identity.signingPublicKey
+    }))
+  });
+  const registration=await appendTestManifest({baseUrl:base,token:testAccount.token,manifest:testManifest});
+  check(registration.ok&&registration.applied===1,
+    "root-signed Device Manifest registers both persistent browser identities");
   await wait(alice,()=>window.__singulyarSUCP.peers.size===1,"Alice discovers Bob");
   await wait(bob,()=>window.__singulyarSUCP.peers.size===1,"Bob discovers Alice");
   await alice.fill("#sucpCompare",initial[1].fingerprint);await alice.click("#sucpVerify");
@@ -107,6 +140,12 @@ try{
   const relayed=app.sucp.sync(await alice.evaluate(()=>window.__singulyarSUCP.conversationId),0,100).map(item=>item.envelope);
   const recovered=relayed.find(item=>item.logical_message_id===logicalId&&item.event_id!==oldTransportId);
   check(!!recovered,"outbox recovery re-encrypts under the new session with a fresh transport event_id and stable logical_message_id");
+  check(recovered?.identity_proof?.algorithm==="Ed25519"
+    && typeof recovered.identity_proof.signature==="string",
+    "recovered browser envelope retains its trusted Ed25519 logical identity proof");
+  const expectedCommitment="sha256:"+createHash("sha256").update(queuedText,"utf8").digest("hex");
+  check(recovered?.content_commitment===expectedCommitment,
+    "recovered browser envelope retains the exact plaintext SHA-256 commitment");
   const bobMessage=await bob.evaluate(id=>window.__singulyarSUCP.vault.get("message:"+id),logicalId);
   check(bobMessage?.text===queuedText,"recipient stores the original message exactly once after process restart");
   await wait(alice,async id=>{
