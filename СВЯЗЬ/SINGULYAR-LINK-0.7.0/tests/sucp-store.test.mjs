@@ -7,6 +7,11 @@ import { generateKeyPairSync, sign as signBytes } from "node:crypto";
 import { createSUCPStore } from "../server/sucp/store.mjs";
 import { backupSUCPMailbox, restoreSUCPMailbox, rotateSUCPBackups, rotateSUCPStoreKey } from "../server/sucp/snapshot-tools.mjs";
 
+const proofFields = payload => {
+  const { protocol: _proofProtocol, ...fields } = payload;
+  return fields;
+};
+
 const envelope = {
   protocol: "sucp", version: 1,
   conversation_id: "conversation_persist_001",
@@ -357,7 +362,7 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
     ? { status: "active", signingPublicKey, manifestVersion: 4 } : null;
   const store = createSUCPStore({ filePath, resolveTrustedDevice: trusted });
-  const logical = { ...envelope, ...commitment, identity_proof: proofFor(commitment) };
+  const logical = { ...envelope, ...proofFields(commitment), identity_proof: proofFor(commitment) };
   assert.equal(store.publish({ ...logical, identity_proof: undefined }).ok, false);
   const first = store.publish(logical);
   assert.equal(first.ok, true);
@@ -437,7 +442,7 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
   const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
     ? { status: "active", signingPublicKey, manifestVersion: 7 } : null;
   const store = createSUCPStore({ resolveTrustedDevice: trusted });
-  const valid = { ...envelope, ...payload, identity_proof: proofFor(payload) };
+  const valid = { ...envelope, ...proofFields(payload), identity_proof: proofFor(payload) };
   assert.equal(store.publish(valid).ok, true);
 
   const mutations = [
@@ -468,7 +473,7 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
   const duplicateParents = {
     ...envelope,
     event_id: "event_proof_duplicate_parents_01",
-    ...duplicateParentsPayload,
+    ...proofFields(duplicateParentsPayload),
     identity_proof: proofFor(duplicateParentsPayload)
   };
   const duplicateParentsResult = store.publish(duplicateParents);
@@ -481,7 +486,7 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
   assert.match(store.publish(badSignature).error, /invalid identity commitment signature/);
 
   const malformedPayload = { ...payload, logical_message_id: "logical_message_proof_0003", content_commitment: "sha256:not-a-digest" };
-  const malformed = { ...envelope, event_id: "event_proof_bad_digest_01", ...malformedPayload,
+  const malformed = { ...envelope, event_id: "event_proof_bad_digest_01", ...proofFields(malformedPayload),
     identity_proof: proofFor(malformedPayload) };
   const malformedResult = store.publish(malformed);
   assert.equal(malformedResult.ok, false);
@@ -516,7 +521,7 @@ test("SUCP v1 proofs remain replayable only for existing root messages; new mess
     content_commitment: contentCommitment,
     causal_parent_ids: []
   };
-  const v2Envelope = { ...envelope, ...v2Payload, identity_proof: proofFor(v2Payload) };
+  const v2Envelope = { ...envelope, ...proofFields(v2Payload), identity_proof: proofFor(v2Payload) };
   assert.equal(store.publish(v2Envelope).ok, true);
 
   const v1Payload = {
@@ -536,7 +541,7 @@ test("SUCP v1 proofs remain replayable only for existing root messages; new mess
 
   const newV1Payload = { ...v1Payload, logical_message_id: "logical_legacy_new_000001" };
   const legacyNewMessage = { ...envelope, event_id: "event_legacy_new_00000001",
-    ...newV1Payload, identity_proof: proofFor(newV1Payload) };
+    ...proofFields(newV1Payload), identity_proof: proofFor(newV1Payload) };
   assert.equal(store.publish(legacyNewMessage).ok, false,
     "a v1 proof without signed causal parents cannot introduce a new logical message");
   assert.match(store.publish(legacyNewMessage).error, /legacy identity proof cannot introduce/);
@@ -633,7 +638,7 @@ test("SUCP mailbox preserves two concurrent message-history branches from one ca
     };
     return {
       ...envelope,
-      ...payload,
+      ...proofFields(payload),
       event_id: eventId,
       sender_device: device,
       causal_parent_ids: parentIds,
