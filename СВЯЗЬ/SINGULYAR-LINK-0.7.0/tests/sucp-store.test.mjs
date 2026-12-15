@@ -338,7 +338,7 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const signingPublicKey = publicKey.export({ format: "jwk" });
   const commitment = {
-    protocol: "SUCP-IDENTITY-COMMITMENT-1",
+    protocol: "SUCP-IDENTITY-COMMITMENT-2",
     logical_message_id: "logical_message_0000000001",
     conversation_id: envelope.conversation_id,
     sender_account: envelope.sender_account,
@@ -425,7 +425,7 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
     signature: signBytes(null, Buffer.from(canonical(payload)), privateKey).toString("base64")
   });
   const payload = {
-    protocol: "SUCP-IDENTITY-COMMITMENT-1",
+    protocol: "SUCP-IDENTITY-COMMITMENT-2",
     logical_message_id: "logical_message_proof_0001",
     conversation_id: envelope.conversation_id,
     sender_account: envelope.sender_account,
@@ -502,7 +502,7 @@ test("SUCP revalidates revocation before exact replay and re-encryption on an ex
     : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
     : "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
   const payload = {
-    protocol: "SUCP-IDENTITY-COMMITMENT-1",
+    protocol: "SUCP-IDENTITY-COMMITMENT-2",
     logical_message_id: "logical_revocation_replay_001",
     conversation_id: envelope.conversation_id,
     sender_account: envelope.sender_account,
@@ -571,7 +571,7 @@ test("SUCP mailbox preserves two concurrent message-history branches from one ca
   const makeBranch = (device, logicalId, eventId, parentIds, digestChar) => {
     const identity = identities.get(device);
     const payload = {
-      protocol: "SUCP-IDENTITY-COMMITMENT-1",
+      protocol: "SUCP-IDENTITY-COMMITMENT-2",
       logical_message_id: logicalId,
       conversation_id: envelope.conversation_id,
       sender_account: envelope.sender_account,
