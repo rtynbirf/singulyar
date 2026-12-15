@@ -545,8 +545,16 @@ try {
     return message?.id || null;
   }, payload);
   if (!sentLogicalMessageId) throw new Error("Sent SUCP event has no durable logical_message_id");
-  const senderSharedSent = await alice.locator(`#messages [data-logical-message-id="${sentLogicalMessageId}"] [data-delivery-state]`).textContent();
-  check(senderSharedSent?.includes("Отправлено"), "SENT state is visible in the common human message timeline");
+  const senderTimelineState = await alice.locator(`#messages [data-logical-message-id="${sentLogicalMessageId}"]`).evaluate(node => ({
+    state: node.dataset.deliveryState,
+    label: node.querySelector("[data-delivery-state]")?.textContent || ""
+  }));
+  // The receiver may advance the same logical message before this assertion
+  // runs. SENT is therefore a minimum durable state, not the only valid state.
+  const deliveryRank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
+  check(deliveryRank[senderTimelineState?.state]>=deliveryRank.SENT
+    && senderTimelineState.label.length>0,
+    "Relay-accepted SENT-or-later state is visible in the common human message timeline");
   await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
   console.log("PASS: Bob decrypts Alice's SUCP message");
   const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
