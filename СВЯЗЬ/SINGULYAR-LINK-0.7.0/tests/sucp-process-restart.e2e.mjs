@@ -83,7 +83,7 @@ try{
     }))
   });
   const registration=await appendTestManifest({baseUrl:base,token:testAccount.token,manifest:testManifest});
-  check(registration.ok&&registration.applied===1,
+  check(registration.ok&&registration.duplicate===false&&registration.manifestVersion===1,
     "root-signed Device Manifest registers both persistent browser identities");
   await wait(alice,()=>window.__singulyarSUCP.peers.size===1,"Alice discovers Bob");
   await wait(bob,()=>window.__singulyarSUCP.peers.size===1,"Bob discovers Alice");
