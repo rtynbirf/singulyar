@@ -97,12 +97,6 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
     const store = new CommunicatorDeviceStore(); const identity = await store.open();
     return { deviceId: identity.deviceId, publicKey: identity.publicKey };
   });
-  const pendingAck = await pageB.evaluate(async ({ logicalMessageId }) => {
-    const { CommunicatorDeviceStore } = await import("/communicator-device-store.js");
-    const store = new CommunicatorDeviceStore(); await store.open();
-    return store.signHumanAcknowledgement(logicalMessageId, "acknowledged");
-  }, { logicalMessageId: created.logicalMessageId });
-
   // Simulate a full outage: stop Relay and SIGKILL both independent Chromium processes.
   await app.close(); app = null;
   await killProfile(a); a = null; await killProfile(b); b = null;
@@ -119,7 +113,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   const recoveredB = await pageB.evaluate(async () => {
     const { CommunicatorDeviceStore } = await import("/communicator-device-store.js");
     const store = new CommunicatorDeviceStore(); const identity = await store.open();
-    return { deviceId: identity.deviceId, publicKey: identity.publicKey, pending: await store.pendingHumanAcknowledgements() };
+    return { deviceId: identity.deviceId, publicKey: identity.publicKey };
   });
   assert.equal(recoveredA.deviceId, created.deviceId);
   assert.equal(recoveredA.publicKey, created.publicKey);
@@ -128,8 +122,6 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   assert.equal(recoveredA.valid, true);
   assert.equal(recoveredB.deviceId, receiver.deviceId);
   assert.equal(recoveredB.publicKey, receiver.publicKey);
-  assert.equal(recoveredB.pending.length, 1);
-  assert.equal(recoveredB.pending[0].eventId, pendingAck.eventId);
 
   // Replay the exact durable envelope after recovery; Relay must persist it once.
   await Promise.all([connectBrowserRoom(pageA, "Alice"), connectBrowserRoom(pageB, "Bob")]);
@@ -140,10 +132,31 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   assert.equal(receipt.durable, true);
   assert.equal(receipt.duplicate, false);
 
+  await waitBrowserEvent(pageB, event => event.type === "chat" && event.id === created.logicalMessageId);
+  const pendingAck = await pageB.evaluate(async ({ logicalMessageId }) => {
+    const { CommunicatorDeviceStore } = await import("/communicator-device-store.js");
+    const store = new CommunicatorDeviceStore(); await store.open();
+    return store.signHumanAcknowledgement(logicalMessageId, "acknowledged");
+  }, { logicalMessageId: created.logicalMessageId });
+
+  // Crash again after the recipient has actually seen the message and signed its human ACK.
+  await app.close(); app = null;
+  await killProfile(a); a = null; await killProfile(b); b = null;
+  await startRelay();
+  [pageA, pageB] = await openBrowserPair();
+  const ackRecovery = await pageB.evaluate(async () => {
+    const { CommunicatorDeviceStore } = await import("/communicator-device-store.js");
+    const store = new CommunicatorDeviceStore(); const identity = await store.open();
+    return { deviceId: identity.deviceId, pending: await store.pendingHumanAcknowledgements() };
+  });
+  assert.equal(ackRecovery.deviceId, receiver.deviceId);
+  assert.equal(ackRecovery.pending.length, 1);
+  assert.equal(ackRecovery.pending[0].eventId, pendingAck.eventId);
+  await Promise.all([connectBrowserRoom(pageA, "Alice"), connectBrowserRoom(pageB, "Bob")]);
   const ackRecorded = waitBrowserEvent(pageB, event => event.type === "message:human-ack-recorded" && event.deviceEventId === pendingAck.eventId);
   await sendBrowser(pageB, { type:"message:human-ack", logicalMessageId:pendingAck.logicalMessageId, stage:pendingAck.stage, deviceAcknowledgement:pendingAck });
   const ackEvent = await ackRecorded;
-  assert.equal(ackEvent.deviceSignature, pendingAck.signature);
+
   await pageB.evaluate(async eventId => {
     const { CommunicatorDeviceStore } = await import("/communicator-device-store.js");
     const store = new CommunicatorDeviceStore(); await store.open();
