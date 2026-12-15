@@ -738,7 +738,7 @@ mod tests {
         let valid = create_identity_commitment_proof(
             &seed, "logical_message_proof_0001", "conversation_proof_0001",
             "account_proof_0001", "device_proof_0001", "message",
-            &format!("sha256:{}", "a".repeat(64))
+            &format!("sha256:{}", "a".repeat(64)), &[]
         ).unwrap();
         assert_eq!(valid["algorithm"], "Ed25519");
         let public: Ed25519Jwk = serde_json::from_value(valid["publicKey"].clone()).unwrap();
