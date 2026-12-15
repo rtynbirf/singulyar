@@ -1081,10 +1081,11 @@ try {
   }
   const [aliceLocal,bobLocal]=await Promise.all([alice,bob].map(page=>page.evaluate(async()=>{
     const vault=window.__singulyarSUCP.vault;
-    const [messages,inbox,outbox,ackConfirmed]=await Promise.all([
-      vault.getAll("message:"),vault.getAll("inbox:"),vault.getAll("outbox:"),vault.getAll("ack-confirmed:")
+    const [messages,inbox,outbox,ackConfirmed,receiptWitnesses,replayMarkers]=await Promise.all([
+      vault.getAll("message:"),vault.getAll("inbox:"),vault.getAll("outbox:"),vault.getAll("ack-confirmed:"),
+      vault.getAll("sng-receipt-event:"),vault.getAll("replay:")
     ]);
-    return {messages,inbox,outbox,ackConfirmed};
+    return {messages,inbox,outbox,ackConfirmed,receiptWitnesses,replayMarkers};
   })));
   const logicalMessages=records=>records.filter(message=>message?.type!=="receipt"
       &&typeof message?.id==="string"&&typeof message?.text==="string")
@@ -1144,11 +1145,17 @@ try {
   check(JSON.stringify(relayMessageIds)===JSON.stringify(aliceMessages.map(message=>message.logical_message_id).sort()),
     "full Relay Logical Message ID set equals the two local journals");
 
+  const normalizeEvidence=(...locals)=>locals.flatMap((local,side)=>[
+    ...local.inbox.map(record=>({kind:"inbox",logical_message_id:record.value?.envelope?.logical_message_id||record.value?.envelope?.event_id||null,event_id:record.value?.envelope?.event_id||null,ciphertext_sha256:record.value?.envelope?.ciphertext?createHash("sha256").update(record.value.envelope.ciphertext,"utf8").digest("hex"):null,side})),
+    ...local.receiptWitnesses.map(record=>({kind:"receipt-witness",key:record.key,value:record.value,side})),
+    ...local.replayMarkers.map(record=>({kind:"replay",key:record.key,value:record.value,side}))
+  ]).sort((a,b)=>canonicalJson(a).localeCompare(canonicalJson(b)));
   const journalSnapshot={
-    schema:"SUCP-TWO-SIDED-JOURNAL-1",
+    schema:"SUCP-TWO-SIDED-JOURNAL-2",
     conversation_id:await alice.evaluate(()=>window.__singulyarSUCP.conversationId),
     logical_messages:aliceMessages,
-    relay_events:relayEvents
+    relay_events:relayEvents,
+    durable_receipt_evidence:normalizeEvidence(aliceLocal,bobLocal)
   };
   const journalSha256=createHash("sha256").update(canonicalJson(journalSnapshot),"utf8").digest("hex");
   check(/^[a-f0-9]{64}$/.test(journalSha256),
