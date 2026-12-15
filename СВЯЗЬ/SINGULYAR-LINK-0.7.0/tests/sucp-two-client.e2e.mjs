@@ -698,10 +698,14 @@ try {
       .some(item => item.kind === "message" && item.logical?.logicalId === id),
     firstEventId);
   check(!ackOutbox, "ACKNOWLEDGED receipt retires the original message outbox record");
+  await Promise.all([alice,bob].map(page=>page.waitForFunction(id=>{
+    const label=document.querySelector(`#messages [data-logical-message-id="${id}"] [data-delivery-state]`);
+    return label?.textContent?.includes("Получение подтверждено человеком");
+  },firstEventId,{timeout:5000})));
   const senderSharedAck = await alice.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
   const receiverSharedAck = await bob.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
   check(senderSharedAck?.includes("Получение подтверждено человеком") && receiverSharedAck?.includes("Получение подтверждено человеком"),
-    "ACKNOWLEDGED state is visible to both participants in the common timeline");
+    "ACKNOWLEDGED state is visible to both participants in the common timeline; sender="+senderSharedAck+"; receiver="+receiverSharedAck);
   const understoodButton = bob.locator(`#sucpMessages p[data-message-id="${firstEventId}"] .sucp-understood`);
   await understoodButton.waitFor({ state: "visible", timeout: 10000 });
   await understoodButton.click();
@@ -711,10 +715,14 @@ try {
   await alice.waitForFunction(async id =>
     (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
     firstEventId, { timeout: 15000 });
+  await Promise.all([alice,bob].map(page=>page.waitForFunction(id=>{
+    const label=document.querySelector(`#messages [data-logical-message-id="${id}"] [data-delivery-state]`);
+    return label?.textContent?.includes("Понимание подтверждено человеком");
+  },firstEventId,{timeout:5000})));
   const senderSharedUnderstood = await alice.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
   const receiverSharedUnderstood = await bob.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
   check(senderSharedUnderstood?.includes("Понимание подтверждено человеком") && receiverSharedUnderstood?.includes("Понимание подтверждено человеком"),
-    "UNDERSTOOD state is visible to both participants in the common timeline");
+    "UNDERSTOOD state is visible to both participants in the common timeline; sender="+senderSharedUnderstood+"; receiver="+receiverSharedUnderstood);
   try {
     await alice.waitForFunction(async id =>
       (await window.__singulyarSUCP.vault.get("message:" + id))?.state === "UNDERSTOOD",
