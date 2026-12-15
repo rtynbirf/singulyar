@@ -469,7 +469,14 @@ class SUCPClient {
       try{
         const session=this.sessions.get(peer.device);
         if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для квитанции");
-        const raw=await decryptSessionRecord(session,envelope);
+        // Reprocessing an already accepted receipt is allowed only when the
+        // complete encrypted envelope exactly matches the durable inbox copy.
+        // AES-GCM still authenticates the bytes; changed ciphertext/nonce under
+        // a reused sequence remains a hard replay failure.
+        const durableInbox=await this.vault.get("inbox:"+(envelope.logical_message_id||envelope.event_id));
+        const allowExactReplay=!!durableInbox?.envelope
+          && JSON.stringify(durableInbox.envelope)===JSON.stringify(envelope);
+        const raw=await decryptSessionRecord(session,envelope,{allowExactReplay});
         const signed=JSON.parse(raw);
         const payload=signed?.payload;
         if(!payload||!(await verifyReceipt(signed,{
