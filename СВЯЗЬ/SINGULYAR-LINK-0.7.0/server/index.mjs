@@ -459,7 +459,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (m.deviceMessage?.protocol === "SINGULYAR-DEVICE-MESSAGE-1") {
             const proof = m.deviceMessage;
             try {
-              if (proof.logicalMessageId !== logicalMessageId || proof.text !== m.text ||
+              if (proof.logicalMessageId !== logicalMessageId || proof.text !== m.text || proof.text !== clean(proof.text, 2000) ||
                   proof.kind !== (m.kind === "speech" ? "speech" : "text") ||
                   typeof proof.deviceId !== "string" || typeof proof.publicKey !== "string" ||
                   typeof proof.signature !== "string") throw new Error("device proof fields mismatch");
