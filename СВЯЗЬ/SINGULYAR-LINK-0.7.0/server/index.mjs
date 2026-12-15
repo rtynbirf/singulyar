@@ -515,6 +515,13 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
               const key = crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: proof.publicKey }, format: "jwk" });
               const unsigned = { protocol: proof.protocol, eventId: proof.eventId, logicalMessageId: proof.logicalMessageId, stage: proof.stage, deviceId: proof.deviceId, publicKey: proof.publicKey, createdAt: proof.createdAt };
               if (!crypto.verify(null, Buffer.from(JSON.stringify(unsigned)), key, Buffer.from(proof.signature, "base64url"))) throw new Error("ack signature invalid");
+              if (env.NODE_ENV === "production") {
+                const registered = deviceRegistry.getAccountIds().some(accountId => {
+                  const trusted = deviceRegistry.resolveTrustedDevice(accountId, deviceId);
+                  return trusted?.status === "active" && trusted.signingPublicKey?.x === proof.publicKey;
+                });
+                if (!registered) throw new Error("acknowledging device is not registered or has been revoked");
+              }
             } catch {
               return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "invalid-acknowledgement-signature" });
             }
