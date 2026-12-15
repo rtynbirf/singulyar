@@ -536,12 +536,14 @@ try {
       && Number.isSafeInteger(item?.relayCursor) && item.relayCursor > 0;
   }, null, { timeout: 12000 });
   check(!!relayAccepted, "sender durably records matching Relay ACK and cursor before peer receipt");
-  const sentLogicalMessageId = await alice.evaluate(async () => {
-    const eventId = window.__singulyarSUCP.__e2eSent.at(-1);
-    const item = (await window.__singulyarSUCP.vault.getAll("outbox:"))
-      .find(record => record.envelope?.event_id === eventId);
-    return item?.logical?.logicalId || item?.envelope?.logical_message_id || null;
-  });
+  const sentLogicalMessageId = await alice.evaluate(async payload => {
+    // The peer can acknowledge quickly enough to retire the outbox before this
+    // assertion runs. The durable message projection is the source of truth;
+    // transport-attempt records are intentionally disposable after ACK.
+    const messages = await window.__singulyarSUCP.vault.getAll("message:");
+    const message = messages.find(record => record.text === payload && record.state);
+    return message?.id || null;
+  }, payload);
   if (!sentLogicalMessageId) throw new Error("Sent SUCP event has no durable logical_message_id");
   const senderSharedSent = await alice.locator(`#messages [data-logical-message-id="${sentLogicalMessageId}"] [data-delivery-state]`).textContent();
   check(senderSharedSent?.includes("Отправлено"), "SENT state is visible in the common human message timeline");
