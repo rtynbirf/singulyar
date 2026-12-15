@@ -460,6 +460,8 @@ try {
       // produces the RECEIVED witness; later UNDERSTOOD receipts must not
       // overwrite the replay fixture for this earlier transition.
       if (payload?.state === "RECEIVED") {
+        client.__receivedReceiptEnvelopesByMessageId ||= new Map();
+        client.__receivedReceiptEnvelopesByMessageId.set(payload.messageId, structuredClone(receiptEnvelope));
         client.__lastReceivedReceiptEnvelope = structuredClone(receiptEnvelope);
         trace("receive:captured-received-envelope", {
           eventId: receiptEnvelope?.event_id, logicalId: receiptEnvelope?.logical_message_id,
@@ -938,11 +940,12 @@ try {
   check(concurrentFlush.matchingOutbox.length===0 && concurrentFlush.pendingForMessage.length===0,
     "single Relay acceptance retires one receipt projection and its pending source");
   await alice.waitForFunctionAsync(async messageId =>
-    !!window.__singulyarSUCP.__lastReceivedReceiptEnvelope &&
+    !!window.__singulyarSUCP.__receivedReceiptEnvelopesByMessageId?.get(messageId) &&
     !!(await window.__singulyarSUCP.vault.get("sng-receipt-event:"+messageId+":RECEIVED")),
     firstEventId, { timeout: 10000 });
-  const receivedReceiptEnvelope = await alice.evaluate(() =>
-    window.__singulyarSUCP.__lastReceivedReceiptEnvelope || null
+  const receivedReceiptEnvelope = await alice.evaluate(messageId =>
+    window.__singulyarSUCP.__receivedReceiptEnvelopesByMessageId?.get(messageId) || null,
+    firstEventId
   );
   check(!!receivedReceiptEnvelope && receivedReceiptEnvelope.event_id===concurrentFlush.signedEnvelope?.event_id,
     "Alice's received receipt preserves the sender's signed event_id");
