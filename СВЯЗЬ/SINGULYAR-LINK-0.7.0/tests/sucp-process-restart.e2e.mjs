@@ -90,20 +90,33 @@ async function openProfile(dir,label,url,name,expectDevice=null){
   // profile actually restored the seeded device and relaunch on a miss.
   for(let attempt=1;attempt<=3;attempt++){
     const context=await launchHardKillProfile(dir);
-    const page=context.pages()[0]||await context.newPage();
-    await page.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
-    page.on("pageerror",error=>console.error("PAGE ERROR",label,error.message));
-    await page.goto(url);
-    await page.fill("#name",name);
-    await page.click("#btnJoin");
-    await page.waitForSelector("#view-room:not(.hidden)");
-    await wait(page,()=>!!window.__singulyarSUCP?.fingerprint&&!!window.__singulyarSUCP?.linkId,label+" SUCP identity and LINK route initialized");
-    if(!expectDevice)return {context,page};
-    const storedDevice=await page.evaluate(()=>localStorage.getItem("sg:sucp:device"));
-    if(storedDevice===expectDevice)return {context,page};
-    console.error("PROFILE RECOVERY",label,"попытка",attempt,": профиль восстановился пустым (device",storedDevice,", ожидался",expectDevice+") — перезапуск");
-    try{await context.close();}catch(error){console.error("PROFILE RECOVERY close:",error.message);}
-    await delay(1000);
+    const child=context.__hardKillChild;
+    const closeAndSettle=async()=>{
+      try{await context.close();}catch(error){console.error("PROFILE RECOVERY close:",error.message);}
+      // The browser process must fully exit (and release the storage locks)
+      // before the next relaunch; a live singleton makes Chromium either
+      // start with a degenerate profile view or refuse to boot.
+      if(child)await Promise.race([once(child,"exit"),delay(5000)]);
+      await delay(2000);
+    };
+    try{
+      const page=context.pages()[0]||await context.newPage();
+      await page.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
+      page.on("pageerror",error=>console.error("PAGE ERROR",label,error.message));
+      await page.goto(url);
+      await page.fill("#name",name);
+      await page.click("#btnJoin");
+      await page.waitForSelector("#view-room:not(.hidden)");
+      await wait(page,()=>!!window.__singulyarSUCP?.fingerprint&&!!window.__singulyarSUCP?.linkId,label+" SUCP identity and LINK route initialized",30000);
+      if(!expectDevice)return {context,page};
+      const storedDevice=await page.evaluate(()=>localStorage.getItem("sg:sucp:device"));
+      if(storedDevice===expectDevice)return {context,page};
+      console.error("PROFILE RECOVERY",label,"попытка",attempt,": профиль восстановился пустым (device",storedDevice,", ожидался",expectDevice+") — перезапуск");
+      await closeAndSettle();
+    }catch(error){
+      console.error("PROFILE RECOVERY",label,"попытка",attempt,":",error.message,"— перезапуск");
+      await closeAndSettle();
+    }
   }
   throw new Error(label+": постоянный профиль не восстановился за 3 перезапуска (Chromium потерял хранилище)");
 }
