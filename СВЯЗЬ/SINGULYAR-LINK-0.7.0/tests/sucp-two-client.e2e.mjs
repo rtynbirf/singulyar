@@ -944,7 +944,7 @@ try {
     const probeMessageId="abort-probe:"+envelope.event_id;
     const messageKey="message:"+probeMessageId;
     const witnessKey="sng-receipt-event:"+probeMessageId+":RECEIVED";
-    await vault.put(messageKey,{...structuredClone(originalMessage.value),state:"SENT"});
+    await vault.put(messageKey,{...structuredClone(originalMessage),state:"SENT"});
     const before={
       inbox:await vault.get("inbox:abort-probe:"+envelope.event_id),
       replay:await vault.get("replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence+1000000].join(":")),
@@ -953,7 +953,7 @@ try {
     };
     const probe={...structuredClone(envelope),event_id:"abort-probe-"+envelope.event_id,
       logical_message_id:"abort-probe:"+envelope.event_id,sequence:envelope.sequence+1000000};
-    const probeWitness={...structuredClone((await vault.get("sng-receipt-event:"+id+":RECEIVED")).value),abort_probe:true};
+    const probeWitness={...structuredClone(await vault.get("sng-receipt-event:"+id+":RECEIVED")),abort_probe:true};
     const payload={state:"RECEIVED",messageId:probeMessageId,signed:probeWitness};
     const proto=IDBObjectStore.prototype,originalPut=proto.put;
     let fired=false,abortError=null;
@@ -964,7 +964,7 @@ try {
         return request;
       };
       try {
-        await vault.commitReceipt(probe,payload,probeWitness,Number(before.cursor?.value||0)+1,client.conversationId);
+        await vault.commitReceipt(probe,payload,probeWitness,Number(before.cursor||0)+1,client.conversationId);
       } catch(error) { abortError=String(error?.name||error); }
     } finally { proto.put=originalPut; }
     const afterAbort={
@@ -985,7 +985,7 @@ try {
     };
     return {fired,abortError,unchanged,retry,afterRetry:{
       inbox:!!afterRetry.inbox,replay:!!afterRetry.replay,message:!!afterRetry.message,
-      witness:!!afterRetry.witness,cursor:afterRetry.cursor?.value??null
+      witness:!!afterRetry.witness,cursor:afterRetry.cursor??null
     },probeMessageId};
   }, {id:firstEventId,envelope:receivedReceiptEnvelope});
   check(receiptAbortProbe.fired&&receiptAbortProbe.unchanged,
