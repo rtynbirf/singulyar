@@ -90,3 +90,23 @@ events. The test also checks the journal contains exactly the three unique
 records in order. This verifies recovery of already-fsynced evidence; it does
 not yet provide a client-side durable outbox for a message interrupted before
 the Relay's durable receipt, nor stable authenticated human identity.
+
+
+## Persistent browser device identity and durable send outbox
+
+The ordinary communicator page now uses `public/communicator-device-store.js`:
+
+- First use creates an Ed25519 device keypair. The private key is re-imported as a non-extractable WebCrypto `CryptoKey` and stored in IndexedDB; only the raw public key is sent to Relay.
+- `deviceId` is the SHA-256 fingerprint of that public key. The browser identity survives reloads and Relay restarts while the origin's IndexedDB remains available.
+- Every outgoing message is signed over the protocol name, Logical Message ID, device fingerprint, public key, text, and kind.
+- The complete signed envelope is committed to the local IndexedDB outbox before WebSocket transmission.
+- The outbox entry is deleted only after a `message:relay-stored` response. On reconnect, pending envelopes are replayed unchanged with the same Logical Message ID.
+- Relay verifies the Ed25519 signature and the public-key fingerprint. Duplicate retries from the same device are idempotent across new WebSocket sessions; a changed payload or invalid signature is rejected.
+
+### Trust and durability boundaries
+
+This is persistent *device-key continuity*, not verified civil identity. A first-use public key is self-asserted; account-level enrollment, recovery, revocation, key rotation, and human identity proof remain separate work. Browser storage can be cleared or evicted, and the non-extractable key is not yet backed up or synchronized to another device. A browser profile/device loss therefore still requires an explicit recovery/enrollment flow.
+
+The Relay receipt means the Relay's configured evidence journal accepted and fsynced the message. It does not mean the recipient device received it or that a human acknowledged or understood it. Human acknowledgements remain separate events and are not yet signed by this persistent device key.
+
+The new E2E test covers server-side signature verification and same-device retry after a new WebSocket session. Real browser IndexedDB persistence, tab-concurrency, browser restart, storage eviction, and physical-device recovery still require browser automation and operational acceptance; code publication alone is not a PASS.
