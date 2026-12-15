@@ -59,15 +59,13 @@ export class CommunicatorDeviceStore {
   async #loadOrCreateIdentity() {
     const existing = await requestResult(this.db.transaction(STORE, "readonly").objectStore(STORE).get("identity"));
     if (existing?.value?.privateKey && existing?.value?.publicKey && existing?.value?.deviceId) return existing.value;
-    // Generate extractable only for the short migration step needed to export the
-    // public half. Re-import the private half as non-extractable before persistence.
-    const pair = await this.crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    // Generate the keypair as non-extractable from the start. The public half
+    // remains exportable by WebCrypto; private key bytes are never exported.
+    const pair = await this.crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
     const publicRaw = await this.crypto.subtle.exportKey("raw", pair.publicKey);
-    const privatePkcs8 = await this.crypto.subtle.exportKey("pkcs8", pair.privateKey);
-    const privateKey = await this.crypto.subtle.importKey("pkcs8", privatePkcs8, { name: "Ed25519" }, false, ["sign"]);
-    new Uint8Array(privatePkcs8).fill(0);
+    if (pair.privateKey.extractable) throw new Error("Device private key must be non-extractable");
     const deviceId = "dev_" + b64url(await this.crypto.subtle.digest("SHA-256", publicRaw));
-    const value = { version: 1, deviceId, publicKey: b64url(publicRaw), privateKey, createdAt: Date.now() };
+    const value = { version: 1, deviceId, publicKey: b64url(publicRaw), privateKey: pair.privateKey, createdAt: Date.now() };
     await transaction(this.db, "readwrite", store => store.put({ key: "identity", value }));
     return value;
   }
