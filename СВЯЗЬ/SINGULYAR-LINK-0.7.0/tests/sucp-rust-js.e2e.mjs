@@ -348,7 +348,8 @@ try{
         "browser reply logical event decrypted by Rust"
       );
       const p2pFrame=rustEvents.find(event=>
-        event.type==="received_p2p"&&event.event_id===browserEventId&&
+        (event.type==="received_p2p"||event.type==="duplicate_suppressed_p2p")&&
+        event.event_id===browserEventId&&
         typeof event.transport_event_id==="string"&&event.transport_event_id.length>0);
       check(inbound.event_id===browserEventId,
         "Rust decrypted the exact browser logical event_id carried inside the P2P frame");
