@@ -347,11 +347,19 @@ try{
         event=>event.type==="received"&&event.event_id===browserEventId,
         "browser reply logical event decrypted by Rust"
       );
-      const p2pFrame=rustEvents.find(event=>event.type==="received_p2p"&&event.event_id!==browserEventId);
+      const p2pFrame=rustEvents.find(event=>
+        event.type==="received_p2p"&&event.event_id===browserEventId&&
+        typeof event.transport_event_id==="string"&&event.transport_event_id.length>0);
       check(inbound.event_id===browserEventId,
         "Rust decrypted the exact browser logical event_id carried inside the P2P frame");
-      check(!!p2pFrame&&p2pFrame.bytes>0,
-        "Rust independently recorded the P2P transport frame with its own transport event_id");
+      check(!!p2pFrame&&p2pFrame.transport_event_id!==browserEventId&&p2pFrame.bytes>0,
+        "Rust independently recorded the P2P transport frame with a distinct transport_event_id");
+      const transportAck=await waitRustMatch(
+        event=>event.type==="transport_ack_sent"&&event.event_id===browserEventId,
+        "Rust durable transport ACK journal entry"
+      );
+      check(transportAck.transport_event_id===p2pFrame.transport_event_id&&transportAck.journaled===true,
+        "Rust durably journaled the ACK against the exact transport_event_id before reporting success");
       // Rust emits transport_ack_sent after its DataChannel write. That is not
       // synchronous with the browser's async onmessage handler: the browser
       // still has to verify the exact transport_event_id and commit the
