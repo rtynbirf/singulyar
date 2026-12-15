@@ -465,6 +465,13 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
     }
   }
 
+  const strippedCausalParents = { ...valid, event_id: "event_proof_stripped_parents_01" };
+  delete strippedCausalParents.causal_parent_ids;
+  const strippedResult = store.publish(strippedCausalParents);
+  assert.equal(strippedResult.ok, false,
+    "removing the v2 causal list must not downgrade its signature to a valid v1 proof");
+  assert.match(strippedResult.error, /invalid identity commitment signature/);
+
   const duplicateParentsPayload = {
     ...payload,
     logical_message_id: "logical_message_proof_0004",
