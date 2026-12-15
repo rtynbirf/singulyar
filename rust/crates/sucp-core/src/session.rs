@@ -96,7 +96,8 @@ fn static_identity_ecdh(identity_seed: &[u8;32]) -> Result<SecretKey, SessionErr
 /// event type and plaintext commitment; re-encryption must reuse these fields.
 pub fn create_identity_commitment_proof(
     identity_seed: &[u8;32], logical_message_id: &str, conversation_id: &str,
-    sender_account: &str, sender_device: &str, event_type: &str, content_commitment: &str
+    sender_account: &str, sender_device: &str, event_type: &str, content_commitment: &str,
+    causal_parent_ids: &[String]
 ) -> Result<Value, SessionError> {
     let Some(digest) = content_commitment.strip_prefix("sha256:") else {
         return Err(SessionError::InvalidMessage);
@@ -104,7 +105,10 @@ pub fn create_identity_commitment_proof(
     if logical_message_id.is_empty() || conversation_id.is_empty() || sender_account.is_empty()
         || sender_device.is_empty() || event_type.is_empty()
         || digest.len() != 64
-        || !digest.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) {
+        || !digest.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        || causal_parent_ids.iter().any(|id| id.is_empty() || id.len() < 16 || id.len() > 128
+            || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'))
+        || causal_parent_ids.iter().collect::<std::collections::HashSet<_>>().len() != causal_parent_ids.len() {
         return Err(SessionError::InvalidMessage);
     }
     let payload = json!({
@@ -114,7 +118,8 @@ pub fn create_identity_commitment_proof(
         "sender_account":sender_account,
         "sender_device":sender_device,
         "event_type":event_type,
-        "content_commitment":content_commitment
+        "content_commitment":content_commitment,
+        "causal_parent_ids":causal_parent_ids
     });
     let signature = sign_seed(identity_seed, &canonical(&payload)?);
     Ok(json!({"algorithm":"Ed25519","publicKey":identity_jwk(identity_seed),"signature":signature}))
@@ -745,7 +750,8 @@ mod tests {
             "sender_account":"account_proof_0001",
             "sender_device":"device_proof_0001",
             "event_type":"message",
-            "content_commitment":format!("sha256:{}", "a".repeat(64))
+            "content_commitment":format!("sha256:{}", "a".repeat(64)),
+            "causal_parent_ids":[]
         });
         verify_sig(&decode_url32(&public.x).unwrap(), &canonical(&payload).unwrap(), signature).unwrap();
 
@@ -759,7 +765,7 @@ mod tests {
             assert_eq!(
                 create_identity_commitment_proof(
                     &seed, "logical_message_proof_0001", "conversation_proof_0001",
-                    "account_proof_0001", "device_proof_0001", "message", &invalid
+                    "account_proof_0001", "device_proof_0001", "message", &invalid, &[]
                 ),
                 Err(SessionError::InvalidMessage),
                 "accepted malformed commitment: {invalid}"
