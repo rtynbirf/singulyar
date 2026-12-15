@@ -98,9 +98,13 @@ pub fn create_identity_commitment_proof(
     identity_seed: &[u8;32], logical_message_id: &str, conversation_id: &str,
     sender_account: &str, sender_device: &str, event_type: &str, content_commitment: &str
 ) -> Result<Value, SessionError> {
+    let Some(digest) = content_commitment.strip_prefix("sha256:") else {
+        return Err(SessionError::InvalidMessage);
+    };
     if logical_message_id.is_empty() || conversation_id.is_empty() || sender_account.is_empty()
         || sender_device.is_empty() || event_type.is_empty()
-        || !content_commitment.starts_with("sha256:") {
+        || digest.len() != 64
+        || !digest.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) {
         return Err(SessionError::InvalidMessage);
     }
     let payload = json!({
