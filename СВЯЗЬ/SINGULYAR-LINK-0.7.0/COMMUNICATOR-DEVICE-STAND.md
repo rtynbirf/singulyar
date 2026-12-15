@@ -65,3 +65,14 @@ connection explicitly pressed the action; they do not prove a verified civil
 identity or a cryptographically authenticated person. A new connection after
 reconnect is a new session and cannot impersonate the previous session's
 acknowledgements. Do not present this as strong human identity or non-repudiation.
+
+
+### Logical-ID ownership limitation
+
+A retry is treated as identical only when the original Relay connection session
+also matches the recorded sender. Reuse of the same logical ID by a different
+session fails closed, even if the body is identical. This prevents another room
+participant from claiming an existing message ID. Consequently, transparent
+cross-reconnect retries are **not yet supported**: that requires a stable,
+authenticated device identity and a client-side durable outbox. The current
+random connection ID is deliberately not treated as such an identity.
