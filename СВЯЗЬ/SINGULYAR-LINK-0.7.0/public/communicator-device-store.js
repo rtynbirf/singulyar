@@ -51,7 +51,9 @@ export class CommunicatorDeviceStore {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error || new Error("Cannot open device identity database"));
     });
-    this.identity = await this.#loadOrCreateIdentity();
+    this.identity = globalThis.navigator?.locks?.request
+      ? await globalThis.navigator.locks.request("singulyar-device-identity-v1", () => this.#loadOrCreateIdentity())
+      : await this.#loadOrCreateIdentity();
     return this.identity;
   }
   async #loadOrCreateIdentity() {
