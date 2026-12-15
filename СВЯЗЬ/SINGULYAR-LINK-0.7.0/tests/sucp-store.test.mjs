@@ -344,7 +344,8 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
     sender_account: envelope.sender_account,
     sender_device: envelope.sender_device,
     event_type: envelope.event_type,
-    content_commitment: "sha256:" + "a".repeat(64)
+    content_commitment: "sha256:" + "a".repeat(64),
+    causal_parent_ids: []
   };
   const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
     : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
@@ -430,7 +431,8 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
     sender_account: envelope.sender_account,
     sender_device: envelope.sender_device,
     event_type: "message",
-    content_commitment: "sha256:" + "c".repeat(64)
+    content_commitment: "sha256:" + "c".repeat(64),
+    causal_parent_ids: []
   };
   const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
     ? { status: "active", signingPublicKey, manifestVersion: 7 } : null;
@@ -444,7 +446,8 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
     ["sender_account", "account_identifier_9999"],
     ["sender_device", "device_identifier_99"],
     ["event_type", "attachment"],
-    ["content_commitment", "sha256:" + "d".repeat(64)]
+    ["content_commitment", "sha256:" + "d".repeat(64)],
+    ["causal_parent_ids", ["logical_message_proof_9999"]]
   ];
   for (const [field, value] of mutations) {
     const changed = { ...valid, event_id: "event_proof_tamper_" + String(mutations.indexOf(mutations.find(x => x[0] === field))).padStart(3, "0"), [field]: value };
@@ -558,7 +561,8 @@ test("SUCP mailbox preserves two concurrent message-history branches from one ca
       sender_account: envelope.sender_account,
       sender_device: device,
       event_type: "message",
-      content_commitment: "sha256:" + digestChar.repeat(64)
+      content_commitment: "sha256:" + digestChar.repeat(64),
+      causal_parent_ids: parentIds
     };
     return {
       ...envelope,
