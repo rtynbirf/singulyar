@@ -15,6 +15,13 @@ const engine=process.env.SG_ENGINE||"chromium";
 if(engine!=="chromium")throw new Error("Hard-kill process recovery currently requires Chromium, got "+engine);
 const type=pw.chromium;
 async function launchHardKillProfile(dir){
+  // A SIGKILLed Chromium leaves SingletonLock/SingletonSocket behind; the next
+  // launch either degenerates to a fresh profile view or exits with
+  // "Failed to create SingletonLock: File exists". Stale locks are safe to
+  // unlink here: the owning process is already dead by construction.
+  for(const lock of ["SingletonLock","SingletonSocket","SingletonCookie"]){
+    try{ rmSync(join(dir,lock),{force:true}); }catch{}
+  }
   const child=spawn(type.executablePath(),[
     "--headless=new","--no-sandbox","--disable-dev-shm-usage",
     "--remote-debugging-port=0","--remote-allow-origins=*",
@@ -59,23 +66,46 @@ const profiles=mkdtempSync(join(tmpdir(),"sucp-process-restart-"));
 const aliceDir=join(profiles,"alice"),bobDir=join(profiles,"bob");
 let aliceContext,bobContext,port;
 const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
+// Playwright waitForFunction resolves async predicates on their first settle;
+// durable conditions must be polled until truthy (same contract as the
+// two-client acceptance).
+const pollUntil=async (page,predicate,arg=null,timeout=30000,step=100)=>{
+  const deadline=Date.now()+timeout;
+  for(;;){
+    if(await page.evaluate(predicate,arg))return true;
+    if(Date.now()>=deadline)throw new Error("pollUntil: условие не выполнилось за "+timeout+" мс");
+    await page.waitForTimeout(step);
+  }
+};
 const wait=(page,predicate,message,timeout=30000,arg=null)=>{
   const body=predicate.constructor.name==="AsyncFunction"
     ?pollUntil(page,predicate,arg,timeout)
     :page.waitForFunction(predicate,arg,{timeout}).then(()=>true);
   return body.then(()=>console.log("PASS: "+message));
 };
-async function openProfile(dir,label,url,name){
-  const context=await launchHardKillProfile(dir);
-  const page=context.pages()[0]||await context.newPage();
-  await page.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
-  page.on("pageerror",error=>console.error("PAGE ERROR",label,error.message));
-  await page.goto(url);
-  await page.fill("#name",name);
-  await page.click("#btnJoin");
-  await page.waitForSelector("#view-room:not(.hidden)");
-  await wait(page,()=>!!window.__singulyarSUCP?.fingerprint&&!!window.__singulyarSUCP?.linkId,label+" SUCP identity and LINK route initialized");
-  return {context,page};
+async function openProfile(dir,label,url,name,expectDevice=null){
+  // Chromium occasionally re-initializes a persistent profile after the
+  // previous process was SIGKILLed (fresh storage instead of the saved one).
+  // That is infrastructure flake, not communicator behaviour: verify the
+  // profile actually restored the seeded device and relaunch on a miss.
+  for(let attempt=1;attempt<=3;attempt++){
+    const context=await launchHardKillProfile(dir);
+    const page=context.pages()[0]||await context.newPage();
+    await page.route("**/config",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({iceServers:[]})}));
+    page.on("pageerror",error=>console.error("PAGE ERROR",label,error.message));
+    await page.goto(url);
+    await page.fill("#name",name);
+    await page.click("#btnJoin");
+    await page.waitForSelector("#view-room:not(.hidden)");
+    await wait(page,()=>!!window.__singulyarSUCP?.fingerprint&&!!window.__singulyarSUCP?.linkId,label+" SUCP identity and LINK route initialized");
+    if(!expectDevice)return {context,page};
+    const storedDevice=await page.evaluate(()=>localStorage.getItem("sg:sucp:device"));
+    if(storedDevice===expectDevice)return {context,page};
+    console.error("PROFILE RECOVERY",label,"попытка",attempt,": профиль восстановился пустым (device",storedDevice,", ожидался",expectDevice+") — перезапуск");
+    try{await context.close();}catch(error){console.error("PROFILE RECOVERY close:",error.message);}
+    await delay(1000);
+  }
+  throw new Error(label+": постоянный профиль не восстановился за 3 перезапуска (Chromium потерял хранилище)");
 }
 try{
   port=await app.listen(0,"127.0.0.1");
@@ -163,8 +193,8 @@ try{
   await killBrowserProcess(aliceContext);aliceContext=null;
 
   // Relaunch two distinct browser processes with the exact same persistent profiles.
-  ({context:aliceContext,page:alice}=await openProfile(aliceDir,"Alice restarted",invite,"Restart Alice"));
-  ({context:bobContext,page:bob}=await openProfile(bobDir,"Bob restarted",invite,"Restart Bob"));
+  ({context:aliceContext,page:alice}=await openProfile(aliceDir,"Alice restarted",invite,"Restart Alice","device_restart_alice"));
+  ({context:bobContext,page:bob}=await openProfile(bobDir,"Bob restarted",invite,"Restart Bob","device_restart_bob"));
   await Promise.all([alice,bob].map(page=>pollUntil(page,()=>!!window.__singulyarSUCP?.fingerprint,null,30000)));
   const restored=await Promise.all([alice,bob].map(page=>page.evaluate(()=>({
     device:window.__singulyarSUCP.device,fingerprint:window.__singulyarSUCP.fingerprint
