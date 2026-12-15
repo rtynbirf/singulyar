@@ -99,6 +99,7 @@ fn static_identity_ecdh(identity_seed: &[u8;32]) -> Result<SecretKey, SessionErr
 /// The Relay independently verifies the same v2 payload before mailbox commit.
 /// Device revocation is resolved separately at every Relay publish boundary.
 /// The release gate must consume Rust, browser, Relay and recovery results from one HEAD.
+/// Its CI summary is explicit and fails closed if any required matrix is missing.
 pub fn create_identity_commitment_proof(
     identity_seed: &[u8;32], logical_message_id: &str, conversation_id: &str,
     sender_account: &str, sender_device: &str, event_type: &str, content_commitment: &str,

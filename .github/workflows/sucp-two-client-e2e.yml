@@ -261,10 +261,10 @@ jobs:
     steps:
       - name: Require all browser, Rust↔JS, production-container and Rust-core checks
         env:
-          TWO_CLIENT: ${{ needs.two-client.result }}
-          RUST_JS: ${{ needs.rust-js.result }}
+          TWO_CLIENT: ${{ needs['two-client'].result }}
+          RUST_JS: ${{ needs['rust-js'].result }}
           CONTAINER: ${{ needs.container.result }}
-          RUST_CORE: ${{ needs.rust-core.result }}
+          RUST_CORE: ${{ needs['rust-core'].result }}
         run: |
           printf 'two-client=%s rust-js=%s container=%s rust-core=%s\\n' "$TWO_CLIENT" "$RUST_JS" "$CONTAINER" "$RUST_CORE"
           test "$TWO_CLIENT" = success
