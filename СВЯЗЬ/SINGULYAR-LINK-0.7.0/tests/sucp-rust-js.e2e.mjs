@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createApp } from "../server/index.mjs";
 const require=createRequire(import.meta.url);
@@ -16,7 +16,28 @@ if(!browserType || typeof browserType.launch!=="function")throw new Error("Unsup
 const binary=process.env.SUCP_RUST_BIN || fileURLToPath(new URL("../../../rust/target/debug/sucp-link-peer",import.meta.url));
 console.log("SUCP Rust ↔ JS lab browser:",browserName);
 const browser=await browserType.launch({headless:true});
-const app=createApp({bridgesConfig:[],env:{STUN_URL:"stun:127.0.0.1:9"}});
+// Register the native peer's stable Ed25519 identity in a signed account
+// Device Manifest. The same seed is reused after SIGKILL, so trust is checked
+// against the long-term key, not the ephemeral LINK session or ciphertext.
+const canonicalJson=value=>{
+  if(value===null||typeof value!=="object")return JSON.stringify(value);
+  if(Array.isArray(value))return "["+value.map(canonicalJson).join(",")+"]";
+  return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+canonicalJson(value[key])).join(",")+"}";
+};
+const seed=Buffer.from(stableEnv.SUCP_IDENTITY_SEED,"hex");
+const rustPrivateKey=createPrivateKey({key:Buffer.concat([Buffer.from("302e020100300506032b657004220420","hex"),seed]),format:"der",type:"pkcs8"});
+const rustPublicKey=createPublicKey(rustPrivateKey).export({format:"jwk"});
+const rootPrivateKey=createPrivateKey({key:Buffer.concat([Buffer.from("302e020100300506032b657004220420","hex"),randomBytes(32)]),format:"der",type:"pkcs8"});
+const rootPublicKey=createPublicKey(rootPrivateKey).export({format:"jwk"});
+const accountId="acct_"+createHash("sha256").update(seed).digest().subarray(0,15).toString("base64url");
+const issuedAt=Date.now();
+const unsignedManifest={schema:"sucp-account-device-manifest",version:1,account_id:accountId,
+  manifest_version:1,issued_at:issuedAt,previous_manifest_hash:null,
+  devices:[{device_id:"------------------------",created_at:issuedAt,revoked_at:null,signing_public_key:rustPublicKey}]};
+const signedManifest={...unsignedManifest,signature:sign(null,Buffer.from(canonicalJson(unsignedManifest)),rootPrivateKey).toString("base64")};
+const app=createApp({bridgesConfig:[],env:{...process.env,STUN_URL:"stun:127.0.0.1:9",
+  SUCP_TRUSTED_ACCOUNT_ROOT_KEYS:JSON.stringify({[accountId]:rootPublicKey}),
+  SUCP_ACCOUNT_DEVICE_MANIFESTS:JSON.stringify([signedManifest])}});
 const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
 const waitPage=async(page,predicate,message,timeout=20000)=>{await page.waitForFunction(predicate,null,{timeout});console.log("PASS: "+message);};
 const contexts=[];
