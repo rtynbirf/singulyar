@@ -583,7 +583,8 @@ try {
     const message=await client.vault.get("message:"+id);
     const node=[...document.querySelectorAll("#messages [data-logical-message-id]")]
       .find(item=>item.dataset.logicalMessageId===id);
-    return message && (deliveryRank[message.state]??-1)>=deliveryRank.SENT
+    const rank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
+    return message && (rank[message.state]??-1)>=rank.SENT
       && node && node.dataset.deliveryState===message.state
       && !!node.querySelector("[data-delivery-state]")?.textContent;
   }, sentLogicalMessageId, { timeout: 10000 });
