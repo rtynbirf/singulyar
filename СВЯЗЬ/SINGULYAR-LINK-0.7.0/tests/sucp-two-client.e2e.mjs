@@ -935,6 +935,62 @@ try {
     "receipt commit leaves a complete durable Inbox/replay/witness/message/cursor snapshot: "+JSON.stringify(duplicateReceiptReplay));
   check(duplicateReceiptReplay.state==="UNDERSTOOD",
     "duplicate receipt replay preserves the monotonic UNDERSTOOD state");
+  // Exercise the real commitReceipt transaction with a deterministic abort
+  // after its first queued write. IndexedDB must roll back every queued write.
+  const receiptAbortProbe = await alice.evaluate(async ({id,envelope}) => {
+    const client=window.__singulyarSUCP, vault=client.vault;
+    const messageKey="message:"+id;
+    const cursorKey="cursor:"+client.conversationId;
+    const witnessKey="sng-receipt-event:"+id+":RECEIVED";
+    const before={
+      inbox:await vault.get("inbox:abort-probe:"+envelope.event_id),
+      replay:await vault.get("replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence+1000000].join(":")),
+      message:await vault.get(messageKey),witness:await vault.get("sng-receipt-event:abort-probe:"+id+":RECEIVED"),
+      cursor:await vault.get(cursorKey)
+    };
+    const probe={...structuredClone(envelope),event_id:"abort-probe-"+envelope.event_id,
+      logical_message_id:"abort-probe:"+envelope.event_id,sequence:envelope.sequence+1000000};
+    const probeWitness={...structuredClone(await vault.get(witnessKey)) ,abort_probe:true};
+    const payload={state:"RECEIVED",messageId:id,signed:probeWitness};
+    const proto=IDBObjectStore.prototype,originalPut=proto.put;
+    let fired=false,abortError=null;
+    try {
+      proto.put=function(...args){
+        const request=originalPut.apply(this,args);
+        if(!fired){fired=true;this.transaction.abort();}
+        return request;
+      };
+      try {
+        await vault.commitReceipt(probe,payload,probeWitness,Number(before.cursor?.value||0)+1,client.conversationId);
+      } catch(error) { abortError=String(error?.name||error); }
+    } finally { proto.put=originalPut; }
+    const afterAbort={
+      inbox:await vault.get("inbox:"+probe.logical_message_id),
+      replay:await vault.get("replay:"+[probe.session_id,probe.epoch,probe.sender_device,probe.sequence].join(":")),
+      message:await vault.get(messageKey),witness:await vault.get("sng-receipt-event:"+id+":RECEIVED"),
+      cursor:await vault.get(cursorKey)
+    };
+    const unchanged=JSON.stringify(before.message)===JSON.stringify(afterAbort.message)&&
+      JSON.stringify(before.cursor)===JSON.stringify(afterAbort.cursor)&&
+      !afterAbort.inbox&&!afterAbort.replay;
+    const retry=await vault.commitReceipt(probe,payload,probeWitness,Number(before.cursor?.value||0)+1,client.conversationId);
+    const afterRetry={
+      inbox:await vault.get("inbox:"+probe.logical_message_id),
+      replay:await vault.get("replay:"+[probe.session_id,probe.epoch,probe.sender_device,probe.sequence].join(":")),
+      message:await vault.get(messageKey),witness:await vault.get("sng-receipt-event:"+id+":RECEIVED"),
+      cursor:await vault.get(cursorKey)
+    };
+    return {fired,abortError,unchanged,retry,afterRetry:{
+      inbox:!!afterRetry.inbox,replay:!!afterRetry.replay,message:!!afterRetry.message,
+      witness:!!afterRetry.witness,cursor:afterRetry.cursor?.value??null
+    }};
+  }, {id:firstEventId,envelope:receivedReceiptEnvelope});
+  check(receiptAbortProbe.fired&&receiptAbortProbe.unchanged,
+    "commitReceipt abort rolls back Inbox, replay, message, witness and cursor atomically: "+JSON.stringify(receiptAbortProbe));
+  check(receiptAbortProbe.retry?.accepted==="accepted"&&receiptAbortProbe.afterRetry.inbox&&
+    receiptAbortProbe.afterRetry.replay&&receiptAbortProbe.afterRetry.message&&
+    receiptAbortProbe.afterRetry.witness&&receiptAbortProbe.afterRetry.cursor!==null,
+    "same receipt transition succeeds after an aborted IndexedDB transaction: "+JSON.stringify(receiptAbortProbe));
   const tamperedReceiptReplay = await alice.evaluate(async ({id,envelope}) => {
     const client=window.__singulyarSUCP;
     const witnessKey="sng-receipt-event:"+id+":RECEIVED";
