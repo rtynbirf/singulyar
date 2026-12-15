@@ -981,7 +981,10 @@ try {
   // after its first queued write. IndexedDB must roll back every queued write.
   const receiptAbortProbe = await alice.evaluate(async ({id,envelope}) => {
     const client=window.__singulyarSUCP, vault=client.vault;
-    const cursorKey="cursor:"+client.conversationId;
+    // Keep the injected transaction on a dedicated cursor so the fault probe
+    // cannot advance the real conversation's synchronization position.
+    const probeConversationId="abort-probe:"+client.conversationId;
+    const cursorKey="cursor:"+probeConversationId;
     const originalMessage=await vault.get("message:"+id);
     const probeMessageId="abort-probe:"+envelope.event_id;
     const messageKey="message:"+probeMessageId;
@@ -1006,7 +1009,7 @@ try {
         return request;
       };
       try {
-        await vault.commitReceipt(probe,payload,probeWitness,Number(before.cursor||0)+1,client.conversationId);
+        await vault.commitReceipt(probe,payload,probeWitness,Number(before.cursor||0)+1,probeConversationId);
       } catch(error) { abortError=String(error?.name||error); }
     } finally { proto.put=originalPut; }
     const afterAbort={
@@ -1019,7 +1022,7 @@ try {
       JSON.stringify(before.witness)===JSON.stringify(afterAbort.witness)&&
       JSON.stringify(before.cursor)===JSON.stringify(afterAbort.cursor)&&
       !afterAbort.inbox&&!afterAbort.replay;
-    const retry=await vault.commitReceipt(probe,payload,probeWitness,Number(before.cursor?.value||0)+1,client.conversationId);
+    const retry=await vault.commitReceipt(probe,payload,probeWitness,Number(before.cursor||0)+1,probeConversationId);
     const afterRetry={
       inbox:await vault.get("inbox:"+probe.logical_message_id),
       replay:await vault.get("replay:"+[probe.session_id,probe.epoch,probe.sender_device,probe.sequence].join(":")),
