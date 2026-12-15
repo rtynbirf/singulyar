@@ -1008,7 +1008,7 @@ try {
     const witnessKey="sng-receipt-event:"+probeMessageId+":RECEIVED";
     await vault.put(messageKey,{...structuredClone(originalMessage),state:"SENT"});
     const before={
-      inbox:await vault.get("inbox:abort-probe:"+envelope.event_id),
+      inbox:await vault.get("inbox:"+envelope.event_id),
       replay:await vault.get("replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence+1000000].join(":")),
       message:await vault.get(messageKey),witness:await vault.get(witnessKey),
       cursor:await vault.get(cursorKey)
@@ -1030,7 +1030,7 @@ try {
       } catch(error) { abortError=String(error?.name||error); }
     } finally { proto.put=originalPut; }
     const afterAbort={
-      inbox:await vault.get("inbox:"+probe.logical_message_id),
+      inbox:await vault.get("inbox:"+probe.event_id),
       replay:await vault.get("replay:"+[probe.session_id,probe.epoch,probe.sender_device,probe.sequence].join(":")),
       message:await vault.get(messageKey),witness:await vault.get(witnessKey),
       cursor:await vault.get(cursorKey)
@@ -1048,18 +1048,18 @@ try {
     };
     const result={fired,abortError,unchanged,retry,afterRetry:{
       inbox:!!afterRetry.inbox,
-      inboxEnvelopeMatches:JSON.stringify(afterRetry.inbox?.value?.envelope)===JSON.stringify(probe),
+      inboxEnvelopeMatches:JSON.stringify(afterRetry.inbox?.envelope)===JSON.stringify(probe),
       replay:!!afterRetry.replay,
-      replaySequence:afterRetry.replay?.value?.sequence??probe.sequence,
+      replaySequence:afterRetry.replay?.sequence??probe.sequence,
       message:!!afterRetry.message,
-      messageState:afterRetry.message?.value?.state??null,
+      messageState:afterRetry.message?.state??null,
       witness:!!afterRetry.witness,
-      cursor:afterRetry.cursor?.value??afterRetry.cursor??null,
-      expectedCursor:Number(before.cursor?.value??before.cursor??0)+1
+      cursor:afterRetry.cursor??null,
+      expectedCursor:Number(before.cursor??0)+1
     },probeMessageId};
     // Keep the synthetic fault-injection fixture out of the real Alice/Bob journal.
     await Promise.all([
-      vault.delete("inbox:"+probe.logical_message_id),
+      vault.delete("inbox:"+probe.event_id),
       vault.delete("replay:"+[probe.session_id,probe.epoch,probe.sender_device,probe.sequence].join(":")),
       vault.delete(messageKey),vault.delete(witnessKey),vault.delete(cursorKey)
     ]);
