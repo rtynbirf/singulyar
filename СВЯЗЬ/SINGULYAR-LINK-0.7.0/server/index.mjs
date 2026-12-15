@@ -159,11 +159,21 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
     // Сообщение в комнату (из браузера или из моста)
     post(roomId, { id = null, from = null, name, text, kind = "text", via = null, externalId = null, suppressBridgeFanout = false }) {
       const room = getRoom(roomId);
+      const logicalId = id || crypto.randomUUID();
+      const normalizedText = clean(text, 2000);
+      // A logical message ID is an idempotency key. Identical retries return the
+      // original durable record; reusing the key for different content fails closed.
+      const byLogicalId = room.history.find(item => item.id === logicalId);
+      if (byLogicalId) {
+        const sameContent = byLogicalId.text === normalizedText && byLogicalId.kind === kind &&
+          byLogicalId.from === from && byLogicalId.via === via;
+        return sameContent ? byLogicalId : null;
+      }
       if (externalId && via) {
         const existing = room.history.find(item => item.via === via && item.externalId === String(externalId));
         if (existing) return existing;
       }
-      const msg = { id: id || crypto.randomUUID(), from, name: clean(name, 48) || "Гость", text: clean(text, 2000), kind, via, externalId: externalId == null ? null : String(externalId), at: Date.now() };
+      const msg = { id: logicalId, from, name: clean(name, 48) || "Гость", text: normalizedText, kind, via, externalId: externalId == null ? null : String(externalId), at: Date.now() };
       if (!msg.text) return null;
       evidenceLedger.append(roomId, "chat", msg);
       room.history.push(msg);
@@ -433,7 +443,15 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (!room) return;
           if (now - c.chatT0 > 10_000) { c.chatT0 = now; c.chatN = 0; }
           if (++c.chatN > 20) return send(ws, { type: "error", message: "Слишком часто" });
-          hub.post(c.room, { id: typeof m.logicalMessageId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(m.logicalMessageId) ? m.logicalMessageId : null, from: c.id, name: c.name, text: m.text, kind: m.kind === "speech" ? "speech" : "text" });
+          const logicalMessageId = typeof m.logicalMessageId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(m.logicalMessageId) ? m.logicalMessageId : null;
+          if (!logicalMessageId) return send(ws, { type: "message:rejected", reason: "invalid-logical-message-id" });
+          const payload = { id: logicalMessageId, from: c.id, name: c.name, text: m.text, kind: m.kind === "speech" ? "speech" : "text" };
+          const prior = room.history.find(item => item.id === logicalMessageId);
+          const msg = hub.post(c.room, payload);
+          if (!msg) return send(ws, { type: "message:rejected", logicalMessageId, reason: prior ? "logical-id-content-conflict" : "empty-message" });
+          // append() completed synchronously before hub.post returns: this receipt
+          // acknowledges durable Relay journal acceptance, never human delivery.
+          send(ws, { type: "message:relay-stored", logicalMessageId, durable: true, duplicate: !!prior, storedAt: msg.at });
           return;
         }
         case "caption":
