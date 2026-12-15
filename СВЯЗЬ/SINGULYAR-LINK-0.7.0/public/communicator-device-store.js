@@ -103,7 +103,16 @@ export class CommunicatorDeviceStore {
       createdAt: Date.now()
     };
     const signature = b64url(await this.crypto.subtle.sign("Ed25519", this.identity.privateKey, enc.encode(JSON.stringify(unsigned))));
-    return { ...unsigned, signature };
+    const envelope = { ...unsigned, signature };
+    await transaction(this.db, "readwrite", store => store.put({ key: "human-ack:" + envelope.eventId, value: envelope }));
+    return envelope;
+  }
+  async pendingHumanAcknowledgements() {
+    const all = await requestResult(this.db.transaction(STORE, "readonly").objectStore(STORE).getAll());
+    return all.filter(record => record.key.startsWith("human-ack:")).map(record => record.value).sort((a,b) => a.createdAt-b.createdAt);
+  }
+  async markHumanAcknowledgementStored(eventId) {
+    await transaction(this.db, "readwrite", store => store.delete("human-ack:" + eventId));
   }
   async pending() {
     const all = await requestResult(this.db.transaction(STORE, "readonly").objectStore(STORE).getAll());
