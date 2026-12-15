@@ -16,6 +16,13 @@ if(!browserType || typeof browserType.launch!=="function")throw new Error("Unsup
 const binary=process.env.SUCP_RUST_BIN || fileURLToPath(new URL("../../../rust/target/debug/sucp-link-peer",import.meta.url));
 console.log("SUCP Rust ↔ JS lab browser:",browserName);
 const browser=await browserType.launch({headless:true});
+const stateDir=mkdtempSync(join(tmpdir(),"sucp-rust-crash-"));
+const stableEnv={
+  ...process.env,
+  SUCP_DELIVERY_DB:join(stateDir,"peer.sqlite"),
+  SUCP_IDENTITY_SEED:randomBytes(32).toString("hex"),
+  SUCP_JOURNAL_KEY:randomBytes(32).toString("hex")
+};
 // Register the native peer's stable Ed25519 identity in a signed account
 // Device Manifest. The same seed is reused after SIGKILL, so trust is checked
 // against the long-term key, not the ephemeral LINK session or ciphertext.
@@ -57,13 +64,6 @@ const startRust=(env,local)=>{
   child.stderr.setEncoding("utf8");
   child.stderr.on("data",chunk=>console.error("RUST STDERR",chunk.trim()));
   return child;
-};
-const stateDir=mkdtempSync(join(tmpdir(),"sucp-rust-crash-"));
-const stableEnv={
-  ...process.env,
-  SUCP_DELIVERY_DB:join(stateDir,"peer.sqlite"),
-  SUCP_IDENTITY_SEED:randomBytes(32).toString("hex"),
-  SUCP_JOURNAL_KEY:randomBytes(32).toString("hex")
 };
 const waitRust=(type,timeout=20000)=>new Promise((resolve,reject)=>{
   const found=rustEvents.find(x=>x.type===type);
