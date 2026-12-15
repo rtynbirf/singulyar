@@ -113,3 +113,23 @@ The new E2E test covers server-side signature verification and same-device retry
 
 
 Production policy: the Relay rejects unsigned WebSocket chat messages when `NODE_ENV=production`. Test/development deployments can exercise the fail-closed policy explicitly with `REQUIRE_DEVICE_SIGNATURES=true`. Legacy unsigned WebSocket clients therefore need migration before production rollout; internal bridge calls into the room hub are a separate trust boundary and are not covered by this WebSocket device signature.
+
+
+## Signed human evidence and account device trust
+
+Human acknowledgement events use the same persistent Ed25519 device key as outgoing messages, but remain a distinct event type:
+
+- `HUMAN_ACKNOWLEDGED` and `HUMAN_UNDERSTOOD` are signed over protocol, unique event ID, Logical Message ID, stage, device fingerprint, public key, and creation time.
+- The signed acknowledgement is committed to the local IndexedDB outbox before transmission.
+- It is replayed after reconnect and removed only when Relay returns the durable acknowledgement event. Relay records the device event ID, public key, and signature in its evidence ledger.
+- Production requires signed human acknowledgements. Development/test mode retains an explicit compatibility path for older test clients; the ordinary browser communicator always signs.
+
+Production message and acknowledgement signatures are additionally checked against the active device set in the existing account-root-signed SUCP Device Manifest registry. A device must be present and not revoked. Manifest transitions are root-signed, version chained, immutable for historical device keys, and revocation is irreversible. A replacement device is enrolled by a subsequent account-root-signed manifest; a revoked key is never reactivated.
+
+### Important remaining limits
+
+- This does not yet provide a browser-process-kill test using a real Chromium/Firefox/WebKit IndexedDB implementation. The existing process-recovery E2E uses independent Node client processes and a real Relay journal; it is not evidence of browser IndexedDB survival.
+- No account-root enrollment ceremony or operator UI is supplied by this change. Production must provision trusted root public keys and signed manifests out of band.
+- Lost private-key recovery is not key reconstruction: the old device must be revoked and a replacement device enrolled through a trusted account-root manifest. No recovery secret or cross-device private-key export is implemented.
+- Human acknowledgement signatures prove that a registered device signed the event; they do not prove which physical human pressed the button or that the person actually understood the content.
+- Two physical devices, browser storage eviction, and browser profile restoration remain unaccepted operational tests.
