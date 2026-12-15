@@ -86,9 +86,9 @@ test("two independent browser clients exchange a logical message and history sur
   assert.equal(joined.history[0].id, "stand-message-0001");
   assert.equal(joined.history[0].text, "Проверка связи");
   assert.deepEqual(joined.messageAcks.map(item => item.stage), ["acknowledged", "understood"]);
-  const recoveredStored = nextMessage(recovered.ws, m => m.type === "message:relay-stored");
+  const crossSessionRetry = nextMessage(recovered.ws, m => m.type === "message:rejected");
   recovered.ws.send(JSON.stringify({ type: "chat", logicalMessageId: "stand-message-0001", text: "Проверка связи" }));
-  assert.equal((await recoveredStored).duplicate, true);
+  assert.equal((await crossSessionRetry).reason, "logical-id-content-conflict");
   const verifyAgain = await join(url, "Bob после перезапуска");
   clients.push(verifyAgain.ws);
   assert.equal((await verifyAgain.joined).history.length, 1);
