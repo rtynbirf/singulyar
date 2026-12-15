@@ -163,7 +163,9 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       const normalizedText = clean(text, 2000);
       // A logical message ID is an idempotency key. Identical retries return the
       // original durable record; reusing the key for different content fails closed.
-      const byLogicalId = room.history.find(item => item.id === logicalId);
+      const byLogicalId = evidenceLedger.replay(roomId)
+        .find(event => event.type === "chat" && event.payload?.id === logicalId)?.payload
+        || room.history.find(item => item.id === logicalId);
       if (byLogicalId) {
         const sameContent = byLogicalId.text === normalizedText && byLogicalId.kind === kind &&
           byLogicalId.from === from && byLogicalId.via === via;
