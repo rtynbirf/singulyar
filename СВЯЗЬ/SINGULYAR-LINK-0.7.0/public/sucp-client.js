@@ -287,7 +287,7 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();this.receiveLocks=new Map();this.receiptFlushLocks=new Map();this.outboxFlushLocks=new Map();
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();this.receiveLocks=new Map();this.receiptFlushLocks=new Map();this.outboxFlushLocks=new Map();this.relayCatchupTimer=null;this.relaySyncTimeout=null;this.relaySyncInFlight=false;
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
@@ -318,6 +318,7 @@ class SUCPClient {
     ws.onopen=()=>ws.send(JSON.stringify({type:"join",room:this.room,name:this.name+" · SUCP",needs:{}}));
     ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch{return}this.onMessage(m).catch(e=>this.status("Обработка: "+e.message));};
     ws.onclose=()=>{
+      this.stopRelayCatchup();
       for(const [eventId,p] of this.pending){clearTimeout(p.timer);p.reject(new Error("Relay connection closed before ACK for "+eventId));}
       this.pending.clear();
       this.status("SUCP отключён; повторное подключение…");
@@ -331,8 +332,29 @@ class SUCPClient {
     ws.onerror=()=>this.status("Ошибка сетевого канала SUCP");
   }
   send(o){if(this.ws?.readyState!==WebSocket.OPEN)throw new Error("Нет соединения с релеем");this.ws.send(JSON.stringify(o));}
+  startRelayCatchup(){
+    this.stopRelayCatchup();
+    // Relay push is the fast path; cursor sync is the durable catch-up path.
+    // A modest poll also repairs a missed live broadcast without creating a
+    // second logical event. Keep comfortably below the Relay's 20/10s limit.
+    this.relayCatchupTimer=setInterval(()=>{
+      if(this.ws?.readyState!==WebSocket.OPEN||this.relaySyncInFlight)return;
+      this.relaySyncInFlight=true;
+      try{
+        this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});
+        this.relaySyncTimeout=setTimeout(()=>{
+          this.relaySyncInFlight=false;this.relaySyncTimeout=null;
+        },2200);
+      }catch(error){this.relaySyncInFlight=false;this.status("Relay catch-up ожидает соединения: "+error.message);}
+    },2500);
+  }
+  stopRelayCatchup(){
+    if(this.relayCatchupTimer){clearInterval(this.relayCatchupTimer);this.relayCatchupTimer=null;}
+    if(this.relaySyncTimeout){clearTimeout(this.relaySyncTimeout);this.relaySyncTimeout=null;}
+    this.relaySyncInFlight=false;
+  }
   async onMessage(m){
-    if(m.type==="joined"){this.linkId=m.id;this.status("SUCP подключён · синхронизация");this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});await this.publishKey();return;}
+    if(m.type==="joined"){this.linkId=m.id;this.status("SUCP подключён · синхронизация");this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});await this.publishKey();this.startRelayCatchup();return;}
     if(m.type==="sucp:event"){await this.receive(m.envelope,m.cursor);return;}
     if(m.type==="signal" && (m.payload?.sucpHandshake || m.payload?.sucpRtc)){
       const peer=[...this.peers.values()].find(p=>p.linkId===m.from);
@@ -346,7 +368,11 @@ class SUCPClient {
       else await this.onRtcSignal(m.from,m.payload.sucpRtc);
       return;
     }
-    if(m.type==="sucp:sync-result"){for(const item of m.events||[])await this.receive(item.envelope,item.cursor);this.status("SUCP готов · "+this.peers.size+" ключ(ей) обнаружено");return;}
+    if(m.type==="sucp:sync-result"){
+      try{for(const item of m.events||[])await this.receive(item.envelope,item.cursor);}
+      finally{if(this.relaySyncTimeout){clearTimeout(this.relaySyncTimeout);this.relaySyncTimeout=null;}this.relaySyncInFlight=false;}
+      this.status("SUCP готов · "+this.peers.size+" ключ(ей) обнаружено");return;
+    }
     if(m.type==="sucp:accepted"){
       const p=this.pending.get(m.event_id);
       if(p){this.pending.delete(m.event_id);clearTimeout(p.timer);p.resolve({eventId:m.event_id,cursor:m.cursor,duplicate:!!m.duplicate});}
@@ -354,6 +380,7 @@ class SUCPClient {
       return;
     }
     if(m.type==="sucp:error"||m.type==="error"){
+      if(this.relaySyncTimeout){clearTimeout(this.relaySyncTimeout);this.relaySyncTimeout=null;}this.relaySyncInFlight=false;
       const pendingId=m.event_id;
       const p=pendingId?this.pending.get(pendingId):null;
       if(p){this.pending.delete(pendingId);clearTimeout(p.timer);p.reject(new Error(m.error||m.message||"Relay rejected publish"));}
