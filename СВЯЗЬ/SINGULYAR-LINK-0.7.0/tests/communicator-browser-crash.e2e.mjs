@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -176,5 +177,18 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   const duplicateReceipt = waitBrowserEvent(pageA, event => event.type === "message:relay-stored" && event.logicalMessageId === created.logicalMessageId);
   await sendBrowser(pageA, { type:"chat", logicalMessageId:message.logicalMessageId, text:message.text, kind:message.kind, deviceMessage:message });
   assert.equal((await duplicateReceipt).duplicate, true);
-  assert.ok(fs.existsSync(journal));
+
+  const beforeRestart = fs.readFileSync(journal);
+  const beforeDigest = crypto.createHash("sha256").update(beforeRestart).digest("hex");
+  const parsed = beforeRestart.toString("utf8").trim().split("\\n").map(line => JSON.parse(line));
+  assert.equal(parsed.filter(event => event.type === "chat" && event.payload?.id === created.logicalMessageId).length, 1);
+  assert.equal(parsed.filter(event => event.type === "message-ack" && event.payload?.deviceEventId === pendingAck.eventId).length, 1);
+
+  // Restart Relay once more and compare the complete durable journal byte-for-byte.
+  await app.close(); app = null;
+  await startRelay();
+  const afterRestart = fs.readFileSync(journal);
+  const afterDigest = crypto.createHash("sha256").update(afterRestart).digest("hex");
+  assert.equal(afterDigest, beforeDigest);
+  assert.deepEqual(afterRestart, beforeRestart);
 });
