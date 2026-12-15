@@ -7,6 +7,7 @@ test_eir_рантайм.py — страж рантайма-намерений (�
 Запуск из корня дома: python3 ИНСТРУМЕНТЫ/test_eir_рантайм.py
 """
 import os
+import re
 import subprocess
 import sys
 
@@ -38,7 +39,7 @@ for ф in для_проверки:
                    cwd=ПАКЕТ, capture_output=True, text=True, timeout=300)
 проверь('тесты ядра зелёные (unittest discover)', р.returncode == 0)
 вывод = (р.stdout + р.stderr)
-совпадение = re.search(r'Ran (\\d+) tests?', вывод)
+совпадение = re.search(r'Ran (\d+) tests?', вывод)
 количество = int(совпадение.group(1)) if совпадение else 0
 проверь('ядро выполнило не менее 40 тестов', количество >= 40)
 print(f'  · фактически выполнено тестов ядра: {количество}')
