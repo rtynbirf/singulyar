@@ -77,7 +77,8 @@ export function createSUCPStore({
       "sender_account", "sender_device", "event_type", "content_commitment"];
     if (!fields.every(key => typeof envelope[key] === "string" && envelope[key].length > 0)) return null;
     if (!Array.isArray(envelope.causal_parent_ids)
-        || envelope.causal_parent_ids.some(id => typeof id !== "string" || !ID.test(id))
+        || envelope.causal_parent_ids.some((id, index) => typeof id !== "string" || !ID.test(id)
+          || (index > 0 && envelope.causal_parent_ids[index - 1] >= id))
         || new Set(envelope.causal_parent_ids).size !== envelope.causal_parent_ids.length) return null;
     const identity = { ...Object.fromEntries(fields.map(key => [key, envelope[key]])),
       causal_parent_ids: envelope.causal_parent_ids };
@@ -114,7 +115,8 @@ export function createSUCPStore({
 
   function verifyLogicalIdentity(envelope) {
     if (!Array.isArray(envelope.causal_parent_ids)
-        || envelope.causal_parent_ids.some(id => typeof id !== "string" || !ID.test(id))
+        || envelope.causal_parent_ids.some((id, index) => typeof id !== "string" || !ID.test(id)
+          || (index > 0 && envelope.causal_parent_ids[index - 1] >= id))
         || new Set(envelope.causal_parent_ids).size !== envelope.causal_parent_ids.length) {
       return { error: "invalid causal_parent_ids" };
     }
