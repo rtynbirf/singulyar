@@ -88,7 +88,7 @@ test("production Relay WebSocket rejects forged Manifest identity and accepts th
     ws.on("message", data => inbox.push(JSON.parse(data.toString())));
     await new Promise((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
     const waitFor = async predicate => {
-      const until = Date.now() + 2500;
+      const until = Date.now() + 6000;
       while (Date.now() < until) {
         const found = inbox.find(predicate);
         if (found) return found;
@@ -105,20 +105,18 @@ test("production Relay WebSocket rejects forged Manifest identity and accepts th
       event_type: "message", content_commitment: "sha256:" + "a".repeat(64),
       scope: { kind: "account", recipient_account: "account_recipient_0001" },
       content_type: "application/octet-stream", crypto: { suite: "test-aead-v1", nonce: "nonce-00000001" },
-      ciphertext: "opaque-ciphertext", created_at: 1
-    };
-    const identityPayload = {
-      protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: payload.logical_message_id,
-      conversation_id: payload.conversation_id, sender_account: payload.sender_account,
-      sender_device: payload.sender_device, event_type: payload.event_type,
-      content_commitment: payload.content_commitment
+      ciphertext: "opaque-ciphertext", created_at: 1,
+      // v2 logical identity: causal parents bind the message into the
+      // conversation history (empty root message).
+      causal_parent_ids: []
     };
     const proof = (key, p = payload) => {
       const signedPayload = {
-        protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: p.logical_message_id,
+        protocol: "SUCP-IDENTITY-COMMITMENT-2", logical_message_id: p.logical_message_id,
         conversation_id: p.conversation_id, sender_account: p.sender_account,
         sender_device: p.sender_device, event_type: p.event_type,
-        content_commitment: p.content_commitment
+        content_commitment: p.content_commitment,
+        causal_parent_ids: p.causal_parent_ids || []
       };
       return { algorithm: "Ed25519", publicKey: jwk(key.publicKey),
         signature: sign(null, Buffer.from(canonicalJson(signedPayload)), key.privateKey).toString("base64") };

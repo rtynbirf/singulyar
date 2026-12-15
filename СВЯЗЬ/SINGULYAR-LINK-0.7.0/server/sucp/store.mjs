@@ -82,12 +82,21 @@ export function createSUCPStore({
     const fields = ["protocol", "conversation_id", "logical_message_id", "event_id",
       "sender_account", "sender_device", "event_type", "content_commitment"];
     if (!fields.every(key => typeof envelope[key] === "string" && envelope[key].length > 0)) return null;
-    if (!Array.isArray(envelope.causal_parent_ids)
-        || envelope.causal_parent_ids.some((id, index) => typeof id !== "string" || !ID.test(id)
-          || (index > 0 && envelope.causal_parent_ids[index - 1] >= id))
-        || new Set(envelope.causal_parent_ids).size !== envelope.causal_parent_ids.length) return null;
+    // v2 envelopes carry a causal chain; legacy v1 identity vectors do not.
+    // A v2 chain must be strictly increasing and unique, but its absence must
+    // not blind the fingerprint — legacy rebinding under the same event ID
+    // still has to collide.
+    let causalParentIds = envelope.causal_parent_ids;
+    if (Object.prototype.hasOwnProperty.call(envelope, "causal_parent_ids")) {
+      if (!Array.isArray(causalParentIds)
+          || causalParentIds.some((id, index) => typeof id !== "string" || !ID.test(id)
+            || (index > 0 && causalParentIds[index - 1] >= id))
+          || new Set(causalParentIds).size !== causalParentIds.length) return null;
+    } else {
+      causalParentIds = null;
+    }
     const identity = { ...Object.fromEntries(fields.map(key => [key, envelope[key]])),
-      causal_parent_ids: envelope.causal_parent_ids };
+      causal_parent_ids: causalParentIds };
     const canonical = canonicalJson(identity);
     return createHash("sha256").update(canonical, "utf8").digest("hex");
   }
@@ -372,7 +381,11 @@ export function createSUCPStore({
     // Idempotency must never become a way for a revoked device to keep using
     // an already-open WebSocket session.
     const hasLogicalId = envelope.logical_message_id !== undefined;
-    if (hasLogicalId) {
+    // Logical identity binding is mandatory for trusted-device deployments
+    // (requireTrustedDevices or a wired resolver). Without either, the store
+    // still consumes protocol identity vectors in legacy mode — the shared
+    // protocol contract must stay runnable standalone.
+    if (hasLogicalId && (requireTrustedDevices || typeof resolveTrustedDevice === "function")) {
       const verified = verifyLogicalIdentity(envelope);
       if (verified.error) return { ok: false, error: verified.error };
       const history = conversations.get(envelope.conversation_id) || [];
