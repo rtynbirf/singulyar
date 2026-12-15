@@ -92,9 +92,9 @@ fn static_identity_ecdh(identity_seed: &[u8;32]) -> Result<SecretKey, SessionErr
 }
 
 /// Sign the stable logical identity commitment used by the Relay mailbox.
-/// The proof binds the logical message to its conversation, sender device,
-/// event type, plaintext commitment and canonical causal-parent set.
-/// Re-encryption must reuse these signed logical fields unchanged.
+/// SUCP identity commitment v2 signs causal parents with the logical ID,
+/// sender identity and plaintext digest. The same canonical parent set must
+/// survive re-encryption, retry, Relay recovery and history reconciliation.
 pub fn create_identity_commitment_proof(
     identity_seed: &[u8;32], logical_message_id: &str, conversation_id: &str,
     sender_account: &str, sender_device: &str, event_type: &str, content_commitment: &str,

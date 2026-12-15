@@ -113,9 +113,9 @@ export function createSUCPStore({
     return "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonicalJson(value[k])).join(",") + "}";
   }
 
-  // SUCP-IDENTITY-COMMITMENT-2 binds causal_parent_ids alongside the
-  // logical ID, sender identity and plaintext digest; the Relay rejects
-  // unknown parents before appending a child event to the shared history.
+  // Protocol v2 is the only format allowed to introduce a new logical event.
+  // Legacy v1 signatures are accepted solely to replay an existing root event;
+  // they cannot create unsigned causal edges or introduce new history entries.
   function verifyLogicalIdentity(envelope) {
     const legacyProof = !Object.prototype.hasOwnProperty.call(envelope, "causal_parent_ids");
     if (!legacyProof && (!Array.isArray(envelope.causal_parent_ids)
