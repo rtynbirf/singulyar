@@ -54,10 +54,10 @@ async function sendBrowser(page, message) { await page.evaluate(value => window.
 async function waitBrowserEvent(page, type, field, value, timeout=10000) {
   const match = { type, field, value };
   await page.waitForFunction(({type,field,value}) =>
-    window.__relayEvents?.some(event => event.type === type && event[field] === value),
+    window.__relayEvents?.some(event => event.type === type && field.split(".").reduce((v,key) => v?.[key], event) === value),
     match, {timeout});
   return page.evaluate(({type,field,value}) => {
-    const index = window.__relayEvents.findIndex(event => event.type === type && event[field] === value);
+    const index = window.__relayEvents.findIndex(event => event.type === type && field.split(".").reduce((v,key) => v?.[key], event) === value);
     return window.__relayEvents.splice(index,1)[0];
   }, match);
 }
@@ -136,7 +136,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   assert.equal(receipt.durable, true);
   assert.equal(receipt.duplicate, false);
 
-  await waitBrowserEvent(pageB, "chat", "id", created.logicalMessageId);
+  await waitBrowserEvent(pageB, "chat", "msg.id", created.logicalMessageId);
   const pendingAck = await pageB.evaluate(async ({ logicalMessageId }) => {
     const { CommunicatorDeviceStore } = await import("/communicator-device-store.js");
     const store = new CommunicatorDeviceStore(); await store.open();
@@ -176,11 +176,6 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
     for (const eventId of eventIds) await store.markHumanAcknowledgementStored(eventId);
   }, [pendingAck.eventId, understood.eventId]);
 
-  await pageB.evaluate(async eventId => {
-    const { CommunicatorDeviceStore } = await import("/communicator-device-store.js");
-    const store = new CommunicatorDeviceStore(); await store.open();
-    await store.markHumanAcknowledgementStored(eventId);
-  }, pendingAck.eventId);
   const remaining = await pageB.evaluate(async () => {
     const { CommunicatorDeviceStore } = await import("/communicator-device-store.js");
     const store = new CommunicatorDeviceStore(); await store.open();
@@ -189,7 +184,7 @@ test("two real Chromium profiles survive SIGKILL with IndexedDB identity, messag
   assert.equal(remaining.length, 0);
 
   // A second send with the same logical ID and exact envelope is idempotent.
-  const duplicateReceipt = waitBrowserEvent(pageA, event => event.type === "message:relay-stored" && event.logicalMessageId === created.logicalMessageId);
+  const duplicateReceipt = waitBrowserEvent(pageA, "message:relay-stored", "logicalMessageId", created.logicalMessageId);
   await sendBrowser(pageA, { type:"chat", logicalMessageId:message.logicalMessageId, text:message.text, kind:message.kind, deviceMessage:message });
   assert.equal((await duplicateReceipt).duplicate, true);
 
