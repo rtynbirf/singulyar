@@ -86,8 +86,9 @@ test("production rejects UNDERSTOOD from a device revoked while offline, after R
   const aliceEntry = { device_id: alice.deviceId, signing_public_key: alice.jwk, created_at: createdAt, revoked_at: null };
   const bobEntry = { device_id: bob.deviceId, signing_public_key: bob.jwk, created_at: createdAt, revoked_at: null };
   const v1 = await signManifest(root, accountId, 1, Date.now() - 2000, [aliceEntry, bobEntry], null);
-  const v2 = await signManifest(root, accountId, 2, Date.now() + 1, [
-    aliceEntry, { ...bobEntry, revoked_at: Date.now() + 1 }
+  const revokeAt = Date.now() + 1000;
+  const v2 = await signManifest(root, accountId, 2, revokeAt, [
+    aliceEntry, { ...bobEntry, revoked_at: revokeAt }
   ], v1);
   const env = {
     ...process.env, NODE_ENV: "production",
