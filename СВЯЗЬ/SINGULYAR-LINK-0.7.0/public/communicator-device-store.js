@@ -18,7 +18,7 @@ const canonicalPayload = value => JSON.stringify({
 
 function transaction(db, mode, action) {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
+    const tx = db.transaction(STORE, mode, mode === "readwrite" ? { durability: "strict" } : { durability: "default" });
     const store = tx.objectStore(STORE);
     let result;
     try { result = action(store); } catch (error) { reject(error); return; }
