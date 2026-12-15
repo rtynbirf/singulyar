@@ -18,6 +18,7 @@ const clientProgram = `
   const ws = new WebSocket(process.env.RELAY_URL);
   const emit = value => process.stdout.write(JSON.stringify(value) + "\\n");
   const rl = readline.createInterface({ input: process.stdin });
+  ws.on("error", err => emit({ type: "ws-error", message: String(err && err.message || err) }));
   ws.on("open", () => ws.send(JSON.stringify({ type: "join", room: "RECOVER01", name: process.env.CLIENT_NAME })));
   ws.on("message", raw => {
     let value; try { value = JSON.parse(raw.toString()); } catch { return; }
@@ -38,12 +39,12 @@ const clientProgram = `
 
 function waitFor(child, predicate, timeoutMs = 8000) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { cleanup(); reject(new Error("child output timeout")); }, timeoutMs);
+    const timer = setTimeout(() => { cleanup(); reject(new Error("child output timeout; buffer=" + JSON.stringify(buffer.slice(0, 300)) + " stderr=" + (child._stderr || "(empty)"))); }, timeoutMs);
     let buffer = "";
     const onData = chunk => {
       buffer += chunk.toString();
       for (;;) {
-        const index = buffer.indexOf("\\n");
+        const index = buffer.indexOf("\n");
         if (index < 0) break;
         const line = buffer.slice(0, index); buffer = buffer.slice(index + 1);
         let value; try { value = JSON.parse(line); } catch { continue; }
@@ -60,7 +61,7 @@ function startChild(args, env) {
   child.stderr.on("data", chunk => { child._stderr = (child._stderr || "") + chunk.toString(); });
   return child;
 }
-function command(child, value) { child.stdin.write(JSON.stringify(value) + "\\n"); }
+function command(child, value) { child.stdin.write(JSON.stringify(value) + "\n"); }
 async function freePort() {
   const server = net.createServer();
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
@@ -92,6 +93,9 @@ test("two client processes and Relay can all die; journal restores message and h
   };
   const startClient = async (url, name) => {
     const child = startChild(["--input-type=module", "-e", clientProgram], { ...baseEnv, RELAY_URL: url, CLIENT_NAME: name });
+    child.on("error", e => console.error("DBG client spawn error:", name, e.message));
+    child.stderr.on("data", c => console.error("DBG client stderr:", name, c.toString().trim().slice(0, 200)));
+    child.stdout.on("data", c => console.error("DBG client stdout:", name, c.toString().trim().slice(0, 120)));
     const joined = await waitFor(child, value => value.type === "joined");
     return { child, joined };
   };
@@ -126,7 +130,7 @@ test("two client processes and Relay can all die; journal restores message and h
     assert.equal(joined.history[0].text, "Свидетельство переживает завершение процессов");
     assert.deepEqual(joined.messageAcks.map(item => item.stage), ["acknowledged", "understood"]);
   }
-  const journalLines = fs.readFileSync(journal, "utf8").trim().split("\\n").map(line => JSON.parse(line));
+  const journalLines = fs.readFileSync(journal, "utf8").trim().split("\n").map(line => JSON.parse(line));
   assert.deepEqual(journalLines.map(event => event.type), ["chat", "message-ack", "message-ack"]);
   assert.equal(new Set(journalLines.map(event => event.eventId)).size, 3);
 });
