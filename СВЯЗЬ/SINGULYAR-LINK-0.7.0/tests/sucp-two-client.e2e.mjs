@@ -890,8 +890,8 @@ try {
     witness.pendingKeys?.some(item => item.payload?.messageId === firstEventId && item.payload?.state === "UNDERSTOOD"),
     "UNDERSTOOD proof is preserved without fabricating a separate perceived event");
 
-  const receiptCountBefore = await alice.evaluate(async () =>
-    (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length);
+  // Receipt acceptance is represented by the durable witness and the
+  // original signed envelope, not by manufacturing a second message record.
   const concurrentFlush = await bob.evaluate(async id => {
     const client=window.__singulyarSUCP;
     const peer=[...client.peers.values()].find(p=>p.verified);
@@ -924,9 +924,10 @@ try {
     "two concurrent receipt flush bodies publish exactly one signed envelope");
   check(concurrentFlush.matchingOutbox.length===0 && concurrentFlush.pendingForMessage.length===0,
     "single Relay acceptance retires one receipt projection and its pending source");
-  await alice.waitForFunctionAsync(async before =>
-    (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length === before + 1,
-    receiptCountBefore, { timeout: 10000 });
+  await alice.waitForFunctionAsync(async messageId =>
+    !!window.__singulyarSUCP.__lastReceivedReceiptEnvelope &&
+    !!(await window.__singulyarSUCP.vault.get("sng-receipt-event:"+messageId+":RECEIVED")),
+    firstEventId, { timeout: 10000 });
   const receivedReceiptEnvelope = await alice.evaluate(() =>
     window.__singulyarSUCP.__lastReceivedReceiptEnvelope || null
   );
