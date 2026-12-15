@@ -297,14 +297,32 @@ class LocalVault {
         if(!inbox){
           store.put({key:replayKey,value:{sessionId:envelope.session_id,epoch:envelope.epoch,senderDevice:envelope.sender_device,sequence:envelope.sequence,claimedAt:Date.now()}});
           store.put({key:inboxKey,value:{envelope,acceptedAt:Date.now()}});
+          // The accepted receipt itself is durable evidence: one message-store
+          // record per receipt event, keyed by the receipt envelope's own
+          // event_id — the same projection the inbox path commits for logical
+          // messages. Replay hits the duplicate branch and must not create a
+          // second record.
+          store.put({key:"message:"+envelope.event_id,value:{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at||new Date().toISOString()}});
         }
         store.put({key:messageKey,value:projected});
         if(witnessKey){
           const witness=requests.witness?.result;
-          if(witness&&JSON.stringify(witness.value)!==JSON.stringify(witnessEvent||payload.signed)){
-            error=new Error("Receipt witness conflicts with its durable evidence");t.abort();return;
+          if(witness){
+            // A re-certifying receipt for the same (message, state) proves the
+            // same fact again. Its signature was already verified against the
+            // pinned peer key before this transaction, so it cannot be a
+            // witness substitution. Reject only a different actor; keep the
+            // first durable witness and let the re-certifying envelope live
+            // in the inbox evidence.
+            const evidence=witnessEvent||payload.signed;
+            const incomingActor=witnessEvent?.actorId||evidence?.payload?.fromDevice||null;
+            const durableActor=witness.value?.actorId||witness.value?.payload?.fromDevice||null;
+            if(incomingActor&&durableActor&&incomingActor!==durableActor){
+              error=new Error("Receipt witness conflicts with its durable evidence");t.abort();return;
+            }
+          }else{
+            store.put({key:witnessKey,value:witnessEvent||payload.signed});
           }
-          if(!witness)store.put({key:witnessKey,value:witnessEvent||payload.signed});
         }
         const priorCursor=Number(requests.cursor.result?.value)||0;
         store.put({key:cursorKey,value:Math.max(priorCursor,Number(cursor)||0)});
@@ -611,6 +629,7 @@ class SUCPClient {
           // cursor checkpoint are one IndexedDB commit. No crash can expose a
           // partially applied receipt that recovery must guess how to complete.
           const committed=await this.vault.commitReceipt(envelope,{...payload,signed},witnessEvent,cursor,this.conversationId);
+          if(payload.state==="RECEIVED"&&typeof window!=="undefined")window.__lastReceivedReceiptEnvelope=structuredClone(envelope);
           // Replay protection becomes visible in memory only after the same
           // event has a durable IndexedDB commit. A failed verification or
           // aborted transaction must remain retryable after reconnect/recovery.
