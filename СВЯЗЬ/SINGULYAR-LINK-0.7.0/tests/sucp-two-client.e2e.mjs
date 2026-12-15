@@ -631,10 +631,21 @@ try {
   }, firstEventId, { timeout: 15000 });
   const receivedCommit = await alice.evaluate(async id => ({
     message: await window.__singulyarSUCP.vault.get("message:"+id),
-    witness: await window.__singulyarSUCP.vault.get("sng-receipt-event:"+id+":RECEIVED")
+    witness: await window.__singulyarSUCP.vault.get("sng-receipt-event:"+id+":RECEIVED"),
+    status: document.querySelector("#sucpStatus")?.textContent || "",
+    trace: window.__singulyarSUCP.__receiptTrace || []
   }), firstEventId);
+  const bobReceiptEvidence = await bob.evaluate(async () => ({
+    device: window.__singulyarSUCP.device,
+    verifiedPeers: [...window.__singulyarSUCP.peers.values()].filter(peer=>peer.verified).map(peer=>peer.device),
+    pending: await window.__singulyarSUCP.vault.getAll("pending-receipt:"),
+    outbox: (await window.__singulyarSUCP.vault.getAll("outbox:")).filter(item=>item.kind==="receipt"),
+    trace: window.__singulyarSUCP.__receiptTrace || [],
+    status: document.querySelector("#sucpStatus")?.textContent || ""
+  }));
   check(receivedCommit.message?.state === "RECEIVED" && !!receivedCommit.witness,
-    "Alice durably commits Bob's pinned-key-signed RECEIVED witness after Bob's inbox commit");
+    "Alice durably commits Bob's pinned-key-signed RECEIVED witness after Bob's inbox commit; evidence="
+      +JSON.stringify({firstEventId,logicalMessageId:storedEnvelope?.logical_message_id,receivedCommit,bobReceiptEvidence}));
   const senderSharedReceived = await alice.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
   const receiverSharedReceived = await bob.locator(`#messages [data-logical-message-id="${firstEventId}"] [data-delivery-state]`).textContent();
   check(senderSharedReceived?.includes("Принято устройством") && receiverSharedReceived?.includes("Принято устройством"),
