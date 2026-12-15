@@ -411,3 +411,59 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   assert.equal(staleReplayAfterRestart.duplicate, true);
   assert.equal(restarted.sync(envelope.conversation_id)[0].envelope.ciphertext, "AFTER_RESTART_CIPHERTEXT");
 });
+
+
+test("SUCP logical identity proof rejects tampering of every signed binding and malformed SHA-256 commitments", t => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const signingPublicKey = publicKey.export({ format: "jwk" });
+  const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
+    : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+    : "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
+  const proofFor = payload => ({
+    algorithm: "Ed25519", publicKey: signingPublicKey,
+    signature: signBytes(null, Buffer.from(canonical(payload)), privateKey).toString("base64")
+  });
+  const payload = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-1",
+    logical_message_id: "logical_message_proof_0001",
+    conversation_id: envelope.conversation_id,
+    sender_account: envelope.sender_account,
+    sender_device: envelope.sender_device,
+    event_type: "message",
+    content_commitment: "sha256:" + "c".repeat(64)
+  };
+  const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
+    ? { status: "active", signingPublicKey, manifestVersion: 7 } : null;
+  const store = createSUCPStore({ resolveTrustedDevice: trusted });
+  const valid = { ...envelope, ...payload, identity_proof: proofFor(payload) };
+  assert.equal(store.publish(valid).ok, true);
+
+  const mutations = [
+    ["logical_message_id", "logical_message_proof_0002"],
+    ["conversation_id", "conversation_proof_other_001"],
+    ["sender_account", "account_identifier_9999"],
+    ["sender_device", "device_identifier_99"],
+    ["event_type", "attachment"],
+    ["content_commitment", "sha256:" + "d".repeat(64)]
+  ];
+  for (const [field, value] of mutations) {
+    const changed = { ...valid, event_id: "event_proof_tamper_" + String(mutations.indexOf(mutations.find(x => x[0] === field))).padStart(3, "0"), [field]: value };
+    const result = store.publish(changed);
+    assert.equal(result.ok, false, field + " must remain bound to the Ed25519 proof");
+    assert.match(result.error, /invalid identity commitment signature/);
+  }
+
+  const badSignature = { ...valid, event_id: "event_proof_bad_signature_01",
+    identity_proof: { ...valid.identity_proof, signature: Buffer.alloc(64).toString("base64") } };
+  assert.equal(store.publish(badSignature).ok, false);
+  assert.match(store.publish(badSignature).error, /invalid identity commitment signature/);
+
+  const malformedPayload = { ...payload, logical_message_id: "logical_message_proof_0003", content_commitment: "sha256:not-a-digest" };
+  const malformed = { ...envelope, event_id: "event_proof_bad_digest_01", ...malformedPayload,
+    identity_proof: proofFor(malformedPayload) };
+  const malformedResult = store.publish(malformed);
+  assert.equal(malformedResult.ok, false);
+  assert.match(malformedResult.error, /invalid logical identity commitment/);
+  assert.equal(store.sync(envelope.conversation_id).length, 1,
+    "only the original verified logical message may enter the mailbox");
+});
