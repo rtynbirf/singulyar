@@ -364,7 +364,10 @@ try {
     const receive = client.receive.bind(client);
     client.receive = async (envelope, cursor) => {
       if (envelope?.event_type === "message") client.__e2eReceived.push(envelope.event_id);
-      if (envelope?.event_type === "receipt") trace("receive:receipt-start", { eventId: envelope.event_id, cursor });
+      if (envelope?.event_type === "receipt") {
+        client.__lastReceivedReceiptEnvelope = structuredClone(envelope);
+        trace("receive:receipt-start", { eventId: envelope.event_id, cursor, logicalId: envelope.logical_message_id, sequence: envelope.sequence });
+      }
       const result = await receive(envelope, cursor);
       if (envelope?.event_type === "receipt") trace("receive:receipt-result", { eventId: envelope.event_id, result });
       return result;
@@ -825,6 +828,11 @@ try {
   await alice.waitForFunction(async before =>
     (await window.__singulyarSUCP.vault.getAll("message:")).filter(m => m.type === "receipt" && m.state === "RECEIVED").length === before + 1,
     receiptCountBefore, { timeout: 10000 });
+  const receivedReceiptEnvelope = await alice.evaluate(() =>
+    window.__singulyarSUCP.__lastReceivedReceiptEnvelope || null
+  );
+  check(!!receivedReceiptEnvelope && receivedReceiptEnvelope.event_id===concurrentFlush.signedEnvelope?.event_id,
+    "Alice's received receipt preserves the sender's signed event_id");
   const duplicateReceiptReplay = await alice.evaluate(async ({id,envelope}) => {
     const client=window.__singulyarSUCP;
     if(!envelope)throw new Error("captured signed receipt envelope is missing");
@@ -841,7 +849,7 @@ try {
     return {eventId:envelope.event_id,first,second,beforeWitness,afterWitness,beforeCount,afterCount,
       status:client.statusText||client.status||null,
       state:(await client.vault.get("message:"+id))?.state};
-  }, {id:firstEventId,envelope:concurrentFlush.signedEnvelope});
+  }, {id:firstEventId,envelope:receivedReceiptEnvelope});
   check(duplicateReceiptReplay.first===true&&duplicateReceiptReplay.second===true,
     "same signed RECEIVED envelope can be replayed through the durable inbox path: "+JSON.stringify(duplicateReceiptReplay));
   check(duplicateReceiptReplay.beforeCount===duplicateReceiptReplay.afterCount&&
