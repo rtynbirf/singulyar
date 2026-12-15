@@ -328,6 +328,31 @@ try {
         throw error;
       }
     };
+    const onMessage = client.onMessage.bind(client);
+    client.onMessage = async message => {
+      if (message?.type === "sucp:event") {
+        trace("relay:incoming-event", {
+          eventId: message.envelope?.event_id,
+          eventType: message.envelope?.event_type,
+          cursor: message.cursor
+        });
+      } else if (message?.type === "sucp:sync-result") {
+        trace("relay:sync-result", {
+          cursor: client.cursor,
+          eventCount: message.events?.length || 0,
+          events: (message.events || []).map(item => ({
+            eventId: item.envelope?.event_id,
+            eventType: item.envelope?.event_type,
+            cursor: item.cursor
+          }))
+        });
+      } else if (message?.type === "sucp:accepted") {
+        trace("relay:publish-accepted", { eventId: message.event_id, cursor: message.cursor });
+      } else if (message?.type === "sucp:error") {
+        trace("relay:publish-error", { eventId: message.event_id, error: message.error });
+      }
+      return onMessage(message);
+    };
     const send = client.send.bind(client);
     client.send = message => {
       trace("relay:send", { type: message?.type, eventId: message?.envelope?.event_id, eventType: message?.envelope?.event_type });
