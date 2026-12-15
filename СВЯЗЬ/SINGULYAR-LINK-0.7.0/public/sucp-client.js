@@ -1480,9 +1480,10 @@ class SUCPClient {
       if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
     }
     $("sucpText").value="";
-    // The shared timeline entry already exists; advance its monotonic state
-    // rather than adding a second DOM projection after transport completion.
-    window.__sgUI?.updateMsgStatus(logicalId,finalState);
+    // The shared timeline was updated inside the per-message receipt lock.
+    // Do not publish finalState again here: a RECEIVED receipt may have advanced
+    // the durable projection after this lock was released, and this continuation
+    // would otherwise regress the shared UI back to stale SENT.
     return {status:"queued",messageId:logicalId,eventId:envelope.event_id,via,cursor:relayCursor};
   }
   async restore(){
