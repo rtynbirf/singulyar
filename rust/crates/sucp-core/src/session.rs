@@ -726,4 +726,45 @@ mod tests {
         assert_eq!(a2.verify_finish_ack("AA=="), Err(SessionError::State));
         assert!(!a2.active());
     }
+
+    #[test]
+    fn identity_commitment_proof_requires_a_full_canonical_sha256_digest() {
+        let seed = [0x33u8; 32];
+        let valid = create_identity_commitment_proof(
+            &seed, "logical_message_proof_0001", "conversation_proof_0001",
+            "account_proof_0001", "device_proof_0001", "message",
+            &format!("sha256:{}", "a".repeat(64))
+        ).unwrap();
+        assert_eq!(valid["algorithm"], "Ed25519");
+        let public: Ed25519Jwk = serde_json::from_value(valid["publicKey"].clone()).unwrap();
+        let signature = valid["signature"].as_str().unwrap();
+        let payload = json!({
+            "protocol":"SUCP-IDENTITY-COMMITMENT-1",
+            "logical_message_id":"logical_message_proof_0001",
+            "conversation_id":"conversation_proof_0001",
+            "sender_account":"account_proof_0001",
+            "sender_device":"device_proof_0001",
+            "event_type":"message",
+            "content_commitment":format!("sha256:{}", "a".repeat(64))
+        });
+        verify_sig(&decode_url32(&public.x).unwrap(), &canonical(&payload).unwrap(), signature).unwrap();
+
+        for invalid in [
+            "sha256:abc".to_owned(),
+            format!("sha256:{}", "A".repeat(64)),
+            format!("sha256:{}", "g".repeat(64)),
+            "sha256:".to_owned(),
+            "sha1:".to_owned() + &"a".repeat(64),
+        ] {
+            assert_eq!(
+                create_identity_commitment_proof(
+                    &seed, "logical_message_proof_0001", "conversation_proof_0001",
+                    "account_proof_0001", "device_proof_0001", "message", &invalid
+                ),
+                Err(SessionError::InvalidMessage),
+                "accepted malformed commitment: {invalid}"
+            );
+        }
+    }
+
 }
