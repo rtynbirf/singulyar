@@ -49,7 +49,7 @@ jobs:
       - name: Find the house acceptance workflow
         id: wf
         run: |
-          WF_ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows" \
+          WF_ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" \
             --jq '.workflows[] | select(.name == "SUCP two-client integration") | .id' | head -n 1)"
           test -n "$WF_ID" || { echo "workflow «SUCP two-client integration» не найден"; exit 1; }
           echo "wf_id=$WF_ID" >> "$GITHUB_OUTPUT"
@@ -137,6 +137,7 @@ jobs:
           SHA="${{ steps.target.outputs.sha }}"
           FIRST="${{ steps.wait.outputs.conclusion }}"
           FINAL="${{ steps.rerun.outputs.conclusion }}"
+          test -n "$FIRST" || FIRST="gate-failed"
           test -n "$FINAL" || FINAL="$FIRST"
           ATTEMPT="${{ steps.rerun.outputs.attempt || steps.wait.outputs.attempt }}"
           RUN_ID="${{ steps.run.outputs.run_id }}"
@@ -195,6 +196,7 @@ jobs:
           FINAL="${{ steps.rerun.outputs.conclusion }}"
           test -n "$FINAL" || FINAL="${{ steps.wait.outputs.conclusion }}"
           test "$FINAL" != "success" || { echo "зелено — issue не требуется"; exit 0; }
+          gh label create autopilot -R "$GITHUB_REPOSITORY" --color D93F0B --description "красные рубежи автопилота приёмки" --force 2>/dev/null || true
           TITLE="АВТОПИЛОТ · красные рубежи приёмки"
           BODY=$(mktemp)
           {
