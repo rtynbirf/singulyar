@@ -343,6 +343,15 @@ export function createSUCPStore({
     if (!pruneExpired()) return { ok: false, error: "durable mailbox retention write failed" };
     const error = validateEnvelope(envelope);
     if (error) return { ok: false, error };
+    // Re-check the current Device Manifest before every logical publish,
+    // including exact event-id retries and superseded transport attempts.
+    // Idempotency must never become a way for a revoked device to keep using
+    // an already-open WebSocket session.
+    const hasLogicalId = envelope.logical_message_id !== undefined;
+    if (hasLogicalId) {
+      const verified = verifyLogicalIdentity(envelope);
+      if (verified.error) return { ok: false, error: verified.error };
+    }
     const prior = ids.get(envelope.event_id);
     if (prior) {
       const incomingIdentity = identityFingerprint(envelope);
@@ -353,10 +362,7 @@ export function createSUCPStore({
       }
       return { ok: true, duplicate: true, cursor: prior.cursor };
     }
-    const hasLogicalId = envelope.logical_message_id !== undefined;
     if (hasLogicalId) {
-      const verified = verifyLogicalIdentity(envelope);
-      if (verified.error) return { ok: false, error: verified.error };
       const logical = findLogicalDuplicate(envelope);
       if (logical?.error) return { ok: false, error: logical.error };
       if (logical?.duplicate) {
