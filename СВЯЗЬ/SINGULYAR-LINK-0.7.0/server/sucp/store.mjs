@@ -354,6 +354,10 @@ export function createSUCPStore({
         const index = list.findIndex(item => item.cursor === logical.cursor);
         if (index < 0) return { ok: false, error: "logical duplicate index is inconsistent" };
         const prior = list[index];
+        const byteDelta = Buffer.byteLength(envelope.ciphertext, "utf8") - itemBytes(prior);
+        if (totalCiphertextBytes + byteDelta > maxTotalCiphertextBytes) {
+          return { ok: false, error: "mailbox ciphertext quota exceeded" };
+        }
         const superseded = Array.isArray(prior.superseded_attempts) ? prior.superseded_attempts.slice() : [];
         superseded.push({
           event_id: prior.envelope.event_id,
