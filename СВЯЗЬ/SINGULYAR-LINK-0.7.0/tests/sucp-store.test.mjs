@@ -471,3 +471,54 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
   assert.equal(store.sync(envelope.conversation_id).length, 1,
     "only the original verified logical message may enter the mailbox");
 });
+
+
+test("SUCP revalidates revocation before exact replay and re-encryption on an existing session", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const signingPublicKey = publicKey.export({ format: "jwk" });
+  let active = true;
+  const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
+    : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+    : "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
+  const payload = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-1",
+    logical_message_id: "logical_revocation_replay_001",
+    conversation_id: envelope.conversation_id,
+    sender_account: envelope.sender_account,
+    sender_device: envelope.sender_device,
+    event_type: "message",
+    content_commitment: "sha256:" + "e".repeat(64)
+  };
+  const signed = {
+    ...envelope,
+    ...payload,
+    identity_proof: {
+      algorithm: "Ed25519",
+      publicKey: signingPublicKey,
+      signature: signBytes(null, Buffer.from(canonical(payload)), privateKey).toString("base64")
+    }
+  };
+  const store = createSUCPStore({
+    resolveTrustedDevice: () => active
+      ? { status: "active", signingPublicKey, manifestVersion: 1 }
+      : { status: "revoked", signingPublicKey, manifestVersion: 2 }
+  });
+
+  assert.equal(store.publish(signed).ok, true, "active device may publish before revocation");
+  active = false;
+
+  const exactReplay = store.publish(signed);
+  assert.equal(exactReplay.ok, false, "an exact event-id retry must not bypass current revocation");
+  assert.match(exactReplay.error, /not trusted or has been revoked/);
+
+  const reencryptedReplay = store.publish({
+    ...signed,
+    event_id: "event_revoked_reencrypt_0001",
+    ciphertext: "NEW_CIPHERTEXT_AFTER_REVOCATION",
+    crypto: { suite: "test-aead-v1", nonce: "nonce-revoked-0001" }
+  });
+  assert.equal(reencryptedReplay.ok, false, "a fresh transport attempt on the same logical message must be rejected");
+  assert.match(reencryptedReplay.error, /not trusted or has been revoked/);
+  assert.equal(store.sync(envelope.conversation_id).length, 1, "revoked retries must not append or replace history");
+  assert.equal(store.sync(envelope.conversation_id)[0].envelope.event_id, signed.event_id);
+});
