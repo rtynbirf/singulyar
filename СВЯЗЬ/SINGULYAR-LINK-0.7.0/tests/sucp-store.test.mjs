@@ -378,6 +378,13 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   assert.equal(afterReencrypt.superseded_attempts.length, 1);
   assert.equal(afterReencrypt.superseded_attempts[0].event_id, logical.event_id);
   assert.match(afterReencrypt.superseded_attempts[0].ciphertext_sha256, /^[a-f0-9]{64}$/);
+  // A delayed replay of the superseded attempt is an idempotent duplicate,
+  // never a command to roll the mailbox back to stale ciphertext.
+  const staleReplay = store.publish(logical);
+  assert.equal(staleReplay.ok, true);
+  assert.equal(staleReplay.duplicate, true);
+  assert.equal(staleReplay.cursor, first.cursor);
+  assert.equal(store.sync(envelope.conversation_id)[0].envelope.ciphertext, "NEW_CIPHERTEXT");
 
   const reboundPayload = { ...commitment, content_commitment: "sha256:" + "b".repeat(64) };
   const rebound = store.publish({
@@ -399,4 +406,8 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   assert.equal(replay.ok, true);
   assert.equal(replay.logical_duplicate, true);
   assert.equal(restarted.sync(envelope.conversation_id).length, 1);
+  const staleReplayAfterRestart = restarted.publish(logical);
+  assert.equal(staleReplayAfterRestart.ok, true);
+  assert.equal(staleReplayAfterRestart.duplicate, true);
+  assert.equal(restarted.sync(envelope.conversation_id)[0].envelope.ciphertext, "AFTER_RESTART_CIPHERTEXT");
 });
