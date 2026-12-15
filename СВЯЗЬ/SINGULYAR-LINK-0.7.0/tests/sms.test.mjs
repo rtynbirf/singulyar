@@ -111,7 +111,7 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
 
   // Исходящие: текст, речь, сигналы
   a.send({ type: "chat", logicalMessageId: "msg-sms-outbound-01", text: "Привет, бабушка" });
-  a.send({ type: "chat", text: "это сказано голосом", kind: "speech" });
+  a.send({ type: "chat", logicalMessageId: "msg-sms-outbound-02", text: "это сказано голосом", kind: "speech" });
   a.send({ type: "nudge", kind: "call" });
   const smsEvidence = await a.until(x => x.type === "channel-evidence" && x.evidence?.messageId === "msg-sms-outbound-01");
   assert.equal(smsEvidence.evidence.channel, "sms");
@@ -137,8 +137,10 @@ test("СМС-мост Twilio: подпись, чужие, семья, исход
   assert.equal(handsetEvidence.evidence.channel, "sms");
   assert.equal(handsetEvidence.evidence.recipientId, "+79001234567");
   // Explicit human commands are bound to the exact recipient + logical message ID.
+  let humanCommandSeq = 0;
   const humanCommand = async (from, command) => {
-    const f = new URLSearchParams({ From: from, Body: command, MessageSid: "SM-human-" + command.split(" ")[0] });
+    humanCommandSeq += 1;
+    const f = new URLSearchParams({ From: from, Body: command, MessageSid: "SM-human-" + command.split(" ")[0] + "-" + humanCommandSeq });
     const sig = twilioSignature("AUTHTOKEN", fullUrl, Object.fromEntries(f));
     return post(port, url, { body: f.toString(), headers: { "x-twilio-signature": sig } });
   };
@@ -239,7 +241,7 @@ test("СМС-мост android-шлюза: события, пароль SHA-256+b
   assert.equal(a.count(x => x.type === "chat" && x.msg.via === "SMS"), 1);
 
   // Исходящее: POST /message на шлюз с SHA-256+base64 паролем
-  a.send({ type: "chat", text: "Привет, дедушка" });
+  a.send({ type: "chat", logicalMessageId: "msg-android-outbound-01", text: "Привет, дедушка" });
   await wait(300);
   // П23-П24: уходит именно /message, номер — массивом phoneNumbers
   const sentMsg = out.find(o => o.path === "/message");

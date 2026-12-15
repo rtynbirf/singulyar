@@ -41,7 +41,7 @@ test("комната: вход, участники, чат, история, пр
   const pj = await a.until(m => m.type === "peer-joined");
   assert.equal(pj.peer.needs.captions, true);   // Папа знает: бабушке нужны субтитры
 
-  a.send({ type: "chat", text: "Привет всем" });
+  a.send({ type: "chat", text: "Привет всем", logicalMessageId: "logical-room-basic-1" });
   const c1 = await b.until(m => m.type === "chat");
   assert.equal(c1.msg.text, "Привет всем");
   await a.until(m => m.type === "chat");         // эхо отправителю
@@ -212,8 +212,8 @@ test("мост Telegram: группа ↔ пространство (против
   assert.equal(inTg.name, "Мама");
   assert.ok(![...j.history, ...a.inbox.filter(m => m.type === "chat").map(m => m.msg)].some(h => h.text.includes("не из нашей")));
   // исходящее в Telegram: текст, речь, сигнал
-  a.send({ type: "chat", text: "Привет, мама" });
-  a.send({ type: "chat", text: "это сказано голосом", kind: "speech" });
+  a.send({ type: "chat", text: "Привет, мама", logicalMessageId: "logical-tg-out-1" });
+  a.send({ type: "chat", text: "это сказано голосом", kind: "speech", logicalMessageId: "logical-tg-out-2" });
   a.send({ type: "nudge", kind: "call" });
   await wait(300);
   const texts = sent.map(s => s.text);

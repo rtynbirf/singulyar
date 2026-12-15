@@ -10,7 +10,7 @@ import { createApp } from "../server/index.mjs";
 import { canonicalJson, manifestDigest } from "../server/sucp/device-manifest.mjs";
 
 const b64 = value => Buffer.from(value).toString("base64url");
-const sha256 = value => createHash("sha256").update(value).digest("base64url");
+const sha256 = value => createHash("sha256").update(Buffer.from(value)).digest("base64url");
 
 async function makeIdentity() {
   const pair = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);

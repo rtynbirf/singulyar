@@ -162,6 +162,7 @@ test("manifest persistence survives SIGKILL at all five atomic-write boundaries"
       try { await publish(child, v2); } catch { /* SIGKILL closes the in-flight HTTP request */ }
       const [, signal] = await exitPromise;
       assert.equal(signal, "SIGKILL", stage + " must terminate the actual Relay process");
+      releaseCrashedMailboxLock(directory);
       const recovered = launchRelay({
         id: "recovered-" + stage, port, directory, rootPublicKey, initialManifest: v1, peers: []
       });
@@ -217,6 +218,14 @@ async function waitForHistories(children, expected, timeoutMs = 15000) {
     await new Promise(resolve => setTimeout(resolve, 75));
   }
   throw new Error("Relay histories did not converge to " + expectedHash + ": " + JSON.stringify(last));
+}
+
+
+// SIGKILL подтверждён (exit-событие с signal) → по протоколу стража почтового
+// ящика («after a crash verify it is gone before removing …») оператор снимает
+// лок перед перезапуском релея на том же каталоге.
+function releaseCrashedMailboxLock(directory) {
+  try { fs.unlinkSync(path.join(directory, "mailbox.json.lock")); } catch {}
 }
 
 async function stopRelay(child, signal = "SIGTERM") {
@@ -286,6 +295,7 @@ test("three independent Relay processes replicate signed full history and recove
     killed.kill("SIGKILL");
     const [, signal] = await exitPromise;
     assert.equal(signal, "SIGKILL");
+    releaseCrashedMailboxLock(killed.directory);
     const historyPath = path.join(killed.directory, "mailbox.json.device-manifests");
     assert.equal(fs.existsSync(historyPath), true, "Relay C must have its own durable manifest history");
     const encryptedBytes = fs.readFileSync(historyPath, "utf8");
@@ -423,6 +433,7 @@ test("three independent Relay processes durably exchange signed conflict evidenc
     killed.kill("SIGKILL");
     const [, signal] = await exitPromise;
     assert.equal(signal, "SIGKILL");
+    releaseCrashedMailboxLock(killed.directory);
     const durablePath = path.join(killed.directory, "mailbox.json.device-manifests");
     assert.equal(fs.existsSync(durablePath), true);
     assert.equal(fs.readFileSync(durablePath, "utf8").includes("DIVERGENT_SIGNED_MANIFEST_HISTORY"), false);
@@ -473,6 +484,7 @@ test("three independent Relay processes durably exchange signed conflict evidenc
       previous.kill("SIGKILL");
       const [, restartSignal] = await exitPromise;
       assert.equal(restartSignal, "SIGKILL", previous.relayId + " must actually stop before restart");
+      releaseCrashedMailboxLock(previous.directory);
       const restarted = launchRelay({
         id: "relay-" + ["a","b","c"][index] + "-restarted",
         port: ports[index],

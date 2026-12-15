@@ -84,10 +84,11 @@ test("two real WebRTC peers signal over two WebSockets; data channel, simultaneo
   let resolveAudioA, resolveAudioB;
   const audioReceivedA = new Promise(resolve => { resolveAudioA = resolve; });
   const audioReceivedB = new Promise(resolve => { resolveAudioB = resolve; });
-  pcB.ontrack.subscribe(({ track }) => {
+  // werift: PC.onTrack эмитит сам MediaStreamTrack (не RTCTrackEvent-обёртку).
+  pcB.onTrack.subscribe((track) => {
     if (track.kind === "audio") track.onReceiveRtp.subscribe(packet => resolveAudioA(packet));
   });
-  pcA.ontrack.subscribe(({ track }) => {
+  pcA.onTrack.subscribe((track) => {
     if (track.kind === "audio") track.onReceiveRtp.subscribe(packet => resolveAudioB(packet));
   });
   t.after(async () => {
@@ -112,7 +113,8 @@ test("two real WebRTC peers signal over two WebSockets; data channel, simultaneo
   const channelReady = new Promise(resolve => { resolveChannel = resolve; });
   let resolveMessage;
   const messageReceived = new Promise(resolve => { resolveMessage = resolve; });
-  pcB.ondatachannel.subscribe(({ channel }) => {
+  // werift: onDataChannel эмитит сам RTCDataChannel.
+  pcB.onDataChannel.subscribe((channel) => {
     channel.onmessage = event => resolveMessage(event.data);
     if (channel.readyState === "open") resolveChannel(channel);
     else channel.onopen = () => resolveChannel(channel);

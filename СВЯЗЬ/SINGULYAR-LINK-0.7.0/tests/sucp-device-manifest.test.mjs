@@ -24,6 +24,23 @@ const next = (root, prior, patch = {}) => {
   delete payload.signature;
   return signed(payload, root.privateKey);
 };
+
+// Общий роут фейкового пира: волна добавила обмен подписанными конфликтами в
+// syncOnce ДО preflight истории — фейковые пиры обязаны обслуживать оба
+// эндпоинта (device-manifests и manifest-conflicts).
+function fakePeerResponse(registry, url, options = {}) {
+  const account = url.searchParams.get("account_id");
+  if (url.pathname.endsWith("/manifest-conflicts")) {
+    if (options.method === "POST") {
+      const imported = registry.importConflict(JSON.parse(options.body));
+      return new Response(JSON.stringify({ ok: true, id: imported.id, duplicate: imported.duplicate }),
+        { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ account_id: account, conflicts: registry.getConflicts(account) }),
+      { status: 200, headers: { "content-type": "application/json" } });
+  }
+  return null;
+}
 test("verifies pinned root signature and rejects manifest tampering", () => {
   const root = pair(), device = pair(), manifest = first(root, device);
   assert.equal(verifyAccountDeviceManifest(manifest, jwk(root.publicKey)).ok, true);
@@ -54,7 +71,12 @@ test("rejects rollback, skipped versions, chain substitution, key replacement an
   assert.throws(() => createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, removed] }), /cannot remove/);
   const changedKey = next(root, v1, { devices: [{ ...v1.devices[0], signing_public_key: jwk(pair().publicKey) }] });
   assert.throws(() => createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, changedKey] }), /immutable/);
-  assert.throws(() => createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, v1] }), /version/);
+  // Точный повтор уже принятого манифеста идемпотентен (duplicate), история не растёт.
+  const duplicateRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, v1] });
+  assert.equal(duplicateRegistry.getHistory(v1.account_id).length, 1);
+  // Настоящий откат: другой дайджест при версии не выше head — отказ.
+  const staleSigned = signed(JSON.parse(JSON.stringify({ ...v1, issued_at: v1.issued_at + 5 })), root.privateKey);
+  assert.throws(() => createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, staleSigned] }), /rollback|version/);
 });
 test("rejects missing pinned roots and unknown account/device", () => {
   const root = pair(), device = pair(), v1 = first(root, device);
@@ -251,6 +273,8 @@ test("automatic manifest reconciliation pulls missing history and stops on a for
   const fakeFetch = async (url, options = {}) => {
     const parsed = new URL(url);
     const account = parsed.searchParams.get("account_id");
+    const conflict = fakePeerResponse(remote, parsed, options);
+    if (conflict) return conflict;
     if (options.method === "POST") {
       const result = remote.appendManifest(JSON.parse(options.body));
       return new Response(JSON.stringify(result), { status: 200, headers: { "content-type": "application/json" } });
@@ -446,6 +470,8 @@ test("three independent Relay reconcile concurrently and verify every peer's dur
     const url = new URL(input);
     const registry = registries.get(url.hostname);
     if (!registry) return new Response("unknown peer", { status: 404 });
+    const conflict = fakePeerResponse(registry, url, options);
+    if (conflict) return conflict;
     if (options.method === "POST") {
       try {
         return new Response(JSON.stringify(registry.appendManifest(JSON.parse(options.body))), {
@@ -501,6 +527,8 @@ test("replication preflights every peer before mutation and durably records both
     const url = new URL(input), history = peerHistories.get(url.hostname);
     calls.push({ host: url.hostname, method: options.method || "GET" });
     if (options.method === "POST") return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    const conflict = fakePeerResponse({ getConflicts: () => [], importConflict: () => { throw new Error("unexpected conflict import in preflight test"); } }, url, options);
+    if (conflict) return conflict;
     return new Response(JSON.stringify({ account_id: v1.account_id, manifests: history,
       latest_version: history.at(-1)?.manifest_version ?? null,
       latest_hash: history.length ? manifestDigest(history.at(-1)) : null }),

@@ -1,0 +1,1624 @@
+{
+ "profile": {
+  "schema": "sucp-account-device-manifest",
+  "version": 1,
+  "generated_by": "make-identity-vectors.py (python side, deterministic Ed25519 seeds)",
+  "provenance": "RFC 8032 §7.1 vectors extracted 2026-12-15 from https://www.rfc-editor.org/rfc/rfc8032.txt"
+ },
+ "ed25519_rfc8032": [
+  {
+   "id": "rfc8032-test1",
+   "seed": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+   "public": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+   "message": "",
+   "signature": "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+  },
+  {
+   "id": "rfc8032-test2",
+   "seed": "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+   "public": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+   "message": "72",
+   "signature": "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
+  },
+  {
+   "id": "rfc8032-test3",
+   "seed": "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
+   "public": "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+   "message": "af82",
+   "signature": "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"
+  }
+ ],
+ "canonical_cases": [
+  {
+   "id": "canon-key-order",
+   "input": {
+    "b": 1,
+    "a": 2,
+    "A": 5,
+    "я": 4,
+    "ч": 3
+   },
+   "canonical_utf8": "{\"A\":5,\"ч\":3,\"я\":4,\"a\":2,\"b\":1}",
+   "sha256": "18901a57b50e51110dc3cd226f87fc4ec3c2fe5d179d09689e6c05f6c4fc70c3"
+  },
+  {
+   "id": "canon-nested",
+   "input": {
+    "z": {
+     "b": [
+      1,
+      2,
+      {
+       "k": null
+      }
+     ]
+    },
+    "a": "x"
+   },
+   "canonical_utf8": "{\"a\":\"x\",\"z\":{\"b\":[1,2,{\"k\":null}]}}",
+   "sha256": "71ea6a8c202259f4bc0c813bcbadb938f9d5d3a767f76826dc6253e7bed7070a"
+  },
+  {
+   "id": "canon-unicode-escape",
+   "input": {
+    "s": "абA\"quote\""
+   },
+   "canonical_utf8": "{\"s\":\"абA\\\"quote\\\"\"}",
+   "sha256": "4d7be9211854eeb3e17157528394d9eeea69a086c9c16af3618edf2a800736e4"
+  },
+  {
+   "id": "canon-empty",
+   "input": {},
+   "canonical_utf8": "{}",
+   "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  },
+  {
+   "id": "canon-arrays-order",
+   "input": [
+    [
+     3,
+     1
+    ],
+    [
+     "b",
+     "a"
+    ]
+   ],
+   "canonical_utf8": "[[3,1],[\"b\",\"a\"]]",
+   "sha256": "cb9e4db3762b0dfacf5183a41abaf029bdf44355ab921dabd74d1bfaa70031c6"
+  },
+  {
+   "id": "canon-int-keys-value",
+   "input": {
+    "n0": 0,
+    "neg": -12,
+    "big": 9007199254740991
+   },
+   "canonical_utf8": "{\"big\":9007199254740991,\"n0\":0,\"neg\":-12}",
+   "sha256": "bf2adb2b315ede0e9ad20ed221509a6a9f4e076cbc2db20204b8119447e95e86"
+  },
+  {
+   "id": "canon-booleans-null",
+   "input": {
+    "t": true,
+    "f": false,
+    "nil": null
+   },
+   "canonical_utf8": "{\"f\":false,\"nil\":null,\"t\":true}",
+   "sha256": "fcfa2d7861d9f3cbb79d75e7223c3986dfc969c01ddeadefeac3b5134d7dff8c"
+  },
+  {
+   "id": "canon-utf16-order",
+   "input": {
+    "я": 1,
+    "A": 2,
+    "a": 3,
+    "ч": 4
+   },
+   "canonical_utf8": "{\"A\":2,\"ч\":4,\"я\":1,\"a\":3}",
+   "sha256": "ad14d2180ea8fdf90c3456b2578a6fb80dda33b362398cd88367cd73bf0b235a"
+  }
+ ],
+ "manifest_cases": [
+  {
+   "id": "manifest/valid-v1",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+   },
+   "decision": "accept"
+  },
+  {
+   "id": "manifest/wrong-signer",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "a4giyCYTZG7g7DDeej-2a5RWq3nf9IwcJpnrG2eEa9oWoMm1bzMtJBOHjPp3SUXKK4Yebm48wOOro-P0MSx0Bw"
+   },
+   "decision": "reject",
+   "reason": "REJECT_INVALID_MANIFEST_SIGNATURE"
+  },
+  {
+   "id": "manifest/tampered-payload",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-hacked",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+   },
+   "decision": "reject",
+   "reason": "REJECT_INVALID_MANIFEST_SIGNATURE"
+  },
+  {
+   "id": "manifest/key-substitution-inline",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "fVnFYj3UCnSqTVoyrGRdOz-V2urkwiviVHbdakhvc4I"
+      }
+     }
+    ],
+    "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+   },
+   "decision": "reject",
+   "reason": "REJECT_INVALID_MANIFEST_SIGNATURE"
+  },
+  {
+   "id": "manifest/shape-unknown-field",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "x",
+    "extra": 1
+   },
+   "decision": "reject",
+   "reason": "REJECT_UNKNOWN_FIELD"
+  },
+  {
+   "id": "manifest/shape-missing-required",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1
+   },
+   "decision": "reject",
+   "reason": "REJECT_MISSING_REQUIRED"
+  },
+  {
+   "id": "manifest/shape-bad-schema",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-other",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "x"
+   },
+   "decision": "reject",
+   "reason": "REJECT_FAIL_CLOSED_SCHEMA"
+  },
+  {
+   "id": "manifest/shape-bad-version",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 2,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "x"
+   },
+   "decision": "reject",
+   "reason": "REJECT_FAIL_CLOSED_VERSION"
+  },
+  {
+   "id": "manifest/shape-bad-account",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "x"
+   },
+   "decision": "reject",
+   "reason": "REJECT_INVALID_ACCOUNT_ID"
+  },
+  {
+   "id": "manifest/shape-bad-mv",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 0,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "x"
+   },
+   "decision": "reject",
+   "reason": "REJECT_INVALID_MANIFEST_VERSION"
+  },
+  {
+   "id": "manifest/shape-bad-issued",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": -1,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "x"
+   },
+   "decision": "reject",
+   "reason": "REJECT_INVALID_ISSUED_AT"
+  },
+  {
+   "id": "manifest/shape-v1-nonnull-chain",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": "sha256:abc",
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "x"
+   },
+   "decision": "reject",
+   "reason": "REJECT_INVALID_CHAIN_POINTER"
+  },
+  {
+   "id": "manifest/shape-duplicate-device",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     },
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "fVnFYj3UCnSqTVoyrGRdOz-V2urkwiviVHbdakhvc4I"
+      }
+     }
+    ],
+    "signature": "x"
+   },
+   "decision": "reject",
+   "reason": "REJECT_DUPLICATE_DEVICE"
+  },
+  {
+   "id": "manifest/shape-bad-device-key",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "EC",
+       "crv": "P-256",
+       "x": "AAAA"
+      }
+     }
+    ],
+    "signature": "x"
+   },
+   "decision": "reject",
+   "reason": "REJECT_INVALID_DEVICE_KEY"
+  },
+  {
+   "id": "manifest/shape-backdated-revocation",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": 1699999999999,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "x"
+   },
+   "decision": "reject",
+   "reason": "REJECT_INVALID_REVOCATION"
+  }
+ ],
+ "chain_cases": [
+  {
+   "id": "chain/valid-add-device",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+    },
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      },
+      {
+       "device_id": "device-b",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "fVnFYj3UCnSqTVoyrGRdOz-V2urkwiviVHbdakhvc4I"
+       }
+      }
+     ],
+     "signature": "eSsFd9_ZrlDcn44o1X8l2eqzA-fOzfSothVLziKn5z989F_QLKec-BNmL6hlFRDfCoY4Lq5-JDsBtTRWKlh7BA"
+    }
+   ],
+   "decision": "accept"
+  },
+  {
+   "id": "chain/valid-revoke-device",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+    },
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": 1700000030000,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "y1ITu7C2qq7COxiYo8wm5XGikNB8mOFHCYz9VxIwg5y__D7ni2rEitdlk1uUK99oxLG4n84bjAXwqlQOHwrFAw"
+    }
+   ],
+   "decision": "accept",
+   "revoked_device": "device-a"
+  },
+  {
+   "id": "chain/version-skip",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+    },
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 3,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "EBrBkGpAxoeM1YvbnKeJlH9zBV5xiDbHVxVx5cZleaoEfpnufRN7N_k8yPFXN8ELmVxk4j426IHCy-Ba5nCKAA"
+    }
+   ],
+   "decision": "reject",
+   "reason": "REJECT_VERSION_SKIP"
+  },
+  {
+   "id": "chain/mismatch",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+    },
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "hOgacnhehUnz9AZB93nY-NxZOAjdB-xEJ2wWqnd606tw5wUa34bRcp_eKRw37kjZmT3ZNVW_yyMJWLuok811DA"
+    }
+   ],
+   "decision": "reject",
+   "reason": "REJECT_CHAIN_MISMATCH"
+  },
+  {
+   "id": "chain/key-substitution",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+    },
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "ylfu0w5KcnTvTGSPVvWPiAsg0solcl2eXBPIPAjAmus"
+       }
+      }
+     ],
+     "signature": "6h11ujC71XrQaqIDPG2f3D2tSFCG--uK-zQ-jIk6BzcwY_eczBON2iuKo8_ONNBFfSpTIex8u61HNhEqjIXaDg"
+    }
+   ],
+   "decision": "reject",
+   "reason": "REJECT_KEY_SUBSTITUTION"
+  },
+  {
+   "id": "chain/revocation-undone",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+    },
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": 1700000030000,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "y1ITu7C2qq7COxiYo8wm5XGikNB8mOFHCYz9VxIwg5y__D7ni2rEitdlk1uUK99oxLG4n84bjAXwqlQOHwrFAw"
+    },
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 3,
+     "issued_at": 1700000031000,
+     "previous_manifest_hash": "sha256:ac22aee633970966faab1ca7648a3e7a17b43582d375b83598eec23718873c85",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "wQIcP1_iWoaJFaKldhzZTiITK-XW4LQihoJ1DmtYde13YBMf2gtm-P8T-qOpQmz2cl6GiqSBhqBYtZp2sANdCA"
+    }
+   ],
+   "decision": "reject",
+   "reason": "REJECT_REVOCATION_UNDONE"
+  },
+  {
+   "id": "chain/backdated-revocation",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+    },
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": 1700000029000,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "QGSBtSdTzR7mcGZIPUrMc6CHnmv9DOjC9MSVzDgYa0T4tKROEqiE12E7cGnYv4lYySTPjywdR_hP1nSVAKVMCw"
+    }
+   ],
+   "decision": "reject",
+   "reason": "REJECT_BACKDATED_REVOCATION"
+  },
+  {
+   "id": "chain/device-removed",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+    },
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-b",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "fVnFYj3UCnSqTVoyrGRdOz-V2urkwiviVHbdakhvc4I"
+       }
+      }
+     ],
+     "signature": "zqVOFowl7TsGda8-0eG6zE4XGSuYRaVYHtO_p08X775AoQH94_9qr-t6EIDWRdfr-_pcWXt2Ul-sHePp_qqCDQ"
+    }
+   ],
+   "decision": "reject",
+   "reason": "REJECT_DEVICE_REMOVED"
+  },
+  {
+   "id": "chain/backdated-manifest",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+    },
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "0v2_rgcdKZYGDJ0yo7Ly6ETiKKat6HP2fGvNLAjR7axRgu9EzgBvknc3AK7rqs1DYG5QMXsGMCZF9JL5GXfdBA"
+    }
+   ],
+   "decision": "reject",
+   "reason": "REJECT_BACKDATED_MANIFEST"
+  },
+  {
+   "id": "chain/not-rooted",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      },
+      {
+       "device_id": "device-b",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "fVnFYj3UCnSqTVoyrGRdOz-V2urkwiviVHbdakhvc4I"
+       }
+      }
+     ],
+     "signature": "eSsFd9_ZrlDcn44o1X8l2eqzA-fOzfSothVLziKn5z989F_QLKec-BNmL6hlFRDfCoY4Lq5-JDsBtTRWKlh7BA"
+    }
+   ],
+   "decision": "reject",
+   "reason": "REJECT_HISTORY_NOT_ROOTED"
+  },
+  {
+   "id": "chain/account-mismatch",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "history": [
+    {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-beta",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "kD1Y6R-LDY8BoCLX6Y4e57oiRHhtIgxGFNOxzTSoLH2JtZUwu0NQXSWbWdxBjEur8YaYs5ufXoD8PyLBXlf2BQ"
+    }
+   ],
+   "decision": "reject",
+   "reason": "REJECT_ACCOUNT_MISMATCH"
+  }
+ ],
+ "accept_cases": [
+  {
+   "id": "accept/valid-first",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+   },
+   "memory": {
+    "known_digests": [],
+    "head": null
+   },
+   "decision": "accept"
+  },
+  {
+   "id": "accept/replay-first",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+   },
+   "memory": {
+    "known_digests": [
+     "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040"
+    ],
+    "head": null
+   },
+   "decision": "reject",
+   "reason": "REJECT_REPLAY"
+  },
+  {
+   "id": "accept/replay-head",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+   },
+   "memory": {
+    "known_digests": [
+     "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "sha256:eeb2839f688adbcfd1926e9eebcf60da74f40d895b19fd5fb3e34a3a6e661a7f"
+    ],
+    "head": {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      },
+      {
+       "device_id": "device-b",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "fVnFYj3UCnSqTVoyrGRdOz-V2urkwiviVHbdakhvc4I"
+       }
+      }
+     ],
+     "signature": "eSsFd9_ZrlDcn44o1X8l2eqzA-fOzfSothVLziKn5z989F_QLKec-BNmL6hlFRDfCoY4Lq5-JDsBtTRWKlh7BA"
+    }
+   },
+   "decision": "reject",
+   "reason": "REJECT_REPLAY"
+  },
+  {
+   "id": "accept/valid-transition",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 2,
+    "issued_at": 1700000030000,
+    "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     },
+     {
+      "device_id": "device-b",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "fVnFYj3UCnSqTVoyrGRdOz-V2urkwiviVHbdakhvc4I"
+      }
+     }
+    ],
+    "signature": "eSsFd9_ZrlDcn44o1X8l2eqzA-fOzfSothVLziKn5z989F_QLKec-BNmL6hlFRDfCoY4Lq5-JDsBtTRWKlh7BA"
+   },
+   "memory": {
+    "known_digests": [
+     "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040"
+    ],
+    "head": {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 1,
+     "issued_at": 1700000000000,
+     "previous_manifest_hash": null,
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      }
+     ],
+     "signature": "F0oWcS2_VhKNlRNvjv19D9H-qJKsF7R5dkOpsxNBf1nWUpxiLXHtwiMqPwGOwVc56_Ts7fGPdJv8-cksk2AgAQ"
+    }
+   },
+   "decision": "accept"
+  },
+  {
+   "id": "accept/stale-foreign",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000007,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "bC5RXxVVoILk9xQVVz-RGGlJlKuFxkeQGlDuLKf1KQZXagw5OwdaiwOv2HhF6NLUdKIilqMg19c35AnM-P_jAA"
+   },
+   "memory": {
+    "known_digests": [
+     "sha256:eeb2839f688adbcfd1926e9eebcf60da74f40d895b19fd5fb3e34a3a6e661a7f"
+    ],
+    "head": {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      },
+      {
+       "device_id": "device-b",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "fVnFYj3UCnSqTVoyrGRdOz-V2urkwiviVHbdakhvc4I"
+       }
+      }
+     ],
+     "signature": "eSsFd9_ZrlDcn44o1X8l2eqzA-fOzfSothVLziKn5z989F_QLKec-BNmL6hlFRDfCoY4Lq5-JDsBtTRWKlh7BA"
+    }
+   },
+   "decision": "reject",
+   "reason": "REJECT_STALE"
+  },
+  {
+   "id": "accept/not-rooted-first",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 2,
+    "issued_at": 1700000030000,
+    "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     },
+     {
+      "device_id": "device-b",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "fVnFYj3UCnSqTVoyrGRdOz-V2urkwiviVHbdakhvc4I"
+      }
+     }
+    ],
+    "signature": "eSsFd9_ZrlDcn44o1X8l2eqzA-fOzfSothVLziKn5z989F_QLKec-BNmL6hlFRDfCoY4Lq5-JDsBtTRWKlh7BA"
+   },
+   "memory": {
+    "known_digests": [],
+    "head": null
+   },
+   "decision": "reject",
+   "reason": "REJECT_STALE"
+  },
+  {
+   "id": "accept/fork",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 2,
+    "issued_at": 1700000030001,
+    "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "VXEp9cCWtFgaMsbyonNYiTranFmggCwlCRvrgZU2WEs8KcmNG5nt2_Cf5PrRz20ATdvien5XiqsX8xaJ9Lr8Aw"
+   },
+   "memory": {
+    "known_digests": [
+     "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040"
+    ],
+    "head": {
+     "schema": "sucp-account-device-manifest",
+     "version": 1,
+     "account_id": "acct-alpha",
+     "manifest_version": 2,
+     "issued_at": 1700000030000,
+     "previous_manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+     "devices": [
+      {
+       "device_id": "device-a",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+       }
+      },
+      {
+       "device_id": "device-b",
+       "created_at": 1700000000000,
+       "revoked_at": null,
+       "signing_public_key": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "fVnFYj3UCnSqTVoyrGRdOz-V2urkwiviVHbdakhvc4I"
+       }
+      }
+     ],
+     "signature": "eSsFd9_ZrlDcn44o1X8l2eqzA-fOzfSothVLziKn5z989F_QLKec-BNmL6hlFRDfCoY4Lq5-JDsBtTRWKlh7BA"
+    }
+   },
+   "decision": "reject",
+   "reason": "REJECT_FORK"
+  },
+  {
+   "id": "accept/wrong-signer",
+   "root_public": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "manifest": {
+    "schema": "sucp-account-device-manifest",
+    "version": 1,
+    "account_id": "acct-alpha",
+    "manifest_version": 1,
+    "issued_at": 1700000000000,
+    "previous_manifest_hash": null,
+    "devices": [
+     {
+      "device_id": "device-a",
+      "created_at": 1700000000000,
+      "revoked_at": null,
+      "signing_public_key": {
+       "kty": "OKP",
+       "crv": "Ed25519",
+       "x": "5zTqbCtiV95yNV5HKqBaTEh-a0Y8Ap7TBt8vAbVja1g"
+      }
+     }
+    ],
+    "signature": "a4giyCYTZG7g7DDeej-2a5RWq3nf9IwcJpnrG2eEa9oWoMm1bzMtJBOHjPp3SUXKK4Yebm48wOOro-P0MSx0Bw"
+   },
+   "memory": {
+    "known_digests": [],
+    "head": null
+   },
+   "decision": "reject",
+   "reason": "REJECT_INVALID_MANIFEST_SIGNATURE",
+   "note": "подпись атакующего при pinned ключе жертвы"
+  }
+ ],
+ "sas_cases": [
+  {
+   "id": "sas/kat-1",
+   "root_a": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc"
+   },
+   "digest_a": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+   "root_b": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "oJql9HpnWYAv-VX43C0qFKXJnSO-l_hkEn_5ODRVpPA"
+   },
+   "digest_b": "sha256:eeb2839f688adbcfd1926e9eebcf60da74f40d895b19fd5fb3e34a3a6e661a7f",
+   "expected": "326443829"
+  }
+ ],
+ "qr_cases": [
+  {
+   "id": "qr/kat-1",
+   "account_id": "acct-alpha",
+   "manifest_hash": "sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040",
+   "expected": "sucp-identity-v1|acct-alpha|sha256:ada78609bc18d0b795d468577340070c380f2f7a28264e0e92cea1a3bb437040"
+  }
+ ]
+}
