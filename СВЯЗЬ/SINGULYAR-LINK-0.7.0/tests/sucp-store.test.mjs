@@ -529,3 +529,73 @@ test("SUCP revalidates revocation before exact replay and re-encryption on an ex
   assert.equal(store.sync(envelope.conversation_id).length, 1, "revoked retries must not append or replace history");
   assert.equal(store.sync(envelope.conversation_id)[0].envelope.event_id, signed.event_id);
 });
+
+
+test("SUCP mailbox preserves two concurrent message-history branches from one causal parent", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-message-branches-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
+  const identities = new Map();
+  for (const device of ["device_branch_a", "device_branch_b"]) {
+    const pair = generateKeyPairSync("ed25519");
+    identities.set(device, { publicKey: pair.publicKey.export({ format: "jwk" }), privateKey: pair.privateKey });
+  }
+  const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
+    : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+    : "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
+  const resolver = (account, device) => {
+    const identity = identities.get(device);
+    return account === envelope.sender_account && identity
+      ? { status: "active", signingPublicKey: identity.publicKey, manifestVersion: 1 }
+      : null;
+  };
+  const makeBranch = (device, logicalId, eventId, parentIds, digestChar) => {
+    const identity = identities.get(device);
+    const payload = {
+      protocol: "SUCP-IDENTITY-COMMITMENT-1",
+      logical_message_id: logicalId,
+      conversation_id: envelope.conversation_id,
+      sender_account: envelope.sender_account,
+      sender_device: device,
+      event_type: "message",
+      content_commitment: "sha256:" + digestChar.repeat(64)
+    };
+    return {
+      ...envelope,
+      ...payload,
+      event_id: eventId,
+      sender_device: device,
+      causal_parent_ids: parentIds,
+      identity_proof: {
+        algorithm: "Ed25519",
+        publicKey: identity.publicKey,
+        signature: signBytes(null, Buffer.from(canonical(payload)), identity.privateKey).toString("base64")
+      }
+    };
+  };
+  const parent = makeBranch("device_branch_a", "logical_parent_000001", "event_parent_000000000001", [], "a");
+  const branchA = makeBranch("device_branch_a", "logical_branch_a_0001", "event_branch_a_0000000001", [parent.logical_message_id], "b");
+  const branchB = makeBranch("device_branch_b", "logical_branch_b_0001", "event_branch_b_0000000001", [parent.logical_message_id], "c");
+  const store = createSUCPStore({ filePath, resolveTrustedDevice: resolver });
+
+  assert.equal(store.publish(parent).ok, true);
+  assert.equal(store.publish(branchA).ok, true);
+  assert.equal(store.publish(branchB).ok, true);
+
+  const history = store.sync(envelope.conversation_id);
+  assert.deepEqual(history.map(item => item.envelope.logical_message_id), [
+    parent.logical_message_id, branchA.logical_message_id, branchB.logical_message_id
+  ]);
+  assert.deepEqual(history[1].envelope.causal_parent_ids, [parent.logical_message_id]);
+  assert.deepEqual(history[2].envelope.causal_parent_ids, [parent.logical_message_id]);
+  assert.notEqual(history[1].envelope.content_commitment, history[2].envelope.content_commitment,
+    "divergent branch contents must remain distinct rather than overwrite each other");
+
+  const restored = createSUCPStore({ filePath, resolveTrustedDevice: resolver });
+  const recovered = restored.sync(envelope.conversation_id);
+  assert.deepEqual(recovered.map(item => item.envelope.logical_message_id), [
+    parent.logical_message_id, branchA.logical_message_id, branchB.logical_message_id
+  ], "both concurrent branches must survive Relay mailbox recovery");
+  assert.deepEqual(recovered[1].envelope.causal_parent_ids, [parent.logical_message_id]);
+  assert.deepEqual(recovered[2].envelope.causal_parent_ids, [parent.logical_message_id]);
+});
