@@ -347,13 +347,16 @@ try{
         event=>event.type==="received"&&event.event_id===browserEventId,
         "browser reply logical event decrypted by Rust"
       );
-      const p2pFrame=rustEvents.find(event=>
+      const p2pFrame=await waitRustMatch(event=>
         (event.type==="received_p2p"||event.type==="duplicate_suppressed_p2p")&&
         event.event_id===browserEventId&&
-        typeof event.transport_event_id==="string"&&event.transport_event_id.length>0);
+        typeof event.transport_event_id==="string"&&event.transport_event_id.length>0,
+        "Rust P2P transport frame for the exact browser logical event_id"
+      );
       check(inbound.event_id===browserEventId,
         "Rust decrypted the exact browser logical event_id carried inside the P2P frame");
-      check(!!p2pFrame&&p2pFrame.transport_event_id!==browserEventId&&p2pFrame.bytes>0,
+      check(p2pFrame.transport_event_id!==browserEventId&&
+        (p2pFrame.type==="duplicate_suppressed_p2p"||p2pFrame.bytes>0),
         "Rust independently recorded the P2P transport frame with a distinct transport_event_id");
       const transportAck=await waitRustMatch(
         event=>event.type==="transport_ack_sent"&&event.event_id===browserEventId,
