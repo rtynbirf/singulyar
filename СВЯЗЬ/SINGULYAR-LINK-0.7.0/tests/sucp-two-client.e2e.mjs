@@ -302,6 +302,21 @@ try {
       trace("transport:transmit-call", { eventType: envelope.event_type, eventId: envelope.event_id, sessionId: envelope.session_id });
       return transmit(envelope, peer);
     };
+    const withReceiptLock = client.withReceiptLock.bind(client);
+    client.withReceiptLock = async (lockKey, callback) => {
+      trace("receipt-lock:queued", { lockKey, hadPrevious: client.receiptLocks.has(lockKey) });
+      return withReceiptLock(lockKey, async () => {
+        trace("receipt-lock:entered", { lockKey });
+        try {
+          const result = await callback();
+          trace("receipt-lock:released", { lockKey, result: result ?? null });
+          return result;
+        } catch (error) {
+          trace("receipt-lock:error", { lockKey, name: error?.name, message: error?.message });
+          throw error;
+        }
+      });
+    };
     const receiveOnce = client.receiveOnce.bind(client);
     client.receiveOnce = async (envelope, cursor) => {
       trace("receiveOnce:start", {
