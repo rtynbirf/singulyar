@@ -454,10 +454,23 @@ try {
       }
     };
     const receive = client.receive.bind(client);
+    const originalCommitReceipt = client.vault.commitReceipt.bind(client.vault);
+    client.vault.commitReceipt = async (receiptEnvelope, payload, ...args) => {
+      // Capture the exact transport envelope whose verified signed payload
+      // produces the RECEIVED witness; later UNDERSTOOD receipts must not
+      // overwrite the replay fixture for this earlier transition.
+      if (payload?.state === "RECEIVED") {
+        client.__lastReceivedReceiptEnvelope = structuredClone(receiptEnvelope);
+        trace("receive:captured-received-envelope", {
+          eventId: receiptEnvelope?.event_id, logicalId: receiptEnvelope?.logical_message_id,
+          messageId: payload.messageId, state: payload.state
+        });
+      }
+      return originalCommitReceipt(receiptEnvelope, payload, ...args);
+    };
     client.receive = async (envelope, cursor) => {
       if (envelope?.event_type === "message") client.__e2eReceived.push(envelope.event_id);
       if (envelope?.event_type === "receipt") {
-        client.__lastReceivedReceiptEnvelope = structuredClone(envelope);
         trace("receive:receipt-start", { eventId: envelope.event_id, cursor, logicalId: envelope.logical_message_id, sequence: envelope.sequence });
       }
       const result = await receive(envelope, cursor);
