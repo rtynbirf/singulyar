@@ -158,7 +158,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       broadcast(r, v);
     },
     // Сообщение в комнату (из браузера или из моста)
-    post(roomId, { id = null, from = null, name, text, kind = "text", via = null, externalId = null, suppressBridgeFanout = false }) {
+    post(roomId, { id = null, from = null, name, text, kind = "text", via = null, externalId = null, senderDevice = null, senderPublicKey = null, senderSignature = null, suppressBridgeFanout = false }) {
       const room = getRoom(roomId);
       const logicalId = id || crypto.randomUUID();
       const normalizedText = clean(text, 2000);
@@ -168,15 +168,18 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
         .find(event => event.type === "chat" && event.payload?.id === logicalId)?.payload
         || room.history.find(item => item.id === logicalId);
       if (byLogicalId) {
+        const sameSender = senderDevice
+          ? byLogicalId.senderDevice === senderDevice
+          : byLogicalId.from === from;
         const sameContent = byLogicalId.text === normalizedText && byLogicalId.kind === kind &&
-          byLogicalId.via === via && byLogicalId.from === from;
+          byLogicalId.via === via && sameSender;
         return sameContent ? byLogicalId : null;
       }
       if (externalId && via) {
         const existing = room.history.find(item => item.via === via && item.externalId === String(externalId));
         if (existing) return existing;
       }
-      const msg = { id: logicalId, from, name: clean(name, 48) || "Гость", text: normalizedText, kind, via, externalId: externalId == null ? null : String(externalId), at: Date.now() };
+      const msg = { id: logicalId, from, senderDevice, senderPublicKey, senderSignature, name: clean(name, 48) || "Гость", text: normalizedText, kind, via, externalId: externalId == null ? null : String(externalId), at: Date.now() };
       if (!msg.text) return null;
       evidenceLedger.append(roomId, "chat", msg);
       room.history.push(msg);
@@ -448,7 +451,27 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (++c.chatN > 20) return send(ws, { type: "error", message: "Слишком часто" });
           const logicalMessageId = typeof m.logicalMessageId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(m.logicalMessageId) ? m.logicalMessageId : null;
           if (!logicalMessageId) return send(ws, { type: "message:rejected", reason: "invalid-logical-message-id" });
-          const payload = { id: logicalMessageId, from: c.id, name: c.name, text: m.text, kind: m.kind === "speech" ? "speech" : "text" };
+          let deviceProof = null;
+          if (m.deviceMessage?.protocol === "SINGULYAR-DEVICE-MESSAGE-1") {
+            const proof = m.deviceMessage;
+            try {
+              if (proof.logicalMessageId !== logicalMessageId || proof.text !== m.text ||
+                  proof.kind !== (m.kind === "speech" ? "speech" : "text") ||
+                  typeof proof.deviceId !== "string" || typeof proof.publicKey !== "string" ||
+                  typeof proof.signature !== "string") throw new Error("device proof fields mismatch");
+              const publicKeyBytes = Buffer.from(proof.publicKey, "base64url");
+              const deviceId = "dev_" + crypto.createHash("sha256").update(publicKeyBytes).digest("base64url");
+              if (deviceId !== proof.deviceId) throw new Error("device key fingerprint mismatch");
+              const key = crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: proof.publicKey }, format: "jwk" });
+              const unsigned = { protocol: proof.protocol, logicalMessageId: proof.logicalMessageId, deviceId: proof.deviceId, publicKey: proof.publicKey, text: proof.text, kind: proof.kind };
+              const valid = crypto.verify(null, Buffer.from(JSON.stringify(unsigned)), key, Buffer.from(proof.signature, "base64url"));
+              if (!valid) throw new Error("device message signature invalid");
+              deviceProof = { senderDevice: deviceId, senderPublicKey: proof.publicKey, senderSignature: proof.signature };
+            } catch (error) {
+              return send(ws, { type: "message:rejected", logicalMessageId, reason: "invalid-device-signature", detail: error.message });
+            }
+          }
+          const payload = { id: logicalMessageId, from: c.id, name: c.name, text: m.text, kind: m.kind === "speech" ? "speech" : "text", ...(deviceProof || {}) };
           const prior = room.history.find(item => item.id === logicalMessageId);
           const msg = hub.post(c.room, payload);
           if (!msg) return send(ws, { type: "message:rejected", logicalMessageId, reason: prior ? "logical-id-content-conflict" : "empty-message" });
