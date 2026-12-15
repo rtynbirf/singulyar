@@ -29,6 +29,6 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: СВЯЗЬ/SINGULYAR-LINK-0.7.0/package-lock.json
-      - run: npm ci
+      - run: npm install
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e:browser-recovery
