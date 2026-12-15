@@ -76,3 +76,17 @@ participant from claiming an existing message ID. Consequently, transparent
 cross-reconnect retries are **not yet supported**: that requires a stable,
 authenticated device identity and a client-side durable outbox. The current
 random connection ID is deliberately not treated as such an identity.
+
+
+
+## Process-level recovery proof (execution pending)
+
+`tests/communicator-device-process-recovery.e2e.mjs` starts the Relay and both
+participants as independent OS processes. It sends a message, records the
+recipient's `acknowledged` and `understood` events, then SIGKILLs all three
+processes. A fresh Relay process reopens the same journal; two fresh client
+processes join and must receive the original message plus both acknowledgement
+events. The test also checks the journal contains exactly the three unique
+records in order. This verifies recovery of already-fsynced evidence; it does
+not yet provide a client-side durable outbox for a message interrupted before
+the Relay's durable receipt, nor stable authenticated human identity.
