@@ -473,7 +473,10 @@ test("SUCP logical identity proof rejects tampering of every signed binding and 
 });
 
 
-test("SUCP revalidates revocation before exact replay and re-encryption on an existing session", () => {
+test("SUCP revalidates revocation before exact replay and re-encryption on an existing session", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-revoked-replay-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const signingPublicKey = publicKey.export({ format: "jwk" });
   let active = true;
@@ -498,14 +501,18 @@ test("SUCP revalidates revocation before exact replay and re-encryption on an ex
       signature: signBytes(null, Buffer.from(canonical(payload)), privateKey).toString("base64")
     }
   };
-  const store = createSUCPStore({
-    resolveTrustedDevice: () => active
-      ? { status: "active", signingPublicKey, manifestVersion: 1 }
-      : { status: "revoked", signingPublicKey, manifestVersion: 2 }
-  });
+  const resolver = () => active
+    ? { status: "active", signingPublicKey, manifestVersion: 1 }
+    : { status: "revoked", signingPublicKey, manifestVersion: 2 };
+  const store = createSUCPStore({ filePath, resolveTrustedDevice: resolver });
 
   assert.equal(store.publish(signed).ok, true, "active device may publish before revocation");
   active = false;
+
+  const restoredStore = createSUCPStore({ filePath, resolveTrustedDevice: resolver });
+  const replayAfterRecovery = restoredStore.publish(signed);
+  assert.equal(replayAfterRecovery.ok, false, "a recovered Relay must apply the current revoked manifest to old durable events");
+  assert.match(replayAfterRecovery.error, /not trusted or has been revoked/);
 
   const exactReplay = store.publish(signed);
   assert.equal(exactReplay.ok, false, "an exact event-id retry must not bypass current revocation");
