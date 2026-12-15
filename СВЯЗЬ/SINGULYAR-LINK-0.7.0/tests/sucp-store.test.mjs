@@ -361,6 +361,8 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
     ? { status: "active", signingPublicKey, manifestVersion: 4 } : null;
   const store = createSUCPStore({ filePath, resolveTrustedDevice: trusted });
+  // proofFields() excludes the commitment's protocol field so the logical
+  // message stays a sucp v1 envelope carrying SUCP-IDENTITY-COMMITMENT-1 proof fields.
   const logical = { ...envelope, ...proofFields(commitment), identity_proof: proofFor(commitment) };
   assert.equal(store.publish({ ...logical, identity_proof: undefined }).ok, false);
   const first = store.publish(logical);

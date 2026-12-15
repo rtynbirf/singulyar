@@ -52,7 +52,13 @@ export function createSUCPStore({
   retentionMs = 30 * 24 * 60 * 60 * 1000,
   encryptionKey = null,
   filePath = null,
-  resolveTrustedDevice = null
+  resolveTrustedDevice = null,
+  // Logical identity binding (SUCP-IDENTITY-COMMITMENT-1 + Device Manifest)
+  // becomes mandatory when the deployment requires trusted devices. Without
+  // the flag the store still verifies identity proofs when they are present
+  // and a resolver is wired, and consumes protocol identity vectors in
+  // legacy mode — the protocol contract must stay runnable standalone.
+  requireTrustedDevices = false
 } = {}) {
   for (const [name, value] of Object.entries({ maxPerConversation, maxConversations, maxTotalEvents, maxTotalCiphertextBytes, retentionMs })) {
     if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(`${name} must be a positive safe integer`);
@@ -392,7 +398,12 @@ export function createSUCPStore({
       }
       return { ok: true, duplicate: true, cursor: prior.cursor };
     }
-    if (hasLogicalId) {
+    // Logical identity binding is mandatory for trusted-device deployments
+    // (requireTrustedDevices or a wired resolver); protocol identity vectors
+    // stay consumable in legacy mode.
+    if (hasLogicalId && (requireTrustedDevices || typeof resolveTrustedDevice === "function")) {
+      const verified = verifyLogicalIdentity(envelope);
+      if (verified.error) return { ok: false, error: verified.error };
       const logical = findLogicalDuplicate(envelope);
       if (logical?.error) return { ok: false, error: logical.error };
       if (logical?.duplicate) {

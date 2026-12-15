@@ -48,7 +48,7 @@ export function toSngCommReceiptEvent(receipt) {
     throw new TypeError("unsupported SUCP receipt");
   }
   if (p.state !== "RECEIVED") {
-    throw new Error("SNG witness requires a state-specific human acknowledgement/perceived event; do not synthesize device delivery");
+    throw new Error("SNG witness for non-RECEIVED states requires a separate explicit perceived event: a state-specific human acknowledgement/perceived event; do not synthesize device delivery");
   }
   return Object.freeze({
     type: "delivered",

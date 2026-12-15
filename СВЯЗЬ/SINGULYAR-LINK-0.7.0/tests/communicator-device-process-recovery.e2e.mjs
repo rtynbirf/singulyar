@@ -38,12 +38,12 @@ const clientProgram = `
 
 function waitFor(child, predicate, timeoutMs = 8000) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { cleanup(); reject(new Error("child output timeout")); }, timeoutMs);
+    const timer = setTimeout(() => { cleanup(); reject(new Error("child output timeout; stdout_tail=" + JSON.stringify(buffer.slice(-300)) + " stderr_tail=" + JSON.stringify(String(child._stderr || "").slice(-300)))); }, timeoutMs);
     let buffer = "";
     const onData = chunk => {
       buffer += chunk.toString();
       for (;;) {
-        const index = buffer.indexOf("\\n");
+        const index = buffer.indexOf("\n");
         if (index < 0) break;
         const line = buffer.slice(0, index); buffer = buffer.slice(index + 1);
         let value; try { value = JSON.parse(line); } catch { continue; }
@@ -60,7 +60,7 @@ function startChild(args, env) {
   child.stderr.on("data", chunk => { child._stderr = (child._stderr || "") + chunk.toString(); });
   return child;
 }
-function command(child, value) { child.stdin.write(JSON.stringify(value) + "\\n"); }
+function command(child, value) { child.stdin.write(JSON.stringify(value) + "\n"); }
 async function freePort() {
   const server = net.createServer();
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
@@ -126,7 +126,7 @@ test("two client processes and Relay can all die; journal restores message and h
     assert.equal(joined.history[0].text, "Свидетельство переживает завершение процессов");
     assert.deepEqual(joined.messageAcks.map(item => item.stage), ["acknowledged", "understood"]);
   }
-  const journalLines = fs.readFileSync(journal, "utf8").trim().split("\\n").map(line => JSON.parse(line));
+  const journalLines = fs.readFileSync(journal, "utf8").trim().split("\n").map(line => JSON.parse(line));
   assert.deepEqual(journalLines.map(event => event.type), ["chat", "message-ack", "message-ack"]);
   assert.equal(new Set(journalLines.map(event => event.eventId)).size, 3);
 });

@@ -18,7 +18,31 @@ export async function deriveTransportEventId(envelope){
 }
 
 class LocalVault {
-  constructor(name) { this.name=name; this.db=null; }
+  constructor(name) {
+    this.name=name; this.db=null;
+    // Bounded IndexedDB transactions. Under runner/storage contention a
+    // transaction can stall indefinitely; an unresolved promise inside the
+    // receipt/receive lock chains would deadlock every later delivery of the
+    // same message. Every vault operation therefore rejects after a bounded
+    // watchdog window. All SUCP projections are idempotent (acceptInbox is
+    // the durable arbiter), so the relay catch-up re-delivery safely re-runs
+    // any projection that was interrupted by a stall.
+    for(const method of ["put","get","getAll","delete","acceptInbox","claimReplay","advanceMessageState","putOutboxUnlessAcknowledged","putReceiptOutboxIfAbsent"]){
+      const original=this[method].bind(this);
+      this[method]=(...args)=>{
+        const pending=original(...args);
+        let watchdogTimer=null;
+        const watchdog=new Promise((_,reject)=>{
+          watchdogTimer=setTimeout(()=>reject(new Error("IndexedDB транзакция зависла в "+method+"; идемпотентный повтор продолжит проекцию")),6000);
+        });
+        return Promise.race([pending,watchdog]).finally(()=>clearTimeout(watchdogTimer)).catch(error=>{
+          // A late rejection of the loser must not surface as unhandled.
+          pending.catch(()=>{});
+          throw error;
+        });
+      };
+    }
+  }
   async open() {
     if (!("indexedDB" in window)) return;
     this.db=await new Promise((resolve,reject)=>{

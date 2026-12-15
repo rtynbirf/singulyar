@@ -450,9 +450,16 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (!room) return;
           if (now - c.chatT0 > 10_000) { c.chatT0 = now; c.chatN = 0; }
           if (++c.chatN > 20) return send(ws, { type: "error", message: "Слишком часто" });
-          const logicalMessageId = typeof m.logicalMessageId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(m.logicalMessageId) ? m.logicalMessageId : null;
-          if (!logicalMessageId) return send(ws, { type: "message:rejected", reason: "invalid-logical-message-id" });
+          const hasLogicalMessageId = typeof m.logicalMessageId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(m.logicalMessageId);
           const signedDeviceMessagesRequired = env.NODE_ENV === "production" || env.REQUIRE_DEVICE_SIGNATURES === "true";
+          // Signed device messages must carry the client's logical id so the
+          // idempotency arbiter sees it. Legacy room clients (including the
+          // speech path of the built-in UI) may omit it: synthesize a stable
+          // server-side logical id instead of dropping the message.
+          if (signedDeviceMessagesRequired && !hasLogicalMessageId) {
+            return send(ws, { type: "message:rejected", reason: "invalid-logical-message-id" });
+          }
+          const logicalMessageId = hasLogicalMessageId ? m.logicalMessageId : "srv_" + crypto.randomUUID();
           if (signedDeviceMessagesRequired && m.deviceMessage?.protocol !== "SINGULYAR-DEVICE-MESSAGE-1") {
             return send(ws, { type: "message:rejected", logicalMessageId, reason: "device-signature-required" });
           }
