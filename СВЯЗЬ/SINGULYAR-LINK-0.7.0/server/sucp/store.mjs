@@ -76,8 +76,12 @@ export function createSUCPStore({
     const fields = ["protocol", "conversation_id", "logical_message_id", "event_id",
       "sender_account", "sender_device", "event_type", "content_commitment"];
     if (!fields.every(key => typeof envelope[key] === "string" && envelope[key].length > 0)) return null;
-    const identity = Object.fromEntries(fields.map(key => [key, envelope[key]]));
-    const canonical = JSON.stringify(identity, Object.keys(identity).sort());
+    if (!Array.isArray(envelope.causal_parent_ids)
+        || envelope.causal_parent_ids.some(id => typeof id !== "string" || !ID.test(id))
+        || new Set(envelope.causal_parent_ids).size !== envelope.causal_parent_ids.length) return null;
+    const identity = { ...Object.fromEntries(fields.map(key => [key, envelope[key]])),
+      causal_parent_ids: envelope.causal_parent_ids };
+    const canonical = canonicalJson(identity);
     return createHash("sha256").update(canonical, "utf8").digest("hex");
   }
 
@@ -109,7 +113,12 @@ export function createSUCPStore({
   }
 
   function verifyLogicalIdentity(envelope) {
-    const payload = { protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: envelope.logical_message_id, conversation_id: envelope.conversation_id, sender_account: envelope.sender_account, sender_device: envelope.sender_device, event_type: envelope.event_type, content_commitment: envelope.content_commitment };
+    if (!Array.isArray(envelope.causal_parent_ids)
+        || envelope.causal_parent_ids.some(id => typeof id !== "string" || !ID.test(id))
+        || new Set(envelope.causal_parent_ids).size !== envelope.causal_parent_ids.length) {
+      return { error: "invalid causal_parent_ids" };
+    }
+    const payload = { protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: envelope.logical_message_id, conversation_id: envelope.conversation_id, sender_account: envelope.sender_account, sender_device: envelope.sender_device, event_type: envelope.event_type, content_commitment: envelope.content_commitment, causal_parent_ids: envelope.causal_parent_ids };
     const proof = envelope.identity_proof;
     if (typeof resolveTrustedDevice !== "function") return { error: "trusted Device Manifest resolver is required for logical identity" };
     if (!proof || proof.algorithm !== "Ed25519" || !proof.publicKey || typeof proof.signature !== "string") return { error: "missing Ed25519 identity commitment proof" };
@@ -134,7 +143,8 @@ export function createSUCPStore({
       sender_account: envelope.sender_account,
       sender_device: envelope.sender_device,
       event_type: envelope.event_type,
-      content_commitment: envelope.content_commitment
+      content_commitment: envelope.content_commitment,
+      causal_parent_ids: envelope.causal_parent_ids
     };
   }
 
@@ -351,6 +361,10 @@ export function createSUCPStore({
     if (hasLogicalId) {
       const verified = verifyLogicalIdentity(envelope);
       if (verified.error) return { ok: false, error: verified.error };
+      const history = conversations.get(envelope.conversation_id) || [];
+      const availableParents = new Set(history.map(item => item.envelope.logical_message_id).filter(Boolean));
+      const missingParents = envelope.causal_parent_ids.filter(parentId => !availableParents.has(parentId));
+      if (missingParents.length) return { ok: false, error: "causal parent not found in conversation history: " + missingParents.join(",") };
     }
     const prior = ids.get(envelope.event_id);
     if (prior) {
