@@ -261,6 +261,30 @@ try {
     // production behavior. This distinguishes a stalled request from abort or
     // transaction completion after LocalVault.getAll() has been entered.
     let idbTraceSequence = 0;
+    const nativeGet = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function(...args) {
+      const request = nativeGet.apply(this, args);
+      const transaction = request.transaction;
+      const traceId = ++idbTraceSequence;
+      const detail = {
+        traceId, key: typeof args[0] === "string" ? args[0] : String(args[0]),
+        database: transaction?.db?.name || null,
+        store: this.name, mode: transaction?.mode || null
+      };
+      trace("idb:get-transaction-created", detail);
+      request.addEventListener("success", () => trace("idb:get-request-success", detail), { once: true });
+      request.addEventListener("error", () => trace("idb:get-request-error", {
+        ...detail, errorName: request.error?.name || null, error: request.error?.message || null
+      }), { once: true });
+      transaction?.addEventListener("complete", () => trace("idb:get-transaction-complete", detail), { once: true });
+      transaction?.addEventListener("error", () => trace("idb:get-transaction-error", {
+        ...detail, errorName: transaction.error?.name || null, error: transaction.error?.message || null
+      }), { once: true });
+      transaction?.addEventListener("abort", () => trace("idb:get-transaction-abort", {
+        ...detail, errorName: transaction.error?.name || null, error: transaction.error?.message || null
+      }), { once: true });
+      return request;
+    };
     const nativeGetAll = IDBObjectStore.prototype.getAll;
     IDBObjectStore.prototype.getAll = function(...args) {
       const request = nativeGetAll.apply(this, args);
