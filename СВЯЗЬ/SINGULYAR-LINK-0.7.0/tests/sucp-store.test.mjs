@@ -569,7 +569,7 @@ test("SUCP revalidates revocation before exact replay and re-encryption on an ex
   };
   const signed = {
     ...envelope,
-    ...payload,
+    ...proofFields(payload),
     identity_proof: {
       algorithm: "Ed25519",
       publicKey: signingPublicKey,
