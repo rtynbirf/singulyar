@@ -396,7 +396,7 @@ class SUCPClient {
     const contentCommitment="sha256:"+[...digest].map(byte=>byte.toString(16).padStart(2,"0")).join("");
     metadata.content_commitment=contentCommitment;
     metadata.identity_proof=await signIdentity(this.identity,{
-      protocol:"SUCP-IDENTITY-COMMITMENT-1",
+      protocol:"SUCP-IDENTITY-COMMITMENT-2",
       logical_message_id:metadata.logical_message_id,
       conversation_id:metadata.conversation_id,
       sender_account:metadata.sender_account,
