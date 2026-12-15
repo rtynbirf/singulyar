@@ -71,13 +71,15 @@ export class CommunicatorDeviceStore {
   }
   async enqueue(text, kind = "text") {
     if (!this.identity) throw new Error("Device identity is not initialized");
+    const normalizedText = String(text).replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, 2000);
+    if (!normalizedText) throw new Error("Cannot queue an empty message");
     const logicalMessageId = crypto.randomUUID();
     const unsigned = {
       protocol: "SINGULYAR-DEVICE-MESSAGE-1",
       logicalMessageId,
       deviceId: this.identity.deviceId,
       publicKey: this.identity.publicKey,
-      text: String(text),
+      text: normalizedText,
       kind: kind === "speech" ? "speech" : "text"
     };
     const signature = b64url(await this.crypto.subtle.sign("Ed25519", this.identity.privateKey, enc.encode(canonicalPayload(unsigned))));
