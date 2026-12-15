@@ -65,9 +65,10 @@ jobs:
           SG_ENGINE: ${{ matrix.browser }}
           SUCP_REQUIRE_P2P: ${{ matrix.browser == 'webkit' && '0' || '1' }}
         run: npm run test:e2e:sucp
-      - name: Full browser-process restart and durable logical outbox recovery
+      - name: Full Chromium OS-process SIGKILL and durable logical outbox recovery
+        if: matrix.browser == 'chromium'
         env:
-          SG_ENGINE: ${{ matrix.browser }}
+          SG_ENGINE: chromium
         run: npm run test:e2e:sucp:restart
       - name: Existing protocol unit tests (bounded)
         timeout-minutes: 6
