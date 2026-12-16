@@ -5,6 +5,9 @@ on:
     branches: [rumu]
     paths:
       - "index.html"
+      - "СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html"
+      - "js/singulyar_crypto.js"
+      - "tests/contour-e2ee-browser.mjs"
       - "singulyar-spatial-v1.css"
       - "sw15.js"
       - "data/versions.json"
@@ -47,6 +50,10 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ github.workspace }}/tests/node_modules/playwright/index.mjs
         run: node tests/spatial-regression.mjs
+      - name: Human communication E2E · two tabs, WebRTC, SAS and encrypted ACK
+        env:
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/tests/node_modules/playwright/index.mjs
+        run: node tests/contour-e2ee-browser.mjs
       - name: Upload visual evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -11,7 +11,10 @@ const CORS_PROXY = 'https://api.allorigins.win/raw?url=';
 const EXCLUDE_RE = /trailer|reaction|reacci[oó]n|reaktion|recap|fmv|highlight|kissing|ost\b|music video|mv\b|preview|teaser|promo|behind the scene|bts|interview|compilation|fan made|fanmade|cover|gameplay|walkthrough|lets play|speed ?run|review[^s]/i;
 const INCLUDE_RE = /ep[\s.\-]?\d|episode|сери[яи]|full\s*ep|полная\s*серия|озвучка|дубляж|дубл|перевод/i;
 const RU_DUB_RE = /озвучка|русск|русская|русский|рус\.|dub|дубл|дубляж|перевод|амаред|студия/i;
-const WSS_TRACKERS = ['wss://tracker.openwebtorrent.com', 'wss://tracker.btorrent.xyz'];
+// ЛАТКА «ТАЙТЛ-ПЛЕЕР» (2026-12-10): было const WSS_TRACKERS — коллизия с инлайн-скриптом title.html
+// (parse-ошибка «Identifier 'WSS_TRACKERS' has already been declared» валила ВЕСЬ инлайн: плеер, UI, autopilot).
+// Константы этого клиента живут в неймспейсе AP_.
+const AP_WSS_TRACKERS = ['wss://tracker.openwebtorrent.com', 'wss://tracker.btorrent.xyz'];
 
 function dice(a, b) {
   if (!a || !b) return 0;
@@ -178,7 +181,7 @@ async function runAutopilot(targetTitle, episode, searchQuery) {
     if (it.source === 'rutor' || it.source === 'nyaa') {
       if (rel < 0.10 && !ep_match) continue;
       let magnet = it.magnet;
-      for (const tr of WSS_TRACKERS) {
+      for (const tr of AP_WSS_TRACKERS) {
         if (!magnet.includes(encodeURIComponent(tr))) magnet += '&tr=' + encodeURIComponent(tr);
       }
       const seeds = it.seeds || 0;
@@ -233,8 +236,11 @@ async function runAutopilot(targetTitle, episode, searchQuery) {
 // === Autopilot UI integration ===
 async function runAutopilotUI() {
   const ep = window.currentEp || 1;
-  const targetTitle = window.title.t;
-  const searchQuery = window.title.q || window.title.t;
+  // ЛАТКА «ТАЙТЛ-ПЛЕЕР» (2026-12-10): было window.title.t/q — window.title это строка document.title
+  // (интерфейс Document), не объект каталога; настоящий тайтл отдаёт мост window.__тайтл (title.html).
+  const entry = window.__тайтл || {};
+  const targetTitle = entry.t || '';
+  const searchQuery = entry.q || targetTitle;
 
   const statusEl = document.getElementById('autopilotStatus');
   const bar = document.getElementById('autopilotBar');

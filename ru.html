@@ -20,38 +20,52 @@ a{color:#00ff9e}
   <div class="error" id="error"></div>
 </div>
 <script>
-// Get ?id=N from URL
-const params = new URLSearchParams(location.search);
-const id = params.get('id') || '0';
-const ep = params.get('ep') || '1';
+/* ЛАТКА «РУ-ЗАГРУЗЧИК» (2026-12-10, класс «realm-коллизия»): верхнеуровневые const этого загрузчика
+   (params/id/ep/statusEl/errorEl) живут в глобальной лексической среде realm — document.write() меняет
+   документ, но НЕ realm, и инлайн записанного title.html вечно умирал на «Identifier 'params' has
+   already been declared». Весь скрипт обёрнут в IIFE — биндинги загрузчика больше не покидают свою
+   функцию, записанный тайтл собирается свободно. */
+(function () {
+  // Get ?id=N from URL
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id') || '0';
+  const ep = params.get('ep') || '1';
 
-const statusEl = document.getElementById('status');
-const errorEl = document.getElementById('error');
+  const statusEl = document.getElementById('status');
+  const errorEl = document.getElementById('error');
 
-// Fetch the actual title.html from raw.githubusercontent (correct version, no CDN cache)
-const rawUrl = 'https://raw.githubusercontent.com/rtynbirf/singulyar/rumu/title.html';
+  // Fetch the actual title.html from raw.githubusercontent (correct version, no CDN cache)
+  const rawUrl = 'https://raw.githubusercontent.com/rtynbirf/singulyar/rumu/title.html';
 
-statusEl.textContent = '🤖 Загружаю с raw.githubusercontent.com...';
+  statusEl.textContent = '🤖 Загружаю с raw.githubusercontent.com...';
 
-fetch(rawUrl)
-  .then(r => {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.text();
-  })
-  .then(html => {
-    statusEl.textContent = '✓ Загружено, рендерю...';
-    // Replace entire document with fetched HTML
-    document.open();
-    document.write(html);
-    document.close();
-  })
-  .catch(e => {
-    statusEl.textContent = '✗ Ошибка загрузки';
-    errorEl.innerHTML = 'Не удалось загрузить title.html с raw.githubusercontent<br>' +
-      'Причина: ' + e.message + '<br><br>' +
-      'Открой напрямую: <a href="https://raw.githubusercontent.com/rtynbirf/singulyar/rumu/title.html?id=' + id + '">raw URL</a><br>' +
-      'Или запусти локально: <code>python3 tracker_proxy.py</code>';
-  });
+  fetch(rawUrl)
+    .then(r => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    })
+    .then(html => {
+      statusEl.textContent = '✓ Загружено, рендерю...';
+      // Replace entire document with fetched HTML
+      document.open();
+      document.write(html);
+      document.close();
+    })
+    .catch(e => {
+      statusEl.textContent = '✗ Ошибка загрузки';
+      /* К31 (CodeQL, XSS): errorEl.innerHTML склеивал e.message и ?id= из URLSearchParams
+         (оба под контролем источника) в HTML — канал инъекции закрыт: разметка живёт
+         в JS, данные — в текстовых узлах, параметр — через encodeURIComponent. */
+      const причина = document.createElement('p');
+      причина.textContent = 'Не удалось загрузить title.html с raw.githubusercontent. Причина: ' + ((e && e.message) || e);
+      const ссылка = document.createElement('a');
+      ссылка.href = 'https://raw.githubusercontent.com/rtynbirf/singulyar/rumu/title.html?id=' + encodeURIComponent(id);
+      ссылка.textContent = 'Открыть напрямую: raw URL';
+      const локально = document.createElement('p');
+      локально.textContent = 'Или запусти локально: python3 tracker_proxy.py';
+      errorEl.replaceChildren(причина, ссылка, локально);
+    });
+})();
 </script>
 <script src="./forge-hand.js" defer></script><!--ФОРЖ:РУКА-->
 <script src="assets/autoplay-fix.js" defer></script> <!-- ЛАТКА С181 «АВТОПЛЕЙ ВЕЗДЕ»: разблокировщик звука (политика автоплея браузера — не поломка дома) -->
