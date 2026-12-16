@@ -17,6 +17,7 @@
 # Граница честности: nostr-релеи публичные — в чужих входящих фреймах теоретически
 # возможны любые строки; поэтому поиск SDP-маркеров ведётся по всему перехвату,
 # но вывод делается только в связке с известными нашими фразами/структурой.
+from urllib.parse import unquote
 import subprocess, time, sys, os, json, hashlib
 from playwright.sync_api import sync_playwright
 
@@ -84,13 +85,13 @@ with с_playwright as p:
 
     print('— ИЗОЛЯЦИЯ И ЛИЧНОСТИ ·19')
     A = ctxA.new_page()
-    A.on('console', lambda m: ошибки.append('A: ' + m.text) if m.type == 'error' else None)
+    A.on('console', lambda m: ошибки.append('A: ' + m.text + ' @ ' + str((m.location or {}).get('url') or '')) if m.type == 'error' else None)
     A.on('pageerror', lambda e: ошибки.append('A: ' + str(e)))
     подслушать(A, 'A')
     A.goto(БАЗА + '/СИНГУЛЯР_22_СВЯЗЬ.html')
     A.wait_for_selector('.chan-grid button', timeout=10000)
     B = ctxB.new_page()
-    B.on('console', lambda m: ошибки.append('B: ' + m.text) if m.type == 'error' else None)
+    B.on('console', lambda m: ошибки.append('B: ' + m.text + ' @ ' + str((m.location or {}).get('url') or '')) if m.type == 'error' else None)
     B.on('pageerror', lambda e: ошибки.append('B: ' + str(e)))
     подслушать(B, 'B')
     B.goto(БАЗА + '/СИНГУЛЯР_22_СВЯЗЬ.html')
@@ -105,26 +106,26 @@ with с_playwright as p:
     открыть(B, ФРАЗА)
     ок('v1.25: статус межустройства появился (stRelay)', 'межустройство' in A.text_content('#stRelay'))
     try:
-        A.wait_for_function("window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.готов", timeout=30000)
+        A.wait_for_function("() => (window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.готов)", timeout=30000)
         ок('текст-ретранслятор поднялся (релеи ответили A)', True)
     except Exception:
         ок('текст-ретранслятор поднялся (релеи ответили A)', False, A.text_content('#stRelay'))
     try:
-        B.wait_for_function("window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.готов", timeout=30000)
+        B.wait_for_function("() => (window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.готов)", timeout=30000)
         ок('текст-ретранслятор поднялся (релеи ответили B)', True)
     except Exception:
         ок('текст-ретранслятор поднялся (релеи ответили B)', False, B.text_content('#stRelay'))
     try:
-        A.wait_for_function("window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.пиров >= 1", timeout=60000)
-        ок('текст-машина видит другое «устройство» (пиров ≥ 1)', A.evaluate("window.__КРИСТ22.текстТранспорт.пиров") >= 1)
+        A.wait_for_function("() => (window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.пиров >= 1)", timeout=60000)
+        ок('текст-машина видит другое «устройство» (пиров ≥ 1)', A.evaluate("() => (window.__КРИСТ22.текстТранспорт.пиров)") >= 1)
     except Exception:
-        ок('текст-машина видит другое «устройство» (пиров ≥ 1)', False, A.evaluate("JSON.stringify(window.__КРИСТ22.текстТранспорт)") + ' | ' + A.text_content('#stRelay'))
+        ок('текст-машина видит другое «устройство» (пиров ≥ 1)', False, A.evaluate("() => (JSON.stringify(window.__КРИСТ22.текстТранспорт))") + ' | ' + A.text_content('#stRelay'))
     ок('крипта включена честно (эпоха 1)', 'вкл' in A.text_content('#stКрипта') and 'эпоха 1' in A.text_content('#stКрипта'), A.text_content('#stКрипта'))
 
     print('— ЗАПЕЧАТАННЫЙ ТЕКСТ МЕЖДУ «УСТРОЙСТВАМИ» ЧЕРЕЗ РЕЛЕЙ')
     A.fill('#inMsg', 'привал на перевале'); A.click('#btnSend')
     try:
-        B.wait_for_function("document.getElementById('journal').textContent.includes('привал на перевале')", timeout=60000)
+        B.wait_for_function("() => (document.getElementById('journal').textContent.includes('привал на перевале'))", timeout=60000)
         ок('запечатанный текст A доехал до B ЧЕРЕЗ РЕЛЕЙ и вскрылся картой эпох', True)
     except Exception:
         ок('запечатанный текст A доехал до B ЧЕРЕЗ РЕЛЕЙ и вскрылся картой эпох', False, B.text_content('#stRelay'))
@@ -132,34 +133,34 @@ with с_playwright as p:
     ок('субтитры у B показали вскрытое входящее', 'привал на перевале' in B.text_content('#subNow'), B.text_content('#subNow'))
     B.fill('#inMsg', 'принял, ветрено'); B.click('#btnSend')
     try:
-        A.wait_for_function("document.getElementById('journal').textContent.includes('принял, ветрено')", timeout=60000)
+        A.wait_for_function("() => (document.getElementById('journal').textContent.includes('принял, ветрено'))", timeout=60000)
         ок('ответ B доехал до A ЧЕРЕЗ РЕЛЕЙ', True)
     except Exception:
         ок('ответ B доехал до A ЧЕРЕЗ РЕЛЕЙ', False, A.text_content('#stRelay'))
 
     print('— «ЕВРОПА ВИДИТ ШУМ»: тот же зал, БЕЗ фразы')
     C = ctxC.new_page()
-    C.on('console', lambda m: ошибки.append('C: ' + m.text) if m.type == 'error' else None)
+    C.on('console', lambda m: ошибки.append('C: ' + m.text + ' @ ' + str((m.location or {}).get('url') or '')) if m.type == 'error' else None)
     C.on('pageerror', lambda e: ошибки.append('C: ' + str(e)))
     подслушать(C, 'C')
     C.goto(БАЗА + '/СИНГУЛЯР_22_СВЯЗЬ.html')
     C.wait_for_selector('.chan-grid button', timeout=10000)
     открыть(C, '')   # вошёл в зал, но фразы не знает
     try:
-        C.wait_for_function("window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.готов", timeout=30000)
+        C.wait_for_function("() => (window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.готов)", timeout=30000)
         ок('Европа вошла в зал текста (реле ответил)', True)
     except Exception:
         ок('Европа вошла в зал текста (реле ответил)', False, C.text_content('#stRelay'))
     # честная точка синхронизации: у A должны быть подключены ОБА пира (B и C) —
     # вход в зал ≠ установленная связь (урок перегритинга v1.24, с той стороны)
     try:
-        A.wait_for_function("window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.пиров >= 2", timeout=60000)
+        A.wait_for_function("() => (window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.пиров >= 2)", timeout=60000)
         ок('у A подключены оба пира (B и C)', True)
     except Exception:
-        ок('у A подключены оба пира (B и C)', False, A.evaluate("JSON.stringify(window.__КРИСТ22.текстТранспорт)"))
+        ок('у A подключены оба пира (B и C)', False, A.evaluate("() => (JSON.stringify(window.__КРИСТ22.текстТранспорт))"))
     A.fill('#inMsg', 'секретная поляна'); A.click('#btnSend')
     try:
-        C.wait_for_function("document.getElementById('journal').textContent.includes('запечатано')", timeout=60000)
+        C.wait_for_function("() => (document.getElementById('journal').textContent.includes('запечатано'))", timeout=60000)
         ок('Европа получила ШИФРОВКУ и видит честное «запечатано»', True)
     except Exception:
         ок('Европа получила ШИФРОВКУ и видит честное «запечатано»', False, C.text_content('#journal')[-300:])
@@ -191,7 +192,7 @@ with с_playwright as p:
     # A переоткрывает зал БЕЗ фразы: крипта выкл → открытый текст по реле не идёт
     A.click('#btnClose'); A.wait_for_timeout(500)
     открыть(A, '')
-    A.wait_for_function("document.getElementById('stКрипта').textContent.includes('выкл')", timeout=10000)
+    A.wait_for_function("() => (document.getElementById('stКрипта').textContent.includes('выкл'))", timeout=10000)
     A.fill('#inMsg', 'открытая речь в открытую степь'); A.click('#btnSend')
     time.sleep(12)   # время, за которое шифровка доезжала бы, если бы ехала
     ок('B не получил открытый текст (по реле не ездит)', 'открытая речь в открытую степь' not in B.text_content('#journal'))
@@ -202,8 +203,8 @@ with с_playwright as p:
     # подключённым, ждём пира, а не только готовности машины.
     A.click('#btnClose'); A.wait_for_timeout(500)
     открыть(A, ФРАЗА)
-    A.wait_for_function("window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.готов", timeout=30000)
-    A.wait_for_function("window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.пиров >= 1", timeout=60000)
+    A.wait_for_function("() => (window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.готов)", timeout=30000)
+    A.wait_for_function("() => (window.__КРИСТ22.текстТранспорт && window.__КРИСТ22.текстТранспорт.пиров >= 1)", timeout=60000)
     # Честный повтор (как подсказывает человеку наш же статус v1.25.1):
     # публичные релеи троттлят/банят при бурной активности (десятки залов за час
     # от одного IP — наш тестовый прогон это как раз и устроил), поэтому одна
@@ -212,7 +213,7 @@ with с_playwright as p:
     for попытка in range(3):
         A.fill('#inMsg', 'связь восстановлена'); A.click('#btnSend')
         try:
-            B.wait_for_function("document.getElementById('journal').textContent.includes('связь восстановлена')", timeout=25000)
+            B.wait_for_function("() => (document.getElementById('journal').textContent.includes('связь восстановлена'))", timeout=25000)
             доставлено = True
             break
         except Exception:
@@ -221,12 +222,53 @@ with с_playwright as p:
        '' if доставлено else 'B журнал хвост: ' + B.text_content('#journal')[-200:] +
        ' | A stRec: ' + A.text_content('#stRec'))
 
+    print('— V1.27: ЗАПЕЧАТАННЫЙ ГОЛОС МЕЖ «УСТРОЙСТВАМИ» ЧЕРЕЗ РЕЛЕЙ (куски печати)')
+    # A и B в зале с фразой (после возврата), C — Европа в том же зале без фразы.
+    # Голос целиком в AES-GCM печати зала; печать едет кусками по рельсу текста.
+    A.click('#btnRec'); time.sleep(1.1); A.click('#btnRecStop')
+    A.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice audio').length > 0)", timeout=8000)
+    ок('v1.27: голосовое записано и отправлено с A (запечатанный путь)', True)
+    try:
+        B.wait_for_function("() => (document.querySelectorAll('#journal .jmsg.voice audio').length > 0)", timeout=45000)
+        src_voice = B.get_attribute('#journal .jmsg.voice audio >> nth=-1', 'src')
+        ок('v1.27: голосовое доехало меж устройств через релей и вскрылось у B', True)
+        ок('v1.27: у B голос — настоящий blob (играется)', bool(src_voice) and src_voice.startswith('blob:'))
+    except Exception:
+        ок('v1.27: голосовое доехало меж устройств через релей и вскрылось у B', False,
+           'B stRelay: ' + B.text_content('#stRelay') + ' | A stRec: ' + A.text_content('#stRec'))
+    try:
+        C.wait_for_function("() => (document.getElementById('journal').textContent.includes('голосовое сообщение — запечатано'))", timeout=45000)
+        ок('v1.27: Европа видит честную карточку «запечатано (нужна фраза зала)»', 'запечатано (нужна фраза зала)' in C.text_content('#journal'))
+        ок('v1.27: у Европы НЕТ аудио-элемента (звук не вскрылся)', C.locator('#journal .jmsg.voice audio').count() == 0)
+    except Exception:
+        ок('v1.27: Европа видит честную карточку «запечатано (нужна фраза зала)»', False, C.text_content('#journal')[-300:])
+    нагрузка2 = [п for (_м, _н, п) in ФРЕЙМЫ]
+    утечка_звука = [п[:80] for п in нагрузка2 if 'audio/webm' in п]
+    ок('сниф v1.27: mime звука «audio/webm» не ездит по релею открыто (печать несёт только шифровку)', not утечка_звука, утечка_звука[:2])
+    kid_наслед3 = hashlib.sha256(('singulyar-hall-v1:CH4T1:эпоха:1:' + ФРАЗА).encode()).hexdigest()[:16]
+    печV = C.evaluate("""async () => {
+      const все = await window.__КРИСТ22.события(); const р = [];
+      for (const с of все) for (const в of ((с.semantic && с.semantic.attachments) || []))
+        if (в && в.kind === 'sealed') р.push({ kid: в.kid });
+      return р;
+    }""")
+    ок('сниф v1.27: печать голоса в журнале кристалла Европы не светит фразой (kid из растяжки)', all(п['kid'] != kid_наслед3 for п in печV), [п['kid'] for п in печV][:4])
+
     print('— ДЕДУП И ЖУРНАЛ')
     ид_B = B.evaluate("async () => { const все = await window.__КРИСТ22.события(); return все.filter(e => e.conversation === 'зал-" + КОД + "').map(e => e.idempotencyKey); }")
     ок('дедуп кристалла: сообщения в журнале B без копий', len(ид_B) == len(set(ид_B)), ид_B[-6:])
 
     print('— ОШИБКИ КОНСОЛИ (сбои отдельных wss-релеев — штатная деградация redundancy=2)')
-    важные = [о for о in ошибки if 'favicon' not in о and 'WebSocket connection' not in о and 'wss://' not in о]
+    # публичный релей не обязан отвечать — дом живёт без него (документированная
+    # граница); лестница «дислокация.json» — замер CI, в клоне его нет по дизайну;
+    # отказ объявленного релея/отсутствие замера — среда, остальное — ошибка страницы
+    РЕЛЕИ_ДОМА = ('nostr.oxtr.dev', 'nos.lol', 'relay.damus.io', 'nostr.sathoarder.com',
+                  'nostr.islandarea.net', 'tracker.openwebtorrent.com', 'tracker.webtorrent.dev')
+    важные = [о for о in ошибки
+              if 'favicon' not in unquote(о)
+              and 'дислокация.json' not in unquote(о)
+              and not ('WebSocket connection to' in о and any(р in о for р in РЕЛЕИ_ДОМА))
+              and not ('wss://' in о and 'failed' in о and any(р in о for р in РЕЛЕИ_ДОМА))]
     ок('0 ошибок консоли помимо релейных сбоев сети', not важные, важные[:4])
 
     браузер.close()
