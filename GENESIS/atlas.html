@@ -1,31 +1,240 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>GENESIS — карта открытий</title><style>
-:root{color-scheme:dark;--bg:#090b10;--panel:#151a22;--line:#343b47;--gold:#d8b477;--text:#f2eee6;--muted:#a9b0ba}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0,#1d2933,#090b10 65%);color:var(--text);font:16px/1.55 system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:clamp(18px,4vw,42px)}h1{font-size:clamp(2rem,6vw,4rem);line-height:1.05;color:var(--gold);margin:0 0 12px}.lead{max-width:700px;color:var(--muted)}.layout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px}.map,.detail{background:#111720cc;border:1px solid var(--line);border-radius:22px;padding:18px}.map h2{color:var(--gold);font-size:1.1rem}.nodes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.node{min-height:90px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;color:var(--text);padding:14px;cursor:pointer;font:inherit}.node[aria-pressed=true]{border-color:var(--gold);background:#29251d}.node small{display:block;color:var(--muted);font-size:.78rem;margin-top:5px}.node:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}.detail{min-height:330px}.detail h3{font-size:1.5rem;margin:0 0 8px}.detail p{margin:10px 0}.label{color:var(--gold);font-size:.78rem;text-transform:uppercase;letter-spacing:.08em}.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.links button{background:#202a34;color:var(--text);border:1px solid #485565;border-radius:999px;padding:8px 12px;cursor:pointer;font:inherit}.foot{color:var(--muted);font-size:.88rem;margin-top:24px;border-top:1px solid var(--line);padding-top:16px}.back{display:inline-block;color:var(--gold);margin-bottom:16px;text-decoration:none}@media(max-width:440px){.nodes{grid-template-columns:1fr}.node{min-height:70px}}@media(prefers-reduced-motion:no-preference){.node,.links button{transition:background .18s,border-color .18s}.node:hover,.links button:hover{border-color:var(--gold)}}</style></head><body><main><a class="back" href="../СИНГУЛЯР_64_РУМУ.html">← Назад в РУМУ</a><header><h1>Карта открытий</h1><p class="lead">Одно открытие ведёт к другому. Выбери историю — увидишь, с чем она связана в природе, науке и человеческой жизни.</p></header><div class="layout"><section class="map" aria-label="Темы карты"><h2>Куда отправимся?</h2><div class="nodes" id="nodes"></div></section><section class="detail" aria-live="polite" aria-atomic="true"><div class="label">Приключение</div><h3 id="name">Свет и цвет</h3><p id="child"></p><p><span class="label">Что происходит</span><br><span id="note"></span></p><p><span class="label">Связь с человеческим миром</span><br><span id="human"></span></p><p><span class="label">Что важно не перепутать</span><br><span id="relation"></span></p><p><span class="label">Можно попробовать</span><br><span id="try"></span></p><div class="links" id="links"></div></section></div><p class="foot">Для ребёнка это карта приключений. Научные пояснения и оговорки — слой для взрослого. Связь между природой и технологией не означает автоматически, что человек скопировал природу. Каждую историческую связь проверяем отдельно.</p></main><script>
+:root{color-scheme:dark;--bg:#090b10;--panel:#151a22;--line:#343b47;--gold:#d8b477;--text:#f2eee6;--muted:#a9b0ba;--ok:#62c370}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0,#1d2933,#090b10 65%);color:var(--text);font:16px/1.55 system-ui,sans-serif}
+main{max-width:1460px;margin:auto;padding:clamp(14px,3vw,40px)}
+h1{font-size:clamp(1.7rem,4.5vw,3rem);line-height:1.08;color:var(--gold);margin:0 0 10px}
+.lead{max-width:760px;color:var(--muted);margin:0 0 18px}
+.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:18px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.card{background:#111720cc;border:1px solid var(--line);border-radius:22px;padding:16px}
+.map h2,.detail h2{color:var(--gold);font-size:1.05rem;margin:0 0 10px}
+svg{width:100%;height:auto;display:block}
+.mnode{cursor:pointer}
+.mnode circle{stroke-width:2.4;transition:stroke .15s,stroke-width .15s}
+.mnode text{fill:#e8ecf2;font-size:12.5px;text-anchor:middle;pointer-events:none}
+.mnode:focus{outline:none}
+.mnode:focus circle{stroke:#fff;stroke-width:4}
+.mnode[aria-pressed=true] circle{stroke:var(--gold);stroke-width:4.5;filter:drop-shadow(0 0 6px #d8b47766)}
+.mnode.dim{opacity:.34}
+.edge{stroke:#39414f;stroke-width:1.2}
+.edge.hot{stroke:var(--gold);stroke-width:2.6}
+.edge.dim{opacity:.22}
+.hub{fill:#1a2130;stroke:var(--gold);stroke-width:2}
+.hubtxt{fill:var(--gold);font-size:13px;letter-spacing:.14em;text-anchor:middle}
+.clab{fill:#7d8796;font-size:12px;letter-spacing:.08em;text-anchor:middle;text-transform:uppercase}
+.detail{min-height:340px}
+.detail h3{font-size:clamp(1.3rem,2.4vw,1.7rem);margin:2px 0 8px}
+.detail p{margin:10px 0}
+.label{color:var(--gold);font-size:.76rem;text-transform:uppercase;letter-spacing:.08em;display:block;margin-top:12px}
+.doors{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.doors button{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;text-align:left;min-height:48px;background:#202a34;color:var(--text);border:1px solid #485565;border-radius:14px;padding:10px 14px;cursor:pointer;font:inherit;min-width:0}
+.doors button:hover{border-color:var(--gold)}
+.doors button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.doors button span{overflow-wrap:anywhere}
+.doors .dname{color:var(--gold);white-space:nowrap}
+.doors .dtype{margin-left:auto;color:#7d8796;font-size:.72rem}
+.trail{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
+.trail button{background:#1a2130;color:var(--text);border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;font-size:.85rem}
+.trail button[aria-current=true]{border-color:var(--gold);color:var(--gold)}
+.back-step{background:#1a2130;color:var(--gold);border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;font-size:.85rem}
+.voice{background:#1a2130;color:var(--gold);border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit;font-size:.85rem}
+.voice[aria-pressed=true]{border-color:var(--gold)}
+.adv{border:1px dashed var(--gold);border-radius:14px;padding:10px 14px;margin-top:12px}
+.adv b{color:var(--gold)}
+.adv small{color:var(--muted)}
+.node-count{color:var(--muted);font-size:.82rem;margin-top:10px}
+a{color:var(--gold)}
+.foot{color:var(--muted);font-size:.88rem;margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
+.nodebtn,.doors button,a:focus-visible,.trail button,.back-step,.voice{outline-offset:2px}
+.nodebtn:focus-visible,a:focus-visible,.trail button:focus-visible,.back-step:focus-visible,.voice:focus-visible{outline:3px solid var(--gold)}
+.hint{color:var(--muted);font-size:.8rem;margin-top:6px}
+@media(min-width:1600px){body{font-size:18px}.doors button{min-height:56px}}
+@media(prefers-reduced-motion:no-preference){.mnode circle,.doors button,.edge{transition:all .18s ease}}
+</style></head><body><main>
+<a href="../СИНГУЛЯР_64_РУМУ.html">← Назад в РУМУ</a>
+<header><h1>Карта открытий GENESIS</h1>
+<p class="lead">Одно открытие ведёт к другому. Сеть из 66 связей соединяет природу, науку и человеческую жизнь: выбирай дверь — и карта сама покажет, куда ты попал и откуда можно вернуться.</p>
+<div class="trail" id="trail" aria-label="Твой путь по карте"></div>
+</header>
+<div class="layout">
+<section class="card map" aria-label="Сеть тем GENESIS"><h2>Сеть знаний</h2><div id="mapwrap"></div><p class="hint" id="hint">Стрелки ← → перемещают выбор по сети, Enter открывает тему, Esc — шаг назад. Можно просто нажимать на круги.</p></section>
+<section class="card detail" aria-live="polite" aria-atomic="true">
+<h3 id="name">…</h3><p id="child" style="color:var(--muted)"></p>
+<span class="label">Что происходит</span><span id="note"></span>
+<span class="label">Связь с человеческим миром</span><span id="human"></span>
+<span class="label">Что важно не перепутать</span><span id="relation"></span>
+<span class="label">Можно попробовать</span><span id="try"></span>
+<span class="label">Фундамент</span><span id="foundation"></span>
+<div class="doors" id="doors" aria-label="Двери — куда дальше?"></div>
+<div class="adv" id="adv" hidden></div>
+<p class="node-count" id="stats"></p>
+<button type="button" class="voice" id="voice" aria-pressed="false">Озвучить</button>
+</section>
+</div>
+<div class="card" id="catalogs" style="margin-top:18px"><h2 style="color:var(--gold);font-size:1.05rem;margin:0 0 8px">Каталоги и маршруты</h2><div id="catlist" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
+<p class="foot">Для ребёнка это карта приключений. Научные пояснения и оговорки — слой для взрослого. Связь между природой и технологией не означает автоматически, что человек скопировал природу: каждую историческую связь проверяем отдельно. Карта — навигатор по смыслам, а не физическая симуляция. Голос включается только по желанию; остановиться и вернуться можно в любой момент.</p>
+</main><script>
+"use strict";
 const $=id=>document.getElementById(id);
-let data=[];
-let byId={};
-function show(id){
- const n=byId[id];if(!n)return;
- ['name','child','note','human','relation','try'].forEach(k=>$(k).textContent=n[k]||'');
- document.querySelectorAll('.node').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===id)));
- $('links').replaceChildren();
- (n.next||[]).forEach(nextId=>{
-  const t=byId[nextId];if(!t)return;
-  const b=document.createElement('button');b.type='button';b.textContent='Связано: '+t.name;
-  b.addEventListener('click',()=>show(nextId));$('links').append(b);
+const SVGNS="http://www.w3.org/2000/svg";
+let data=null,byId={},deg={},pos={},cur=null,trail=[],voiceOn=false,order=[];
+const TYPE_LABEL={nature_observation:"наблюдение природы",scientific_explanation:"научное объяснение",documented_biomimicry:"документированная биомимикрия",scientific_application:"научное применение",shared_physical_principle:"общий физический принцип",independent_similarity:"независимое сходство",historical_knowledge_exchange:"исторический обмен знаниями",domain_bridge:"мост между областями"};
+
+function speak(text){
+ try{if(!("speechSynthesis" in window))return;speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(text);u.lang="ru-RU";u.rate=.95;speechSynthesis.speak(u);}catch(e){}
+}
+function buildLayout(nodes,clusters,edges){
+ nodes.forEach(n=>{deg[n.id]=0;});
+ edges.forEach(e=>{deg[e.from]++;deg[e.to]++;});
+ const CX=500,CY=410,R=302,arc={nature:-90,life:-30,physics:30,world:90,human:150,patterns:210};
+ clusters.forEach(c=>{if(!(c.id in arc))arc[c.id]=arc.nature;});
+ clusters.forEach((c,ci)=>{
+  const list=nodes.filter(n=>n.cluster===c.id),k=list.length;
+  const spread=Math.min(58,k*11.5),a0=(arc[c.id]??(-90+ci*60))-spread/2;
+  list.forEach((n,i)=>{
+   const ang=k>1?a0+spread*i/(k-1):(arc[c.id]??(-90+ci*60));
+   const rad=ang*Math.PI/180;
+   pos[n.id]={x:CX+R*Math.cos(rad),y:CY+R*Math.sin(rad),r:Math.min(17,7+deg[n.id]*0.9)};
+  });
  });
 }
-function render(nodes){
- data=nodes;byId=Object.fromEntries(data.map(n=>[n.id,n]));
- const host=$('nodes');host.replaceChildren();
- data.forEach(n=>{
-  const b=document.createElement('button');b.type='button';b.className='node';b.dataset.id=n.id;b.setAttribute('aria-pressed','false');
-  const strong=document.createElement('strong');strong.textContent=n.name;
-  const small=document.createElement('small');small.textContent=n.child||'Открыть тему';
-  b.append(strong,small);b.addEventListener('click',()=>show(n.id));host.append(b);
+function drawMap(){
+ const wrap=$("mapwrap");wrap.replaceChildren();
+ const svg=document.createElementNS(SVGNS,"svg");
+ svg.setAttribute("viewBox","0 0 1000 820");svg.setAttribute("role","group");svg.setAttribute("aria-label","Сеть тем карты GENESIS");
+ const hub=document.createElementNS(SVGNS,"circle");
+ hub.setAttribute("cx",500);hub.setAttribute("cy",410);hub.setAttribute("r",46);hub.setAttribute("class","hub");
+ const hubT=document.createElementNS(SVGNS,"text");hubT.setAttribute("x",500);hubT.setAttribute("y",414);hubT.setAttribute("class","hubtxt");hubT.textContent="GENESIS";
+ const eg=document.createElementNS(SVGNS,"g"),ng=document.createElementNS(SVGNS,"g");
+ data.edges.forEach(e=>{
+  const a=pos[e.from],b=pos[e.to];if(!a||!b)return;
+  const l=document.createElementNS(SVGNS,"line");
+  l.setAttribute("x1",a.x);l.setAttribute("y1",a.y);l.setAttribute("x2",b.x);l.setAttribute("y2",b.y);
+  l.setAttribute("class","edge");l.dataset.a=e.from;l.dataset.b=e.to;eg.append(l);
  });
- const entry=data.find(n=>n.id==='light')||data[0];if(entry)show(entry.id);
+ data.clusters.forEach(c=>{
+  const members=Object.keys(pos).filter(id=>byId[id]&&byId[id].cluster===c.id);
+  if(!members.length)return;
+  const mx=members.reduce((s,id)=>s+pos[id].x,0)/members.length,my=members.reduce((s,id)=>s+pos[id].y,0)/members.length;
+  const t=document.createElementNS(SVGNS,"text");t.setAttribute("x",500+(mx-500)*1.22);t.setAttribute("y",410+(my-410)*1.16);t.setAttribute("class","clab");t.textContent=c.name;ng.append(t);
+ });
+ data.nodes.forEach(n=>{
+  const p=pos[n.id];if(!p)return;
+  const g=document.createElementNS(SVGNS,"g");
+  g.setAttribute("class","mnode");g.setAttribute("tabindex","0");g.setAttribute("role","button");
+  g.setAttribute("aria-pressed","false");g.dataset.id=n.id;
+  g.setAttribute("aria-label",n.name+". "+(n.child||""));
+  const c=document.createElementNS(SVGNS,"circle");
+  c.setAttribute("cx",p.x);c.setAttribute("cy",p.y);c.setAttribute("r",p.r);
+  const col=(data.clusters.find(x=>x.id===n.cluster)||{}).color||"#d8b477";
+  c.setAttribute("fill","#10151f");c.setAttribute("stroke",col);
+  const t=document.createElementNS(SVGNS,"text");
+  t.setAttribute("x",p.x);t.setAttribute("y",p.y+p.r+15);t.textContent=n.name;
+  g.append(c,t);ng.append(g);
+  g.addEventListener("click",()=>select(n.id));
+  g.addEventListener("keydown",ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();select(n.id);}});
+ });
+ svg.append(eg,hub,hubT,ng);wrap.append(svg);
+ order=[...svg.querySelectorAll(".mnode")];
+ svg.addEventListener("keydown",ev=>{
+  if(ev.key!=="ArrowRight"&&ev.key!=="ArrowLeft")return;
+  const idx=order.indexOf(document.activeElement);if(idx<0)return;
+  ev.preventDefault();
+  const ni=(idx+(ev.key==="ArrowRight"?1:order.length-1))%order.length;
+  order[ni].focus();
+ });
 }
-fetch('./atlas.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error('Не удалось загрузить карту');return r.json();})
-.then(json=>render(json.nodes||[]))
-.catch(()=>{$('nodes').textContent='Карта пока недоступна. Попробуйте обновить страницу.';});
+function renderPanel(id){
+ const n=byId[id];
+ $("name").textContent=n.name;$("child").textContent=n.child||"";
+ $("note").textContent=n.note||"";$("human").textContent=n.human||"";
+ $("relation").textContent=n.relation||"";$("try").textContent=n.try||"";
+ const f=$("foundation");f.replaceChildren();
+ const a=document.createElement("a");a.href=n.foundation;a.textContent="Открыть фундамент: "+n.foundation;f.append(a);
+ if(n.see_also&&n.see_also.length){const s=document.createElement("span");s.style.color="var(--muted)";s.textContent=" · также: "+n.see_also.join(", ");f.append(s);}
+ const host=$("doors");host.replaceChildren();
+ const label=$("doors")&&document.querySelector(".detail .label:last-of-type");
+ data.edges.filter(e=>e.from===id).forEach(e=>{
+  const t=byId[e.to];if(!t)return;
+  const b=document.createElement("button");b.type="button";
+  const nm=document.createElement("span");nm.className="dname";nm.textContent="→ "+t.name;
+  const tx=document.createElement("span");tx.textContent=(n.doors&&n.doors[e.to])||"Связано по смыслу";
+  const tp=document.createElement("span");tp.className="dtype";tp.textContent=TYPE_LABEL[e.type]||e.type;
+  b.append(nm,tx,tp);
+  b.addEventListener("click",()=>select(e.to));
+  host.append(b);
+ });
+ const adv=$("adv");
+ if(n.adventures&&n.adventures.length){
+  adv.hidden=false;adv.replaceChildren();
+  n.adventures.forEach(ad=>{
+   const b=document.createElement("b"),br=document.createElement("br"),sm=document.createElement("small");
+   const a=document.createElement("a");a.href=ad.path;a.textContent=ad.title;
+   b.textContent="Приключение: ";sm.textContent="статус: "+ad.status+" · связь: "+(TYPE_LABEL[ad.connection_type]||ad.connection_type);
+   adv.append(b,a,br,sm);
+  });
+ }else{adv.hidden=true;adv.replaceChildren();}
+}
+function renderTrail(){
+ const host=$("trail");host.replaceChildren();
+ if(trail.length>1){
+  const back=document.createElement("button");back.type="button";back.className="back-step";
+  back.textContent="← Шаг назад (Esc)";back.addEventListener("click",()=>goBack());host.append(back);
+ }
+ trail.forEach((id,i)=>{
+  const b=document.createElement("button");b.type="button";b.textContent=byId[id]?byId[id].name:id;
+  b.setAttribute("aria-current",String(id===cur));
+  b.addEventListener("click",()=>select(id,false));
+  host.append(b);
+  if(i<trail.length-1){const s=document.createElement("span");s.textContent="·";host.append(s);}
+ });
+}
+function highlight(id){
+ document.querySelectorAll(".edge").forEach(l=>{
+  const hot=l.dataset.a===id||l.dataset.b===id;
+  l.classList.toggle("hot",hot);l.classList.toggle("dim",!hot);
+ });
+ document.querySelectorAll(".mnode").forEach(g=>{
+  const mine=g.dataset.id===id;
+  const nb=data.edges.some(e=>(e.from===id&&e.to===g.dataset.id)||(e.to===id&&e.from===g.dataset.id));
+  g.setAttribute("aria-pressed",String(mine));
+  g.classList.toggle("dim",!mine&&!nb);
+ });
+}
+function select(id,push=true){
+ if(!byId[id])return;
+ cur=id;
+ if(push){if(trail[trail.length-1]!==id)trail.push(id);}
+ else trail=trail.slice(0,trail.indexOf(id)+1);
+ renderPanel(id);renderTrail();highlight(id);
+ if(voiceOn)speak((byId[id].name+". ")+ (byId[id].child||"")+" "+(byId[id].note||""));
+}
+function goBack(){
+ if(trail.length>1){trail.pop();select(trail[trail.length-1],false);}
+}
+document.addEventListener("keydown",ev=>{if(ev.key==="Escape")goBack();});
+$("voice").addEventListener("click",()=>{
+ voiceOn=!voiceOn;
+ $("voice").setAttribute("aria-pressed",String(voiceOn));
+ $("voice").textContent=voiceOn?"Замолчать":"Озвучить";
+ if(voiceOn&&cur)speak(byId[cur].name+". "+(byId[cur].child||""));else try{speechSynthesis.cancel();}catch(e){}
+});
+fetch("./atlas.json",{cache:"no-cache"})
+ .then(r=>{if(!r.ok)throw new Error("http "+r.status);return r.json();})
+ .then(json=>{
+  data=json;byId=Object.fromEntries(json.nodes.map(n=>[n.id,n]));
+  buildLayout(json.nodes,json.clusters,json.edges);drawMap();
+  const cl=$("catlist");cl.replaceChildren();
+  (json.catalogs||[]).forEach(c=>{
+   const a=document.createElement("a");a.href=c.file;a.textContent=c.file;a.title=c.role;
+   a.style.cssText="background:#1a2130;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:.85rem;text-decoration:none";
+   cl.append(a);
+  });
+  $("stats").textContent="Версия "+json.version+" · тем: "+json.nodes.length+" · связей: "+(json.edges.length/2)+" · дверь выбирает ребёнок";
+  select(json.navigation&&json.navigation.entry?json.navigation.entry:json.nodes[0].id);
+ })
+ .catch(()=>{
+  $("mapwrap").textContent="Карта пока недоступна. Открой её через веб-сервер (например: python3 -m http.server) или на GitHub Pages — и обнови страницу.";
+ });
 </script></body></html>
