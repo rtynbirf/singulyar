@@ -611,50 +611,66 @@ function closeCard(){
 function esc(s){
   return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
+function makeNode(tag,cls,text){
+  var e=document.createElement(tag);
+  if(cls)e.className=cls;
+  if(text!==undefined&&text!==null)e.textContent=String(text);
+  return e;
+}
+function makeLink(parent,path,label){
+  var a=makeNode("a","",label);
+  a.href=safeHref(path);a.target="_blank";a.rel="noopener";
+  parent.appendChild(a);return a;
+}
 function renderCard(n){
-  var el=cardEl();
-  var chain="";
-  function step(t,cls,txt){
-    if(!txt)return"";
-    return '<li><span class="st'+(cls?" "+cls:"")+'">'+t+'</span><p>'+esc(txt)+"</p></li>";
-  }
-  chain+=step("Вопрос ребёнка","",n.child);
-  chain+=step("Наблюдение","",n.story);
-  chain+=step("Научное объяснение","",n.note);
-  chain+=step("Применение у человека","",n.human);
-  chain+=step("Границы аналогии","lim",n.relation);
-  var adv=(n.adventures&&n.adventures.length)
-    ?'<div class="extra">'+n.adventures.map(function(a){
-        return '<a href="'+esc(a.path)+'" target="_blank" rel="noopener">Приключение: '+esc(a.title)+"</a>";
-      }).join("")+"</div>"
-    :"";
-  var found=n.foundation
-    ?'<div class="extra"><a href="'+esc(n.foundation)+'" target="_blank" rel="noopener">Фундамент: '+esc(n.foundation)+"</a>"+
-      ((n.see_also&&n.see_also.length)?'<span style="color:var(--muted);font-size:.86rem"> · также: '+esc(n.see_also.join(", "))+"</span>":"")+"</div>"
-    :"";
-  var doors=(DOORSI[n.id]||[]).map(function(d){
-    var t=BYID[d.to];if(!t)return"";
-    var sub=d.expl
-      ?(d.type?d.expl+" · "+(TYPE_LABEL[d.type]||d.type):d.expl)
-      :(TYPE_LABEL[d.type]||t.child||"Связано по смыслу");
-    return '<button type="button" data-door="'+esc(d.to)+'"><strong>'+(d.dir==="back"?'&#8617;':'&rarr; ')+esc(t.name)+
-      "</strong><small>"+esc(sub)+"</small></button>";
-  }).join("");
-  var tryBlock=n.try
-    ?'<div class="safe"><span class="st">Можно попробовать (вместе со взрослым)</span><p>'+esc(n.try)+"</p></div>"
-    :"";
-  el.querySelector(".card-body").innerHTML=
-    '<h3 tabindex="-1">'+esc(n.name)+"</h3>"+
-    '<p class="child">'+esc(n.child||"")+"</p>"+
-    '<span class="domain">'+esc(n.domain||"")+"</span>"+
-    '<ol class="chain">'+chain+"</ol>"+tryBlock+adv+found+
-    (doors?'<div class="doors"><span class="st">Двери — куда пойти дальше</span>'+doors+"</div>":"")+
-    '<p class="adult">Слой для взрослого: каждая связь природы и технологии проверяется отдельно. '+'Типы связей и правило честности — в GENESIS/atlas.json.</p>';
-  el.querySelectorAll("[data-door]").forEach(function(b){
-    b.addEventListener("click",function(){select(b.dataset.door,{fly:true,fromDoor:true});});
+  var el=cardEl(),body=el.querySelector(".card-body");
+  body.replaceChildren();
+  var title=makeNode("h3","",n.name);title.tabIndex=-1;body.appendChild(title);
+  body.appendChild(makeNode("p","child",n.child||""));
+  body.appendChild(makeNode("span","domain",n.domain||""));
+  var chain=makeNode("ol","chain");
+  [["Вопрос ребёнка",n.child],["Наблюдение",n.story],["Научное объяснение",n.note],["Применение у человека",n.human],["Границы аналогии",n.relation,"lim"]].forEach(function(item){
+    if(!item[1])return;
+    var li=makeNode("li","");
+    li.appendChild(makeNode("span","st"+(item[2]?" "+item[2]:""),item[0]));
+    li.appendChild(makeNode("p","",item[1]));chain.appendChild(li);
   });
-  var h=el.querySelector("h3");
-  if(h)h.focus({preventScroll:true});
+  body.appendChild(chain);
+  if(n.try){
+    var safe=makeNode("div","safe");
+    safe.appendChild(makeNode("span","st","Можно попробовать (вместе со взрослым)"));
+    safe.appendChild(makeNode("p","",n.try));body.appendChild(safe);
+  }
+  if(n.adventures&&n.adventures.length){
+    var extra=makeNode("div","extra");
+    n.adventures.forEach(function(a){makeLink(extra,a.path,"Приключение: "+(a.title||a.path));});
+    body.appendChild(extra);
+  }
+  if(n.foundation){
+    var foundation=makeNode("div","extra");
+    makeLink(foundation,n.foundation,"Фундамент: "+n.foundation);
+    if(n.see_also&&n.see_also.length)foundation.appendChild(makeNode("span","see-also"," · также: "+n.see_also.join(", ")));
+    body.appendChild(foundation);
+  }
+  var doors=DOORSI[n.id]||[];
+  if(doors.length){
+    var section=makeNode("div","doors");
+    section.appendChild(makeNode("span","st","Двери — куда пойти дальше"));
+    doors.forEach(function(d){
+      var target=BYID[d.to];if(!target)return;
+      var sub=d.expl?(d.type?d.expl+" · "+(TYPE_LABEL[d.type]||d.type):d.expl):(TYPE_LABEL[d.type]||target.child||"Связано по смыслу");
+      var button=makeNode("button","");
+      button.type="button";button.dataset.door=d.to;
+      var strong=makeNode("strong","",target.name);
+      strong.insertBefore(document.createTextNode(d.dir==="back"?"↩":"→ "),strong.firstChild);
+      button.appendChild(strong);button.appendChild(makeNode("small","",sub));
+      button.addEventListener("click",function(){select(button.dataset.door,{fly:true,fromDoor:true});});
+      section.appendChild(button);
+    });
+    body.appendChild(section);
+  }
+  body.appendChild(makeNode("p","adult","Слой для взрослого: каждая связь природы и технологии проверяется отдельно. Типы связей и правило честности — в GENESIS/atlas.json."));
+  title.focus({preventScroll:true});
   if(voiceOn)speak(n);
 }
 function status(t){
