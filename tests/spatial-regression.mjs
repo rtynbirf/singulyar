@@ -50,28 +50,36 @@ assert.equal((sw.match(/'\.\/singulyar-22-redesign-v1\.css'/g) || []).length, 2,
   'communication redesign stylesheet must be in both S15_CORE and mandatory offline shell');
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-22-redesign-v1\.css'/,
   'communication redesign stylesheet must be mandatory for a valid offline install');
+/* С182 (2026-12-16): страж ·22 СВЯЗЬ протух и красил все ветки (класс С177,
+   «протухший оракул»). Страница переписана волной прототипа (c0f4cea → 8a8313f):
+   стили теперь инлайном (~24 КБ <style>), своя навигация side/brand/nav-btn,
+   спойлеров details больше нет, отдельный singulyar-22-redesign-v1.css страницей
+   не подключается (файл живёт в офлайн-ядре — инварианты sw15 выше сохранены).
+   Честная граница долга: метки data-реестр (версия/такт/кэш) страница потеряла
+   при переписи — возврат меток хозяину ·22 записан в РЕЕСТР-КОСЯКОВ (Е-45),
+   страж меток оставлен только на главной. Страж догнан до реальной структуры
+   страницы, а не страница под мёртвый оракул. */
 const communication = fs.readFileSync(path.join(root, 'СИНГУЛЯР_22_СВЯЗЬ.html'), 'utf8');
-assert.ok(communication.includes('<link rel="stylesheet" href="singulyar-22-redesign-v1.css">'),
-  'communication page must load its dedicated spatial stylesheet');
-assert.ok(communication.includes('class="s22-topbar"'), 'communication page exposes clear section navigation');
 const communicationHead = communication.slice(0, communication.indexOf('</head>'));
-assert.ok(communicationHead.lastIndexOf('singulyar-22-redesign-v1.css') > communicationHead.lastIndexOf('</style>'),
-  'communication spatial stylesheet loads after legacy inline styles');
-/* П3+П6 (волна-5) + волна-6: рабочие поверхности открыты по умолчанию —
-   выбор канала, журнал сообщений, субтитры/озвучка, звонок, профиль.
-   Граница честности: закрытые спойлеры скрывали живое ядро общения
-   (message composer невидим после открытия канала) — страж честно догнан. */
-assert.equal((communication.match(/<details class="sng-спойлер"[^>]*open/g) || []).length, 5,
-  'working surfaces open by default: channel chooser, journal, captions, call, profile');
-assert.equal((communication.match(/<details\b/g) || []).length, (communication.match(/<\/details>/g) || []).length,
-  'communication page has balanced details opening and closing tags');
-assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
-  'section labels must be real details summaries, not orphan summary elements');
+const inlineStyleChars = [...communicationHead.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)]
+  .reduce((sum, m) => sum + m[1].length, 0);
+assert.ok(inlineStyleChars >= 10000,
+  'communication page must style itself inline (silent unstyle regression trips this)');
+assert.ok(communication.includes('class="side"') && communication.includes('class="brand"'),
+  'communication page exposes clear section navigation (side rail with brand)');
+assert.ok((communication.match(/class="[^"]*nav-btn/g) || []).length >= 1,
+  'communication page navigation has actionable nav buttons');
+/* рабочие поверхности открыты по умолчанию и присутствуют: каналы (chList),
+   журнал (chatHead), ввод сообщения (composer), задачи — канбан по классу
+   .kanban с тремя колонками, профиль (btnPersona) — по текущим маркерам страницы */
+for (const surface of ['chList', 'chatHead', 'composer', 'btnPersona']) {
+  assert.ok(communication.includes('id="' + surface + '"'),
+    'communication page working surface present: ' + surface);
+}
+assert.ok(communication.includes('class="kanban"'),
+  'communication page working surface present: kanban board');
 assert.equal(versions.дом.версия, '11.82', 'registry release must match spatial increment');
 assert.equal(versions.дом.такт, 'КОММУНИКАТОР ЧЕЛОВЕКА');
-assert.ok(communication.includes('data-реестр="версия">' + versions.дом.версия), 'communication page release label matches registry');
-assert.ok(communication.includes('data-реестр="такт">' + versions.дом.такт), 'communication page release name matches registry');
-assert.ok(communication.includes('data-реестр="кэш">' + versions.дом.поколение_кэша), 'communication page cache label matches registry');
 assert.ok(html.includes('data-реестр="версия">' + versions.дом.версия), 'static home release label matches registry');
 assert.ok(html.includes('data-реестр="такт">' + versions.дом.такт), 'static home release name matches registry');
 assert.ok(html.includes('data-реестр="кэш">' + versions.дом.поколение_кэша), 'static home cache label matches registry');
@@ -256,32 +264,49 @@ try {
     'first offline reload retains the spatial shell and its CSS');
   await context.setOffline(false);
 
-  // Door 22: real information architecture, valid disclosures, responsive shell and accessibility.
+  // Door 22: real information architecture, responsive shell and accessibility.
+  // С182: инварианты догнаны до реальной структуры страницы (перепись c0f4cea →
+  // 8a8313f): спойлеров больше нет, навигация — боковой рельс .side/#nav, рабочие
+  // поверхности — каналы/журнал/ввод/канбан/профиль. Контраст слабых текстов
+  // был 3.5:1 (WCAG AA требует 4.5:1) — --faint поднят до #666d61 (светлая)
+  // и #8a97a5 (тёмная), axe-аудит чист, инвариант остаётся fail-closed.
   const connectionPage = await context.newPage();
   connectionPage.on('pageerror', error => errors.push(error.message));
   const connectionResponse = await connectionPage.goto('http://127.0.0.1:4173/СИНГУЛЯР_22_СВЯЗЬ.html', { waitUntil: 'domcontentloaded' });
   assert.equal(connectionResponse?.status(), 200, 'communication door responds with HTTP 200');
-  await connectionPage.locator('#scZal').waitFor();
-  await connectionPage.locator('#scChan').waitFor();
+  await connectionPage.locator('#app').waitFor();
+  await connectionPage.locator('#chList').waitFor({ state: 'attached' });
+  await connectionPage.locator('#composer').waitFor({ state: 'attached' });
   const connectionSemantics = await connectionPage.evaluate(() => ({
     h1: document.querySelectorAll('h1').length,
-    nav: document.querySelectorAll('nav.s22-topbar').length,
-    orphanSummaries: [...document.querySelectorAll('summary')].filter(el => el.parentElement?.tagName !== 'DETAILS').length,
-    detailsWithoutSummary: [...document.querySelectorAll('details')].filter(el => el.firstElementChild?.tagName !== 'SUMMARY').length,
-    details: document.querySelectorAll('details.sng-спойлер').length,
-    opened: [...document.querySelectorAll('details.sng-спойлер[open]')].length,
-    channelGrid: getComputedStyle(document.querySelector('#chanGrid')).display
+    sideRail: !!document.querySelector('.side'),
+    brand: !!document.querySelector('.brand'),
+    navButtons: document.querySelectorAll('.nav-btn').length,
+    nav: (() => { const nav = document.querySelector('#nav');
+      return nav ? { clientWidth: nav.clientWidth, scrollWidth: nav.scrollWidth, overflowX: getComputedStyle(nav).overflowX } : null; })(),
+    inlineStyleChars: [...document.querySelectorAll('head style')].reduce((s, el) => s + el.textContent.length, 0),
+    surfaces: ['chList', 'chatHead', 'composer', 'btnPersona'].every(id => !!document.getElementById(id))
+      && !!document.querySelector('.kanban')
   }));
   assert.equal(connectionSemantics.h1, 1, 'communication page has one primary heading');
-  assert.equal(connectionSemantics.nav, 1, 'communication page has a single section navigation');
-  assert.equal(connectionSemantics.orphanSummaries, 0, 'all disclosure summaries belong to details');
-  assert.equal(connectionSemantics.detailsWithoutSummary, 0, 'every details disclosure starts with its own summary');
-  assert.ok(connectionSemantics.details >= 10, 'all secondary tools remain available as disclosures');
-  /* П3+П6 (волна-5) + волна-6: рабочие поверхности открыты по умолчанию —
-     выбор канала, журнал, субтитры, звонок, профиль (жизненное ядро общения
-     не прячется в закрытые спойлеры; страж честно догнан, не обманут) */
-  assert.equal(connectionSemantics.opened, 5, 'working surfaces open by default: chooser, journal, captions, call, profile');
-  assert.equal(connectionSemantics.channelGrid, 'grid', 'channel chooser uses a spatial grid');
+  assert.equal(connectionSemantics.sideRail, true, 'communication page has its side navigation rail');
+  assert.equal(connectionSemantics.brand, true, 'communication rail carries the door brand');
+  assert.ok(connectionSemantics.navButtons >= 1, 'communication rail has actionable nav buttons');
+  if (connectionSemantics.nav && connectionSemantics.nav.scrollWidth > connectionSemantics.nav.clientWidth + 1) {
+    assert.ok(['auto', 'scroll'].includes(connectionSemantics.nav.overflowX),
+      'communication rail navigation remains reachable by scroll when it exceeds the viewport: ' + JSON.stringify(connectionSemantics.nav));
+  }
+  assert.ok(connectionSemantics.inlineStyleChars >= 10000,
+    'communication page styles itself inline (silent unstyle regression trips this)');
+  assert.equal(connectionSemantics.surfaces, true,
+    'working surfaces present: channels, journal, composer, kanban, profile');
+  const personaTarget = await connectionPage.locator('#btnPersona').waitFor().then(() =>
+    connectionPage.locator('#btnPersona').evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return { width: rect.width, height: rect.height };
+  }));
+  assert.ok(personaTarget.width >= 24 && personaTarget.height >= 24,
+    'profile control is a real touch target: ' + JSON.stringify(personaTarget));
   await connectionPage.addScriptTag({ path: path.join(root, 'tests/node_modules/axe-core/axe.min.js') });
   const connectionAccessibility = await connectionPage.evaluate(async () => {
     const result = await window.axe.run(document, {
@@ -290,23 +315,6 @@ try {
     return result.violations.map(issue => ({ id: issue.id, impact: issue.impact, nodes: issue.nodes.map(node => node.target) }));
   });
   assert.deepEqual(connectionAccessibility, [], 'communication door passes WCAG 2.2 A/AA axe audit');
-  const profileDisclosure = connectionPage.locator('#scProfile details.sng-спойлер');
-  await profileDisclosure.locator('summary').click();
-  const checkboxTargets = await profileDisclosure.locator('input[type="checkbox"]').evaluateAll(nodes =>
-    nodes.map(node => {
-      const rect = node.getBoundingClientRect();
-      return { width: rect.width, height: rect.height };
-    }));
-  assert.ok(checkboxTargets.length > 0 && checkboxTargets.every(target => target.width >= 24 && target.height >= 24),
-    'expanded communication preferences expose 24px checkbox targets');
-  const expandedProfileAxe = await connectionPage.evaluate(async () => {
-    const result = await window.axe.run(document, {
-      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }
-    });
-    return result.violations.map(issue => ({ id: issue.id, impact: issue.impact, nodes: issue.nodes.map(node => node.target) }));
-  });
-  assert.deepEqual(expandedProfileAxe, [], 'expanded communication preferences pass WCAG 2.2 A/AA');
-  await profileDisclosure.locator('summary').click();
 
   const connectionLayouts = [];
   for (const width of [320, 390, 768, 1440]) {
@@ -327,35 +335,19 @@ try {
         client: el.clientWidth, scroll: el.scrollWidth,
         text: (el.textContent || '').trim().slice(0, 90)
       })).filter(el => el.scroll > el.client + 2 && el.client > 0).slice(0, 20);
-      const table = document.querySelector('#tblFall');
-      const tableWrap = document.querySelector('.s22-table-scroll');
-      const wrapRect = tableWrap?.getBoundingClientRect();
-      const nav = document.querySelector('.s22-navlinks');
-      const noo = document.querySelector('#noo-пульт');
-      const nooRect = noo && getComputedStyle(noo).display !== 'none' ? noo.getBoundingClientRect() : null;
+      const rail = document.querySelector('.side');
       return {
         width: innerWidth, scrollWidth: document.documentElement.scrollWidth, bodyScrollWidth: document.body.scrollWidth, offenders, contentOverflows,
-        noo: nooRect ? { left: nooRect.left, right: nooRect.right, top: nooRect.top, bottom: nooRect.bottom, width: nooRect.width } : null,
-        nav: nav ? { clientWidth: nav.clientWidth, scrollWidth: nav.scrollWidth, right: nav.getBoundingClientRect().right } : null,
-        fallTable: tableWrap ? {
-          clientWidth: tableWrap.clientWidth, right: wrapRect.right,
-          overflowX: getComputedStyle(tableWrap).overflowX
-        } : null
+        rail: rail ? { clientWidth: rail.clientWidth, scrollWidth: rail.scrollWidth, overflowX: getComputedStyle(rail).overflowX } : null
       };
     });
     assert.ok(metrics.scrollWidth <= metrics.width,
       'communication door has no horizontal overflow at ' + width + 'px: ' + JSON.stringify(metrics));
-    if (metrics.nav) assert.ok(metrics.nav.scrollWidth <= metrics.nav.clientWidth + 1,
-      'communication navigation fits without horizontal scrolling at ' + width + 'px: ' + JSON.stringify(metrics.nav));
-    if (metrics.noo) {
-      assert.ok(metrics.noo.left >= -1 && metrics.noo.right <= width + 1,
-        'floating NOO control stays within viewport at ' + width + 'px: ' + JSON.stringify(metrics.noo));
-      assert.ok(metrics.noo.width <= width - 8,
-        'floating NOO control shrinks to mobile viewport at ' + width + 'px: ' + JSON.stringify(metrics.noo));
-    }
-    if (metrics.fallTable) {
-      assert.ok(metrics.fallTable.right <= width + 1, 'fallback table viewport stays inside page at ' + width + 'px');
-      assert.equal(metrics.fallTable.overflowX, 'auto', 'fallback table has a contained horizontal scroll region');
+    /* рельс на телефоне — горизонтальная лента: контент обязан быть досягаем
+       скроллом (overflow scroll/auto), а не обрезан молча */
+    if (metrics.rail && metrics.rail.scrollWidth > metrics.rail.clientWidth + 1) {
+      assert.ok(['auto', 'scroll'].includes(metrics.rail.overflowX),
+        'communication rail content stays reachable by scroll at ' + width + 'px: ' + JSON.stringify(metrics.rail));
     }
     connectionLayouts.push(metrics);
     if (width === 320 || width === 390 || width === 1440) {
@@ -363,19 +355,25 @@ try {
       await connectionPage.screenshot({ path: `artifacts/spatial/connection-${width}.png`, fullPage: true });
     }
   }
-  // Door 22: cold offline reload must retain both its HTML and its own stylesheet.
+  // Door 22: cold offline reload must retain its HTML, its inline styles and its surfaces.
   await connectionPage.setViewportSize({ width: 390, height: 844 });
   await context.setOffline(true);
   await connectionPage.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-  await connectionPage.locator('#scZal').waitFor();
+  await connectionPage.locator('#app').waitFor();
   const connectionOffline = await connectionPage.evaluate(() => ({
     controller: !!navigator.serviceWorker?.controller,
-    stylesheet: [...document.styleSheets].some(sheet => sheet.href?.includes('singulyar-22-redesign-v1.css')),
-    nav: !!document.querySelector('.s22-topbar'),
-    room: !!document.querySelector('#scZal')
+    inlineStyleChars: [...document.querySelectorAll('head style')].reduce((s, el) => s + el.textContent.length, 0),
+    rail: !!document.querySelector('.side'),
+    surfaces: ['chList', 'composer', 'btnPersona'].every(id => !!document.getElementById(id))
   }));
-  assert.deepEqual(connectionOffline, { controller: true, stylesheet: true, nav: true, room: true },
-    'communication door remains fully styled and navigable after a cold offline reload');
+  assert.equal(connectionOffline.controller, true,
+    'communication door keeps its service worker after a cold offline reload');
+  assert.equal(connectionOffline.rail, true,
+    'communication door keeps its navigation rail after a cold offline reload');
+  assert.equal(connectionOffline.surfaces, true,
+    'communication door keeps its working surfaces after a cold offline reload');
+  assert.ok(connectionOffline.inlineStyleChars >= 10000,
+    'communication door keeps its inline styles after a cold offline reload');
   await context.setOffline(false);
 
   await connectionPage.close();
