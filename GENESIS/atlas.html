@@ -337,6 +337,17 @@ var TYPE_LABEL={
 var HUBS={light:2,systems:2,discovery:2,space:1.4,human:1.4};
 
 /* ---------- данные ---------- */
+/* C-codeql-fix 2026-12-16: href из данных атласа строится только по белому списку
+   схем — DOM-текст из JSON не должен переинтерпретироваться как javascript:/data:
+   URL; иначе каталоги рисуются как раньше, а подозрительное значение молча
+   теряет ссылку (fail-closed для данных, честный текст остаётся). */
+function safeHref(u){
+  u=String(u==null?"":u);
+  /* http(s)-ссылки, пути от корня/с точки, якоря и простые относительные имена
+     файлов (routes.json и т.п.); всё, что несёт схему с двоеточием вне http(s),
+     в href не попадает */
+  return /^(https?:\/\/|\.?\/|#|[\w\u0400-\u04ff.-]+$)/i.test(u) ? u : "#";
+}
 function load(){
   var embed=null;
   try{embed=JSON.parse($("atlas-fallback").textContent);}catch(e){}
@@ -745,7 +756,7 @@ function renderList(){
     var cgrid=document.createElement("div");cgrid.className="catlist";
     cats.forEach(function(c){
       var a=document.createElement("a");
-      a.href=c.file;a.target="_blank";a.rel="noopener";
+      a.href=safeHref(c.file);a.target="_blank";a.rel="noopener";
       a.textContent=c.file;a.title=c.role||"";
       cgrid.appendChild(a);
     });
@@ -827,7 +838,7 @@ function renderLegend(){
   ch.replaceChildren();
   cats.forEach(function(c){
     var a=document.createElement("a");
-    a.href=c.file;a.textContent=c.file;a.title=c.role||"";
+    a.href=safeHref(c.file);a.textContent=c.file;a.title=c.role||"";
     a.target="_blank";a.rel="noopener";
     ch.appendChild(a);
   });
