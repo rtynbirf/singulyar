@@ -13,6 +13,7 @@
 - [ROADMAP.md](ROADMAP.md) — этапы и контрольные рубежи.
 - [ACCEPTANCE.md](ACCEPTANCE.md) — проверяемые критерии.
 - [BACKLOG.md](BACKLOG.md) — исполнимые задачи.
+- [GENESIS_CONTENT_PORTABILITY.md](GENESIS_CONTENT_PORTABILITY.md) — платформонезависимое производство и распространение образовательного контента GENESIS.
 
 ## Важные ограничения
 
