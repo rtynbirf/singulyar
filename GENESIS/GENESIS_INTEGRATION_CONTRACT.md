@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | GENESIS ATLAS | `GENESIS/atlas.json` (представление: `atlas.html`, офлайн-копия генерируется) | 24 узла, 148 рёбер (74 пары), 6 кластеров, 10 каталогов, связность 100%; валидатор C1–C6 PASS |
 | KNOWLEDGE LAYER | `GENESIS/*.md` — 24 фундамента + карточки утверждений; каталоги `*.json` | все фундаменты на диске; карточки — 21/24, у `living`, `systems`, `naturecode` именование разделов отличается (задача P2) |
-| INQUIRY LAYER | СПМ: `SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md` §12 (контракт сценария) и §5 (словарь статусов); «След познания» — два слоя: существующие знания сохраняются, исследовательский путь подключается отдельно | СПМ-001 (узел `light`), СПМ-002 (узел `time`) в общем сборщике |
+| INQUIRY LAYER | СПМ: `SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md` §12 (контракт сценария) и §5 (словарь статусов); «След познания» — два слоя: существующие знания сохраняются, исследовательский путь подключается отдельно | СПМ-001 (узел `light`), СПМ-002 (узел `time`), СПМ-003 (узел `seeing`) в общем сборщике |
 | ADVENTURE FACTORY | `ADVENTURE_FACTORY.md` (контракт и конвейер приключения) + `tools/build_spm_scenario.py`, `tools/build_adventure_page.py` | конвейер: кандидат из карты → проверка науки → драматургия → раскадровка → безопасность → проверка с людьми |
-| ADVENTURES | `adventures/*.md` (раскадровка), `scenarios/*.html` (СПМ-плеер), `adventures/*.html` (самостоятельная страница), `media_manifest.json` | №001: раскадровка + плеер + страница; манифест медиа пуст — видео/озвучка не производились (честная граница) |
+| ADVENTURES | `adventures/*.md` (раскадровка), `scenarios/*.html` (СПМ-плеер), `adventures/*.html` (самостоятельная страница), `media_manifest.json` | №001 и №002: раскадровки + плееры + страницы; манифест медиа пуст — видео/озвучка не производились (честная граница) |
 | PLATFORM ADAPTERS | правило «офлайн-копия генерируется из того же источника»; `AGENT_ROADMAP_PLATFORM_AGNOSTIC.md` | плеер и страница работают без сети и без скриптов на странице; площадки не владеют содержанием |
 | QUALITY & LEARNING LOOP | `tools/validate_atlas.py`, `tools/build_spm_scenario.py --check`, `tools/integration_inventory.py`, `tools/vertical_run.py` + CI (CodeQL, protocol-verify и др.) + ручная приёмка | автоматическая приёмка зелёная; ручная (устройства, дети с согласия взрослых) — впереди |
 
@@ -114,7 +114,7 @@ ID стабильны; переименование — только мигра�
 ```
 python3 GENESIS/tools/integration_inventory.py
 python3 GENESIS/tools/vertical_run.py
-python3 GENESIS/tools/build_adventure_page.py 001-soap-bubble-rainbow
+python3 GENESIS/tools/build_adventure_page.py <ид приключения>   # 001-soap-bubble-rainbow, 002-vanishing-colors
 python3 GENESIS/tools/validate_atlas.py
 python3 GENESIS/tools/build_spm_scenario.py --check
 ```
@@ -123,4 +123,4 @@ python3 GENESIS/tools/build_spm_scenario.py --check
 
 ## 8. Масштабирование по контракту
 
-Новое приключение = новая запись в атласе + раскадровка по §4.4 + при наличии СПМ-сцены — JSON по §4.3 + пересборка страницы. Ничего копировать не нужно: сборщики проверяют контракт, валидаторы — сеть, CI — безопасность. Масштабирование без потери целостности.
+Новое приключение = новая запись в атласе + раскадровка по §4.4 + при наличии СПМ-сцены — JSON по §4.3 + пересборка страницы. Ничего копировать не нужно: сборщики проверяют контракт, валидаторы — сеть, CI — безопасность. Масштабирование без потери целостности. Первое масштабирование по этому правилу — №002 «Куда исчезают цвета?» (узел `seeing`, дверь из №001): маршрут №002 и отчёт — `VERTICAL_RUN_002_2026-12-16.md`.

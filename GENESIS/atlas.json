@@ -214,6 +214,21 @@
         "optics": "Очки и камеры помогают глазам",
         "sound": "Слух — это волны, только другие",
         "body": "Глаз — часть тела, и мозг тоже"
+      },
+      "adventures": [
+        {
+          "id": "002-vanishing-colors",
+          "title": "Куда исчезают цвета?",
+          "path": "adventures/002-vanishing-colors.md",
+          "status": "storyboard",
+          "connection_type": "independent_similarity"
+        }
+      ],
+      "scenario": {
+        "id": "spm-003",
+        "title": "СПМ-003 · Куда исчезают цвета",
+        "path": "scenarios/spm-003-vanishing-colors.html",
+        "status": "draft"
       }
     },
     {

@@ -1,0 +1,683 @@
+<!doctype html>
+<!-- СПМ · сценарий 003 «Куда исчезают цвета».
+     Данные: GENESIS/scenarios/spm-003-vanishing-colors.json (канон) — встроенная
+     копия в script#spm-fallback генерируется tools/build_spm_scenario.py.
+     Методология: GENESIS/SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md (§12 — контракт сценария).
+     Правила: без innerHTML, без оценок и таймеров, одна подсказка за раз,
+     «объясни прямо» всегда доступно, reduced-motion уважается, путь — только localStorage. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>СПМ · 003 — Куда исчезают цвета</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#090b10;--panel:#151a22;--line:#343b47;--gold:#d8b477;
+  --text:#f2eee6;--muted:#a9b0ba;--deep:#0d1117;--warn:#e0a2a2;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
+body{
+  margin:0;background:radial-gradient(ellipse at 50% 0,#141c26,#090b10 70%);
+  color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;
+  min-height:100vh;
+}
+button{font:inherit;min-height:44px}
+a{color:var(--gold)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:-999px;top:0;background:var(--panel);padding:8px 14px;z-index:99}
+.skip:focus{left:8px}
+@media(prefers-reduced-motion:reduce){.skip:focus{transition:none}}
+
+/* ---------- Шапка ---------- */
+.top{
+  position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px clamp(10px,2vw,20px);padding-top:calc(10px + env(safe-area-inset-top));
+  background:linear-gradient(#090b10f2,#090b10e6);border-bottom:1px solid #232a33;
+}
+.back{color:var(--gold);text-decoration:none;white-space:nowrap}
+.title{margin:0;font-size:1.02rem;color:var(--gold);letter-spacing:.02em;flex:1 1 auto;min-width:200px}
+.controls{display:flex;gap:8px}
+.controls button{
+  background:var(--panel);border:1px solid var(--line);color:var(--text);
+  border-radius:10px;padding:6px 12px;cursor:pointer;
+}
+.controls button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+
+/* ---------- Рельс шагов ---------- */
+.rail{
+  display:flex;gap:6px;overflow-x:auto;padding:10px clamp(10px,2vw,20px);
+  border-bottom:1px solid #232a33;background:#0b0e14;scrollbar-width:thin;
+}
+.rail button{
+  flex:0 0 auto;background:var(--deep);border:1px solid var(--line);color:var(--muted);
+  border-radius:999px;padding:6px 13px;cursor:pointer;white-space:nowrap;min-height:40px;
+}
+.rail button .no{color:var(--gold);font-weight:600;margin-right:6px}
+.rail button[aria-current="step"]{border-color:var(--gold);color:var(--text);background:#221d15}
+.rail button.done{color:var(--text);border-color:#4a5663}
+.rail button.done::after{content:" ·";color:var(--gold)}
+
+/* ---------- Карточка шага ---------- */
+main{padding:18px clamp(10px,3vw,26px) 90px;max-width:860px;margin:0 auto;width:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px clamp(14px,2.5vw,26px)}
+.cyc{color:var(--muted);font-size:.92rem;letter-spacing:.04em}
+h2{margin:.2em 0 .4em;font-size:1.35rem;color:var(--gold)}
+.lead{font-size:1.06rem;margin:.4em 0 1em}
+.block{margin:14px 0;padding:12px 14px;background:var(--deep);border:1px solid #2a323d;border-radius:12px}
+.block h3{margin:.1em 0 .5em;font-size:1rem;color:var(--gold)}
+.block p{margin:.4em 0}
+.q-btn{
+  display:block;width:100%;text-align:left;background:var(--deep);border:1px solid var(--line);
+  color:var(--text);border-radius:12px;padding:10px 14px;margin:8px 0;cursor:pointer;
+}
+.q-btn[aria-pressed="true"],.q-btn.open{border-color:var(--gold)}
+.q-btn .why{display:block;color:var(--muted);font-size:.92rem;margin-top:3px}
+.reveal{margin:-4px 0 10px;padding:10px 14px;border-left:3px solid var(--gold);background:#1a2029;border-radius:0 10px 10px 0}
+.reveal p{margin:.3em 0}
+ol.instr,ul.mats,ul.risks{margin:.4em 0;padding-left:1.3em}
+ol.instr li,ul.mats li,ul.risks li{margin:.3em 0}
+ul.risks{border-left:3px solid var(--warn);padding-left:1em}
+ul.risks li{color:#f0dede}
+.chip{
+  display:inline-block;border:1px solid var(--line);border-radius:999px;color:var(--gold);
+  font-size:.8rem;padding:1px 10px;margin:2px 4px 2px 0;white-space:nowrap;vertical-align:middle;
+}
+.hint-list{margin:.3em 0;padding-left:1.2em;color:#e6d9bd}
+.hint-list li{margin:.25em 0}
+.note{color:var(--muted);font-size:.95rem}
+.direct-block{border-left:3px solid var(--gold);background:#221d15;border-radius:0 10px 10px 0;padding:10px 14px;margin:10px 0}
+.direct-block .lbl{color:var(--gold);font-size:.85rem;letter-spacing:.05em}
+.sub{color:var(--muted);font-size:.92rem}
+.child-lab,.adult-lab{color:var(--gold);font-weight:600}
+.sortgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
+.badge{
+  display:inline-block;background:#2a2519;border:1px solid var(--gold);color:var(--gold);
+  border-radius:8px;padding:2px 10px;font-size:.85rem;margin:4px 0;
+}
+
+/* ---------- Нижняя панель действий ---------- */
+.dock{
+  position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;gap:8px;justify-content:center;
+  flex-wrap:wrap;padding:10px clamp(10px,2vw,20px);padding-bottom:calc(10px + env(safe-area-inset-bottom));
+  background:linear-gradient(#090b1000,#090b10f2 30%);
+}
+.dock button{
+  background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;
+  padding:8px 16px;cursor:pointer;
+}
+.dock button:disabled{opacity:.45;cursor:default}
+.dock #direct-btn{border-color:var(--gold);color:var(--gold)}
+
+/* ---------- Подвал ---------- */
+.foot{padding:14px clamp(10px,3vw,26px) 110px;max-width:860px;margin:0 auto;color:var(--muted);font-size:.92rem}
+.foot a{color:var(--gold)}
+.foot details{margin:8px 0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+.foot summary{cursor:pointer;color:var(--text)}
+.foot li{margin:.35em 0}
+
+/* ---------- Диалог и тост ---------- */
+dialog{
+  background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;
+  max-width:480px;width:calc(100vw - 40px);padding:18px 20px;
+}
+dialog::backdrop{background:#090b10cc}
+dialog h2{font-size:1.1rem}
+dialog dl{margin:0}
+dialog dt{color:var(--gold);font-weight:600;margin-top:.7em}
+dialog dd{margin:.15em 0 0;color:var(--muted)}
+dialog .close{margin-top:14px;background:var(--deep);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 16px;cursor:pointer}
+#toast{
+  position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:40;background:var(--deep);
+  border:1px solid var(--gold);color:var(--text);border-radius:10px;padding:8px 16px;opacity:0;
+  pointer-events:none;max-width:86vw;
+}
+#toast.show{opacity:1}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<a class="skip" href="#stage">К содержанию</a>
+
+<header class="top">
+  <a class="back" href="../atlas.html">← Карта созвездия</a>
+  <h1 class="title">СПМ · 003 — Куда исчезают цвета</h1>
+  <div class="controls">
+    <button id="legend-btn" type="button" title="Что значат метки знания">Метки знания</button>
+    <button id="voice-btn" type="button" aria-pressed="false" hidden title="Читать шаг вслух">Голос: выкл</button>
+  </div>
+</header>
+
+<nav class="rail" id="rail" aria-label="Девять шагов цикла мышления"></nav>
+
+<main id="stage" tabindex="-1">
+  <article class="card" id="card"></article>
+</main>
+
+<div class="dock" role="toolbar" aria-label="Помощь и путь исследования">
+  <button id="hint-btn" type="button" title="Маленькая опора, по одной за раз">Подсказка</button>
+  <button id="direct-btn" type="button" title="Короткое прямое объяснение — в любой момент">Объясни прямо</button>
+  <button id="wipe-btn" type="button" title="Удалить сохранённый путь из этого браузера">Стереть путь</button>
+</div>
+
+<footer class="foot">
+  <p id="data-note">Загрузка данных…</p>
+  <p id="privacy-note"></p>
+  <details>
+    <summary>Как сопровождать ребёнка (для взрослого)</summary>
+    <ul>
+      <li>Шаги можно проходить в любом порядке и возвращаться назад — это поддержка хода мысли, а не анкета.</li>
+      <li>Подсказки минимальные: одна за раз. Ребёнок может попросить объяснение прямо — это нормально и всегда доступно.</li>
+      <li>Ни шаг, ни выбор ребёнка не оценивается: «Подсказка» и «Объясни прямо» не влияют ни на что, кроме помощи.</li>
+      <li>Опыт — только вместе со взрослым и добровольно; есть путь без оборудования.</li>
+      <li>Спорные случаи — приглашение рассуждать вместе, а не тест с правильным ответом.</li>
+    </ul>
+  </details>
+  <details id="sources-box">
+    <summary>Источники для взрослого</summary>
+    <ul id="src-list"></ul>
+  </details>
+  <p class="mth"><a href="../SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md">Методология СПМ</a> · сценарий по разделу 12 «Минимальный контракт сценария» · статус: черновик, ожидает детской и научной приёмки</p>
+</footer>
+
+<dialog id="legend" aria-labelledby="legend-title">
+  <h2 id="legend-title">Метки знания</h2>
+  <p class="note">Каждое утверждение сценария имеет честный статус. Метка не «оценка», а напоминание, откуда взято.</p>
+  <dl id="legend-list"></dl>
+  <button class="close" type="button" id="legend-close">Понятно</button>
+</dialog>
+
+<div id="toast" role="status"></div>
+<div class="sr" aria-live="polite" id="live"></div>
+
+<script id="spm-fallback" type="application/json">{"id":"spm-003","schema":"spm-scenario/0.1","version":"0.1.0","title":"Куда исчезают цвета","question":"Как глаза видят цвета?","status":"draft","age":"5–12 лет; глубину объяснения выбирает ребёнок (короткое — подробнее — термины)","goal":"Законченный вертикальный срез СПМ на линии света и зрения: ребёнок сам замечает исчезновение цвета, спрашивает, предполагает, связывает, проверяет, объясняет, ограничивает и переносит понимание; взрослый рядом, но не вместо. Без оценок, таймеров и скрытых рейтингов.","entry_node":"seeing","linked_nodes":["seeing","light","optics","sound","body"],"method":"GENESIS/SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md, раздел 12 — минимальный контракт сценария","statuses":[{"id":"observation","label":"наблюдение","description":"то, что зафиксировали глазами или ушами"},{"id":"data","label":"данные","description":"то, что измерено или найдено в источнике"},{"id":"hypothesis","label":"гипотеза","description":"возможное объяснение, которое ещё проверяют"},{"id":"model","label":"модель","description":"упрощённое представление; работает в своих границах"},{"id":"established","label":"установленное знание","description":"вывод, который проверяли многие и разными способами"},{"id":"historical","label":"историческое свидетельство","description":"кто, когда и что описал; требует своего источника"},{"id":"analogy","label":"аналогия","description":"сходство помогает понять, но не доказывает тождество"}],"steps":[{"id":"notice","cycle":1,"name":"Заметь","lead":"Вечер. Любимые кубики, машинка и мячик лежат на месте — но цвета будто кто-то забрал: в темноте всё почти серое. Никто не перекрашивал предметы.","direct":"Ты уже заметил главное: предметы на месте, а цвета нет. Это твоё первое доказательство.","prompts":[{"ask":"В сумерках цвета исчезают сразу или бледнеют понемногу?","reveal":"Бледнеют постепенно. У глаза есть «дневные» приёмники цвета и «ночные» приёмники яркости — между ними происходит тихая смена работы.","status":"observation"},{"ask":"Предметы в тёмной комнате исчезают вместе с цветами или остаются?","reveal":"Остаются: форму и очертания видно. Пропадает именно цвет — значит, за цвет отвечает что-то отдельное.","status":"observation"},{"ask":"Когда включаешь свет снова — цвета возвращаются мгновенно?","reveal":"Не совсем: сначала всё кажется тусклым, и только за несколько секунд цвета распрямляются. Приёмники глаза нужно «разбудить».","status":"observation"}]},{"id":"wonder","cycle":2,"name":"Спроси","lead":"Что тебе хочется понять про исчезающие цвета? Любой выбор ведёт к одному большому открытию.","direct":"Мы ищем ответ на вопрос: как глаза видят цвета.","options":[{"id":"q1","text":"Куда исчезают цвета в темноте, если предметы остаются на месте?","note":"самый прямой путь к главному открытию"},{"id":"q2","text":"Почему в сумерках цвета бледнеют, а не выключаются сразу?","note":"открытие про смену приёмников глаза"},{"id":"q3","text":"Почему некоторые люди видят цвета не так, как я?","note":"открытие про вариации зрения"}]},{"id":"hypothesize","cycle":3,"name":"Предположи","lead":"Как ты думаешь, куда прячутся цвета в темноте? Выбери версию — любую. Каждую можно проверить, и проверка здесь интересна, а не страшна.","direct":"Главные версии: цвет живёт в предмете; глаз-фотоаппарат; в темноте далеко; цвет собирают приёмники глаза. Что происходит на самом деле — решает проверка, а не угадывание.","note":"Здесь нет неправильного ответа. Каждая версия — дверь в проверку.","hypotheses":[{"id":"h1","kind":"misconception","text":"Цвета живут внутри предметов, и в темноте они засыпают внутри","response":"Честная версия: при свете цвета будто «внутри»! Проверим: выключи и включи свет несколько раз. Предмет каждый раз «окрашивается» ровно со светом — и не красится заново никакая краска. Значит, цвет приходит не изнутри предмета.","check":"Выключи и включи свет три раза подряд: цвет появляется и исчезает вместе со светом, а предмет не меняется.","hint":"Сравни: предмет один и тот же — а цвет есть и нет."},{"id":"h2","kind":"misconception","text":"Глаз — как фотоаппарат: снимает картинку и отправляет её в мозг","response":"Похоже и правда на фотоаппарат — ты заметил родство! Но вот загадка: фотография не меняется, а у глаза цвета пропадают в темноте, после яркой картинки остаётся цветное пятно, и даже есть место, которое глаз дорисовывает. Фотоаппарат так не умеет. Значит, глаз — живой строитель, а не копирка.","check":"Нарисуй на листе крестик и точку сбоку. Закрой один глаз, смотри на крестик — и точка исчезнет: глаз достроил картинку. Фотоаппарат не дорисовывает.","hint":"Глаз не снимает готовую картинку: он собирает её из сигналов света."},{"id":"h3","kind":"alternative","text":"В темноте просто слишком далеко и темно, поэтому цвета не видно","response":"Расстояние правда мешает видеть. Но вот опыт, который распутывает: поднеси любимый предмет прямо к лицу в глухой темноте. Расстояния почти нет — а цвета всё равно нет. Значит, дело не в расстоянии.","check":"В тёмной комнате поднеси предмет к самому лицу (аккуратно, со взрослым рядом): цвета нет даже на нулевом расстоянии.","hint":"Далеко — не в этом дело: цвета нет и рядом."},{"id":"h4","kind":"working","text":"Глаз ловит свет особыми клетками; в темноте клетки цвета не работают, а мозг собирает цвета из сигналов глаза","response":"Это направление, которое исследователи проверяли много раз и разными способами. Прекрасно: теперь у нас есть версия, которую можно проверить. Перейдём к проверке.","check":"Смотри шаг «Проверь»: опыт с темнотой и возвращением цветов.","hint":"Ты подошёл к идее, которую уже давно подтвердили приборами: цвет рождается во встрече света и приёмников."}]},{"id":"connect","cycle":4,"name":"Свяжи","lead":"Где ещё ты замечал, как цвет меняется, хотя предмет не меняется? Выбери то, что видел в жизни, — или только что открыл для себя.","direct":"Цвет меняется вместе со светом и с приёмником: в сумерках, после яркой картинки, у красного фонарика.","phenomena":[{"id":"f1","title":"Сумерки: цвета бледнеют","note":"Тот же двор, те же дома — а цвета становятся всё тише, пока не исчезнут.","status":"observation"},{"id":"f2","title":"Цветное пятно после яркой картинки","note":"Посмотри на яркое окно в пасмурный день, потом на белый лист: пятно с другими цветами. Приёмники устали — фотоаппарат устать не умеет.","status":"observation"},{"id":"f3","title":"Точка исчезает у крестика","note":"Слепое пятно: в глазу есть место без приёмников, и мозг тихонько достраивает картинку.","status":"observation"},{"id":"f4","title":"Кошка в полумраке видит лучше человека","note":"У неё свой набор приёмников — другой, чем у нас. Похоже на наше зрение, но это отдельное устройство: взрослые исследуют отдельно.","status":"analogy"},{"id":"f5","title":"Красный фонарик астронома","note":"Астрономы смотрят в тёмное небо через красный свет: ночное зрение от него почти не просыпается. Приёмники замечают свет по-разному.","status":"observation"}],"compare":[{"title":"Что общего","text":"Везде цвет меняется, когда меняются свет или приёмник, — а сам предмет остаётся прежним."},{"title":"Чем отличаются","text":"Причины разные: сумерки меняют свет, послеобраз — усталость приёмника, слепое пятно — место без приёмников. Значит, цвет живёт на встрече «свет + глаз», а не в одном предмете."},{"title":"Осторожная часть","text":"«Глаз строит цвет» не значит «мир придуман»: свет действительно несёт разные волны, и предметы отражают его по-разному. Аналогия с фотоаппаратом помогает заметить, но не заменяет проверку.","status":"analogy"}]},{"id":"verify","cycle":5,"name":"Проверь","lead":"Как отличить версию от догадки? Наблюдением и опытом. Выбери путь — оба честные.","direct":"Опыт показывает: цвета исчезают и возвращаются вместе со светом, а предмет не меняется. Значит, цвет живёт не в предмете.","paths":[{"id":"path_experiment","ref":"experiment","title":"Опыт с исчезающими цветами — вместе со взрослым","subtitle":"тёмная комната или ванная, любимые предметы, 5–10 минут"},{"id":"path_free","title":"Путь без тёмной комнаты","subtitle":"сумерки у окна и зарисовка одного и того же вида","instruction":["Выбери вид из окна, где есть цвета: дом, дерево, небо.","Зарисуй его днём и в сумерках — только цвета, без деталей.","Сравни зарисовки: какие цвета исчезают первыми, какие держатся дольше?","Проверь ночью: остались ли хоть какие-то цвета, кроме огней и светящихся окон?"],"shows":"Один и тот же вид меняет цвета с освещением: цвет зависит не только от предмета, но и от света, который на него падает.","doesnt":"Этот путь не покажет работу отдельных приёмников и слепое пятно — для этого есть шаг «Объясни» и другие наблюдения."}]},{"id":"explain","cycle":6,"name":"Объясни","lead":"Сначала словами объясни ты. Попробуй рассказать взрослому — или самому себе тихонько: куда исчезают цвета в темноте?","direct":"Цвета не живут в предмете: глаз ловит свет особыми клетками, а мозг строит цвет из их сигналов; без света — без цвета.","choices":[{"id":"c1","text":"Объяснил своими словами"},{"id":"c2","text":"Пока не хочется объяснять — покажи объяснение"}],"child":"Предмет не хранит цвет внутри. Он отражает свет. Глаз ловит свет особыми клеточками: в темноте цветные клеточки не работают, работают только черно-белые — поэтому всё кажется серым. Когда свет возвращается, цветные клеточки просыпаются, и мозг складывает из их сигналов цвета. Поэтому цвета исчезают и возвращаются вместе со светом, а предметы всё это время лежат на месте.","adult":"Зрение переключается между режимами: в темноте работают палочки — их много, они чувствительны к яркости, но не различают длины волн; в свете работают колбочки — их меньше, у человека обычно три типа с наибольшей чувствительностью в красной, зелёной и синей областях спектра. Цвет — результат нервной обработки: трёхкомпонентная теория Юнга–Гельмгольца описывает работу приёмников, оппонентная теория Геринга — следующий уровень (красный–зелёный, синий–жёлтый, свет–тьма), поэтому «красно-зелёного» цвета не бывает. Наборы приёмников различаются: дальтонизм — частая вариация, у животных свои наборы (пчёлы видят ультрафиолет, у собак два типа колбочек). Важно: свет несёт реальные физические различия волн, и предметы отражают его по-разному; «цвет строит мозг» не значит, что различий нет.","claims":[{"text":"Цвет исчезает и возвращается вместе со светом: цвет живёт не в предмете","status":"established"},{"text":"В сетчатке есть палочки (яркость в темноте) и колбочки (цвет в свете); у человека обычно три типа колбочек","status":"established"},{"text":"Мозг строит цвет из сигналов приёмников; у разных людей и животных наборы приёмников разные","status":"established"},{"text":"«Три приёмника плюс мозг» — рабочая модель цветного зрения; она объясняет опыт с темнотой, но детали обработки продолжают изучать","status":"model"}]},{"id":"limit","cycle":7,"name":"Ограничь","lead":"Честное объяснение знает свои границы. Вот что мы пока не доказали — и это нормально.","direct":"Мы доказали принцип, но не видели самих клеток и не решали исторический вопрос о первооткрывателях.","cards":[{"text":"Мы не видели палочек и колбочек своими глазами: вывод опирается на проверенные источники и своё наблюдение. Увидеть клетки можно только с микроскопом.","status":"data"},{"text":"В глухой темноте без единого огонька не видно совсем ничего: палочкам тоже нужен хоть немного света.","status":"observation"},{"text":"Где именно «получается» цвет — в глазу, в мозгу или в их разговоре — исследователи продолжают изучать; наша модель описывает начало пути.","status":"model"},{"text":"Кто и когда открыл, как глаз видит цвета (Юнг, Гельмгольц, Геринг) — отдельный исторический вопрос, для него нужны свои источники. Этот сценарий историю не доказывает.","status":"historical"},{"text":"Мы сами не измеряли чувствительность колбочек: цифры взяты из проверенных источников, наше измерение — только наблюдение сумерек и темноты.","status":"data"}]},{"id":"transfer","cycle":8,"name":"Перенеси","lead":"Знание о том, как видит глаз, человек использовал в своих приборах. Пройдём красную линию: природа — наблюдение — закономерность — применение.","direct":"Экраны показывают цвета, потому что инженеры поняли, как видит глаз; но глаз и прибор устроены по-разному.","redline":[{"step":"В природе","text":"У животных свои наборы приёмников: пчёлы видят ультрафиолет, у собак два типа колбочек, у ночного мира — свои глаза. Природа сама построила много разных «цветовых приборов».","status":"observation"},{"step":"Что человек наблюдает","text":"В темноте цвета бледнеют, после яркой картинки остаётся цветное пятно, у крестика исчезает точка: глаз работает как живой прибор с приёмниками.","status":"observation"},{"step":"Закономерность","text":"Цвет рождается во встрече света и приёмников: сигнал зависит и от того, какой свет пришёл, и от того, кто его ловит.","status":"established"},{"step":"Применение у человека","text":"RGB-экраны строят цвет из трёх каналов — их спроектировали под три типа колбочек; датчики камер регистрируют свет по своим правилам; красные фонарики астрономов сохраняют ночное зрение.","status":"established"},{"step":"Тип связи","text":"Функциональное сходство: глаз и прибор решают задачу «поймать свет», но устроены по-разному. Экран не скопирован с глаза — он спроектирован под человеческое зрение, на основе знания о приёмниках.","chip":"сходство функциональное, не копия","status":"established"},{"step":"Ограничения","text":"Экран показывает не все возможные цвета и не видит ультрафиолет пчёл; у прибора нет дорисовки и утомления приёмников. Различия — не дефекты: у живого глаза и у прибора разные задачи.","status":"model"}],"sort":[{"title":"Игра на рассуждение: где работает тот же принцип?","note":"Здесь нет правильных ответов — просто рассуждай. Спорные случаи самые интересные. Не решаешь один — позови взрослого: спорить вместе интереснее."},{"id":"s1","text":"RGB-экран, сложенный из трёх маленьких огоньков","why":"Экран строит цвет из трёх каналов под три типа колбочек — тот же принцип."},{"id":"s2","text":"Красный фонарик астронома","why":"Ночные приёмники почти не отвечают на красный свет: зрение сохраняется — тот же принцип."},{"id":"s3","text":"Лимон на полке в закрытом шкафу","why":"Предмет есть, света нет — цвета нет: цвет рождается вместе со светом, тот же принцип."},{"id":"s4","text":"Чёрная кошка в полумраке","why":"У кошки другой набор приёмников: тот же принцип, другие настройки. Спорный случай — где сходство, а где границы?"},{"id":"s5","text":"Зеркало в глухой тёмной комнате","why":"Отражать нечего: без света не видно даже зеркала. Спорный случай — для спора."}]},{"id":"door","cycle":9,"name":"Выбери дверь","lead":"Исследование можно продолжить, углубить или оставить до завтра. Все двери необязательные.","direct":"Двери — это соседние звёзды на карте. Выбирать не обязательно.","doors":[{"to":"light","text":"Цвет рождается встречей света и глаза"},{"to":"optics","text":"Очки и камеры помогают глазам"},{"to":"sound","text":"Слух — это волны, только другие"},{"to":"body","text":"Глаз — часть тела, и мозг тоже"}],"atlas_link":"../atlas.html","rest":"Закончить на сегодня — тоже хороший выбор. Карта подождёт."}],"experiment":{"when":"вместе со взрослым, в комнате или в ванной, которую можно сделать тёмной","age":"с 5 лет: руки ребёнка, глаза взрослого рядом; если темнота пугает — приоткрыть дверь","time":"5–10 минут","materials":["любимые цветные предметы: кубики, помпон, машинка","комната или ванная, где можно выключить свет","тёплая ночная лампа или приоткрытая дверь","лист бумаги и карандаш для зарисовки после опыта"],"instruction":["Рассмотри предметы при свете: назови или зарисуй их цвета.","Выключи свет. Сядь рядом со взрослым и подожди пару минут.","Посмотри на те же предметы: какие цвета остались? Что стало с формами?","Не хватая ничего, зарисуй при ночнике, что ты видел в темноте.","Включи свет снова: цвета вернулись сразу или распрямлялись несколько секунд?"],"risks":["В темноте двигаться только со взрослым и по прямой: ничего не хватать на ощупь, чтобы не уронить и не споткнуться.","Не смотреть на яркие лампы, фонарики и Солнце: для опыта нужен только обычный свет и темнота.","Если темнота пугает — приоткрыть дверь или оставить ночник: опыт можно прервать в любой момент, участие добровольное.","Не тереть глаза и не давить на них: зарисовки делают после опыта, при свете."],"expected":"В темноте цвета исчезают — предметы становятся почти серыми; при включении света цвета возвращаются за несколько секунд.","confirms":"Цвет живёт не в предмете: он возникает, когда свет встречает приёмники глаза, и исчезает без света.","not_confirms":"Опыт не показывает сами клетки и не объясняет, как именно мозг собирает цвет: для этого нужны источники и другие исследования."},"misconceptions":[{"id":"m1","child_says":"цвет живёт в предмете, в темноте засыпает","covered_by":"h1","adult_note":"предмет отражает свет; без света отражать нечего; предмет не «красится заново» при каждом включении — сигнал создаётся заново в приёмниках"},{"id":"m2","child_says":"глаз — фотоаппарат, картинка идёт в мозг","covered_by":"h2","adult_note":"сетчатка не «печатает» изображение: глаз дорисовывает (слепое пятно) и утомляется (послеобразы); фотоаппарат так не умеет"},{"id":"m3","child_says":"в темноте просто далеко или темно-темно","covered_by":"h3","adult_note":"расстояние не при чём: поднесённый к лицу предмет в темноте всё равно без цвета"},{"id":"m4","child_says":"все глаза видят одинаково","covered_by":"limit","adult_note":"дальтонизм — частая вариация набора колбочек; у животных свои наборы приёмников"}],"hints":{"notice":["Найди два предмета рядом: в сумерках оба бледнеют одинаково или по-разному?","Подожди пару минут в темноте: стало видно чуть лучше? Это приёмники переключаются."],"wonder":["Задай вопрос так, чтобы на него можно было ответить наблюдением.","Начни с простого: что меняется, когда исчезает цвет — предмет или освещение?"],"hypothesize":["Проверь предмет без цвета: есть ли он на ощупь? Есть ли он вообще?","Что общего у сумерек, послеобраза и слепого пятна?"],"connect":["Спроси у взрослого, где он замечал, как цвет меняется без предмета.","Смотри не на предмет, а на условия: что изменилось для глаза?"],"verify":["Один опыт — одно изменение: сегодня проверяем только темноту и свет.","Зарисуй один и тот же предмет дважды: при свете и в темноте — что изменилось?"],"explain":["Скажи одним предложением: что делает глаз со светом?","Попробуй объяснить так, чтобы понял младший брат или сестра."],"limit":["Спроси себя: а что мой ответ не объясняет?","Что случится с объяснением, если света совсем нет — даже огонька?"],"transfer":["Отдели два вопроса: как работает глаз и как используют это знание люди.","Спроси: какие приборы придуманы специально для человеческого глаза?"],"door":["Вернись на карту и пройди другую дверь от звезды «Зрение и восприятие».","Выбери дверь, про которую хочется задать ещё вопрос."]},"feedback":{"text":"Добровольно: расскажи взрослому, какой шаг был самым интересным и что осталось загадкой. Письменных опросов и оценок у СПМ нет — только живой разговор.","no_data":"СПМ ничего не отправляет и никуда не пишет, кроме пути в этом браузере."},"privacy":"Путь исследования хранится только в этом браузере (localStorage), без имён, оценок и профилей. Кнопка «Стереть путь» удаляет его полностью.","sources":[{"id":"webvision-utah-retina","title":"Webvision, University of Utah — The Organization of the Retina and Visual System","url":"https://webvision.med.utah.edu/","for":"строение сетчатки: палочки и колбочки, их наборы и работа в свете и темноте"},{"id":"openstax-psych-vision","title":"OpenStax, Psychology 2e — 5.3 Vision","url":"https://openstax.org/books/psychology-2e/pages/5-3-vision","for":"как приёмники глаза переводят свет в сигналы; трёхкомпонентная и оппонентная теории цветного зрения"},{"id":"medlineplus-color-vision-deficiency","title":"MedlinePlus Genetics (NIH) — Color vision deficiency","url":"https://medlineplus.gov/genetics/condition/color-vision-deficiency/","for":"вариации цветного зрения: дальтонизм как различие набора приёмников, а не ошибка"},{"id":"nei-how-eyes-work","title":"National Eye Institute (NIH) — How the Eyes Work","url":"https://www.nei.nih.gov/learn-about-eye-health/healthy-vision/how-eyes-work","for":"путь света в глазу: сетчатка и мозг вместе создают видимый образ"}]}</script>
+
+<script>
+"use strict";
+/* ---------- утилиты ---------- */
+function $(id){return document.getElementById(id)}
+function el(tag,cls,text){
+  var e=document.createElement(tag);
+  if(cls)e.className=cls;
+  if(text!==undefined&&text!==null)e.textContent=String(text);
+  return e;
+}
+/* Белый список внешних ссылок — константы плеера. В href не попадает ничего
+   из данных: ссылка берётся только из этого списка по id источника;
+   сборщик tools/build_spm_scenario.py сверяет его с JSON. */
+var SRC_OK={
+  "webvision-utah-retina":"https://webvision.med.utah.edu/",
+  "openstax-psych-vision":"https://openstax.org/books/psychology-2e/pages/5-3-vision",
+  "medlineplus-color-vision-deficiency":"https://medlineplus.gov/genetics/condition/color-vision-deficiency/",
+  "nei-how-eyes-work":"https://www.nei.nih.gov/learn-about-eye-health/healthy-vision/how-eyes-work"
+};
+var ATLAS_HREF="../atlas.html"; /* структурная константа репозитория */
+function toast(msg){
+  var t=$("toast");t.textContent=msg;t.classList.add("show");
+  clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("show")},2600);
+}
+var REDUCED=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- данные ---------- */
+var DATA=null,SRC="встроенная копия";
+var SCHEMA_FILE="spm-003-vanishing-colors.json";
+function loadFallback(){
+  try{DATA=JSON.parse($("spm-fallback").textContent);}catch(e){DATA=null;}
+}
+function load(){
+  if(!("fetch" in window)){loadFallback();return;}
+  fetch(SCHEMA_FILE,{cache:"no-store"}).then(function(r){
+    if(!r.ok)throw new Error("http "+r.status);
+    return r.json();
+  }).then(function(j){
+    if(!j||j.id!=="spm-003"||!j.steps||j.steps.length!==9)throw new Error("bad data");
+    DATA=j;SRC="живые данные "+SCHEMA_FILE;
+  }).catch(function(){
+    loadFallback();
+  }).then(function(){boot()});
+}
+
+/* ---------- состояние (минимум данных, только для продолжения пути) ---------- */
+var KEY="genesis-spm-003-path";
+var state={step:"notice",visited:["notice"],picked:{},doors:[],explained:false};
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify({
+    v:1,step:state.step,visited:state.visited,picked:state.picked,
+    doors:state.doors,explained:state.explained
+  }));}catch(e){}
+}
+function restore(){
+  try{
+    var s=JSON.parse(localStorage.getItem(KEY)||"null");
+    if(s&&s.v===1&&DATA.steps.some(function(x){return x.id===s.step})){
+      state.step=s.step;state.visited=Array.isArray(s.visited)?s.visited:["notice"];
+      state.picked=s.picked&&typeof s.picked==="object"?s.picked:{};
+      state.doors=Array.isArray(s.doors)?s.doors:[];state.explained=!!s.explained;
+    }
+  }catch(e){}
+}
+function wipe(){
+  try{localStorage.removeItem(KEY)}catch(e){}
+  state={step:"notice",visited:["notice"],picked:{},doors:[],explained:false};
+  setStep("notice");toast("Путь стёрт. Исследование начинается заново — или можно закрыть страницу.");
+}
+
+/* ---------- статусы знания ---------- */
+function statusMeta(id){
+  var m=DATA.statuses.filter(function(s){return s.id===id})[0];
+  return m||{id:id,label:id,description:""};
+}
+function chip(statusId){
+  var m=statusMeta(statusId);
+  var c=el("span","chip");c.textContent=m.label;
+  c.title=m.description;c.setAttribute("data-status",m.id);
+  return c;
+}
+
+/* ---------- рельс шагов ---------- */
+function renderRail(){
+  var r=$("rail");r.textContent="";
+  DATA.steps.forEach(function(s){
+    var b=el("button",null,null);b.type="button";
+    b.setAttribute("data-step",s.id);
+    b.appendChild(el("span","no",String(s.cycle)));
+    b.appendChild(document.createTextNode(s.name));
+    if(s.id===state.step)b.setAttribute("aria-current","step");
+    if(state.visited.indexOf(s.id)>=0)b.classList.add("done");
+    b.addEventListener("click",function(){setStep(s.id)});
+    r.appendChild(b);
+  });
+}
+function setStep(id){
+  state.step=id;
+  if(state.visited.indexOf(id)<0){state.visited.push(id);save();}
+  renderRail();renderStep();applyVoice();
+  var st=$("stage");if(st&&st.focus)st.focus({preventScroll:true});
+}
+
+/* ---------- карточка шага ---------- */
+var directShown=false;
+function renderStep(){
+  var s=DATA.steps.filter(function(x){return x.id===state.step})[0];
+  if(!s)return;
+  var card=$("card");card.textContent="";
+  card.appendChild(el("p","cyc","Шаг "+s.cycle+" из 9 · цикл мышления СПМ"));
+  card.appendChild(el("h2",null,s.name));
+  card.appendChild(el("p","lead",s.lead));
+  if(s.note)card.appendChild(el("p","note",s.note));
+  var r=RENDER[s.id];if(r)r(card,s);
+  card._stepId=s.id;
+  var lv=$("live");lv.textContent="Шаг "+s.cycle+": "+s.name;
+  $("hint-btn").disabled=false;$("hint-btn").textContent="Подсказка";
+  if(DATA.hints&&DATA.hints[s.id]&&DATA.hints[s.id].length===0)$("hint-btn").disabled=true;
+}
+function directBlock(){
+  var s=DATA.steps.filter(function(x){return x.id===state.step})[0];
+  var card=$("card");
+  var old=card.querySelector(".direct-block");
+  if(old){old.remove();return;}
+  var b=el("div","direct-block");
+  b.appendChild(el("div","lbl","Объяснение прямо"));
+  b.appendChild(el("p",null,s.direct||""));
+  card.appendChild(b);
+}
+
+/* ---------- рендереры шагов ---------- */
+var RENDER={};
+RENDER.notice=function(card,s){
+  var ol=el("div");
+  s.prompts.forEach(function(p){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-expanded","false");
+    btn.textContent=p.ask;
+    var rev=el("div","reveal");
+    rev.hidden=true;
+    var sp=el("p",null,p.reveal);
+    rev.appendChild(sp);rev.appendChild(chip(p.status));
+    btn.addEventListener("click",function(){
+      rev.hidden=!rev.hidden;
+      btn.setAttribute("aria-expanded",String(!rev.hidden));
+      btn.classList.toggle("open",!rev.hidden);
+      if(!rev.hidden)speak(p.reveal);
+    });
+    ol.appendChild(btn);ol.appendChild(rev);
+  });
+  card.appendChild(ol);
+};
+RENDER.wonder=function(card,s){
+  s.options.forEach(function(o){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-pressed",String(state.picked[s.id]&&state.picked[s.id].indexOf(o.id)>=0));
+    btn.appendChild(document.createTextNode(o.text));
+    btn.appendChild(el("span","why",o.note));
+    var chosen=el("div","reveal");chosen.hidden=true;
+    btn.addEventListener("click",function(){
+      state.picked[s.id]=[o.id];save();
+      Array.prototype.forEach.call(card.querySelectorAll(".q-btn"),function(b){b.setAttribute("aria-pressed","false")});
+      btn.setAttribute("aria-pressed","true");
+      Array.prototype.forEach.call(card.querySelectorAll(".reveal"),function(x){x.hidden=true});
+      chosen.textContent="";
+      chosen.appendChild(el("p",null,"Выбрано: «"+o.text+"». Этот вопрос останется с нами до конца исследования."));
+      chosen.hidden=false;
+      speak("Вопрос выбран");
+    });
+    card.appendChild(btn);card.appendChild(chosen);
+    if(btn.getAttribute("aria-pressed")==="true")chosen.hidden=false;
+  });
+};
+RENDER.hypothesize=function(card,s){
+  var wrap=el("div");
+  s.hypotheses.forEach(function(h){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-expanded","false");
+    btn.textContent=h.text;
+    var rev=el("div","reveal");rev.hidden=true;
+    rev.appendChild(el("p",null,h.response));
+    var chk=el("p");chk.appendChild(el("strong",null,"Как проверить: "));
+    chk.appendChild(document.createTextNode(h.check));
+    rev.appendChild(chk);
+    var hh=el("p","note");hh.appendChild(el("strong",null,"Подсказка: "));
+    hh.appendChild(document.createTextNode(h.hint));
+    rev.appendChild(hh);
+    btn.addEventListener("click",function(){
+      rev.hidden=!rev.hidden;
+      btn.setAttribute("aria-expanded",String(!rev.hidden));
+      btn.classList.toggle("open",!rev.hidden);
+      state.picked[s.id]=state.picked[s.id]||[];
+      var i=state.picked[s.id].indexOf(h.id);
+      if(i<0){state.picked[s.id].push(h.id);save();}
+      if(!rev.hidden)speak(h.response);
+    });
+    wrap.appendChild(btn);wrap.appendChild(rev);
+    if(state.picked[s.id]&&state.picked[s.id].indexOf(h.id)>=0){/* выбор сохранён, панель не открываем принудительно */}
+  });
+  card.appendChild(wrap);
+};
+RENDER.connect=function(card,s){
+  var grid=el("div","sortgrid");
+  s.phenomena.forEach(function(f){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-pressed","false");
+    btn.appendChild(document.createTextNode(f.title));
+    btn.appendChild(el("span","why",f.note));
+    btn.appendChild(chip(f.status));
+    btn.addEventListener("click",function(){
+      var v=btn.getAttribute("aria-pressed")!=="true";
+      btn.setAttribute("aria-pressed",String(v));
+      state.picked[s.id]=state.picked[s.id]||[];
+      if(v&&state.picked[s.id].indexOf(f.id)<0){state.picked[s.id].push(f.id);save();}
+    });
+    grid.appendChild(btn);
+  });
+  card.appendChild(grid);
+  s.compare.forEach(function(cp){
+    var b=el("div","block");
+    b.appendChild(el("h3",null,cp.title));
+    b.appendChild(el("p",null,cp.text));
+    if(cp.status)b.appendChild(chip(cp.status));
+    card.appendChild(b);
+  });
+};
+RENDER.verify=function(card,s){
+  var tabs=el("div");
+  var panel=el("div");
+  function showPath(p){
+    panel.textContent="";
+    var b=el("div","block");
+    b.appendChild(el("h3",null,p.title));
+    b.appendChild(el("p","sub",p.subtitle||""));
+    if(p.ref==="experiment"){
+      var ex=DATA.experiment;
+      b.appendChild(el("p","note",ex.when+" · "+ex.time+" · "+ex.age));
+      var h3=el("h3",null,"Что понадобится");
+      b.appendChild(h3);
+      var ul=el("ul","mats");
+      ex.materials.forEach(function(m){ul.appendChild(el("li",null,m))});
+      b.appendChild(ul);
+      b.appendChild(el("h3",null,"Как делать"));
+      var ol=el("ol","instr");
+      ex.instruction.forEach(function(m){ol.appendChild(el("li",null,m))});
+      b.appendChild(ol);
+      b.appendChild(el("h3",null,"Безопасность"));
+      var ul2=el("ul","risks");
+      ex.risks.forEach(function(m){ul2.appendChild(el("li",null,m))});
+      b.appendChild(ul2);
+      var exp=el("p");exp.appendChild(el("strong",null,"Ожидаемое наблюдение: "));
+      exp.appendChild(document.createTextNode(ex.expected));exp.appendChild(chip("observation"));
+      b.appendChild(exp);
+      var cf=el("p");cf.appendChild(el("strong",null,"Что это подтверждает: "));
+      cf.appendChild(document.createTextNode(ex.confirms));cf.appendChild(chip("hypothesis"));
+      b.appendChild(cf);
+      var nc=el("p");nc.appendChild(el("strong",null,"Чего это не доказывает: "));
+      nc.appendChild(document.createTextNode(ex.not_confirms));nc.appendChild(chip("model"));
+      b.appendChild(nc);
+    }else{
+      var ol2=el("ol","instr");
+      p.instruction.forEach(function(m){ol2.appendChild(el("li",null,m))});
+      b.appendChild(ol2);
+      var sh=el("p");sh.appendChild(el("strong",null,"Что это показывает: "));
+      sh.appendChild(document.createTextNode(p.shows));sh.appendChild(chip("observation"));
+      b.appendChild(sh);
+      var dn=el("p");dn.appendChild(el("strong",null,"Чего это не показывает: "));
+      dn.appendChild(document.createTextNode(p.doesnt));dn.appendChild(chip("model"));
+      b.appendChild(dn);
+    }
+    panel.appendChild(b);
+    Array.prototype.forEach.call(tabs.querySelectorAll("button"),function(x){x.setAttribute("aria-pressed","false")});
+    tabs._cur=p.id;
+    var cur=Array.prototype.filter.call(tabs.querySelectorAll("button"),function(x){return x._pid===p.id})[0];
+    if(cur)cur.setAttribute("aria-pressed","true");
+    speak(p.title);
+  }
+  s.paths.forEach(function(p){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.textContent=p.title+" — "+(p.subtitle||"");
+    btn._pid=p.id;
+    btn.setAttribute("aria-pressed","false");
+    btn.addEventListener("click",function(){showPath(p)});
+    tabs.appendChild(btn);
+  });
+  card.appendChild(tabs);card.appendChild(panel);
+  showPath(s.paths[0]);
+};
+RENDER.explain=function(card,s){
+  var row=el("div");
+  s.choices.forEach(function(c){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.textContent=c.text;
+    btn.addEventListener("click",function(){
+      if(c.id==="c1"){state.explained=true;save();toast("Спасибо: объяснение своими словами — лучшая часть исследования.");}
+      reveal();
+    });
+    row.appendChild(btn);
+  });
+  card.appendChild(row);
+  var out=el("div");out.id="explain-out";
+  card.appendChild(out);
+  function reveal(){
+    if(card._rev)return;
+    card._rev=true;
+    var b1=el("div","block");
+    b1.appendChild(el("h3",null,"Объяснение коротко (ребёнку)"));
+    b1.appendChild(el("p",null,s.child));
+    out.appendChild(b1);
+    var b2=el("div","block");
+    b2.appendChild(el("h3",null,"Подробнее (для взрослых и «углубляющихся»)"));
+    b2.appendChild(el("p",null,s.adult));
+    out.appendChild(b2);
+    var b3=el("div","block");
+    b3.appendChild(el("h3",null,"Что мы утверждаем и с каким статусом"));
+    s.claims.forEach(function(c){
+      var p=el("p",null,null);
+      p.appendChild(chip(c.status));
+      p.appendChild(document.createTextNode(" "+c.text));
+      b3.appendChild(p);
+    });
+    out.appendChild(b3);
+    speak(s.child);
+  }
+};
+RENDER.limit=function(card,s){
+  s.cards.forEach(function(c){
+    var b=el("div","block");
+    b.appendChild(chip(c.status));
+    b.appendChild(el("p",null,c.text));
+    card.appendChild(b);
+  });
+};
+RENDER.transfer=function(card,s){
+  s.redline.forEach(function(r){
+    var b=el("div","block");
+    b.appendChild(el("h3",null,r.step));
+    var p=el("p",null,r.text);
+    b.appendChild(p);
+    if(r.chip)b.appendChild(el("span","badge",r.chip));
+    if(r.status)b.appendChild(chip(r.status));
+    card.appendChild(b);
+  });
+  card.appendChild(el("h3",null,s.sort[0].title));
+  card.appendChild(el("p","note",s.sort[0].note));
+  var grid=el("div","sortgrid");
+  s.sort.slice(1).forEach(function(it){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-expanded","false");
+    btn.textContent=it.text;
+    var rev=el("div","reveal");rev.hidden=true;
+    rev.appendChild(el("p",null,it.why));
+    btn.addEventListener("click",function(){
+      rev.hidden=!rev.hidden;
+      btn.setAttribute("aria-expanded",String(!rev.hidden));
+      btn.classList.toggle("open",!rev.hidden);
+      if(!rev.hidden)speak(it.why);
+    });
+    grid.appendChild(btn);grid.appendChild(rev);
+  });
+  card.appendChild(grid);
+};
+RENDER.door=function(card,s){
+  s.doors.forEach(function(d){
+    var done=state.doors.indexOf(d.to)>=0;
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-pressed",String(done));
+    btn.textContent=d.text;
+    var note=el("div","reveal");note.hidden=true;
+    note.appendChild(el("p",null,"Дверь отмечена. Она откроется на карте созвездия — звезда рядом со «Светом и цветом»."));
+    btn.addEventListener("click",function(){
+      var v=btn.getAttribute("aria-pressed")!=="true";
+      btn.setAttribute("aria-pressed",String(v));
+      note.hidden=!v;
+      state.doors=state.doors||[];
+      if(v&&state.doors.indexOf(d.to)<0){state.doors.push(d.to);save();}
+    });
+    card.appendChild(btn);card.appendChild(note);
+    if(done)note.hidden=false;
+  });
+  var rest=el("button","q-btn");rest.type="button";
+  rest.textContent=s.rest;
+  rest.addEventListener("click",function(){
+    toast("Хорошее решение. Путь сохранён в этом браузере; стереть можно кнопкой «Стереть путь».");
+  });
+  card.appendChild(rest);
+  var toAtlas=el("a","q-btn");toAtlas.href=ATLAS_HREF;
+  toAtlas.style.display="block";toAtlas.style.textDecoration="none";
+  toAtlas.textContent="Открыть карту созвездия";
+  card.appendChild(toAtlas);
+};
+
+/* ---------- голос (необязательный, по нажатию) ---------- */
+var voiceOn=false;
+function applyVoice(){
+  var b=$("voice-btn");
+  if(!("speechSynthesis" in window)){b.hidden=true;return;}
+  b.hidden=false;
+  b.setAttribute("aria-pressed",String(voiceOn));
+  b.textContent=voiceOn?"Голос: вкл":"Голос: выкл";
+  if(!voiceOn&&window.speechSynthesis)speechSynthesis.cancel();
+}
+function speak(text){
+  if(!voiceOn||!("speechSynthesis" in window))return;
+  try{
+    var u=new SpeechSynthesisUtterance(String(text));
+    var v=speechSynthesis.getVoices().filter(function(x){return /^ru/i.test(x.lang)})[0];
+    if(v)u.voice=v;u.lang="ru-RU";u.rate=.95;
+    speechSynthesis.cancel();speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* ---------- подсказки ---------- */
+function hint(){
+  var s=DATA.steps.filter(function(x){return x.id===state.step})[0];
+  var list=DATA.hints&&DATA.hints[s.id]?DATA.hints[s.id]:[];
+  var card=$("card");
+  var box=card.querySelector(".hint-box");
+  if(!box){
+    box=el("div","block hint-box");
+    box.appendChild(el("h3",null,"Подсказки — по одной"));
+    box.appendChild(el("ul","hint-list"));
+    card.appendChild(box);
+  }
+  var ul=box.querySelector("ul");
+  var shown=ul.children.length;
+  if(shown>=list.length){
+    $("hint-btn").disabled=true;
+    $("hint-btn").textContent="Подсказки кончились";
+    toast("Подсказок больше нет. «Объясни прямо» всегда рядом — и это тоже честный путь.");
+    return;
+  }
+  ul.appendChild(el("li",null,list[shown]));
+  speak(list[shown]);
+}
+
+/* ---------- легенда статусов ---------- */
+function openLegend(){
+  var dl=$("legend-list");dl.textContent="";
+  DATA.statuses.forEach(function(st){
+    var dt=el("dt",null,st.label);var dd=el("dd",null,st.description);
+    dl.appendChild(dt);dl.appendChild(dd);
+  });
+  var d=$("legend");
+  if(typeof d.showModal==="function")d.showModal();else d.setAttribute("open","");
+}
+
+/* ---------- запуск ---------- */
+function boot(){
+  if(!DATA){$("data-note").textContent="Данные сценария не загрузились. Обновите страницу — или напишите взрослому, что карта устала.";return;}
+  restore();
+  /* приватность и данные */
+  $("privacy-note").textContent=DATA.privacy||"";
+  $("data-note").textContent="Данные: "+SRC+" · версия сценария "+DATA.version+" · статус: "+DATA.status+" · возраст: "+DATA.age;
+  /* источники */
+  var ul=$("src-list");
+  DATA.sources.forEach(function(src){
+    var li=el("li");
+    var u=src.id&&Object.prototype.hasOwnProperty.call(SRC_OK,src.id)?SRC_OK[src.id]:null;
+    if(u){
+      var a=el("a",null,src.title);a.href=u;a.target="_blank";a.rel="noopener noreferrer";
+      li.appendChild(a);
+    }else li.appendChild(el("span",null,src.title));
+    li.appendChild(document.createTextNode(" — "+src["for"]));
+    ul.appendChild(li);
+  });
+  /* легенда */
+  $("legend-btn").addEventListener("click",openLegend);
+  $("legend-close").addEventListener("click",function(){
+    var d=$("legend");if(typeof d.close==="function")d.close();else d.removeAttribute("open");
+  });
+  /* действия */
+  $("hint-btn").addEventListener("click",hint);
+  $("direct-btn").addEventListener("click",directBlock);
+  $("wipe-btn").addEventListener("click",wipe);
+  $("voice-btn").addEventListener("click",function(){voiceOn=!voiceOn;applyVoice();if(voiceOn){var s=DATA.steps.filter(function(x){return x.id===state.step})[0];speak(s.lead);}});
+  /* рельс и первый шаг */
+  renderRail();renderStep();applyVoice();
+}
+load();
+</script>
+</body>
+</html>

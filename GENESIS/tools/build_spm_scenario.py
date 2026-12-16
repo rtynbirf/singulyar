@@ -34,6 +34,7 @@ CHECK_ONLY = "--only" in sys.argv and False  # placeholder, см. ниже
 SCENARIOS = [
     {"id": "spm-001", "file": "spm-001-soap-film-rainbow"},
     {"id": "spm-002", "file": "spm-002-deep-time-traces"},
+    {"id": "spm-003", "file": "spm-003-vanishing-colors"},
 ]
 
 REQUIRED_TOP = [

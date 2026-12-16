@@ -39,6 +39,18 @@ node = next((n for n in atlas["nodes"]
 if node is None:
     fail(f"приключение {adventure_id} не найдено в атласе")
 record = next(a for a in node["adventures"] if a["id"] == adventure_id)
+# номер приключения — из префикса id (001, 002, ...); тексты — из записи атласа
+adv_num = adventure_id.split("-")[0]
+# подпись типа связи — общая для всех приключений, без веток под конкретный сценарий
+CONNECTION_CHIPS = {
+    "documented_biomimicry": "скопировано у природы, есть документальное подтверждение",
+    "shared_principle": "человек не копирует природу — общий принцип",
+    "independent_similarity": "сходство функциональное — устройства различаются",
+    "research_application": "научное знание применено в технологии",
+}
+connection_chip = CONNECTION_CHIPS.get(record.get("connection_type", ""),
+                                       "тип связи: " + record.get("connection_type", ""))
+
 story_path = os.path.join(BASE, record["path"])
 if not os.path.isfile(story_path):
     fail(f"раскадровка отсутствует: {record['path']}")
@@ -109,7 +121,7 @@ page = f"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GENESIS №001 · Куда спряталась радуга?</title>
+<title>GENESIS №{adv_num} · {html.escape(record.get('title', ''))}</title>
 <style>
 :root{{--ink:#22252a;--paper:#fffdf7;--accent:#3b6ea5;--soft:#f0e9db;--line:#d8d2c2}}
 *{{box-sizing:border-box}}
@@ -139,8 +151,8 @@ padding:.15rem .7rem;font:.85rem/1.6 system-ui,sans-serif;margin:.2rem .3rem .2r
 <body>
 <main>
 <header>
-<p class="kicker">GENESIS · приключение №001</p>
-<h1>{html.escape(record.get('title', 'Куда спряталась радуга?'))}</h1>
+<p class="kicker">GENESIS · приключение №{adv_num}</p>
+<h1>{html.escape(record.get('title', ''))}</h1>
 <p class="question">{html.escape(node['child'])}</p>
 <p class="status">статус: {html.escape(record.get('status', 'draft'))} — готов к проверке с детьми; мультимедийная сборка впереди</p>
 </header>
@@ -174,7 +186,7 @@ padding:.15rem .7rem;font:.85rem/1.6 system-ui,sans-serif;margin:.2rem .3rem .2r
 <h2>Связь с человеческим миром</h2>
 <p>{html.escape(human_link)}</p>
 <p><span class="chip">тип связи: {html.escape(record.get('connection_type', ''))}</span>
-<span class="chip">человек не копирует пузырь — общий физический принцип</span></p>
+<span class="chip">{html.escape(connection_chip)}</span></p>
 </section>
 
 <section>
