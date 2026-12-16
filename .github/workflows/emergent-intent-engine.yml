@@ -1,0 +1,36 @@
+name: emergent-intent-engine
+on:
+  pull_request:
+    paths:
+      - 'ДОКУМЕНТЫ/ЕДИНОЕ_ОКНО/EMERGENT/**'
+      - 'js/sng-intent-engine-v1.js'
+      - 'СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html'
+      - '.github/workflows/emergent-intent-engine.yml'
+  push:
+    branches:
+      - feat/sng-intent-engine-v1
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Install Chromium browser test runner
+        run: |
+          npm install --prefix /tmp/sng-device-e2e playwright@1.57.0
+          /tmp/sng-device-e2e/node_modules/.bin/playwright install --with-deps chromium
+      - name: Verify intent engine and ·55 bridge in Chromium
+        working-directory: ДОКУМЕНТЫ/ЕДИНОЕ_ОКНО/EMERGENT
+        env:
+          PLAYWRIGHT_PATH: /tmp/sng-device-e2e/node_modules/playwright
+        run: |
+          CHROMIUM_BIN="$(node -e "console.log(require(process.env.PLAYWRIGHT_PATH).chromium.executablePath())")" sh ./verify.sh
+          node tests/device-io.browser.e2e.cjs

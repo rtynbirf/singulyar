@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../../../../index.html'),'utf8');
+assert.match(html,/id="sngInstallButton"/,'home page must expose an install control');
+assert.match(html,/ИНСТРУКЦИЯ_УСТАНОВКИ\.html/,'home page must expose manual install instructions');
+assert.match(html,/beforeinstallprompt/,'Chromium install prompt must be handled when available');
+assert.match(html,/promptEvent\.prompt\(\)/,'install prompt must be invoked from the user action');
+assert.match(html,/userChoice/,'installation outcome must be reported');
+assert.match(html,/appinstalled/,'successful install must be acknowledged');
+assert.match(html,/display-mode:\s*standalone/,'installed app mode must be detected');
+assert.match(html,/sngInstallStatus/,'status must be announced to assistive technology');
+console.log('PASS home page exposes installation and manual platform guidance');
+console.log('PASS native install prompt, outcome and standalone state are handled');
