@@ -1436,6 +1436,21 @@
       "file": "human_history.json",
       "role": "маршруты историй науки",
       "layer": "adult"
+    },
+    {
+      "file": "energy_forces_and_motion.json",
+      "role": "исследовательский каталог: энергия, силы и движение",
+      "layer": "adult"
+    },
+    {
+      "file": "life_evolution_and_adaptation.json",
+      "role": "исследовательский каталог: жизнь, эволюция и приспособление",
+      "layer": "adult"
+    },
+    {
+      "file": "earth_climate_and_cosmos.json",
+      "role": "исследовательский каталог: Земля, климат и космос",
+      "layer": "adult"
     }
   ]
 }
