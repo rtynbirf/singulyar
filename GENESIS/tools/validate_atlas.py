@@ -212,6 +212,7 @@ def main():
 
     # фундаменты и приключения на диске
     scen_ids = set()
+    scen_all = []  # все блоки СПМ-сцен по узлам (у узла может быть несколько)
     for n in nodes:
         if not os.path.isfile(os.path.join(GENESIS, n["foundation"])):
             fail(f"{n['id']}: фундамент отсутствует {n['foundation']}")
@@ -224,10 +225,17 @@ def main():
             for f in ("id", "title", "path", "status", "connection_type"):
                 if f not in ad:
                     fail(f"{n['id']}: приключение без поля {f}")
-        # сценарий СПМ у узла: файл на диске, честные поля, сходство с каноном
-        sc = n.get("scenario")
-        if sc is not None:
-            scen_ids.add(n["id"])
+        # сценарии СПМ у узла: блок или список блоков; файл на диске, честные
+        # поля, сходство с каноном. У узла может быть несколько СПМ-сцен.
+        raw_scen = n.get("scenario")
+        scen_blocks = raw_scen if isinstance(raw_scen, list) else ([raw_scen] if raw_scen else [])
+        scen_all += scen_blocks
+        scen_ids.add(n["id"])
+        if scen_blocks:
+            blk_ids = [b.get("id") for b in scen_blocks]
+            if len(blk_ids) != len(set(blk_ids)):
+                fail(f"{n['id']}: дублирующиеся блоки сценария: {blk_ids}")
+        for sc in scen_blocks:
             for f in ("id", "title", "path", "status"):
                 if f not in sc or not str(sc.get(f)).strip():
                     fail(f"{n['id']}: сценарий без поля {f}")
@@ -364,7 +372,7 @@ def main():
     print("PASS: atlas.json структура, сеть, двери, фундаменты, связность + 5 контролей качества")
     print(f"  версия: {a['version']} (схема {schema}) | узлов: {len(nodes)} | кластеров: {len(clusters)} "
           f"| пар связей: {len(und)} | рёбер: {len(a['edges'])} | подписанных дверей: {doors_total} "
-          f"| сценариев СПМ: {len(scen_ids)}")
+          f"| сценариев СПМ: {len(scen_all)}")
     print(f"  степень сети: min {min(deg.values())}, max {max(deg.values())} | вход: {entry} | недостижимых: 0")
     print(f"  двигателей производства: {len(engines)} | каталогов: {len(catalogs)} "
           f"({cat_items} записей, ссылки на узлы честные){' | ' + routes_cov if routes_cov else ''} | все фундаменты на диске")

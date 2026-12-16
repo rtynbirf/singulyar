@@ -72,14 +72,29 @@
           "path": "adventures/001-soap-bubble-rainbow.md",
           "status": "storyboard",
           "connection_type": "shared_principle"
+        },
+        {
+          "id": "003-blue-sky",
+          "title": "Почему небо голубое, а закат красный?",
+          "path": "adventures/003-blue-sky.md",
+          "status": "storyboard",
+          "connection_type": "shared_principle"
         }
       ],
-      "scenario": {
-        "id": "spm-001",
-        "title": "СПМ-001 · Радуга на мыльной плёнке",
-        "path": "scenarios/spm-001-soap-film-rainbow.html",
-        "status": "draft"
-      }
+      "scenario": [
+        {
+          "id": "spm-001",
+          "title": "СПМ-001 · Радуга на мыльной плёнке",
+          "path": "scenarios/spm-001-soap-film-rainbow.html",
+          "status": "draft"
+        },
+        {
+          "id": "spm-004",
+          "title": "СПМ-004 · Почему небо голубое, а закат красный?",
+          "path": "scenarios/spm-004-blue-sky.html",
+          "status": "draft"
+        }
+      ]
     },
     {
       "id": "water",

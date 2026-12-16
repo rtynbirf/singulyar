@@ -70,9 +70,10 @@ scenario_files = sorted(f[:-5] for f in os.listdir(os.path.join(BASE, "scenarios
 kv("scenario_files", ",".join(scenario_files))
 atlas_scen = {}
 for n in nodes:
-    sc = n.get("scenario")
-    if sc:
-        atlas_scen[sc["id"]] = {"node": n["id"], "status": sc.get("status"), "path": sc["path"]}
+    raw_sc = n.get("scenario")
+    sc_blocks = raw_sc if isinstance(raw_sc, list) else ([raw_sc] if raw_sc else [])
+    for blk in sc_blocks:
+        atlas_scen[blk["id"]] = {"node": n["id"], "status": blk.get("status"), "path": blk["path"]}
 kv("atlas_scenario_blocks", ",".join(sorted(atlas_scen)) or "-")
 for stem in scenario_files:
     d = json.load(open(os.path.join(BASE, "scenarios", f"{stem}.json"), encoding="utf-8"))
@@ -156,8 +157,10 @@ for n in nodes:
         cov["foundation"] += 1
     if n.get("adventures"):
         cov["storyboard"] += 1
-    if n.get("scenario"):
-        cov["player"] += 1
+for n in nodes:
+    raw_sc = n.get("scenario")
+    if raw_sc:
+        cov["player"] += len(raw_sc) if isinstance(raw_sc, list) else 1
 kv("I6_formats", json.dumps(cov))
 kv("I6_standalone_pages", ",".join(sorted(page_stems)) or "-")
 

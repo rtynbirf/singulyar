@@ -85,16 +85,15 @@ for num, line in src_items:
 if len(sources) < 3:
     fail(f"источников с https меньше трёх: {len(sources)}")
 
-# --- СПМ-сцена того же узла ---
-scen = None
-if node.get("scenario"):
-    sp = os.path.join(BASE, node["scenario"]["path"])
-    if os.path.isfile(sp):
-        scen = node["scenario"]
+# --- СПМ-сцены того же узла (одна или несколько) ---
+raw_scen = node.get("scenario")
+scen_blocks = raw_scen if isinstance(raw_scen, list) else ([raw_scen] if raw_scen else [])
 scen_link = ""
-if scen:
-    scen_link = (f'    <li><a href="../{html.escape(scen["path"])}">СПМ-сцена «{html.escape(scen["title"])}» — '
-                 f'полный исследовательский цикл из 9 шагов</a></li>\n')
+for scen in scen_blocks:
+    sp = os.path.join(BASE, scen["path"])
+    if os.path.isfile(sp):
+        scen_link += (f'    <li><a href="../{html.escape(scen["path"])}">СПМ-сцена «{html.escape(scen["title"])}» — '
+                      f'полный исследовательский цикл из 9 шагов</a></li>\n')
 
 doors = node.get("doors", {})
 doors_html = "\n".join(

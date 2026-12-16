@@ -35,6 +35,7 @@ SCENARIOS = [
     {"id": "spm-001", "file": "spm-001-soap-film-rainbow"},
     {"id": "spm-002", "file": "spm-002-deep-time-traces"},
     {"id": "spm-003", "file": "spm-003-vanishing-colors"},
+    {"id": "spm-004", "file": "spm-004-blue-sky"},
 ]
 
 REQUIRED_TOP = [

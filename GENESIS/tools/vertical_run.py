@@ -86,44 +86,47 @@ if records:
     kv("storyboard_sources", len(src_urls))
     kv("storyboard_scenes", len(scenes))
 
-# --- шаг 3 и 6: СПМ-сцена ---
-scen_block = node.get("scenario")
-scen_json = None
-if scen_block:
+# --- шаг 3 и 6: СПМ-сцены узла (одна или несколько) ---
+raw_scen = node.get("scenario")
+scen_blocks = raw_scen if isinstance(raw_scen, list) else ([raw_scen] if raw_scen else [])
+scen_jsons = []
+for blk in scen_blocks:
     jp = os.path.join(BASE, "scenarios",
-                      os.path.basename(scen_block["path"]).replace(".html", ".json"))
+                      os.path.basename(blk["path"]).replace(".html", ".json"))
     if os.path.isfile(jp):
-        scen_json = json.load(open(jp, encoding="utf-8"))
-check("s3_scenario_attached", scen_json is not None, f"у узла {node_id} нет СПМ-сцены")
-if scen_json:
-    check("s3_scenario_entry", scen_json.get("entry_node") == node_id,
+        scen_jsons.append((blk, json.load(open(jp, encoding="utf-8"))))
+check("s3_scenario_attached", bool(scen_jsons), f"у узла {node_id} нет СПМ-сцены")
+kv("s3_scenarios", ",".join(s.get("id") for _, s in scen_jsons) or "-")
+for blk, scen_json in scen_jsons:
+    sid = scen_json.get("id", "?")
+    check(f"s3[{sid}]_scenario_entry", scen_json.get("entry_node") == node_id,
           f"entry_node {scen_json.get('entry_node')} != {node_id}")
     st_ids = {s.get("id") for s in scen_json.get("statuses", [])}
-    check("s3_status_vocabulary", BASE_STATUSES <= st_ids,
+    check(f"s3[{sid}]_status_vocabulary", BASE_STATUSES <= st_ids,
           f"в словаре статусов нет {sorted(BASE_STATUSES - st_ids)}")
     hyp_step = next(s for s in scen_json["steps"] if s["id"] == "hypothesize")
     hyps = hyp_step.get("hypotheses", [])
     kinds = [h.get("kind") for h in hyps]
-    check("s3_hypotheses_respectful", len(hyps) >= 3 and "misconception" in kinds and "working" in kinds,
+    check(f"s3[{sid}]_hypotheses_respectful", len(hyps) >= 3 and "misconception" in kinds and "working" in kinds,
           "гипотезы не покрывают заблуждение и рабочую версию уважительно")
     door_step = next(s for s in scen_json["steps"] if s["id"] == "door")
     targets = [d.get("to") for d in door_step.get("doors", [])]
-    check("s6_doors_in_node", all(t in node.get("next", []) for t in targets),
+    check(f"s6[{sid}]_doors_in_node", all(t in node.get("next", []) for t in targets),
           f"двери сценария вне next узла: {[t for t in targets if t not in node.get('next', [])]}")
     mismatch = [t for t in targets
                 if node.get("doors", {}).get(t) and
                 node["doors"][t] != next(d.get("text") for d in door_step["doors"] if d.get("to") == t)]
-    check("s6_door_texts_match_atlas", not mismatch, f"тексты дверей расходятся: {mismatch}")
+    check(f"s6[{sid}]_door_texts_match_atlas", not mismatch, f"тексты дверей расходятся: {mismatch}")
     ex = scen_json.get("experiment", {})
-    check("s5_experiment_safety", all(f in ex for f in ("materials", "risks", "age", "time")) and len(ex.get("risks", [])) >= 3,
+    check(f"s5[{sid}]_experiment_safety", all(f in ex for f in ("materials", "risks", "age", "time")) and len(ex.get("risks", [])) >= 3,
           "у опыта нет полного слоя безопасности")
-    check("s5_no_equipment_path", any(not p.get("ref") for s in scen_json["steps"]
-                                      if s["id"] == "verify" for p in s.get("paths", [])),
+    check(f"s5[{sid}]_no_equipment_path", any(not p.get("ref") for s in scen_json["steps"]
+                                              if s["id"] == "verify" for p in s.get("paths", [])),
           "нет пути без оборудования")
     # приёмка сборщика: контракт §12 + байт-сверка дверей + офлайн-копия
     r = run([sys.executable, os.path.join(TOOLS, "build_spm_scenario.py"),
-             "--only", scen_json["id"], "--check"])
-    check("s6_builder_check", r.returncode == 0, f"сборщик: {r.stdout.strip()[-200:]}")
+             "--only", sid, "--check"])
+    check(f"s6[{sid}]_builder_check", r.returncode == 0, f"сборщик: {r.stdout.strip()[-200:]}")
 
 # --- шаг 7: карта ---
 r = run([sys.executable, os.path.join(TOOLS, "validate_atlas.py")])
