@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ehc/adapter_manifest/3.2.json",
+  "title": "AdapterManifest",
+  "type": "object",
+  "required": [
+    "id",
+    "version",
+    "edges",
+    "permissions",
+    "privacy_class",
+    "signature"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "edges": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "latency_p95_ms",
+          "accuracy_estimate"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "latency_p50_ms": {
+            "type": "number"
+          },
+          "latency_p95_ms": {
+            "type": "number"
+          },
+          "accuracy_estimate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "cost": {
+            "type": "number"
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "loses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "consent_of": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "self",
+                "counterparty"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "capability"
+        ],
+        "properties": {
+          "capability": {
+            "enum": [
+              "camera",
+              "microphone",
+              "network",
+              "storage",
+              "haptics",
+              "braille_display",
+              "location",
+              "sensors"
+            ]
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "capability-based security: права выдаются явно и на цель"
+    },
+    "privacy_class": {
+      "enum": [
+        "local",
+        "trusted-edge",
+        "cloud"
+      ]
+    },
+    "model_card_ref": {
+      "type": "string"
+    },
+    "bias_report_ref": {
+      "type": "string"
+    },
+    "signature": {
+      "type": "object",
+      "required": [
+        "alg",
+        "key_id",
+        "value"
+      ],
+      "properties": {
+        "alg": {
+          "enum": [
+            "ed25519",
+            "ecdsa-p256"
+          ]
+        },
+        "key_id": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "cert_chain": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "revocation_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "sbom_ref": {
+      "type": "string"
+    },
+    "quality": {
+      "type": "object",
+      "properties": {
+        "test_suite_ref": {
+          "type": "string"
+        },
+        "calibration_ref": {
+          "type": "string"
+        },
+        "reliability_rating": {
+          "type": "number"
+        }
+      }
+    },
+    "functional_profile": {
+      "type": "object",
+      "description": "что канал умеет, а не только формат",
+      "properties": {
+        "bandwidth_bps": {
+          "type": "number"
+        },
+        "supports_realtime": {
+          "type": "boolean"
+        },
+        "supports_nuance": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hardware_required": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

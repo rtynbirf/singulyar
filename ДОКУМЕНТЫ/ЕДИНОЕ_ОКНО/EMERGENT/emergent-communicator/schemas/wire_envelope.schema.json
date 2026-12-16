@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ehc/wire_envelope/4.0.json",
+  "title": "WireEnvelope",
+  "description": "Wire-конверт доставки между устройствами (v4.0 «ДОСТАВКА», ADR-023/024/025). Запечатанное тело — secure/hpke.py (X25519+HKDF+AES-256-GCM, AAD = имя устройства-отправителя); незапечатанный режим — только для локальных проб. Дедупликация на приёме — ReplayGuard (at-least-once). TLS транспорта не заявляется.",
+  "type": "object",
+  "oneOf": [
+    {"$ref": "#/$defs/outer"},
+    {"$ref": "#/$defs/receipt"}
+  ],
+  "$defs": {
+    "outer": {
+      "type": "object",
+      "required": ["wire_v", "sender_device"],
+      "properties": {
+        "wire_v": {"const": 1},
+        "sender_device": {"type": "string", "minLength": 1,
+          "description": "имя устройства-отправителя; также AAD запечатывания"},
+        "kind": {"enum": ["welcome", "group_app"],
+          "description": "вид группового (MLS) конверта; отсутствие — конверт 1:1"},
+        "group_id": {"type": "string"},
+        "from_device": {"type": "string"},
+        "envelope": {"type": "object",
+          "description": "MLS-конверт (app: kind/epoch/sender/seq/nonce/ct/sig; welcome: запечатанный payload)"},
+        "sealed": {"$ref": "#/$defs/sealed"},
+        "signed_message": {"type": "object",
+          "description": "незапечатанный режим: подписанное сообщение человека (message/3.2)"},
+        "representation": {"type": "object",
+          "description": "незапечатанный режим: финальное представление выходного адаптера"},
+        "route": {"type": "object"},
+        "provenance_root": {"type": "string"}
+      },
+      "allOf": [
+        {"if": {"required": ["kind"]},
+         "then": {"required": ["group_id", "envelope", "from_device"]}},
+        {"if": {"not": {"required": ["kind"]}, "not": {"required": ["sealed"]}},
+         "then": {"required": ["signed_message", "representation"]}}
+      ]
+    },
+    "sealed": {
+      "type": "object",
+      "required": ["v", "eph", "nonce", "ct"],
+      "properties": {
+        "v": {"const": 1},
+        "eph": {"type": "string", "contentEncoding": "base64",
+          "description": "эфемерный публичный ключ X25519 (32 байта)"},
+        "nonce": {"type": "string", "contentEncoding": "base64",
+          "description": "nonce AES-256-GCM (12 байт)"},
+        "ct": {"type": "string", "contentEncoding": "base64",
+          "description": "шифротекст канонического тела wire"}
+      },
+      "additionalProperties": false
+    },
+    "receipt": {
+      "type": "object",
+      "required": ["wire_v", "accepted"],
+      "properties": {
+        "wire_v": {"const": 1},
+        "accepted": {"type": "boolean"},
+        "state": {"enum": ["perceived", "in_group"]},
+        "duplicate": {"type": "boolean",
+          "description": "at-least-once: повтор — идемпотентная расписка, обработки нет"},
+        "message_id": {"type": "string"},
+        "evidence": {"type": "string",
+          "description": "sha256 канонического полученного wire — свидетельство perceived"},
+        "error": {"type": "string",
+          "description": "машинная причина отказа (SECURITY/REPLAY/UNKNOWN_PEER/...)"},
+        "group_id": {"type": "string"},
+        "epoch": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": false
+    }
+  }
+}
