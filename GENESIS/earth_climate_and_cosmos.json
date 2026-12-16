@@ -69,7 +69,6 @@
       "atlas_nodes": [
         "water",
         "earth",
-        "earth",
         "living",
         "energy"
       ],
@@ -101,7 +100,6 @@
         "Локальное наблюдение не доказывает долгосрочную климатическую тенденцию."
       ],
       "atlas_nodes": [
-        "earth",
         "earth",
         "water",
         "energy",
@@ -135,7 +133,6 @@
         "Современные оценки проверять по актуальным научным источникам."
       ],
       "atlas_nodes": [
-        "earth",
         "earth",
         "energy",
         "systems",
