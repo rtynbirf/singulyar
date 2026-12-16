@@ -105,7 +105,7 @@ footer b{color:var(--gold);font-weight:400}
     <h2>Куда пропали углы?</h2>
     <p>Почему свободный мыльный пузырь стремится быть круглым? Плёнка тянет себя внутрь — и для заданного объёма сфера берёт меньше всего поверхности.</p>
     <p class="meta">хронометраж: 3:30–4:00 · смотреть вместе со взрослым</p>
-    <span class="stick">готовится к раскадровке</span>
+    <span class="stick">есть интерактивный превиз · раскадровка в работе</span>
   </article>
   <article class="karta" role="listitem">
     <p class="num">ЭПИЗОД 002</p>
@@ -123,6 +123,35 @@ footer b{color:var(--gold);font-weight:400}
   </article>
 </section>
 
+<section class="bolshim" id="pilot001" aria-label="Интерактивный просмотр первого эпизода">
+  <h2>Эпизод 001 · интерактивный превиз</h2>
+  <p>«Куда пропали углы?» — первый рабочий просмотр постановки: десять монтажных блоков, схема кадра, реплики и таймлайн. Нажми воспроизведение, переключай планы или двигай ползунок. Это уже можно смотреть и проверять по смыслу; это черновая графическая постановка, не финальная рисованная анимация.</p>
+  <div style="position:relative;width:100%;aspect-ratio:16/9;margin:18px 0 12px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#101820">
+    <iframe src="./apo-chemu/pilot-001-animatic.html" title="Интерактивный превиз эпизода 001 — Куда пропали углы?" loading="lazy" allow="fullscreen" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>
+  </div>
+  <p style="text-align:center"><a href="./apo-chemu/pilot-001-animatic.html" target="_blank" rel="noopener">Открыть превиз отдельно ↗</a></p>
+</section>
+<section class="bolshim" id="laboratoriya" aria-label="Мини-лаборатория: плёнка и свободный пузырь">
+  <h2>Мини-лаборатория · сравни две ситуации</h2>
+  <p>Это не симулятор молекул и не обещание результата опыта. Здесь можно переключить условия и увидеть, о чём именно мы говорим: плёнка удерживается рамкой; свободный пузырь не прикреплён к рамке и стремится к форме с меньшей площадью поверхности при заданном объёме.</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:16px 0">
+    <button type="button" class="lab-choice" data-lab="frame" aria-pressed="true" style="font:inherit;text-align:left;padding:15px;border:1px solid var(--gold);border-radius:12px;background:#1a140b;color:var(--tx);cursor:pointer"><b style="color:var(--gold2)">А · Плёнка на рамке</b><br><span style="font-size:13px">Граница задана каркасом</span></button>
+    <button type="button" class="lab-choice" data-lab="free" aria-pressed="false" style="font:inherit;text-align:left;padding:15px;border:1px solid var(--line);border-radius:12px;background:#1a140b;color:var(--tx);cursor:pointer"><b style="color:var(--gold2)">Б · Свободный пузырь</b><br><span style="font-size:13px">Нет твёрдой рамки вокруг поверхности</span></button>
+  </div>
+  <div id="lab-view" style="border:1px solid var(--line);border-radius:14px;background:#100d08;padding:14px;text-align:center">
+    <svg id="lab-svg" viewBox="0 0 600 260" role="img" aria-label="Плёнка натянута внутри прямоугольной рамки" style="display:block;width:100%;max-height:300px">
+      <rect x="150" y="35" width="300" height="180" rx="8" fill="#6ed9e8" fill-opacity=".12" stroke="#e8c89c" stroke-width="12"/>
+      <rect x="162" y="47" width="276" height="156" fill="none" stroke="#f2c464" stroke-width="3"/>
+      <text x="300" y="245" text-anchor="middle" fill="#d8cdb4" font-size="16">Плёнка удерживается рамкой</text>
+    </svg>
+    <p id="lab-copy" aria-live="polite" style="margin:10px auto 2px;max-width:65ch">Рамка задаёт границу плёнки. Форма плёнки зависит от формы и устройства каркаса; не следует путать её со свободным пузырём.</p>
+  </div>
+  <noscript><p>Для переключения сравнения нужен JavaScript. Основное объяснение: рамка ограничивает плёнку, свободный пузырь не удерживается рамкой.</p></noscript>
+</section>
+<section class="bolshim" aria-label="Что узнаем в эпизоде">
+  <h2>После просмотра ребёнок сможет</h2>
+  <p>· отличить плёнку на рамке от свободного пузыря;<br>· описать наблюдение без догадки о невидимых причинах;<br>· объяснить простыми словами, почему свободная поверхность стремится уменьшить площадь;<br>· задать следующий проверяемый вопрос.</p>
+</section>
 <section class="bolshim" aria-label="Для взрослых">
   <h2>Для больших</h2>
   <p>«А ПОЧЕМУ?» — детская исследовательская серия дома; производство ведётся открыто: сценарии, раскадровка, гардероб, музыка и честный пакет запуска живут в репозитории <a href="https://github.com/rtynbirf/genesis-v05" rel="noopener">genesis-v05</a>. Научная редакторская проверка — обязательный шаг перед записью.</p>
@@ -171,6 +200,25 @@ footer b{color:var(--gold);font-weight:400}
   seed();
   if(reduce){ draw(0); }
   else{ window.requestAnimationFrame(draw); }
+})();
+</script>
+<script>
+(function(){
+  var buttons=document.querySelectorAll('.lab-choice'),svg=document.getElementById('lab-svg'),copy=document.getElementById('lab-copy');
+  if(!svg||!copy)return;
+  function show(mode){
+    buttons.forEach(function(b){var on=b.getAttribute('data-lab')===mode;b.setAttribute('aria-pressed',String(on));b.style.borderColor=on?'#F2C464':'#2A2216';});
+    if(mode==='free'){
+      svg.innerHTML='<defs><radialGradient id="labBubble"><stop offset="0" stop-color="#6ed9e8" stop-opacity=".08"/><stop offset=".86" stop-color="#6ed9e8" stop-opacity=".16"/><stop offset="1" stop-color="#f2c464" stop-opacity=".9"/></radialGradient></defs><circle cx="300" cy="122" r="88" fill="url(#labBubble)" stroke="#f2c464" stroke-width="4"/><path d="M255 64 Q280 34 315 44" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="5" stroke-linecap="round"/><text x="300" y="245" text-anchor="middle" fill="#d8cdb4" font-size="16">Свободный пузырь · форма близка к сфере</text>';
+      svg.setAttribute('aria-label','Свободный пузырь, форма близка к сфере');
+      copy.textContent='У свободного пузыря нет рамки, задающей контур. Поверхностное натяжение стремится уменьшить площадь поверхности; при заданном объёме сферическая форма имеет наименьшую площадь.';
+    }else{
+      svg.innerHTML='<rect x="150" y="35" width="300" height="180" rx="8" fill="#6ed9e8" fill-opacity=".12" stroke="#e8c89c" stroke-width="12"/><rect x="162" y="47" width="276" height="156" fill="none" stroke="#f2c464" stroke-width="3"/><text x="300" y="245" text-anchor="middle" fill="#d8cdb4" font-size="16">Плёнка удерживается рамкой</text>';
+      svg.setAttribute('aria-label','Плёнка натянута внутри прямоугольной рамки');
+      copy.textContent='Рамка задаёт границу плёнки. Форма плёнки зависит от формы и устройства каркаса; не следует путать её со свободным пузырём.';
+    }
+  }
+  buttons.forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-lab'));});});
 })();
 </script>
 </body>
