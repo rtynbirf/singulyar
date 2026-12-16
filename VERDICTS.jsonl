@@ -1,2 +1,3 @@
 {"ts":"2026-12-15T19:00:06Z","sha":"14a4f68f68ed36f6cce7805acb52a62171a51284","overall":"FAIL","first_try":"","final":"","attempts":"","run_id":"","trigger":"workflow_dispatch"}
 {"ts":"2026-12-15T19:24:00Z","sha":"92e64ff384105520f3d1d0001aa8a8237c94c4d7","overall":"FAIL","first_try":"cancelled","final":"cancelled","attempts":"2","run_id":"49622145389","trigger":"workflow_dispatch"}
+{"ts":"2026-12-16T09:47:08Z","sha":"60793162fd89a20a52bf7df76a1c033bc349c88c","overall":"FAIL","first_try":"failure","final":"failure","attempts":"2","run_id":"49632018325","trigger":"schedule"}
