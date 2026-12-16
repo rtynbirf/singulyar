@@ -1,0 +1,10 @@
+{
+  "check": "sha256-roundtrip",
+  "package": "clean_env_ep001",
+  "manifest_sha256": "fc8cf5db690864ec5caa07424907496d9b9cc68edc3fb084e872cb1629dd7e28",
+  "files_checked": 14,
+  "result": "PASS",
+  "problems": [],
+  "clean_environment": "копия пакета восстановлена в /tmp/clean_env_ep001 (каталог вне исходной сборки) и проверена там",
+  "note": "Gate 6: восстановление в чистой среде по manifest/SHA-256"
+}

@@ -1,0 +1,47 @@
+{
+  "check": "content-package-schema",
+  "schema": "content-package.schema.json",
+  "result": "PASS",
+  "cases": [
+    {
+      "case": "positive: реальный manifest",
+      "result": "PASS",
+      "errors": []
+    },
+    {
+      "case": "negative: нет content_id",
+      "result": "PASS",
+      "detail": "'content_id' is a required property"
+    },
+    {
+      "case": "negative: неверный content_id",
+      "result": "PASS",
+      "detail": "'BAD-ID' does not match '^GEN-[A-Z0-9]+-[0-9]{3}$'"
+    },
+    {
+      "case": "negative: неверный schema_version",
+      "result": "PASS",
+      "detail": "'singulyar.content-package/0.1' was expected"
+    },
+    {
+      "case": "negative: неверный статус",
+      "result": "PASS",
+      "detail": "'что-то иное' is not one of ['draft', 'production_draft', 'approved_for_recording', 'published']"
+    },
+    {
+      "case": "negative: sha256 не хекс",
+      "result": "PASS",
+      "detail": "'ZZZ' does not match '^[0-9a-f]{64}$'"
+    },
+    {
+      "case": "negative: bytes отрицательный",
+      "result": "PASS",
+      "detail": "-5 is less than the minimum of 0"
+    },
+    {
+      "case": "negative: manifest в списке файлов",
+      "result": "PASS",
+      "detail": "'manifest.json' does not match '^(?!manifest\\\\.json$)[A-Za-z0-9][A-Za-z0-9._\\\\-/]*$'"
+    }
+  ]
+}
