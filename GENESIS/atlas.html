@@ -305,7 +305,7 @@ var $=function(id){return document.getElementById(id)};
 var svg=$("sky"),world=$("world"),far=$("far");
 var REDUCED=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 var paused=false,voiceOn=false;
-var ATLAS=null,NODES=[],BYID={},EDGES=[];
+var ATLAS=null,NODES=[],BYID={},EDGES=[],REV={};
 var POS={ /* позиции звёзд — слой представления; данные живут в atlas.json */
   space:[500,60],time:[680,100],earth:[310,80],
   seeing:[200,220],optics:[80,340],light:[360,260],water:[520,200],
@@ -364,6 +364,15 @@ function buildGraph(nodes){
     });
   });
   EDGES=out;
+  /* атлас: «связи двусторонние по смыслу, даже если навигация направлена» —
+     поэтому двери карты строятся в обе стороны */
+  REV={};
+  nodes.forEach(function(n){REV[n.id]=[];});
+  nodes.forEach(function(n){
+    (n.next||[]).forEach(function(m){
+      if(BYID[m]&&REV[m]&&REV[m].indexOf(n.id)<0)REV[m].push(n.id);
+    });
+  });
 }
 function posOf(n){
   if(POS[n.id])return{x:POS[n.id][0],y:POS[n.id][1]};
@@ -584,9 +593,14 @@ function renderCard(n){
   var found=n.foundation
     ?'<div class="extra"><a href="'+esc(n.foundation)+'" target="_blank" rel="noopener">Фундамент: '+esc(n.foundation)+"</a></div>"
     :"";
-  var doors=(n.next||[]).map(function(id){
+  var doorIds=[],seenD={};
+  (n.next||[]).concat(REV[n.id]||[]).forEach(function(id){
+    if(BYID[id]&&!seenD[id]){seenD[id]=1;doorIds.push(id);}
+  });
+  var doors=doorIds.map(function(id){
     var t=BYID[id];if(!t)return"";
-    return '<button type="button" data-door="'+esc(id)+'"><strong>&rarr; '+esc(t.name)+
+    var back=(REV[n.id]||[]).indexOf(id)>=0&&(n.next||[]).indexOf(id)<0;
+    return '<button type="button" data-door="'+esc(id)+'"><strong>'+(back?'&#8617;':'&rarr; ')+esc(t.name)+
       "</strong><small>"+esc(t.child||"")+"</small></button>";
   }).join("");
   var tryBlock=n.try
