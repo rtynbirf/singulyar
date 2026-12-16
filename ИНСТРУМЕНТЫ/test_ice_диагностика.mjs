@@ -155,8 +155,7 @@ function поднятьСтенд() {
         let путь = decodeURIComponent(new URL(req.url, 'http://стенд').pathname);
         if (путь === '/') путь = '/index.html';
         const файл = join(КОРЕНЬ, путь);
-        /* К33 (CodeQL #184): одно чтение вместо «проверь-потом-читай» — гонки нет;
-           отсутствующее и каталог ловятся catch'ем (EISDIR), как и раньше 404'ом */
+        /* К33 (CodeQL #184/#185): одно чтение вместо «проверь-потом-читай» */
         if (!файл.startsWith(КОРЕНЬ)) { res.writeHead(404); res.end(); return; }
         let тело;
         try { тело = readFileSync(файл); } catch (чтение) { res.writeHead(404); res.end(); return; }

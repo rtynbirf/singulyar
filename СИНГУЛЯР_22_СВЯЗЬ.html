@@ -1472,38 +1472,412 @@ function confirmDialog(title,text,onYes){
   $('#cYes').onclick=function(){ closeDialog(); onYes(); };
 }
 
-/* ---------- глобальный поиск ---------- */
-function openSearch(){
-  openDialog('<h3>Поиск по всей связи</h3>'
-    +'<input id="qIn" class="input" placeholder="Люди, каналы, сообщения, задачи, заметки…" autofocus>'
-    +'<div id="qRes" style="margin-top:8px"></div>');
-  var q=$('#qIn');
-  q.addEventListener('input',debounce(function(){
-    var s=q.value.trim().toLowerCase();
-    var res=$('#qRes'); if(!res) return;
-    if(!s){ res.innerHTML=''; return; }
-    function hit(str){ return (str||'').toLowerCase().indexOf(s)>=0; }
-    var P=S.people.filter(function(p){ return hit(p.name+' '+(p.role||'')+' '+(p.tags||[]).join(' ')); }).slice(0,5);
-    var C=S.channels.filter(function(c){ return hit(c.name+' '+(c.topic||'')); }).slice(0,5);
-    var M=S.messages.filter(function(m){ return hit(m.text); }).slice(0,5);
-    var T=S.tasks.filter(function(t){ return hit(t.title+' '+(t.detail||'')); }).slice(0,5);
-    var N=S.notes.filter(function(n){ return hit(n.title+' '+(n.body||'')); }).slice(0,5);
-    var out='';
-    function sec(title,items){ return items.length?'<div class="qsec"><h4>'+title+'</h4>'+items.join('')+'</div>':''; }
-    out+=sec('Люди',P.map(function(p){ return '<button class="qitem" data-act="P" data-arg="'+p.id+'"><span class="avatar sm" style="--c:'+p.color+'">'+esc(avInitial(p.name))+'</span><span>'+esc(p.name)+'</span><span class="muted sm">'+esc(p.role||'')+'</span></button>'; }));
-    out+=sec('Каналы',C.map(function(c){ return '<button class="qitem" data-act="C" data-arg="'+c.id+'"><span>'+esc(c.name)+'</span><span class="muted sm">'+esc(c.topic||'')+'</span></button>'; }));
-    out+=sec('Сообщения',M.map(function(m){ return '<button class="qitem" data-act="M" data-arg="'+m.id+'"><span class="avatar sm" style="--c:'+avColor(m.authorId)+'">'+esc(avInitial(m.authorName))+'</span><span>'+esc(m.text.slice(0,70))+'</span></button>'; }));
-    out+=sec('Задачи',T.map(function(t){ return '<button class="qitem" data-act="T" data-arg="'+t.id+'"><span>'+esc(t.title)+'</span><span class="chip '+t.priority+'">'+PRI[t.priority]+'</span></button>'; }));
-    out+=sec('Заметки',N.map(function(n){ return '<button class="qitem" data-act="N" data-arg="'+n.id+'"><span>'+esc(n.title)+'</span></button>'; }));
-    res.innerHTML=out||'<p class="muted sm" style="padding:8px">Ничего не найдено. Связь шире слов — попробуй иначе.</p>';
-    $$('#qRes .qitem').forEach(function(b){
-      b.onclick=function(){
-        var act=b.dataset.act, arg=b.dataset.arg;
-        if(act==='P'){ closeDialog(); personDialog(arg); }
-        else if(act==='C'){ curChannel=arg; closeDialog(); go('svyaz'); }
-        else if(act==='M'){ var m=S.messages.find(function(x){ return x.id===arg; }); if(m){ curChannel=m.channelId; } closeDialog(); go('svyaz'); }
-        else if(act==='T'){ closeDialog(); taskDialog(arg); }
-        else if(act==='N'){ closeDialog(); noteDialog(arg); }
+  /* ── каналы уведомлений (как в ·19: событие одно — каналы разные) ── */
+  function объявить(текст, срочно) {
+    const узел = $(срочно ? 'ariaAssertive' : 'ariaLive');
+    if (узел) { узел.textContent = ''; requestAnimationFrame(function () { узел.textContent = текст; }); }
+  }
+  function тост(текст) {
+    const бокс = $('toasts'); if (!бокс) return;
+    const т = эл('div', { text: текст });
+    бокс.appendChild(т);
+    setTimeout(function () { т.remove(); }, 5200);
+  }
+  function событие(текст, срочно) { объявить(текст, срочно); тост(текст); }
+
+  /* ── хранилище: IndexedDB «singular-svyaz» — журнал + блобы ── */
+  const ХРАНИЛИЩЕ = (function () {
+    const ИМЯ = 'singular-svyaz';
+    function открой() {
+      return new Promise(function (res, rej) {
+        if (!('indexedDB' in window)) { rej(new Error('IndexedDB недоступен')); return; }
+        const rq = indexedDB.open(ИМЯ, 1);
+        rq.onupgradeneeded = function () {
+          const б = rq.result;
+          if (!б.objectStoreNames.contains('journal')) б.createObjectStore('journal', { keyPath: 'id' });
+          if (!б.objectStoreNames.contains('blobs')) б.createObjectStore('blobs');
+        };
+        rq.onsuccess = function () { res(rq.result); };
+        rq.onerror = function () { rej(rq.error); };
+      });
+    }
+    function положи(store, значение, ключ) {
+      return открой().then(function (б) {
+        return new Promise(function (res, rej) {
+          const t = б.transaction(store, 'readwrite');
+          if (store === 'journal') t.objectStore(store).put(значение);
+          else t.objectStore(store).put(значение, ключ);
+          t.oncomplete = function () { res(); };
+          t.onerror = function () { rej(t.error); };
+        });
+      });
+    }
+    function все(store) {
+      return открой().then(function (б) {
+        return new Promise(function (res, rej) {
+          const rq = б.transaction(store, 'readonly').objectStore(store).getAll();
+          rq.onsuccess = function () { res(rq.result || []); };
+          rq.onerror = function () { rej(rq.error); };
+        });
+      });
+    }
+    function получи(store, ключ) {
+      return открой().then(function (б) {
+        return new Promise(function (res, rej) {
+          const rq = б.transaction(store, 'readonly').objectStore(store).get(ключ);
+          rq.onsuccess = function () { res(rq.result); };
+          rq.onerror = function () { rej(rq.error); };
+        });
+      });
+    }
+    function удалиВсё() {
+      return открой().then(function (б) {
+        return new Promise(function (res, rej) {
+          const t = б.transaction(['journal', 'blobs'], 'readwrite');
+          t.objectStore('journal').clear();
+          t.objectStore('blobs').clear();
+          t.oncomplete = function () { res(); };
+          t.onerror = function () { rej(t.error); };
+        });
+      });
+    }
+    return { положи: положи, все: все, получи: получи, удалиВсё: удалиВсё };
+  })();
+
+  /* ── состояние ── */
+  let кап = S22.возможности();
+  let профиль = S22.профильОк(readJSON(S22.STORE_KEY));
+  let желаемый = 'text';
+  let текущийМаршрут = null;
+  let чан = null;
+  let транс = null;                                   /* ретранслятор ЗВОНКА меж устройств (v1.24) */
+  let трансТекст = null;                              /* ретранслятор ТЕКСТА меж устройств (v1.25) */
+  const ДЕДУП = S22.дедупПровод(500);                 /* дедуп двойной доставки провода */
+  let код = '';
+  let имя = 'Человек';
+  let имяИсточник = 'локальное имя';
+  let запись = null; let куски = []; let секСтарт = 0; let таймерЗаписи = null;
+  let потокКам = null; let потокЭкр = null;
+  let распознавание = null;
+  let последние = [];
+  let мост = null; let мостГотов = false; let мостСигнал = 0;
+
+  /* ── КРИСТАЛЛ: протокольное ядро связи (v1.16) ──
+     СМЫСЛ ≠ ПРЕДСТАВЛЕНИЕ ≠ КАНАЛ ≠ ТРАНСПОРТ ≠ ХРАНЕНИЕ.
+     Ядро усиливает связь, а не заменяет: канонический semantic event,
+     durable журнал, дедуп повторной доставки, машина доставки.
+     Падение импорта = связь работает как раньше (честный fallback). */
+  let чанКрист = null;
+  const КРИСТ = { ядро: null, жу: null, крипта: null, готов: false, отброшено: 0, заметка: '' };
+  /* ── КРИПТА (v1.19): тёрки зала остаются в зале ──
+     ключ зала — только в памяти вкладки, нигде больше;
+     падение WebCrypto = честный флаг, связь работает как раньше */
+  const КРИПТА22 = { ключ: null, kid: '', вкл: false, доступно: true, причина: '', очередь: Promise.resolve(), эпоха: 1, фраза: '', карта: new Map(), вскрышКэш: new Map(), стёртые: new Set() };
+  const ВЕРИФ = { лист: [] };   /* верифицированные личности зала (v1.22): только публичные данные */
+  const ПРИВ = { видели: new Set() };   /* эхо-рукопожатие: ответ только первому прив от пира — без циклов */
+  Promise.all([
+    import('./БИБЛИОТЕКИ/кристалл/crystal-core.mjs'),
+    import('./БИБЛИОТЕКИ/кристалл/journal.mjs'),
+    import('./БИБЛИОТЕКИ/кристалл/крипта.mjs'),
+    import('./БИБЛИОТЕКИ/кристалл/bridges.mjs')
+  ]).then(function (м) {
+    КРИСТ.ядро = м[0]; КРИСТ.жу = м[1]; КРИСТ.крипта = м[2]; КРИСТ.мосты = м[3];
+    КРИСТ.мост = м[3].makeBridge({ источник: '·22 СВЯЗЬ' });
+    КРИСТ.готов = true;
+    КРИПТА22.доступно = !!м[2].ДОСТУПНО; КРИПТА22.причина = м[2].ПРИЧИНА || '';
+    чиститьВременные();
+  }).catch(function () {
+    КРИСТ.готов = false;
+    кристаллСтатус('протокольный слой недоступен — связь работает без него (честный fallback)');
+  });
+
+  /* наблюдательный хэндл протокола: только чтение и явно открытые операции;
+     инкапсуляция IIFE не вскрывается, тесты и диагностика ходят через хэндл */
+  try {
+    Object.defineProperty(window, '__КРИСТ22', { configurable: true, value: {
+      get готов() { return КРИСТ.готов; },
+      get отброшено() { return КРИСТ.отброшено; },
+      get зал() { return код; },
+      get ackКанал() { return чанКрист ? чанКрист.name : null; },
+      события: function () { return КРИСТ.жу ? КРИСТ.жу.all() : Promise.resolve([]); },
+      количество: function () { return КРИСТ.жу ? КРИСТ.жу.count() : Promise.resolve(0); },
+      доставка: function (ид) { return КРИСТ.жу ? КРИСТ.жу.getDelivery(ид) : Promise.resolve(null); },
+      почисти: function (т) { return КРИСТ.жу ? КРИСТ.жу.purgeExpired(т) : Promise.resolve(null); },
+      get крипта() { return { вкл: КРИПТА22.вкл, kid: КРИПТА22.kid, доступно: КРИПТА22.доступно, причина: КРИПТА22.причина, эпоха: КРИПТА22.эпоха, эпохиВпамяти: Array.from(КРИПТА22.карта.keys()) }; },
+      верифицированные: function () { return ВЕРИФ.лист; },
+      get звонок() { return { статус: ЗВ.статус, звонкаId: ЗВ.звонкаId, канал: ЗВ.канал, пир: ЗВ.пир, pcState: ЗВ.pc ? ЗВ.pc.connectionState : null, сигналинг: ЗВ.pc ? ЗВ.pc.signalingState : null, удалёноУстановлено: ЗВ.удалёноУстановлено, лед: (ЗВ.лед || []).length, offerЖдёт: !!ЗВ.offer, медиаЖивёт: !!($('vidRem') && $('vidRem').classList.contains('live')) }; },
+      get транспорт() { return транс ? { готов: !!транс.готов, пиров: транс.пиры.size, id: транс.id || null, причина: транс.причина || '' } : null; },
+      get текстТранспорт() { return трансТекст ? { готов: !!трансТекст.готов, пиров: трансТекст.пиры.size, id: трансТекст.id || null, причина: трансТекст.причина || '' } : null; }
+    } });
+  } catch (е2) {}
+
+  function readJSON(ключ) {
+    try { return JSON.parse(localStorage.getItem(ключ) || 'null'); } catch (e) { return null; }
+  }
+  function сохранитьПрофиль() {
+    try { localStorage.setItem(S22.STORE_KEY, JSON.stringify(профиль)); } catch (e) {}
+  }
+  function экранироватьИмя(с) { return String(с || '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Человек'; }
+  function время(мс) {
+    const д = new Date(мс);
+    return ('0' + д.getHours()).slice(-2) + ':' + ('0' + д.getMinutes()).slice(-2) + ':' + ('0' + д.getSeconds()).slice(-2);
+  }
+  function размер(байт) {
+    if (байт < 1024) return байт + ' Б';
+    if (байт < 1048576) return (байт / 1024).toFixed(1) + ' КБ';
+    return (байт / 1048576).toFixed(1) + ' МБ';
+  }
+  function алфавитКода() { return 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; }
+  function случайныйКод() {
+    /* К33 (CodeQL #92): код зала — сид ключа сигналинга (PBKDF2 от кода),
+       поэтому его берёт только криптоГПСЧ: Math.random предсказуем */
+    const а = алфавитКода(), б = new Uint32Array(5);
+    globalThis.crypto.getRandomValues(б);
+    let с = '';
+    for (let i = 0; i < 5; i++) с += а[б[i] % а.length];
+    return с;
+  }
+
+  /* ── 3. КАНАЛ: сетка кнопок ── */
+  function отрисоватьКаналы() {
+    const сетка = $('chanGrid'); сетка.replaceChildren();
+    Object.keys(S22.CHANNELS).forEach(function (id) {
+      const дос = S22.доступен(id, кап);
+      const прич = дос ? '' : S22.причина(id, кап);
+      const б = эл('button', {
+        text: S22.имяКанала(id),
+        'aria-label': S22.имяКанала(id) + (дос ? '' : ' — ' + прич),
+        onclick: function () { выбратьКанал(id); }
+      });
+      if (!дос) б.disabled = true;
+      if (дос) б.appendChild(эл('span', { class: 'why', text: 'доступно' }));
+      else б.appendChild(эл('span', { class: 'why', text: прич }));
+      if (id === желаемый && дос) б.classList.add('on');
+      сетка.appendChild(б);
+    });
+  }
+
+  function выбратьКанал(id) {
+    if (id === 'activity') { открытьЗал18(); return; }
+    желаемый = id;
+    профиль.override = id; сохранитьПрофиль();
+    применитьМаршрут();
+    отрисоватьКаналы();
+  }
+
+  function применитьМаршрут() {
+    const выбор = S22.выборЧеловека(профиль.override, кап);
+    let м;
+    if (выбор && выбор.канал) {
+      м = выбор;                                    /* явный выбор человека доступен */
+    } else if (выбор && !выбор.канал) {
+      событие(выбор.причина, false);
+      м = S22.маршрут(желаемый, кап);
+    } else {
+      м = S22.маршрут(желаемый, кап);
+    }
+    текущийМаршрут = м;
+    $('stChan').textContent = 'Канал: «' + S22.имяКанала(м.канал) + '». ' + м.причина + (м.путь.length > 1 ? ' Путь: ' + м.путь.map(S22.имяКанала).join(' → ') + '.' : '');
+    объявить($('stChan').textContent, false);
+  }
+
+  /* ── 1. ЗАЛ СВЯЗИ: BroadcastChannel-транспорт + ретрансляторы меж устройств ── */
+  /* v1.25.1: тихие ошибки перестают быть безмолвными — reportError (браузерный)
+     показывает их в консоли с координатами, не спамя UI. Горячий путь (каждое
+     сообщение) молчит СОЗНАННО и помечен комментарием. */
+  function сообщиОбОшибке(е) {
+    try { if (typeof reportError === 'function') reportError(е); else console.error(е); } catch (х) { /* консоль недоступна — тишина честнее падения */ }
+  }
+  /* РЕТРАНСЛЯТОРЫ МЕЖ УСТРОЙСТВАМИ (v1.24 звонок, v1.25 текст): тот же
+     транспортный механизм зала ·18 (trystero/nostr, публичные реле), у КАЖДОЙ
+     машины СВОЁ пространство имён — залы звонка и залы текста ·22 не смешаны
+     между собой и не смешаны с залами ·18. По релеям едут ТОЛЬКО: факты
+     звонка, рукопожатие (SDP/ICE), приветствия (публичные материалы:
+     имя/публичныйJWK/подпись) и ЗАПЕЧАТАННЫЙ текст (AES-GCM, v1.25).
+     Открытый текст по публичным релеям не ездит вообще. Падение реле =
+     честный статус, локальный канал живёт.
+     v1.25.1 (ревью): сигналинг шифруется ПАРОЛЕМ зала (SDP/ICE не читает
+     оператор релея), onJoinError честно называет отказ входа, зал, закрытый
+     во время загрузки транспорта, не оставляет комнату-сироту. */
+  function транспортРетранслятор22(кодЗала, пространство) {
+    let комната = null, самId = null, почта = null, упала = '', закрываемся = false;
+    const пиры = new Map();
+    let cbДанные = null, cbПиры = null, cbВход = null, cbОшибка = null;
+    const ПРОСТР = String(пространство || 'singular-svyaz-call-v1');
+    /* Сигналинг-пароль (v1.25.1): PBKDF2-SHA256(код зала) 600 000 итераций,
+       соль комнатная (пространство+комната) — оператор релея без кода зала
+       не читает SDP/ICE и не коррелирует залы; цена перебора кода = полная
+       растяжка на каждую догадку и отдельная таблица на каждый зал.
+       Фраза НЕ участвует: Европа без фразы должна входить в signaling.
+       Ключом сигналинга заведует сам trystero (выводит из appId+roomId+password). */
+    function парольСигналинга() {
+      const СУБ = globalThis.crypto && globalThis.crypto.subtle;
+      const кодВерх = String(кодЗала).toUpperCase();
+      if (!СУБ) return Promise.resolve('s' + ПРОСТР + ':' + кодВерх);   /* без WebCrypto — код вместо пустоты, честно слабее */
+      const к = new TextEncoder();
+      return СУБ.digest('SHA-256', к.encode('singular-svyaz-signaling-v1:' + ПРОСТР + ':' + кодВерх))
+        .then(function (соль) {
+          return СУБ.importKey('raw', к.encode(кодВерх), 'PBKDF2', false, ['deriveBits']).then(function (база) {
+            return СУБ.deriveBits({ name: 'PBKDF2', salt: соль, iterations: 600000, hash: 'SHA-256' }, база, 256);
+          });
+        })
+        .then(function (байты) {
+          const б = new Uint8Array(байты); let с = '';
+          for (let i = 0; i < б.length; i++) с += ('0' + б[i].toString(16)).slice(-2);
+          return с;
+        })
+        .catch(function (е) { сообщиОбОшибке(е); return 's' + ПРОСТР + ':' + кодВерх; });
+    }
+    return {
+      пиры: пиры,
+      get id() { return самId; },
+      get готов() { return !!комната; },
+      get причина() { return упала; },
+      init: function () {
+        закрываемся = false;
+        return Promise.all([
+          /* v1.25.1 (урок зонда): selfId в бандле генерируется ОДИН раз на
+             экземпляр модуля. Переоткрытие зала с тем же selfId оставляет у
+             собеседника зомби-состояние пира: вторая и третья сессия делят
+             один peerState, и третья молча теряет доставку. Свежий экземпляр
+             модуля (cache-bust в URL) = свежий selfId на каждое открытие —
+             старые пировые записи у собеседника честно умирают как чужие. */
+          import(new URL('БИБЛИОТЕКИ/trystero-nostr.bundle.mjs?открытие=' + Date.now().toString(36) + '-' + globalThis.crypto.getRandomValues(new Uint32Array(1))[0].toString(36), document.baseURI).href),
+          парольСигналинга()
+        ]).then(function (р) {
+          /* зал могли закрыть, пока грузился модуль и растягивался пароль —
+             комнату-сироту не создаю (ревью v1.25: гонка close-during-import) */
+          if (закрываемся) return null;
+          const tr = р[0], пароль = р[1];
+          комната = tr.joinRoom({
+              appId: ПРОСТР,
+              /* v1.25.1: сигналинг (SDP/ICE) шифруется ключом из пароля зала —
+                 по релею он едет в виде шума */
+              password: пароль,
+              /* те же публичные реле, что у зала ·18 (проверены 2026-10-02, TLS-проба 2026-10-04) */
+              relayConfig: { urls: (function () {   /* ЛАТКА ДИСЛОКАЦИЯ 2026-11-11: релеи — от живого замера CI (data/дислокация.json), не от декларации 2026-10-02; нет замера — канон */
+              try {
+                const канон = ['wss://nostr.oxtr.dev', 'wss://nos.lol', 'wss://relay.damus.io', 'wss://nostr.sathoarder.com', 'wss://nostr.islandarea.net'];
+                const живы = ((window.SG_ДИСЛОКАЦИЯ && window.SG_ДИСЛОКАЦИЯ.релеи) || []).filter(function (р) { return р && р.жив && р.url; }).map(function (р) { return р.url; });
+                const все = живы.concat(канон); const видели = {}; const итог = [];
+                for (let i = 0; i < все.length && итог.length < 6; i++) { if (!видели[все[i]]) { видели[все[i]] = 1; итог.push(все[i]); } }
+                try { window.SG_РЕЛЕИ_ПОДЪЁМА = итог.slice(0); } catch (е) {}   /* реконнект п.3: на чём поднялся зал (до return — после return код мёртв) */
+                return итог;
+              } catch (е) { return ['wss://nostr.oxtr.dev', 'wss://nos.lol', 'wss://relay.damus.io', 'wss://nostr.sathoarder.com', 'wss://nostr.islandarea.net']; }
+            })(), redundancy: 2 },
+              /* публичный STUN: адрес через NAT для прямого медиа; секретов нет;
+                 TURN (симметричный NAT) — надстройка ·18, честная граница */
+              rtcConfig: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }
+            }, ПРОСТР + ':' + String(кодЗала).toUpperCase(), {
+              /* v1.25.1: отказ входа — неверный пароль/код/сеть — больше не молчит */
+              onJoinError: function (о) {
+                упала = 'зал не принят: ' + String((о && о.error) || 'ошибка входа');
+                if (cbОшибка) cbОшибка(упала);
+              }
+            });
+          самId = tr.selfId;
+          комната.onPeerJoin = function (ид) {
+            if (!пиры.has(ид)) { пиры.set(ид, { at: Date.now() }); if (cbПиры) cbПиры(пиры); }
+            /* пир, пришедший позже, не слышал нашего первого приветствия —
+               перегритинг на join (как ·18 перезапускает addStream): без этого
+               оба молчат, каждый послал своё ДО подключения другого (жук v1.24) */
+            if (cbВход) cbВход(ид);
+          };
+          комната.onPeerLeave = function (ид) { пиры.delete(ид); if (cbПиры) cbПиры(пиры); };
+          почта = комната.makeAction('sig');
+          почта.onMessage = function (д) { if (cbДанные) cbДанные(д); };
+          /* запас на подписку реле: статус честно покажет «подключаюсь…» до первого пира */
+          return new Promise(function (res) { setTimeout(res, 400); });
+        })
+        .catch(function (е) { упала = String((е && е.message) || е); комната = null; сообщиОбОшибке(е); throw е; });
+      },
+      send: function (д) { if (почта) { try { почта.send(д).catch(function () {}); } catch (е) {} } /* горячий путь: сбои доставки видны по пирам/onJoinError */ },
+      onData: function (cb) { cbДанные = cb; },
+      onPeers: function (cb) { cbПиры = cb; },
+      onJoin: function (cb) { cbВход = cb; },
+      onJoinError: function (cb) { cbОшибка = cb; },
+      leave: function () { закрываемся = true; if (комната) { try { комната.leave(); } catch (е) {} } пиры.clear(); комната = null; почта = null; самId = null; }
+    };
+  }
+  function проводЖив() { return !!(чан || (транс && транс.готов) || (трансТекст && трансТекст.готов)); }
+  /* Двойной провод (v1.24): локальный BroadcastChannel + реле меж устройств.
+     Каждому сообщению — ид (ми): дедуп убирает двойную доставку, когда пир
+     слушает оба провода (окна одного браузера в реле тоже сидят). */
+  function проводПослать(м) {
+    if (!м || typeof м !== 'object') return;
+    if (!м.ми) м.ми = 'п' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    if (чан) { try { чан.postMessage(м); } catch (e) {} }
+    if (транс && транс.готов) транс.send(м);
+  }
+  /* Провод ТЕКСТА (v1.25): локальный BroadcastChannel + СВОЁ реле текста.
+     Вызывается только для ЗАПЕЧАТАННЫХ текстов (S22.текстНаРеле): открытый
+     текст по публичным релеям не ездит — только локальный BroadcastChannel.
+     ми ставится один раз на сообщение — общий ДЕДУП убирает двойную
+     доставку, когда вкладка слушает оба провода. */
+  function проводТекстПослать(м) {
+    if (!м || typeof м !== 'object') return;
+    if (!м.ми) м.ми = 'п' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    if (чан) { try { чан.postMessage(м); } catch (e) {} }
+    if (трансТекст && трансТекст.готов) трансТекст.send(м);
+  }
+  function релейСтатус(фаза) {
+    const с = $('stRelay');
+    if (!с) return;
+    if (!транс && !трансТекст) { с.textContent = 'межустройство: зал закрыт.'; return; }
+    if (фаза === 'подключаюсь…') { с.textContent = 'межустройство: подключаюсь к публичным релеям Nostr…'; return; }
+    if (фаза && String(фаза).indexOf('перестраиваю дорогу') === 0) { с.textContent = 'межустройство: ' + фаза + '…'; return; }   /* выше «недоступно»: пере-подъём честно даёт готов=false — фаза важнее */
+    /* каждая машина честно называет своё состояние: поднята — сколько пиров,
+       не поднята — почему (v1.25: машин две — звонок и текст; v1.25.1:
+       «поднята» ≠ «релеи подтвердили» — честно называем и то и то) */
+    const счёт = function (т) { return (т && т.готов) ? String(т.пиры.size) + ' пир(ов)' : 'машина не поднялась'; };
+    const г = (транс && транс.готов), т = (трансТекст && трансТекст.готов);
+    if (!г && !т) { с.textContent = 'межустройство: недоступно (' + ((транс && транс.причина) || (трансТекст && трансТекст.причина) || 'релеи не ответили') + ') — зал между окнами этого браузера работает.'; return; }
+    if (фаза === 'ошибка входа') { с.textContent = 'межустройство: ' + ((транс && транс.причина) || (трансТекст && трансТекст.причина) || 'зал не принят релеями') + ' — локальный канал живёт, попробуй ещё раз.'; return; }
+    с.textContent = 'межустройство: машины подняты (релеи отвечают подпиской, пиры приходят с задержкой) · устройств в зале звонка: ' + счёт(транс) + ' · в зале текста: ' + счёт(трансТекст) + ' · между устройствами идут звонок и запечатанный текст; открытый текст остаётся локальным.';
+  }
+  function открытьКанал(фиксКод) {
+    закрытьКанал(true);
+    код = window.ЗАЛКОД ? window.ЗАЛКОД.код(фиксКод || $('inCode').value || '', случайныйКод) : String(фиксКод || $('inCode').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);   /* ЛАТКА ДИСЛОКАЦИЯ 2026-11-11: один вход = один зал (js/зал-код.js) — кириллица/ссылка не рассыпают людей */
+    /* КРИПТА: фраза зала → ключ (только память вкладки). Падение вывода
+       ключа не роняет зал: связь честно открывается без крипты. */
+    (function () {
+      const фраза = String(($('inPass') && $('inPass').value) || '');
+      if (!фраза) { КРИПТА22.ключ = null; КРИПТА22.kid = ''; КРИПТА22.вкл = false; КРИПТА22.эпоха = 1; КРИПТА22.фраза = ''; КРИПТА22.карта = new Map(); криптаСтатус('КРИПТА: выкл — тексты ходят и лежат открыто.'); эпохаСтатус(); return; }
+      if (!КРИСТ.крипта || !КРИПТА22.доступно) { КРИПТА22.вкл = false; криптаСтатус('КРИПТА: недоступна (' + (КРИПТА22.причина || 'слой не загрузился') + ') — зал работает без неё.'); return; }
+      КРИСТ.крипта.ключЭпохи(фраза, код, 1).then(function (к) {
+        КРИПТА22.ключ = к.ключ; КРИПТА22.kid = к.kid; КРИПТА22.вкл = true; КРИПТА22.эпоха = 1; КРИПТА22.фраза = фраза;
+        КРИПТА22.карта = new Map(); КРИПТА22.карта.set(1, { ключ: к.ключ, kid: к.kid });
+        КРИПТА22.вскрышКэш = new Map(); КРИПТА22.вскрышКэш.set('v3:1', { ключ: к.ключ, kid: к.kid });   /* v1.25.1: вскрытие через вскрытьПечать */
+        КРИПТА22.стёртые = new Set();
+        криптаСтатус('КРИПТА: вкл · эпоха 1 · отпечаток ' + к.kid + ' — тёрки зала запечатаны (текст/журнал/провод).');
+        эпохаСтатус();
+      }).catch(function (е) {
+        КРИПТА22.ключ = null; КРИПТА22.kid = ''; КРИПТА22.вкл = false; КРИПТА22.карта = new Map();
+        криптаСтатус('КРИПТА: не включилась — ' + ((е && е.message) || е));
+        эпохаСтатус();
+      });
+    })();
+    if (код.length < 4) код = случайныйКод();
+    $('inCode').value = код;
+    try {
+      чан = new BroadcastChannel('singular-svyaz-v1-' + код);
+    } catch (e) {
+      $('stZal').textContent = 'BroadcastChannel не работает в этом браузере: локальный канал недоступен, журнал ведётся локально.';
+      чан = null; $('btnClose').disabled = false; $('btnФайлРой').disabled = false; обновитьСсылку(); return;
+    }
+    чан.onmessage = function (е) { принять(е.data); };
+    /* РЕТРАНСЛЯТОРЫ (v1.24+v1.25, рефактор ×13 п.3): подъём обоих проводов —
+       один код для открытия зала и для сторожа перехода (один факт — одно место). */
+    поднятьТрансы();
+    сторожЗапусти();   /* реконнект п.3: сторож живой дороги */
+    /* кристалл: отдельный ACK-канал — старые вкладки его не знают и не ломаются;
+       ACK ≠ READ, ACK подтверждает доставку пакета, не чтение */
+    try {
+      чанКрист = new BroadcastChannel('singular-crystal-v1-' + код);
+      чанКрист.onmessage = function (е) {
+        const д = е && е.data;
+        if (!д || д.тип !== 'ack' || !д.ид) return;
+        кристаллАЦК(String(д.ид), д.от);
       };
     });
   },150));
@@ -1633,5 +2007,117 @@ function init(){
 }
 init();
 </script>
+<script defer src="./singulyar-modules.js"></script>
+<script defer src="./singulyar-ux-engine-v9.js"></script>
+<details class="sng-подкапот" data-нет-подсказки><summary>под капот · тех-гарантии и сборка</summary><div class="тело"><b>СВЯЗЬ ·22 v1.26</b> · ядро S22 1.5.0 · слой над ·18 СОБЫТИЕ, ·19 ЧЕЛОВЕК и ·21 ОБЩЕНИЕ<br>шифрование: AES-GCM-256, ключ живёт в памяти вкладки · растяжка ключа PBKDF2-SHA-256, 600 000 итераций · отпечаток ключа (kid) спрятан внутри растяжки — не выдаёт фразу словарной атаке · сигналинг звонка шифруется паролем зала · сигналинг чата — публичные Nostr-релеи (виден только шум) · голос/видео — напрямую между устройствами (P2P) · файлы между устройствами — p2p-рой (webtorrent-маршрут, дисциплина F-005: off по умолчанию, запечатанные блобы, нейтральное имя в торенте, локальный журнал) · история — только на устройствах · <b>ядро не зависит от сети</b> · верификация: ECDSA-подпись приветствия · канон дома v1.35.0 «СТАНДАРТ»</div></details><script>
+/* дом ставится в офлайн целиком — с любой двери */
+try{if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw15.js').catch(function(){});}catch(e){}
+</script>
+<style>
+#sg65nav{position:fixed;right:10px;bottom:10px;z-index:2147483000;display:flex;gap:6px;align-items:center;font:600 12.5px/1.1 system-ui,-apple-system,'Segoe UI',sans-serif}
+#sg65nav .sg65a{display:inline-block;padding:9px 12px;border-radius:999px;border:1px solid rgba(176,141,87,.5);background:rgba(12,14,20,.86);color:#E8ECF2;text-decoration:none;cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);-webkit-user-select:none;user-select:none}
+#sg65nav .sg65a:hover,#sg65nav .sg65a:focus{border-color:#B08D57;color:#E8C89C;outline:none}
+#sg65nav summary{list-style:none}
+#sg65nav summary::-webkit-details-marker{display:none}
+#sg65nav .sg65menu{position:fixed;right:10px;bottom:46px;max-height:72vh;overflow:auto;background:rgba(12,14,20,.97);border:1px solid rgba(176,141,87,.45);border-radius:14px;padding:10px 12px;width:min(320px,88vw);display:flex;flex-direction:column;gap:1px;box-shadow:0 8px 30px rgba(0,0,0,.5);text-align:left}
+#sg65nav .sg65menu b{color:#B08D57;font-size:10.5px;letter-spacing:.09em;margin:8px 0 2px;text-transform:uppercase;font-weight:700}
+#sg65nav .sg65menu a{color:#C9D2DC;text-decoration:none;padding:6px 9px;border-radius:8px;font-weight:500}
+#sg65nav .sg65menu a:hover,#sg65nav .sg65menu a:focus{background:rgba(176,141,87,.14);color:#E8C89C;outline:none}
+#sg65nav .sg65here{opacity:.6}
+@media (max-width:480px){#sg65nav .sg65a{padding:9px 10px}}
+@media print{#sg65nav{display:none}}
+</style>
+<!-- SG65-НАВИГАТОР v10.65: ⌂ ДОМ · ↑ НАЗАД · ☰ ВСЕ ДВЕРИ — выход из любой комнаты дома -->
+<nav id="sg65nav" aria-label="Навигатор СИНГУЛЯРА: дом, шаг назад, все двери">
+<a class="sg65a" href="index.html" title="⌂ Первое меню дома — оттуда открыты все двери">⌂ ДОМ</a>
+<a class="sg65a" href="index.html" title="↑ Шаг назад — первое меню дома" onclick="try{if(history.length&gt;1){history.back();return false}}catch(e){}">↑ НАЗАД</a>
+<details>
+<summary class="sg65a" title="☰ Все двери дома — меню всегда с тобой">☰ ДВЕРИ</summary>
+<div class="sg65menu">
+<b>Хаб</b>
+<a href="index.html">·00 первое меню</a>
+<b>Жилые залы</b>
+<a href="СИНГУЛЯР_01_Когда_теряем_157_голосов.html">·01 КОГДА ТЕРЯЕМ</a>
+<a href="СИНГУЛЯР_02_РЕЗОНАНС_Когда_теряем_157_голосов.html">·02 РЕЗОНАНС</a>
+<a href="СИНГУЛЯР_02_ФАБРИКА_эмерджентная_архитектура.html">·02б ФАБРИКА</a>
+<a href="СИНГУЛЯР_15_ОРКЕСТРАТОР.html">·15 ОРКЕСТРАТОР</a>
+<a href="СИНГУЛЯР_16_СУФЛЁР.html">·16 СУФЛЁР</a>
+<a href="СИНГУЛЯР_17_ЗАЛ.html">·17 ЗАЛ</a>
+<a href="СИНГУЛЯР_18_СОБЫТИЕ.html">·18 СОБЫТИЕ</a>
+<a href="СИНГУЛЯР_19_ЧЕЛОВЕК.html">·19 ЧЕЛОВЕК</a>
+<a href="СИНГУЛЯР_20_ФОНЕТИКА.html">·20 ФОНЕТИКА</a>
+<a href="СИНГУЛЯР_21_ОБЩЕНИЕ.html">·21 ОБЩЕНИЕ</a>
+<a class="sg65here" aria-current="page" href="СИНГУЛЯР_22_СВЯЗЬ.html">·22 СВЯЗЬ</a>
+<a href="СИНГУЛЯР_23_КРУГ.html">·23 КРУГ</a>
+<a href="СИНГУЛЯР_24_ПОЧТА.html">·24 ПОЧТА</a>
+<a href="СИНГУЛЯР_25_КОШЕЛЁК.html">·25 КОШЕЛЁК</a>
+<a href="СИНГУЛЯР_26_ЛИНИЯ.html">·26 ЛИНИЯ</a>
+<a href="СИНГУЛЯР_27_ФУНДАМЕНТ.html">·27 ФУНДАМЕНТ</a>
+<a href="СИНГУЛЯР_28_УЗЕЛ.html">·28 УЗЕЛ</a>
+<a href="СИНГУЛЯР_29_СВОБОДА.html">·29 СВОБОДА</a>
+<a href="СИНГУЛЯР_30_ТКАНЬ.html">·30 ТКАНЬ</a>
+<a href="СИНГУЛЯР_31_ЛАДОМ.html">·31 ЛАДОМ</a>
+<a href="СИНГУЛЯР_32_СЦЕНА.html">·32 СЦЕНА</a>
+<a href="СИНГУЛЯР_33_ФОНД.html">·33 ФОНД</a>
+<a href="СИНГУЛЯР_34_ДОМ_ФОНДА.html">·34 ДОМ ФОНДА</a>
+<a href="СИНГУЛЯР_35_ВОПРОСЫ.html">·35 ВОПРОСЫ</a>
+<a href="СИНГУЛЯР_36_СЛОВАРЬ.html">·36 СЛОВАРЬ</a>
+<a href="СИНГУЛЯР_37_О_ДОМЕ.html">·37 О ДОМЕ</a>
+<a href="СИНГУЛЯР_38_ПУЛЬС.html">·38 ПУЛЬС</a>
+<a href="СИНГУЛЯР_39_КОЛОНКА.html">·42 КОЛОНКА</a>
+<b>Доки и помощь</b>
+<a href="ДОКУМЕНТАЦИЯ.html">·45 ДОКУМЕНТАЦИЯ</a>
+<a href="ИНСТРУКЦИЯ_УСТАНОВКИ.html">·46 УСТАНОВКА</a>
+<a href="ИНСТРУКЦИЯ_ДОМА.html">·47 ИНСТРУКЦИЯ ДОМА</a>
+<a href="ПРОТОКОЛ_ВЫВОДА_НА_ЭКРАН.html">·48 ПРОТОКОЛ ЭКРАНА</a>
+<a href="ДОКУМЕНТЫ/ПОДДЕРЖАТЬ.html">·49 ПОДДЕРЖАТЬ</a>
+<a href="ШТАБ_РЕВИЗИИ_31.html">·43 ШТАБ РЕВИЗИИ</a>
+<b>Лаборатория и инструменты</b>
+<a href="organism-living-prototype.html">·39 ОРГАНИЗМ</a>
+<a href="harmonia-prototype.html">·40 ГАРМОНИЯ</a>
+<a href="hir-prototype.html">·41 НАМЕРЕНИЕ</a>
+<a href="ЛАДОМ_ПУЛЬТ_ТЕЛЕФОН.html">·44 ПУЛЬТ ТЕЛЕФОНА</a>
+<a href="ИНСТРУМЕНТЫ/растеризатор.html">·50 РАСТЕРИЗАТОР</a>
+<a href="БИБЛИОТЕКИ/adapter-os/prototype/index.html">·51 ADAPTER-OS</a>
+<a href="КОЛОНКА/prototype/index.html">·52 ПРОТОТИП КОЛОНКИ</a>
+<a href="СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html">·53 СВЯЗЬ ЧЕЛОВЕКА</a>
+<a href="СИНГУЛЯР_54_ПИР.html">·54 ПИР</a>
+<a href="СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html">·55 ЕДИНОЕ ОКНО</a>
+<b>Новые двери</b>
+<a href="../">·56 МЕГА-ПЛЕЕР</a>
+</div>
+</details>
+</nav>
+<script defer src="js/sg-registry.js"></script>
+<div id="sg-организм" role="note" aria-label="Живой реестр дома" style="text-align:center;color:#5A6470;font:11.5px/1.6 ui-monospace,Consolas,monospace;margin:18px 0 10px;letter-spacing:.02em">ДОМ СИНГУЛЯР · <span data-реестр="дверей">52</span> дверь · <span data-реестр="песен">71</span> песни · <span data-реестр="языков">197</span> языков · такт v<span data-реестр="версия">11.80</span> «<span data-реестр="такт">ПРОСТРАНСТВО СВЯЗИ</span>» · кэш <span data-реестр="кэш">v264</span></div>
+<!--СНГ:ДИСЛОКАЦИЯ-->
+<script>
+/* ЛАТКА ДИСЛОКАЦИЯ 2026-11-11: живая строка дислокации — числа только из
+   факта замера CI (data/дислокация.json); нет замера — строка честно скрыта. */
+(function () {
+  'use strict';
+  function рисуй(д) {
+    try {
+      const э = document.getElementById('stДислокация');
+      if (!э || !д || !д.релеи || !д.релеи.length) return;
+      let живо = 0, всего = 0;
+      for (let i = 0; i < д.релеи.length; i++) { всего++; if (д.релеи[i].жив) живо++; }
+      let мин = -1;
+      try { if (д.генерация) мин = Math.max(0, Math.round((Date.now() - new Date(д.генерация).getTime()) / 60000)); } catch (е) {}
+      э.textContent = 'дислокация · замер CI' + (д.источник ? ' (' + д.источник + ')' : '') + ': релеи живы ' + живо + '/' + всего +
+        (мин >= 0 ? ' · замер ' + (мин < 1 ? 'только что' : мин + ' мин назад') : '');
+      э.hidden = false;
+    } catch (е) { /* строка не обязана жить */ }
+  }
+  if (window.SG_ДИСЛОКАЦИЯ) рисуй(window.SG_ДИСЛОКАЦИЯ);
+  window.addEventListener('sg-дислокация-готов', function (е) { рисуй(е && е.detail); });
+  setInterval(function () { if (window.SG_ДИСЛОКАЦИЯ) рисуй(window.SG_ДИСЛОКАЦИЯ); }, 60000);
+}());
+</script>
+<!--/СНГ:ДИСЛОКАЦИЯ-->
+<script src="./forge-hand.js" defer></script><!--ФОРЖ:РУКА-->
+<script src="assets/autoplay-fix.js" defer></script>
+<script src="снг-спутник.js" defer></script><!--СНГ:СПУТНИК: сквозной пульт дома (СЦЕНА живёт отдельно, спутник слышит её)-->
+<script defer src="noo-kernel.js"></script>
 </body>
 </html>
