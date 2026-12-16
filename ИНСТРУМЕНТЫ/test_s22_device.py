@@ -7,6 +7,7 @@
 # консоли (сбои отдельных wss-релеев — штатная деградация транспорта redundancy=2
 # и в ошибки не считаются; всё остальное — считается).
 # Запуск: python3 ИНСТРУМЕНТЫ/test_s22_device.py
+from urllib.parse import unquote
 import subprocess, time, sys, os, json
 from playwright.sync_api import sync_playwright
 
@@ -72,12 +73,12 @@ with с_playwright as p:
 
     print('— ИЗОЛЯЦИЯ КОНТЕКСТОВ (предпосылка межустройства)')
     A = ctxA.new_page()
-    A.on('console', lambda m: ошибки.append('A: ' + m.text) if m.type == 'error' else None)
+    A.on('console', lambda m: ошибки.append('A: ' + m.text + ' @ ' + str((m.location or {}).get('url') or '')) if m.type == 'error' else None)
     A.on('pageerror', lambda e: ошибки.append('A: ' + str(e)))
     A.goto(БАЗА + '/СИНГУЛЯР_22_СВЯЗЬ.html')
     A.wait_for_selector('.chan-grid button', timeout=10000)
     B = ctxB.new_page()
-    B.on('console', lambda m: ошибки.append('B: ' + m.text) if m.type == 'error' else None)
+    B.on('console', lambda m: ошибки.append('B: ' + m.text + ' @ ' + str((m.location or {}).get('url') or '')) if m.type == 'error' else None)
     B.on('pageerror', lambda e: ошибки.append('B: ' + str(e)))
     B.goto(БАЗА + '/СИНГУЛЯР_22_СВЯЗЬ.html')
     B.wait_for_selector('.chan-grid button', timeout=10000)
@@ -89,7 +90,7 @@ with с_playwright as p:
     # вернётся — это норма канала). Изоляция доказана тем, что ЧУЖОЙ пинг из
     # другого контекста НЕ пришёл: межконтекстного моста нет.
     ок('BroadcastChannel не ходит между контекстами (честная изоляция «устройств»)', 'из-другого-контекста' not in пинги, пинги)
-    ок('хранилища контекстов раздельны', A.evaluate("localStorage.getItem('singulyar.svyaz.v1')") is None and B.evaluate("localStorage.getItem('singulyar.svyaz.v1')") is None)
+    ок('хранилища контекстов раздельны', A.evaluate("() => (localStorage.getItem('singulyar.svyaz.v1'))") is None and B.evaluate("() => (localStorage.getItem('singulyar.svyaz.v1'))") is None)
 
     print('— ЛИЧНОСТИ ·19 НА «ДВУХ УСТРОЙСТВАХ»')
     ок('личность Алисы создана (контекст A)', bool(A.evaluate(JS_ЛИЧ, ['ид-A-0101', 'Алиса·19'])))
@@ -104,61 +105,61 @@ with с_playwright as p:
     B.fill('#inCode', КОД); B.click('#btnOpen')
     ок('v1.24: статус межустройства появился (stRelay)', 'межустройство' in A.text_content('#stRelay'))
     try:
-        A.wait_for_function("window.__КРИСТ22.транспорт && window.__КРИСТ22.транспорт.готов", timeout=30000)
+        A.wait_for_function("() => (window.__КРИСТ22.транспорт && window.__КРИСТ22.транспорт.готов)", timeout=30000)
         ок('ретранслятор поднялся (релеи ответили A)', True)
     except Exception:
         ок('ретранслятор поднялся (релеи ответили A)', False, A.text_content('#stRelay'))
-    B.wait_for_function("window.__КРИСТ22.транспорт && window.__КРИСТ22.транспорт.готов", timeout=30000)
+    B.wait_for_function("() => (window.__КРИСТ22.транспорт && window.__КРИСТ22.транспорт.готов)", timeout=30000)
     ок('ретранслятор поднялся (релеи ответили B)', True)
 
     # приветствия через реле:contexts изолированы, другого провода нет
     try:
-        A.wait_for_function("document.getElementById('stVer').textContent.includes('СОШЛАСЬ')", timeout=90000)
+        A.wait_for_function("() => (document.getElementById('stVer').textContent.includes('СОШЛАСЬ'))", timeout=90000)
         ок('приветствие B доехало до A ЧЕРЕЗ РЕЛЕЙ и подпись ·19 СОШЛАСЬ', True)
     except Exception:
         ок('приветствие B доехало до A ЧЕРЕЗ РЕЛЕЙ и подпись ·19 СОШЛАСЬ', False, A.text_content('#stVer') + ' | ' + A.text_content('#stRelay'))
     try:
-        B.wait_for_function("document.getElementById('stVer').textContent.includes('СОШЛАСЬ')", timeout=90000)
+        B.wait_for_function("() => (document.getElementById('stVer').textContent.includes('СОШЛАСЬ'))", timeout=90000)
         ок('эхо-приветствие A доехало до B ЧЕРЕЗ РЕЛЕЙ, верифицировано', True)
     except Exception:
         ок('эхо-приветствие A доехало до B ЧЕРЕЗ РЕЛЕЙ, верифицировано', False, B.text_content('#stVer'))
     try:
-        A.wait_for_function("window.__КРИСТ22.транспорт && window.__КРИСТ22.транспорт.пиров >= 1", timeout=30000)
-        ок('ретранслятор видит другое «устройство» (пиров ≥ 1)', A.evaluate("window.__КРИСТ22.транспорт.пиров") >= 1)
+        A.wait_for_function("() => (window.__КРИСТ22.транспорт && window.__КРИСТ22.транспорт.пиров >= 1)", timeout=30000)
+        ок('ретранслятор видит другое «устройство» (пиров ≥ 1)', A.evaluate("() => (window.__КРИСТ22.транспорт.пиров)") >= 1)
     except Exception:
-        ок('ретранслятор видит другое «устройство» (пиров ≥ 1)', False, A.evaluate("JSON.stringify(window.__КРИСТ22.транспорт)"))
+        ок('ретранслятор видит другое «устройство» (пиров ≥ 1)', False, A.evaluate("() => (JSON.stringify(window.__КРИСТ22.транспорт))"))
     ок('v1.24: список звонимых на A собран из приветствия по релею', 'звук · Борис·19' in A.text_content('#callList'), A.text_content('#callList'))
     ок('v1.24: список звонимых на B: Алиса', 'звук · Алиса·19' in B.text_content('#callList'))
 
     print('— ЗВОНОК МЕЖДУ «УСТРОЙСТВАМИ»: ring → accept → разговор → end')
     A.click('#callList button:has-text("звук · Борис·19")')
-    A.wait_for_function("document.getElementById('stCall').textContent.includes('звоню')", timeout=5000)
+    A.wait_for_function("() => (document.getElementById('stCall').textContent.includes('звоню'))", timeout=5000)
     ок('A звонит — статус «звоню»', True)
     try:
-        B.wait_for_function("document.getElementById('stCall').textContent.includes('ВХОДЯЩИЙ ЗВОНОК')", timeout=30000)
+        B.wait_for_function("() => (document.getElementById('stCall').textContent.includes('ВХОДЯЩИЙ ЗВОНОК'))", timeout=30000)
         ок('ring доехал до другого устройства — ВХОДЯЩИЙ ЗВОНОК у B', True)
     except Exception:
         ок('ring доехал до другого устройства — ВХОДЯЩИЙ ЗВОНОК у B', False, B.text_content('#stCall'))
     try:
-        B.wait_for_function("document.getElementById('stCall').textContent.includes('СОШЛАСЬ')", timeout=30000)
+        B.wait_for_function("() => (document.getElementById('stCall').textContent.includes('СОШЛАСЬ'))", timeout=30000)
         ок('вердикт подписи звонка у B: СОШЛАСЬ', True)
     except Exception:
         ок('вердикт подписи звонка у B: СОШЛАСЬ', False, B.text_content('#stCall'))
     B.click('#btnAccept')
-    A.wait_for_function("document.getElementById('stCall').textContent.includes('разговор')", timeout=30000)
+    A.wait_for_function("() => (document.getElementById('stCall').textContent.includes('разговор'))", timeout=30000)
     ок('accept доехал по релею — разговор (A)', True)
-    B.wait_for_function("document.getElementById('stCall').textContent.includes('разговор')", timeout=15000)
+    B.wait_for_function("() => (document.getElementById('stCall').textContent.includes('разговор'))", timeout=15000)
     ок('разговор (B)', True)
     try:
-        A.wait_for_function("document.getElementById('vidRem').classList.contains('live')", timeout=20000)
+        A.wait_for_function("() => (document.getElementById('vidRem').classList.contains('live'))", timeout=20000)
         ок('медиа WebRTC соединилось МЕЖДУ КОНТЕКСТАМИ (vidRem live у A)', True)
     except Exception:
-        дам = {'A': A.evaluate("window.__КРИСТ22.звонок"), 'B': B.evaluate("window.__КРИСТ22.звонок")}
+        дам = {'A': A.evaluate("() => (window.__КРИСТ22.звонок)"), 'B': B.evaluate("() => (window.__КРИСТ22.звонок)")}
         ок('медиа WebRTC соединилось МЕЖДУ КОНТЕКСТАМИ (vidRem live у A)', False, json.dumps(дам, ensure_ascii=False))
     A.click('#btnEnd')
-    B.wait_for_function("document.getElementById('stCall').textContent.includes('завершён')", timeout=30000)
+    B.wait_for_function("() => (document.getElementById('stCall').textContent.includes('завершён'))", timeout=30000)
     ок('end доехал — B увидел «завершён»', True)
-    A.wait_for_function("document.getElementById('stCall').textContent.includes('завершён')", timeout=15000)
+    A.wait_for_function("() => (document.getElementById('stCall').textContent.includes('завершён'))", timeout=15000)
     ок('A видит свой «завершён»', True)
 
     факты_A = A.evaluate("async () => { const все = await window.__КРИСТ22.события(); return все.filter(e => e.conversation === 'call.signal').map(e => e.semantic.attachments[0].действие + ':' + e.semantic.attachments[0].от.имя); }")
@@ -170,13 +171,22 @@ with с_playwright as p:
 
     print('— ОТКЛОН МЕЖДУ «УСТРОЙСТВАМИ»')
     A.click('#callList button:has-text("звук · Борис·19")')
-    B.wait_for_function("document.getElementById('stCall').textContent.includes('ВХОДЯЩИЙ ЗВОНОК')", timeout=30000)
+    B.wait_for_function("() => (document.getElementById('stCall').textContent.includes('ВХОДЯЩИЙ ЗВОНОК'))", timeout=30000)
     B.click('#btnDecline')
-    A.wait_for_function("document.getElementById('stCall').textContent.includes('отклонён')", timeout=30000)
+    A.wait_for_function("() => (document.getElementById('stCall').textContent.includes('отклонён'))", timeout=30000)
     ок('decline доехал по релею — A честно видит «отклонён»', True)
 
     print('— ОШИБКИ КОНСОЛИ (сбои отдельных wss-релеев — штатная деградация redundancy=2)')
-    важные = [о for о in ошибки if 'favicon' not in о and 'WebSocket connection' not in о and 'wss://' not in о]
+    # публичный релей не обязан отвечать — дом живёт без него (документированная
+    # граница); лестница «дислокация.json» — замер CI, в клоне его нет по дизайну;
+    # отказ объявленного релея/отсутствие замера — среда, остальное — ошибка страницы
+    РЕЛЕИ_ДОМА = ('nostr.oxtr.dev', 'nos.lol', 'relay.damus.io', 'nostr.sathoarder.com',
+                  'nostr.islandarea.net', 'tracker.openwebtorrent.com', 'tracker.webtorrent.dev')
+    важные = [о for о in ошибки
+              if 'favicon' not in unquote(о)
+              and 'дислокация.json' not in unquote(о)
+              and not ('WebSocket connection to' in о and any(р in о for р in РЕЛЕИ_ДОМА))
+              and not ('wss://' in о and 'failed' in о and any(р in о for р in РЕЛЕИ_ДОМА))]
     ок('0 ошибок консоли помимо релейных сбоев сети', not важные, важные[:4])
 
     браузер.close()
