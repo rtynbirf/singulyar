@@ -3,7 +3,7 @@
 
 Версия: 0.3.1 — синхронизация с атласом кончика ветки (2026-12-16)  
 История: 0.1.0 — связующий слой ветки (коммит 32a9f7b); 0.2.0 — параллельная редакция основной линии в рабочем наборе; 0.3.0 — слияние по правилу «слить, не дублировать»; 0.3.1 — атлас кончика вырос до 24 узлов (команда 5406fcb добавила узел слоя `humciv`): числа и матрица §3.1 синхронизированы: чтение следов (§2.1), покрытие узлов атласа (§3.1), порядок величин (§4), слой пути «След познания» и принятые блоки (§14.1–14.2), критерии (§20).  
-Статус: дополнительный связующий слой; не заменяет `HUMAN_CONNECTION.md`, `HUMAN_INGENUITY.md`, `HUMAN_HISTORY_OF_DISCOVERY.md`, `HUMAN_SYSTEMS.md`, `MIND_AND_COGNITION.md`, `CREATIVE_INTELLIGENCE_AND_MAKING.md` и `DEEP_TIME_AND_COSMIC_ORIGINS.md`. Его задача — соединить природные и человеческие фундаменты в единую линию «природа → человек → цивилизация → будущее» и показать цивилизацию как часть живой системы Земли, зависящую от её физических, биологических и энергетических процессов. Один канон, параллельных стандартов не заводим: слой пути — `COGNITIVE_CYCLE_STANDARD.md` v1.0.1, каталог блоков — `inquiry_blocks.json` v1.1.1, словарь статусов — `knowledge_statuses.json` (СПМ·В).  
+Статус: дополнительный связующий слой; не заменяет `HUMAN_CONNECTION.md`, `HUMAN_INGENUITY.md`, `HUMAN_HISTORY_OF_DISCOVERY.md`, `HUMAN_SYSTEMS.md`, `MIND_AND_COGNITION.md`, `CREATIVE_INTELLIGENCE_AND_MAKING.md` и `DEEP_TIME_AND_COSMIC_ORIGINS.md`. Его задача — соединить природные и человеческие фундаменты в единую линию «природа → человек → цивилизация → будущее» и показать цивилизацию как часть живой системы Земли, зависящую от её физических, биологических и энергетических процессов. Один канон, параллельных стандартов не заводим: слой пути — `COGNITIVE_CYCLE_STANDARD.md` v1.0.1, каталог блоков — `inquiry_blocks.json` v1.2.1, словарь статусов — `knowledge_statuses.json` (СПМ·В).  
 Связи: `atlas.json` (24 узла, 148 направленных связей, `HUMAN_CONNECTION.md`, `HUMAN_INGENUITY.md`, `HUMAN_HISTORY_OF_DISCOVERY.md`, `HUMAN_SYSTEMS.md`, `MIND_AND_COGNITION.md`, `CREATIVE_INTELLIGENCE_AND_MAKING.md`, `DEEP_TIME_AND_COSMIC_ORIGINS.md`, `EARTH_SYSTEMS.md`, `EARTH_CLIMATE_AND_COSMOS.md`, `SPACE_AND_PLACE.md`, `FORM_AND_STRUCTURE.md`, `ENERGY_AND_TRANSFORMATION.md`, `MATTER_AND_TRANSFORMATION.md`, `SYSTEMS_AND_CONSEQUENCES.md`, `SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md`, `COGNITIVE_CYCLE_STANDARD.md`, `inquiry_blocks.json`, `knowledge_statuses.json`, каталоги `nature_to_technology.json`, `systems_and_consequences.json`, `human_history_of_discovery.json`, `labs.json`, Issue №263 (GENESIS Integration Roadmap).
 
 ## 1. Главный вопрос
@@ -225,13 +225,14 @@
 
 ### 14.2. Принятые блоки этого слоя
 
-Блоки введены по чек-листу стандарта §8 и приняты машинной приёмкой `tools/inquiry_blocks_acceptance.py` — **68/68 PASS** (вместе с пилотными блоками DEEP_TIME `inq-01..03` — этап 1 стандарта):
+Блоки введены по чек-листу стандарта §8 и приняты машинной приёмкой `tools/inquiry_blocks_acceptance.py` — **79/79 PASS** (7 блоков: пилот DEEP_TIME `inq-01..03` — этап 1 стандарта; слой HUMANITY `inq-04..06`; контент-срез `inq-07-rainbow` — вертикальный срез №001):
 
 | id | Блок | Направление (§) | Узлы атласа |
 | --- | --- | --- | --- |
 | `inq-04-rivers` | Почему первые города выросли у рек? | §8, §12 | human, water, earth |
 | `inq-05-music` | Почему у всех известных культур есть музыка? | §10 | sound, human, naturecode |
-| `inq-06-waste` | Куда уходит то, что город выбрасывает? | §8, §12 | systems, earth, water |
+| `inq-06-waste` | Куда уходит то, что город выбрасывает? | §8, §12 | systems, earth, water (+ humciv) |
+| `inq-07-rainbow` | Куда спряталась радуга? | §10 | light, optics, seeing |
 
 У каждого блока: статусы из 5-канона СПМ (`knowledge_statuses.json`), гипотезы равноправны без пометок, вопрос без ответа, проверка ребёнком с границей аналогии, связи — только на существующие файлы и узлы, каждая с обоснованием. Поведенческая верификация СПМ (этап 2 стандарта) — за агентной командой; коммит этого слияния — точка отсчёта для её сценария.
 
@@ -309,7 +310,7 @@
 - [ ] Безопасные практики проверки включены, азартные и унижающие механики исключены.
 - [ ] Научные утверждения снабжены проверяемыми источниками перед публикацией.
 - [ ] Интеграция в атлас и общий сборщик выполнена по единому ТЗ, без отдельной ветки логики.
-- [x] Слой пути добавлен в ветку: `COGNITIVE_CYCLE_STANDARD.md` v1.0.1, `inquiry_blocks.json` v1.1.1, `knowledge_statuses.json` (СПМ·В); блоки §14.2 приняты машинной приёмкой 68/68 (`tools/inquiry_blocks_acceptance.py`).
+- [x] Слой пути добавлен в ветку: `COGNITIVE_CYCLE_STANDARD.md` v1.0.1, `inquiry_blocks.json` v1.2.1, `knowledge_statuses.json` (СПМ·В); блоки §14.2 приняты машинной приёмкой 79/79 (`tools/inquiry_blocks_acceptance.py`).
 - [x] Карта покрытия узлов (§3.1) добавлена; строки сверяются по факту файлов ветки.
 
 ## 21. Метрика успеха
