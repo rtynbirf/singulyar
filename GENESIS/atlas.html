@@ -159,7 +159,7 @@ a{color:var(--gold)}
   position:fixed;left:clamp(10px,2vw,20px);bottom:clamp(10px,2vh,18px);z-index:26;
   display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:min(62vw,760px);
 }
-/* Е45-карта: display:flex перебивал атрибут hidden — пустая панель пути
+/* фикс приёмки 2026-12-16: display:flex перебивал атрибут hidden — пустая панель пути
    оставалась висеть после «стереть»; атрибутный инвариант восстановлен */
 .path[hidden]{display:none}
 .path .lbl{font-size:.78rem;color:var(--gold);text-transform:uppercase;letter-spacing:.08em}
