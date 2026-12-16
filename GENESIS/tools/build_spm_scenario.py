@@ -59,6 +59,13 @@ def main():
     if "</script" in data.lower():
         err("опасное содержимое: закрывающий тег script внутри данных")
 
+    # 1a. Плеер (нужен для белого списка ссылок и встроенной копии)
+    html = ""
+    try:
+        html = open(HTML_PATH, encoding="utf-8").read()
+    except FileNotFoundError:
+        err("HTML плеера не найден")
+
     # 2. Контракт верхнего уровня
     for f in REQUIRED_TOP:
         if f not in d:
@@ -180,21 +187,29 @@ def main():
     except FileNotFoundError:
         err("atlas.json не найден — двери не проверены")
 
-    # 11. Источники: минимум 3, все https
+    # 11. Источники: минимум 3, все https, id в белом списке плеера
     src = d.get("sources", [])
     kv("sources", len(src))
     if len(src) < 3:
         err("источников меньше трёх")
     for s in src:
+        if "id" not in s:
+            err(f"источник без id: {s.get('title')}")
         if not str(s.get("url", "")).startswith("https://"):
             err(f"источник без https: {s.get('title')}")
+    # белый список ссылок плеера должен совпадать с JSON (один источник истины)
+    allow = {}
+    mm = re.search(r"var SRC_OK=\{(.*?)\};", html, flags=re.S)
+    if mm:
+        allow = dict(re.findall(r'"([a-z0-9\-]+)":\s*"(https://[^"]+)"', mm.group(1)))
+    kv("player_allowlist", len(allow))
+    for s in src:
+        if s.get("id") and allow.get(s.get("id")) != s.get("url"):
+            err(f"белый список плеера расходится с JSON для {s.get('id')}")
+    if html and not allow:
+        err("в плеере не найден белый список ссылок SRC_OK")
 
     # 12. Встроенная копия: инъекция или проверка дрейфа
-    try:
-        html = open(HTML_PATH, encoding="utf-8").read()
-    except FileNotFoundError:
-        err("HTML плеера не найден")
-        html = ""
     m = re.search(
         r'(<script id="spm-fallback" type="application/json">)(.*?)(</script>)',
         html, flags=re.S,

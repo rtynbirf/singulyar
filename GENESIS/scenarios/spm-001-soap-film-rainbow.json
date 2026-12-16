@@ -250,9 +250,9 @@
   },
   "privacy": "Путь исследования хранится только в этом браузере (localStorage), без имён, оценок и профилей. Кнопка «Стереть путь» удаляет его полностью.",
   "sources": [
-    { "title": "OpenStax, University Physics Volume 3 — Interference in Thin Films", "url": "https://openstax.org/books/university-physics-volume-3/pages/3-4-interference-in-thin-films", "for": "отражение от двух границ плёнки, интерференция, применения в оптике" },
-    { "title": "University of New South Wales, Physclips — Thin film interference and reflections", "url": "https://animations.physics.unsw.edu.au/jw/light/thin-film-interference-and-reflections.html", "for": "цветные узоры мыльной плёнки и роль толщины" },
-    { "title": "University of Central Florida, CREOL — Light Curriculum Manual", "url": "https://creol.ucf.edu/wp-content/uploads/sites/2/2019/05/Light-Curriculum-Manual-2025.pdf", "for": "учебное объяснение двух отражений и истончения плёнки" },
-    { "title": "Atkins & Elliott, American Journal of Physics (2010): Investigating thin film interference with a digital camera", "url": "https://doi.org/10.1119/1.3490011", "for": "научно-педагогический разбор цветов мыльных пузырей" }
+    { "id": "openstax-thin-films", "title": "OpenStax, University Physics Volume 3 — Interference in Thin Films", "url": "https://openstax.org/books/university-physics-volume-3/pages/3-4-interference-in-thin-films", "for": "отражение от двух границ плёнки, интерференция, применения в оптике" },
+    { "id": "unsw-physclips-thin-film", "title": "University of New South Wales, Physclips — Thin film interference and reflections", "url": "https://animations.physics.unsw.edu.au/jw/light/thin-film-interference-and-reflections.html", "for": "цветные узоры мыльной плёнки и роль толщины" },
+    { "id": "ucf-creol-light-manual", "title": "University of Central Florida, CREOL — Light Curriculum Manual", "url": "https://creol.ucf.edu/wp-content/uploads/sites/2/2019/05/Light-Curriculum-Manual-2025.pdf", "for": "учебное объяснение двух отражений и истончения плёнки" },
+    { "id": "ajp-2010-thin-film-camera", "title": "Atkins & Elliott, American Journal of Physics (2010): Investigating thin film interference with a digital camera", "url": "https://doi.org/10.1119/1.3490011", "for": "научно-педагогический разбор цветов мыльных пузырей" }
   ]
 }
