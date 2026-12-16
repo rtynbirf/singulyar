@@ -14,6 +14,9 @@ on:
     branches: [rumu]
     paths:
       - 'СИНГУЛЯР_22_СВЯЗЬ.html'
+      - 'СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html'
+      - 'js/singulyar_crypto.js'
+      - 'ИНСТРУМЕНТЫ/test_contour_e2ee.mjs'
       - 'js/зал-код.js'
       - 'js/sg-registry.js'
       - 'ИНСТРУМЕНТЫ/test_приглашение_22.mjs'
@@ -52,6 +55,8 @@ jobs:
           set -e
           npm i --no-save playwright@1.57.0
           npx playwright install chromium || echo "браузер playwright недоступен — страж возьмёт предустановленный Chrome (channel:chrome)"
+      - name: Страж криптографического контура ·53 (ECDH/HKDF/SAS/AES-GCM)
+        run: node --test ИНСТРУМЕНТЫ/test_contour_e2ee.mjs
       - name: Страж «приглашение собирает людей»
         run: node --test ИНСТРУМЕНТЫ/test_приглашение_22.mjs
       - name: Страж ICE-диагностики (юнит + e2e звонка)

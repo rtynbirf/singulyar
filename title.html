@@ -158,7 +158,22 @@ video{width:100%;display:block;max-height:65vh;background:#000}
 </div>
 </div>
 
-<script src="./webtorrent.min.js"></script>
+<!-- ЛАТКА «ТАЙТЛ-ПЛЕЕР» (класс «битая рука плеера», 2026-12-10): webtorrent.min.js в доме — ESM-сборка
+     (хвост файла: export{i as default}); классический подключающий тег script-src валил парсер
+     («Unexpected token 'export'») и убивал библиотеку целиком. Мост: динамический import() из классического
+     скрипта кладёт window.WebTorrent и зовёт событие «webtorrent-ready» («webtorrent-fail» при отказе —
+     лестница честная, не молчаливая). -->
+<script>
+  import('./webtorrent.min.js')
+    .then(function (W) {
+      window.WebTorrent = W.default;
+      window.dispatchEvent(new Event('webtorrent-ready'));
+    })
+    .catch(function (e) {
+      if (window.console && console.warn) console.warn('webtorrent import failed:', e && e.message);
+      window.dispatchEvent(new Event('webtorrent-fail'));
+    });
+</script>
 <script src="./autopilot_client.js"></script>
 <script src="./catalog.js"></script>
 <script>
@@ -220,6 +235,10 @@ function delComment(id, cid){
 const params = new URLSearchParams(location.search);
 const id = parseInt(params.get('id') || '0', 10);
 const title = C[id];
+/* ЛАТКА «ТАЙТЛ-ПЛЕЕР» (2026-12-10): autopilot_client.js читает window.title.t/q, но window.title —
+   это строка document.title (интерфейс Document), а не объект каталога; объект каталога живёт
+   в лексическом const. Мост window.__тайтл отдаёт автопилоту настоящий тайтл. */
+if (title) window.__тайтл = title;
 const contentEl = document.getElementById('content');
 
 if(!title){
@@ -232,6 +251,10 @@ if(!title){
 } else {
   renderTitle();
 }
+/* ЛАТКА «ТАЙТЛ-ПЛЕЕР» (2026-12-10): ранний вызов renderTitle() здесь — ЗАМЫСЕЛ оригинала (константы
+   плеера ниже захватывают элементы из его разметки). Раной была не позиция, а setStatus на
+   TDZ-константе statusEl: в момент этого вызова const ещё не исполнена → ReferenceError гасил сборку.
+   setStatus переведён на живой lookup (см. ниже) — ранний старт цел, гонки нет. */
 
 function renderTitle(){
   const rating = getRating(id);
@@ -697,12 +720,52 @@ function wireRating(){
 }
 
 // === Universal player — magnet / .torrent / HTTP / HLS ===
-const client = new WebTorrent();
+/* ЛАТКА «ТАЙТЛ-ПЛЕЕР» (2026-12-10): было `const client = new WebTorrent();` на верхнем уровне —
+   библиотека приезжает динамическим импортом (мост выше), синхронный конструктор ловил ReferenceError.
+   Теперь клиент — ленивый мост: add/on до приезда библиотеки встают в очередь и исполняются
+   на настоящем клиенте, как только окно даст «webtorrent-ready»; при «webtorrent-fail» очередь
+   честно отвечает отказом через существующие обработчики 'error'. Интерфейс дома: только add/on. */
+const client = (function lazyWebTorrentClient(){
+  let real = null;
+  const очередь = [];
+  const onErr = [];
+  function роди(){
+    if (real) return;
+    try { real = new WebTorrent(); }
+    catch (e) { window.dispatchEvent(new Event('webtorrent-fail')); return; }
+    real.on('error', function(err){ for (const fn of onErr) fn(err); });
+    const q = очередь.splice(0);
+    for (let i = 0; i < q.length; i++) q[i](real);
+  }
+  window.addEventListener('webtorrent-ready', роди);
+  window.addEventListener('webtorrent-fail', function(){
+    if (real) return;
+    const отказ = new Error('webtorrent.min.js не загрузился — P2P-лестница отвечает отказом, не молчанием');
+    очередь.splice(0);
+    onErr.forEach(function(fn){ fn(отказ); });
+  });
+  if (window.WebTorrent) роди();
+  return {
+    add: function(){
+      const a = arguments;
+      if (real) real.add.apply(real, a);
+      else очередь.push(function(cl){ cl.add.apply(cl, a); });
+    },
+    on: function(ev, fn){
+      if (ev === 'error' && !real) { onErr.push(fn); return; }
+      if (real) real.on(ev, fn);
+      else очередь.push(function(cl){ cl.on(ev, fn); });
+    }
+  };
+})();
 let currentTorrent = null;
 let currentHls = null;
 const video = document.getElementById('video');
 const videoWrap = document.getElementById('videoWrap');
-const statusEl = document.getElementById('status');
+/* ЛАТКА «ТАЙТЛ-ПЛЕЕР» (2026-12-10): TDZ-константа statusEl снята — setStatus берёт элемент живьём
+   (см. ниже): renderTitle() стартует раньше этого блока и зовёт setStatus через loadSourceForEpisode,
+   ссылка на ещё не исполненную const валила сборку (ReferenceError). Остальные константы
+   захватывают свои элементы — разметка renderTitle уже в DOM. */
 const sourceInput = document.getElementById('sourceInput');
 const playBtn = document.getElementById('playBtn');
 const stopBtn = document.getElementById('stopBtn');
@@ -710,8 +773,12 @@ const saveBtn = document.getElementById('saveBtn');
 const resetBtn = document.getElementById('resetBtn');
 
 function setStatus(text, cls=''){
-  statusEl.textContent = text;
-  statusEl.className = 'status' + (cls ? ' ' + cls : '');
+  /* ЛАТКА «ТАЙТЛ-ПЛЕЕР» (2026-12-10): живой lookup вместо TDZ-константы — вызовы setStatus
+     из ранней сборки (renderTitle → loadSourceForEpisode) легальны до этого блока. */
+  const el = document.getElementById('status');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'status' + (cls ? ' ' + cls : '');
 }
 
 function detectFormat(uri){
@@ -899,7 +966,11 @@ function saveSource(){
 playBtn.addEventListener('click', playSource);
 stopBtn.addEventListener('click', stopAll);
 saveBtn.addEventListener('click', saveSource);
-resetBtn.addEventListener('click', () => {
+/* ЛАТКА «ТАЙТЛ-ПЛЕЕР» (2026-12-10): в разметке нет узла #resetBtn — прямой вызов addEventListener
+   на null ронял весь верхний уровень скрипта (до волны это было незаметно: инлайн умирал раньше,
+   на parse-ошибке коллизии WSS_TRACKERS). Обвязка под guard по идиоме дома: кнопка появится —
+   заработает сама. */
+resetBtn && resetBtn.addEventListener('click', () => {
   setSaved(id, 'ep' + currentEp, '');
   loadSourceForEpisode(currentEp);
 });
