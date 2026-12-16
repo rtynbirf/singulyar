@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>А ПОЧЕМУ? — Пилот 001 / Черновой аниматик</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#192631;--ink:#f4f7f8;--muted:#a9bac5;--cyan:#73dce5;--gold:#ffd36b;--line:#344956}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1100px;margin:auto;padding:24px}.eyebrow{color:var(--cyan);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:.75rem}
+h1{font-size:clamp(1.7rem,4vw,3rem);line-height:1.05;margin:.35rem 0}.sub{color:var(--muted);max-width:70ch}
+.stage{margin:22px 0 14px;background:#0b1118;border:1px solid var(--line);border-radius:18px;overflow:hidden;position:relative}
+svg{display:block;width:100%;height:auto;aspect-ratio:16/9}.shot-label{position:absolute;top:14px;left:16px;background:#101820d9;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:.78rem;color:var(--cyan)}
+.caption{font-size:clamp(1.1rem,2.4vw,1.65rem);font-weight:650;min-height:3.2em;margin:12px 4px 4px}
+.meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:.9rem;margin:0 4px 16px}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);padding:14px;border:1px solid var(--line);border-radius:14px}
+button{border:0;border-radius:10px;padding:10px 15px;background:var(--cyan);color:#082027;font-weight:750;cursor:pointer}
+button.secondary{background:#2b3d49;color:var(--ink);border:1px solid var(--line)}
+input[type=range]{flex:1;min-width:160px;accent-color:var(--cyan)}.time{font-variant-numeric:tabular-nums;color:var(--muted);min-width:100px;text-align:right}
+.track{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin:12px 0}
+.track button{padding:8px 2px;background:#243642;color:var(--muted);font-size:.75rem;border:1px solid var(--line)}
+.track button.active{background:var(--gold);color:#1d211f;border-color:var(--gold)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:18px}
+.note{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}.note strong{display:block;color:var(--gold);margin-bottom:5px}
+footer{color:var(--muted);font-size:.82rem;margin:24px 4px}
+@media(max-width:600px){main{padding:14px}.track{grid-template-columns:repeat(5,1fr)}}
+</style>
+</head>
+<body><main>
+<div class="eyebrow">GENESIS · «А ПОЧЕМУ?» · GEN-APO-001</div>
+<h1>Куда пропали углы?</h1>
+<p class="sub">Интерактивный черновой аниматик: 10 монтажных блоков, условная графика, реплики и таймлайн. Это не финальная анимация и не утверждённый дизайн персонажей.</p>
+<section class="stage" aria-label="Предварительный кадр аниматика">
+<div class="shot-label" id="shotLabel">КАДР 01 · НАБЛЮДЕНИЕ</div>
+<svg id="art" viewBox="0 0 960 540" role="img" aria-label="Схематичная визуализация текущего кадра">
+<defs><radialGradient id="bubble"><stop offset="0" stop-color="#b9f5ff" stop-opacity=".12"/><stop offset=".7" stop-color="#7ee8f0" stop-opacity=".18"/><stop offset="1" stop-color="#f8a7ff" stop-opacity=".85"/></radialGradient><linearGradient id="film"><stop stop-color="#ff9bd5"/><stop offset=".5" stop-color="#7ee8f0"/><stop offset="1" stop-color="#ffe18b"/></linearGradient></defs>
+<rect width="960" height="540" fill="#122431"/><g id="scene"></g>
+</svg></section>
+<div class="caption" id="caption" aria-live="polite"></div>
+<div class="meta"><span id="purpose">Задача кадра</span><span id="duration">00:00</span><span id="classification">Визуальный тип: наблюдение</span></div>
+<div class="controls">
+<button id="play">▶ Воспроизвести</button><button class="secondary" id="prev">← Назад</button><button class="secondary" id="next">Далее →</button>
+<input id="scrub" type="range" min="0" max="235" value="0" step="1" aria-label="Позиция на таймлайне">
+<div class="time" id="clock">00:00 / 03:55</div>
+</div>
+<div class="track" id="track" aria-label="Переход к монтажному блоку"></div>
+<div class="notes">
+<div class="note"><strong>Научная граница</strong>Плёнка на рамке ограничена её геометрией; свободный пузырь обычно близок к сфере. Это разные условия, не один и тот же объект.</div>
+<div class="note"><strong>Модель</strong>Схема поверхности — условное объяснение, не увеличенное изображение молекул. Научные утверждения требуют внешней редакторской проверки.</div>
+<div class="note"><strong>Статус</strong>Персонажи показаны только текстовыми маркерами. Их внешний вид, палитры, гардероб, голоса и стиль анимации пока не утверждены.</div>
+</div>
+<footer>Черновой технический превиз · 16:9 · без внешних библиотек и сетевых запросов · клавиши: пробел — воспроизведение, ←/→ — кадры.</footer>
+</main>
+<script>
+const shots=[
+{start:0,end:25,name:"НАБЛЮДЕНИЕ",purpose:"Хук: заметить свободный пузырь",line:"ТИМ: «Он круглый… А где углы?»",kind:"bubble"},
+{start:25,end:42,name:"ВОПРОС",purpose:"Реакция и пауза после вопроса",line:"МИРА: «Может, пузырь просто не умеет быть квадратным?»",kind:"pop"},
+{start:42,end:75,name:"ОПЫТ",purpose:"Показать взрослую подготовку и рамку",line:"ЗАКАДРОВО: На столе — подготовленная рамка. Дети наблюдают рядом со взрослым.",kind:"table"},
+{start:75,end:95,name:"ПЛЁНКА",purpose:"Показать плёнку, удерживаемую рамкой",line:"МИРА: «Смотри: плёнка натянулась на рамке».",kind:"film"},
+{start:95,end:125,name:"СРАВНЕНИЕ",purpose:"Две разные границы — две конфигурации",line:"ТИМ: «А если рамка другая, плёнка тоже изменится?»",kind:"compare"},
+{start:125,end:155,name:"СВОБОДНЫЙ ПУЗЫРЬ",purpose:"Контраст с плёнкой на рамке",line:"ТИМ: «Он снова почти шар!» · БИП: «Что общего у его поверхности?»",kind:"free"},
+{start:155,end:185,name:"МОДЕЛЬ",purpose:"Объяснить минимизацию площади при заданном объёме",line:"ЗАКАДРОВО: Для свободного пузыря форма, близкая к шару, позволяет заключить заданный объём при небольшой площади поверхности.",kind:"model"},
+{start:185,end:205,name:"ВЫВОД",purpose:"Дети формулируют пересмотренную идею",line:"ТИМ: «У рамки углы есть, а у свободного пузыря почти нет!»",kind:"answer"},
+{start:205,end:222,name:"ОБОБЩЕНИЕ",purpose:"Развести наблюдение и объяснение",line:"МИРА: «Мы сравнили две ситуации — и увидели, что условия важны».",kind:"recap"},
+{start:222,end:235,name:"СЛЕДУЮЩИЙ ВОПРОС",purpose:"Открыть следующую тему",line:"БИП: «А одинаково ли ведут себя капля воды и мыльный пузырь?»",kind:"next"}
+];
+const scene=document.getElementById('scene'), caption=document.getElementById('caption'), scrub=document.getElementById('scrub'), track=document.getElementById('track');
+let index=0,playing=false,started=0,elapsed=0,raf=0;
+const esc=s=>s;
+function svg(content){scene.innerHTML=content}
+function bubble(x,y,r){return `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#bubble)" stroke="url(#film)" stroke-width="5"/><path d="M ${x-r*.55} ${y-r*.55} Q ${x-r*.2} ${y-r*.95} ${x+r*.15} ${y-r*.72}" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="7" stroke-linecap="round"/>`}
+function draw(kind,t){
+const grass='<path d="M0 450 Q150 420 300 455 T600 450 T960 445 V540 H0Z" fill="#315c51"/><path d="M0 470 Q180 440 360 472 T720 468 T960 470" fill="none" stroke="#77a77a" stroke-width="5"/>';
+if(kind==="bubble")svg(grass+bubble(510,245,105)+'<text x="480" y="490" text-anchor="middle" fill="#d9e8e8" font-size="22">СВОБОДНЫЙ ПУЗЫРЬ · НАБЛЮДЕНИЕ</text>');
+if(kind==="pop")svg(grass+`<g opacity=".8" stroke="#a9edf0" stroke-width="5"><path d="M510 235l-38 -30m38 30l35 -38m-35 38l0 48m0 -48l-55 5m55 -5l53 8"/></g><text x="480" y="360" text-anchor="middle" fill="#fff" font-size="30">ПАУЗА · ПУЗЫРЬ ЛОПНУЛ</text>`);
+if(kind==="table")svg('<rect x="140" y="335" width="680" height="24" rx="8" fill="#8a6546"/><path d="M190 359v115m580 -115v115" stroke="#8a6546" stroke-width="18"/><rect x="355" y="210" width="250" height="125" rx="8" fill="none" stroke="#d7e5e9" stroke-width="10"/><text x="480" y="150" text-anchor="middle" fill="#f3f6f7" font-size="28">ПОДГОТОВЛЕННЫЙ ОПЫТ</text><text x="480" y="420" text-anchor="middle" fill="#c6d6dd" font-size="19">ВЗРОСЛЫЙ РЯДОМ · ДЕТИ НАБЛЮДАЮТ</text>');
+if(kind==="film")svg('<rect x="280" y="135" width="400" height="270" rx="10" fill="none" stroke="#e8f0f3" stroke-width="14"/><rect x="295" y="150" width="370" height="240" fill="#8be7ee" fill-opacity=".12" stroke="url(#film)" stroke-width="5"/><text x="480" y="455" text-anchor="middle" fill="#fff" font-size="25">ПЛЁНКА ОГРАНИЧЕНА РАМКОЙ</text>');
+if(kind==="compare")svg('<g transform="translate(85 100)"><rect width="330" height="290" rx="8" fill="none" stroke="#eaf0f2" stroke-width="12"/><rect x="14" y="14" width="302" height="262" fill="#80dfe9" fill-opacity=".18" stroke="url(#film)" stroke-width="4"/><text x="165" y="340" text-anchor="middle" fill="#fff" font-size="23">РАМКА A</text></g><g transform="translate(545 100)"><path d="M0 0 L310 0 L230 290 L75 290 Z" fill="#80dfe9" fill-opacity=".15" stroke="#eaf0f2" stroke-width="12"/><path d="M14 14 L294 14 L220 276 L84 276 Z" fill="none" stroke="url(#film)" stroke-width="4"/><text x="155" y="340" text-anchor="middle" fill="#fff" font-size="23">РАМКА B</text></g>');
+if(kind==="free")svg(grass+bubble(480,260,135)+'<path d="M200 260H310m340 0h110" stroke="#a8bdc7" stroke-width="3" stroke-dasharray="8 10"/><text x="480" y="485" text-anchor="middle" fill="#fff" font-size="24">СВОБОДНАЯ ПОВЕРХНОСТЬ</text>');
+if(kind==="model")svg('<circle cx="480" cy="250" r="155" fill="#65d5e0" fill-opacity=".14" stroke="url(#film)" stroke-width="8"/><ellipse cx="480" cy="250" rx="155" ry="155" fill="none" stroke="#dffcff" stroke-opacity=".6" stroke-dasharray="7 9" stroke-width="2"/><text x="480" y="55" text-anchor="middle" fill="#ffd36b" font-size="26" font-weight="700">МОДЕЛЬ · НЕ ФОТОГРАФИЯ</text><text x="480" y="465" text-anchor="middle" fill="#fff" font-size="24">ЗАДАННЫЙ ОБЪЁМ · МЕНЬШАЯ ПЛОЩАДЬ</text>');
+if(kind==="answer")svg('<rect x="180" y="110" width="260" height="260" fill="none" stroke="#eaf0f2" stroke-width="12"/>'+bubble(650,240,125)+'<path d="M455 240H510" stroke="#ffd36b" stroke-width="5"/><text x="310" y="420" text-anchor="middle" fill="#fff" font-size="22">РАМКА</text><text x="650" y="420" text-anchor="middle" fill="#fff" font-size="22">СВОБОДНЫЙ ПУЗЫРЬ</text>');
+if(kind==="recap")svg('<rect x="105" y="120" width="340" height="270" rx="18" fill="#213a47" stroke="#7ee8f0" stroke-width="3"/><rect x="515" y="120" width="340" height="270" rx="18" fill="#213a47" stroke="#ffd36b" stroke-width="3"/><text x="275" y="185" text-anchor="middle" fill="#7ee8f0" font-size="26">НАБЛЮДЕНИЕ</text><text x="685" y="185" text-anchor="middle" fill="#ffd36b" font-size="26">ОБЪЯСНЕНИЕ</text><text x="275" y="265" text-anchor="middle" fill="#fff" font-size="21">Форма плёнки</text><text x="275" y="300" text-anchor="middle" fill="#fff" font-size="21">зависит от рамки</text><text x="685" y="265" text-anchor="middle" fill="#fff" font-size="21">Поверхностное</text><text x="685" y="300" text-anchor="middle" fill="#fff" font-size="21">натяжение</text>');
+if(kind==="next")svg(bubble(330,260,90)+'<path d="M610 160 C760 160 760 350 610 350" fill="none" stroke="#ffd36b" stroke-width="8" stroke-linecap="round"/><path d="M630 325l-25 25 35 8" fill="none" stroke="#ffd36b" stroke-width="8"/><text x="680" y="250" text-anchor="middle" fill="#fff" font-size="26">СЛЕДУЮЩИЙ</text><text x="680" y="290" text-anchor="middle" fill="#fff" font-size="26">ВОПРОС</text>');
+}
+function fmt(n){return String(Math.floor(n/60)).padStart(2,'0')+':'+String(Math.floor(n%60)).padStart(2,'0')}
+function setTime(sec){elapsed=Math.max(0,Math.min(235,sec));index=shots.findIndex((s,i)=>elapsed>=s.start&&elapsed<(shots[i+1]?.start??235));if(index<0)index=9;render();scrub.value=elapsed;document.getElementById('clock').textContent=fmt(elapsed)+' / 03:55'}
+function render(){const s=shots[index];document.getElementById('shotLabel').textContent='КАДР '+String(index+1).padStart(2,'0')+' · '+s.name;caption.textContent=s.line;document.getElementById('purpose').textContent=s.purpose;document.getElementById('duration').textContent=fmt(s.start)+'–'+fmt(s.end);document.getElementById('classification').textContent='Визуальный тип: '+(s.kind==='model'?'МОДЕЛЬ':s.kind==='film'||s.kind==='compare'?'СХЕМА УСТАНОВКИ':'ПРЕВИЗ');draw(s.kind,elapsed);[...track.children].forEach((b,i)=>b.classList.toggle('active',i===index))}
+shots.forEach((s,i)=>{const b=document.createElement('button');b.textContent=String(i+1).padStart(2,'0');b.title=s.name;b.onclick=()=>{pause();setTime(s.start)};track.append(b)});
+function tick(now){if(!playing)return;setTime(elapsed+(now-started)/1000);started=now;if(elapsed>=235){pause();return}raf=requestAnimationFrame(tick)}
+function pause(){playing=false;cancelAnimationFrame(raf);document.getElementById('play').textContent='▶ Воспроизвести'}
+function toggle(){if(playing){pause();return}playing=true;started=performance.now();document.getElementById('play').textContent='Ⅱ Пауза';raf=requestAnimationFrame(tick)}
+document.getElementById('play').onclick=toggle;document.getElementById('prev').onclick=()=>{pause();setTime(shots[Math.max(0,index-1)].start)};document.getElementById('next').onclick=()=>{pause();setTime(shots[Math.min(9,index+1)].start)};scrub.oninput=()=>{pause();setTime(Number(scrub.value))};
+document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();toggle()}if(e.code==='ArrowRight'){pause();setTime(shots[Math.min(9,index+1)].start)}if(e.code==='ArrowLeft'){pause();setTime(shots[Math.max(0,index-1)].start)}});
+setTime(0);
+</script></body></html>
