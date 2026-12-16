@@ -1,0 +1,118 @@
+{
+  "schema_version": "singulyar.content-package/0.1",
+  "content_id": "GEN-APO-001",
+  "version": "0.1.0",
+  "locale": "ru",
+  "date": "2026-12-16",
+  "title": "Куда пропали углы?",
+  "series": "А ПОЧЕМУ?",
+  "license": "MIT License (c) 2026 Полимат-Универсум (rtynbirf)",
+  "rights_holder": "Полимат-Универсум (rtynbirf)",
+  "status": "production_draft",
+  "age_label": "4-10 лет · вместе со взрослым",
+  "provenance": {
+    "source_repo": "rtynbirf/genesis-v05",
+    "source_commit": "0dd4295625b62f52d9f59a482938cc4f2dc76425",
+    "source_paths": [
+      "GENESIS/production/apo-chemu/PILOT_001_SCRIPT.md",
+      "GENESIS/production/apo-chemu/EPISODE_001_SCREENPLAY.md",
+      "GENESIS/production/apo-chemu/PILOT_001_ANIMATIC_TIMING.md",
+      "GENESIS/production/apo-chemu/PILOT_001_SCIENCE_SAFETY_REVIEW.md",
+      "GENESIS/production/apo-chemu/PILOT_001_RELEASE_MANIFEST.json"
+    ],
+    "notes": "Тексты канона перенесены без изменений; производные сохраняют научные квалификаторы."
+  },
+  "notes": "Пакет построен 2026-12-16 по приказу хозяина; публикация на площадках — отдельный этап после его явного разрешения.",
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "5a18e6912dccfa937c1ac97960df41d13291da54c1100fca5cac89a639c7e8e5",
+      "bytes": 2762,
+      "role": "canonical"
+    },
+    {
+      "path": "accessibility/alt-texts.md",
+      "sha256": "c1b42d17df11a8f7fdfafd7a39320b97c97e35f2c3f89f9660e55717e2d9cad8",
+      "bytes": 3409,
+      "role": "accessibility"
+    },
+    {
+      "path": "canonical/scenes.json",
+      "sha256": "cb095feb63d8086f172a4495e3c86204a3f3f4650145534a601faa4c97d1ccb6",
+      "bytes": 6576,
+      "role": "canonical"
+    },
+    {
+      "path": "canonical/screenplay-production.md",
+      "sha256": "56d3fd665f155c18224341cff9984002bc247ceb33df6ff4e5fa0913ffba123d",
+      "bytes": 8401,
+      "role": "canonical"
+    },
+    {
+      "path": "canonical/script.md",
+      "sha256": "0eaad74399bcf5ec038d9f53e22572da406de04c19b4b436901ade1af8685c43",
+      "bytes": 6464,
+      "role": "canonical"
+    },
+    {
+      "path": "captions/ep-001.srt",
+      "sha256": "b1b719aa7b384cf580b6ea90eb86801c53110e9e6d6c8b675ca781a837a4c057",
+      "bytes": 2334,
+      "role": "captions"
+    },
+    {
+      "path": "captions/ep-001.vtt",
+      "sha256": "cbcafc450e8912a19a14a73adcd3d2491a8dbc5b37e3fd81fc47afe85c3d5882",
+      "bytes": 2331,
+      "role": "captions"
+    },
+    {
+      "path": "captions/transcript.md",
+      "sha256": "bc7f87544fb32306d31759db56d3a3ca3b84c82097c9f0eb862f0d5e15bad0cf",
+      "bytes": 4004,
+      "role": "captions"
+    },
+    {
+      "path": "derivatives/reader/ep-001-reader.html",
+      "sha256": "81ca5da09f1e16aa5f37d46eac3d0ee03e7ff08f3e7499d9adc8ae0c9a965b2e",
+      "bytes": 11020,
+      "role": "derivative"
+    },
+    {
+      "path": "derivatives/site-story/ep-001-story.json",
+      "sha256": "6045f228bb9511c404670bc9b535acd0d9407f2f2bbbfe84800fa85ace9af00a",
+      "bytes": 6544,
+      "role": "derivative"
+    },
+    {
+      "path": "metadata/metadata.json",
+      "sha256": "95370f6a2d22646f3800c44e08ccc07d0e3013f529baf99a926a408f90262861",
+      "bytes": 1558,
+      "role": "metadata"
+    },
+    {
+      "path": "sources/sources.md",
+      "sha256": "d386a46b883207c4c85ed605c68d09b894271ffdc3e7d69ba8d22c346f523221",
+      "bytes": 3089,
+      "role": "sources"
+    },
+    {
+      "path": "validation/schema-tests.json",
+      "sha256": "7d3fad2196be41340b1584c53de4cbe30c18892795cd568cc15b1ad6e67016bc",
+      "bytes": 1401,
+      "role": "validation"
+    },
+    {
+      "path": "validation/verify-clean.json",
+      "sha256": "732571ad06af3661d90620532f9541ce4003e35c7ef45bfb3fad00b430bcc968",
+      "bytes": 499,
+      "role": "validation"
+    },
+    {
+      "path": "validation/verify-tamper.json",
+      "sha256": "d49b784cce844d825e76e552ee33051794e98ef5ae34778d9e7db18cbb320c8b",
+      "bytes": 354,
+      "role": "validation"
+    }
+  ]
+}
