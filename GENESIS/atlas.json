@@ -73,7 +73,13 @@
           "status": "storyboard",
           "connection_type": "shared_principle"
         }
-      ]
+      ],
+      "scenario": {
+        "id": "spm-001",
+        "title": "СПМ-001 · Радуга на мыльной плёнке",
+        "path": "scenarios/spm-001-soap-film-rainbow.html",
+        "status": "draft"
+      }
     },
     {
       "id": "water",
@@ -565,6 +571,12 @@
         "evolution": "Миллионы лет перемен",
         "human": "История — время людей",
         "space": "У Вселенной есть возраст"
+      },
+      "scenario": {
+        "id": "spm-002",
+        "title": "СПМ-002 · Следы времени: как прочитать прошлое",
+        "path": "scenarios/spm-002-deep-time-traces.html",
+        "status": "draft"
       }
     },
     {
