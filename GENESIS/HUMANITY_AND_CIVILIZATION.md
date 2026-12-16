@@ -3,7 +3,7 @@
 
 Версия: 0.1.0  
 Статус: дополнительный связующий слой; не заменяет `HUMAN_CONNECTION.md`, `HUMAN_INGENUITY.md`, `HUMAN_HISTORY_OF_DISCOVERY.md`, `HUMAN_SYSTEMS.md`, `MIND_AND_COGNITION.md`, `CREATIVE_INTELLIGENCE_AND_MAKING.md` и `DEEP_TIME_AND_COSMIC_ORIGINS.md`. Его задача — соединить природные и человеческие фундаменты в единую линию «природа → человек → цивилизация → будущее» и показать цивилизацию как часть живой системы Земли, зависящую от её физических, биологических и энергетических процессов.  
-Связи: `atlas.json` (узлы `human`, `ingenuity`, `mind`, `body`, `systems`, `time`, `discovery`), `HUMAN_CONNECTION.md`, `HUMAN_INGENUITY.md`, `HUMAN_HISTORY_OF_DISCOVERY.md`, `HUMAN_SYSTEMS.md`, `MIND_AND_COGNITION.md`, `CREATIVE_INTELLIGENCE_AND_MAKING.md`, `DEEP_TIME_AND_COSMIC_ORIGINS.md`, `EARTH_SYSTEMS.md`, `EARTH_CLIMATE_AND_COSMOS.md`, `SPACE_AND_PLACE.md`, `FORM_AND_STRUCTURE.md`, `ENERGY_AND_TRANSFORMATION.md`, `MATTER_AND_TRANSFORMATION.md`, `SYSTEMS_AND_CONSEQUENCES.md`, `SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md`.
+Связи: `atlas.json` (узлы `human`, `ingenuity`, `mind`, `body`, `systems`, `time`, `discovery`, `earth`), `HUMAN_CONNECTION.md`, `HUMAN_INGENUITY.md`, `HUMAN_HISTORY_OF_DISCOVERY.md`, `HUMAN_SYSTEMS.md`, `MIND_AND_COGNITION.md`, `CREATIVE_INTELLIGENCE_AND_MAKING.md`, `DEEP_TIME_AND_COSMIC_ORIGINS.md`, `EARTH_SYSTEMS.md`, `EARTH_CLIMATE_AND_COSMOS.md`, `SPACE_AND_PLACE.md`, `FORM_AND_STRUCTURE.md`, `ENERGY_AND_TRANSFORMATION.md`, `MATTER_AND_TRANSFORMATION.md`, `SYSTEMS_AND_CONSEQUENCES.md`, `SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md`.
 
 ## 1. Главный вопрос
 
