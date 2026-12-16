@@ -1,0 +1,357 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rtynbirf.github.io/singulyar/schemas/sng-comm-plan-0.1.schema.json",
+  "title": "SNG-COMM-PLAN/0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "source",
+    "target",
+    "purpose",
+    "messageRef",
+    "routes",
+    "diagnostics",
+    "truncated",
+    "constraints",
+    "fidelityPolicy"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "SNG-COMM-PLAN/0.1"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1
+    },
+    "purpose": {
+      "type": "string",
+      "minLength": 1
+    },
+    "messageRef": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "protocol",
+            "id"
+          ],
+          "properties": {
+            "protocol": {
+              "const": "SNG-MSG/1"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "reasons",
+          "outsidePreferences",
+          "requiresExplicitChoice",
+          "senderId",
+          "recipientId",
+          "counterpartyId",
+          "purpose",
+          "path",
+          "edgeIds",
+          "adapterIds",
+          "adapterRequirements",
+          "requiredPermissions",
+          "requiredConsents",
+          "missingConsents",
+          "metrics",
+          "fidelity"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "within_policy",
+              "needs_consent",
+              "outside_preferences",
+              "unavailable"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outsidePreferences": {
+            "type": "boolean"
+          },
+          "requiresExplicitChoice": {
+            "type": "boolean"
+          },
+          "senderId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recipientId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "string"
+            }
+          },
+          "edgeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "adapterIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "adapterRequirements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "privacyClass"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "privacyClass": {
+                  "enum": [
+                    "local",
+                    "trusted-edge",
+                    "cloud",
+                    "UNKNOWN"
+                  ]
+                },
+                "manifestDigest": {
+                  "type": "string",
+                  "pattern": "^(sha256:)?[0-9a-fA-F]{64}$"
+                }
+              }
+            }
+          },
+          "requiredPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requiredConsents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/consentRequirement"
+            }
+          },
+          "missingConsents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/consentRequirement"
+            }
+          },
+          "metrics": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "latencyP50SumMs",
+              "latencyP95SumMs",
+              "latencyAggregation",
+              "cost",
+              "confidenceEstimate",
+              "confidenceModel",
+              "privacyClass"
+            ],
+            "properties": {
+              "latencyP50SumMs": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "latencyP95SumMs": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "latencyAggregation": {
+                "const": "sum-of-per-edge-quantiles-not-end-to-end-quantile"
+              },
+              "cost": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "confidenceEstimate": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              },
+              "confidenceModel": {
+                "type": "string"
+              },
+              "privacyClass": {
+                "enum": [
+                  "local",
+                  "trusted-edge",
+                  "cloud",
+                  "UNKNOWN"
+                ]
+              }
+            }
+          },
+          "fidelity": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "knownLosses",
+              "note"
+            ],
+            "properties": {
+              "status": {
+                "const": "NOT_ASSESSED"
+              },
+              "knownLosses": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          },
+          "counterpartyId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "reason"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "enum": [
+              "unavailable",
+              "truncated"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxHops",
+        "maxRoutes"
+      ],
+      "properties": {
+        "maxHops": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxRoutes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "fidelityPolicy": {
+      "const": "UNKNOWN_UNTIL_VERIFIED"
+    }
+  },
+  "$defs": {
+    "consentRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "party",
+        "scope",
+        "subject",
+        "recipient"
+      ],
+      "properties": {
+        "party": {
+          "enum": [
+            "self",
+            "counterparty"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recipient": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}
