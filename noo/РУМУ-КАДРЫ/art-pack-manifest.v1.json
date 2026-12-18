@@ -15,7 +15,10 @@
       "used_by": [
         "CS-01",
         "KF-01"
-      ]
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
     },
     {
       "id": "REF-MIRA",
@@ -25,7 +28,10 @@
       "used_by": [
         "CS-02",
         "KF-02"
-      ]
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
     },
     {
       "id": "REF-TODDLER",
@@ -35,7 +41,10 @@
       "used_by": [
         "CS-03",
         "KF-02"
-      ]
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
     },
     {
       "id": "REF-PIXEL",
@@ -45,7 +54,10 @@
       "used_by": [
         "CS-04",
         "KF-01"
-      ]
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
     },
     {
       "id": "REF-BUBLIK",
@@ -55,7 +67,10 @@
       "used_by": [
         "CS-05",
         "KF-02"
-      ]
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
     },
     {
       "id": "REF-THIN-FILM",
@@ -64,7 +79,10 @@
       "role": "scientific_visual_reference",
       "used_by": [
         "KF-03"
-      ]
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
     },
     {
       "id": "REF-GENESIS-001",
@@ -75,7 +93,10 @@
         "KF-01",
         "KF-02",
         "KF-03"
-      ]
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
     },
     {
       "id": "REF-LENS-COATING",
@@ -84,7 +105,10 @@
       "role": "human_application_reference",
       "used_by": [
         "KF-03"
-      ]
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
     }
   ],
   "deliverables": [
@@ -213,6 +237,7 @@
     "PENDING_RENDER must never be reported as RENDERED or APPROVED.",
     "Every rendered output must be SHA-256 fingerprinted and linked to its exact input refs and prompt version.",
     "Human visual approval is separate from file presence and automated technical checks.",
-    "The manifest is an inventory/gate contract, not an image generator or production approval."
+    "The manifest is an inventory/gate contract, not an image generator or production approval.",
+    "All current source reference assets are JPEG-encoded despite .png filenames; do not infer media type from extension. Normalize only in a separately reviewed migration."
   ]
 }
