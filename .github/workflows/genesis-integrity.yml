@@ -57,6 +57,8 @@ jobs:
           node-version: 22
       - name: Регрессия пилота РУМУ · порядок сцен и визуальные соответствия
         run: node --test noo/tests/rumu-pilot-scenes.test.mjs
+      - name: Проверка реестра арт-пакета, исходных fingerprint и статусов рендера
+        run: node --test noo/tests/rumu-art-pack-integrity.test.mjs
       - name: Валидатор атласа (PASS или FAIL с причиной)
         run: python3 GENESIS/tools/validate_atlas.py
       - name: Пломба атласа (sha256 канона — для журнала изменений)
