@@ -1,240 +1,902 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>GENESIS — карта открытий</title><style>
-:root{color-scheme:dark;--bg:#090b10;--panel:#151a22;--line:#343b47;--gold:#d8b477;--text:#f2eee6;--muted:#a9b0ba;--ok:#62c370}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0,#1d2933,#090b10 65%);color:var(--text);font:16px/1.55 system-ui,sans-serif}
-main{max-width:1460px;margin:auto;padding:clamp(14px,3vw,40px)}
-h1{font-size:clamp(1.7rem,4.5vw,3rem);line-height:1.08;color:var(--gold);margin:0 0 10px}
-.lead{max-width:760px;color:var(--muted);margin:0 0 18px}
-.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:18px;align-items:start}
-@media(max-width:900px){.layout{grid-template-columns:1fr}}
-.card{background:#111720cc;border:1px solid var(--line);border-radius:22px;padding:16px}
-.map h2,.detail h2{color:var(--gold);font-size:1.05rem;margin:0 0 10px}
-svg{width:100%;height:auto;display:block}
-.mnode{cursor:pointer}
-.mnode circle{stroke-width:2.4;transition:stroke .15s,stroke-width .15s}
-.mnode text{fill:#e8ecf2;font-size:12.5px;text-anchor:middle;pointer-events:none}
-.mnode:focus{outline:none}
-.mnode:focus circle{stroke:#fff;stroke-width:4}
-.mnode[aria-pressed=true] circle{stroke:var(--gold);stroke-width:4.5;filter:drop-shadow(0 0 6px #d8b47766)}
-.mnode.dim{opacity:.34}
-.edge{stroke:#39414f;stroke-width:1.2}
-.edge.hot{stroke:var(--gold);stroke-width:2.6}
-.edge.dim{opacity:.22}
-.hub{fill:#1a2130;stroke:var(--gold);stroke-width:2}
-.hubtxt{fill:var(--gold);font-size:13px;letter-spacing:.14em;text-anchor:middle}
-.clab{fill:#7d8796;font-size:12px;letter-spacing:.08em;text-anchor:middle;text-transform:uppercase}
-.detail{min-height:340px}
-.detail h3{font-size:clamp(1.3rem,2.4vw,1.7rem);margin:2px 0 8px}
-.detail p{margin:10px 0}
-.label{color:var(--gold);font-size:.76rem;text-transform:uppercase;letter-spacing:.08em;display:block;margin-top:12px}
-.doors{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-.doors button{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;text-align:left;min-height:48px;background:#202a34;color:var(--text);border:1px solid #485565;border-radius:14px;padding:10px 14px;cursor:pointer;font:inherit;min-width:0}
-.doors button:hover{border-color:var(--gold)}
-.doors button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.doors button span{overflow-wrap:anywhere}
-.doors .dname{color:var(--gold);white-space:nowrap}
-.doors .dtype{margin-left:auto;color:#7d8796;font-size:.72rem}
-.trail{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
-.trail button{background:#1a2130;color:var(--text);border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;font-size:.85rem}
-.trail button[aria-current=true]{border-color:var(--gold);color:var(--gold)}
-.back-step{background:#1a2130;color:var(--gold);border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;font-size:.85rem}
-.voice{background:#1a2130;color:var(--gold);border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit;font-size:.85rem}
-.voice[aria-pressed=true]{border-color:var(--gold)}
-.adv{border:1px dashed var(--gold);border-radius:14px;padding:10px 14px;margin-top:12px}
-.adv b{color:var(--gold)}
-.adv small{color:var(--muted)}
-.node-count{color:var(--muted);font-size:.82rem;margin-top:10px}
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>GENESIS — созвездие открытий</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#090b10;--panel:#151a22;--line:#343b47;--gold:#d8b477;
+  --text:#f2eee6;--muted:#a9b0ba;--deep:#0d1117;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:radial-gradient(ellipse at 50% 0,#1d2933,#090b10 65%);
+  color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;
+  overflow:hidden;
+}
+button{font:inherit}
 a{color:var(--gold)}
-.foot{color:var(--muted);font-size:.88rem;margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
-.nodebtn,.doors button,a:focus-visible,.trail button,.back-step,.voice{outline-offset:2px}
-.nodebtn:focus-visible,a:focus-visible,.trail button:focus-visible,.back-step:focus-visible,.voice:focus-visible{outline:3px solid var(--gold)}
-.hint{color:var(--muted);font-size:.8rem;margin-top:6px}
-@media(min-width:1600px){body{font-size:18px}.doors button{min-height:56px}}
-@media(prefers-reduced-motion:no-preference){.mnode circle,.doors button,.edge{transition:all .18s ease}}
-</style></head><body><main>
-<a href="../СИНГУЛЯР_64_РУМУ.html">← Назад в РУМУ</a>
-<header><h1>Карта открытий GENESIS</h1>
-<p class="lead">Одно открытие ведёт к другому. Сеть из 66 связей соединяет природу, науку и человеческую жизнь: выбирай дверь — и карта сама покажет, куда ты попал и откуда можно вернуться.</p>
-<div class="trail" id="trail" aria-label="Твой путь по карте"></div>
-</header>
-<div class="layout">
-<section class="card map" aria-label="Сеть тем GENESIS"><h2>Сеть знаний</h2><div id="mapwrap"></div><p class="hint" id="hint">Стрелки ← → перемещают выбор по сети, Enter открывает тему, Esc — шаг назад. Можно просто нажимать на круги.</p></section>
-<section class="card detail" aria-live="polite" aria-atomic="true">
-<h3 id="name">…</h3><p id="child" style="color:var(--muted)"></p>
-<span class="label">Что происходит</span><span id="note"></span>
-<span class="label">Связь с человеческим миром</span><span id="human"></span>
-<span class="label">Что важно не перепутать</span><span id="relation"></span>
-<span class="label">Можно попробовать</span><span id="try"></span>
-<span class="label">Фундамент</span><span id="foundation"></span>
-<div class="doors" id="doors" aria-label="Двери — куда дальше?"></div>
-<div class="adv" id="adv" hidden></div>
-<p class="node-count" id="stats"></p>
-<button type="button" class="voice" id="voice" aria-pressed="false">Озвучить</button>
-</section>
-</div>
-<div class="card" id="catalogs" style="margin-top:18px"><h2 style="color:var(--gold);font-size:1.05rem;margin:0 0 8px">Каталоги и маршруты</h2><div id="catlist" style="display:flex;flex-wrap:wrap;gap:8px"></div></div>
-<p class="foot">Для ребёнка это карта приключений. Научные пояснения и оговорки — слой для взрослого. Связь между природой и технологией не означает автоматически, что человек скопировал природу: каждую историческую связь проверяем отдельно. Карта — навигатор по смыслам, а не физическая симуляция. Голос включается только по желанию; остановиться и вернуться можно в любой момент.</p>
-</main><script>
-"use strict";
-const $=id=>document.getElementById(id);
-const SVGNS="http://www.w3.org/2000/svg";
-let data=null,byId={},deg={},pos={},cur=null,trail=[],voiceOn=false,order=[];
-const TYPE_LABEL={nature_observation:"наблюдение природы",scientific_explanation:"научное объяснение",documented_biomimicry:"документированная биомимикрия",scientific_application:"научное применение",shared_physical_principle:"общий физический принцип",independent_similarity:"независимое сходство",historical_knowledge_exchange:"исторический обмен знаниями",domain_bridge:"мост между областями"};
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:6px}
 
-function speak(text){
- try{if(!("speechSynthesis" in window))return;speechSynthesis.cancel();
- const u=new SpeechSynthesisUtterance(text);u.lang="ru-RU";u.rate=.95;speechSynthesis.speak(u);}catch(e){}
+/* ---------- Шапка ---------- */
+.topbar{
+  position:fixed;inset:0 0 auto 0;z-index:30;display:flex;align-items:center;gap:10px;
+  padding:10px clamp(10px,2vw,20px);padding-top:calc(10px + env(safe-area-inset-top));
+  background:linear-gradient(#090b10ee,#090b1000);pointer-events:none;flex-wrap:wrap;
 }
-function buildLayout(nodes,clusters,edges){
- nodes.forEach(n=>{deg[n.id]=0;});
- edges.forEach(e=>{deg[e.from]++;deg[e.to]++;});
- const CX=500,CY=410,R=302,arc={nature:-90,life:-30,physics:30,world:90,human:150,patterns:210};
- clusters.forEach(c=>{if(!(c.id in arc))arc[c.id]=arc.nature;});
- clusters.forEach((c,ci)=>{
-  const list=nodes.filter(n=>n.cluster===c.id),k=list.length;
-  const spread=Math.min(58,k*11.5),a0=(arc[c.id]??(-90+ci*60))-spread/2;
-  list.forEach((n,i)=>{
-   const ang=k>1?a0+spread*i/(k-1):(arc[c.id]??(-90+ci*60));
-   const rad=ang*Math.PI/180;
-   pos[n.id]={x:CX+R*Math.cos(rad),y:CY+R*Math.sin(rad),r:Math.min(17,7+deg[n.id]*0.9)};
+.topbar *{pointer-events:auto}
+.back{color:var(--gold);text-decoration:none;white-space:nowrap}
+.title{margin:0;font-size:1.05rem;color:var(--gold);letter-spacing:.02em;white-space:nowrap}
+.controls{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.controls button{
+  background:#151a22cc;color:var(--text);border:1px solid var(--line);border-radius:999px;
+  padding:8px 14px;cursor:pointer;min-height:44px;
+}
+.controls button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+@media(max-width:760px){
+  .title{font-size:.95rem}.controls button{padding:7px 10px;font-size:.9rem}
+  .controls button span.w{display:none}
+}
+
+/* ---------- Сцена ---------- */
+.stage{position:fixed;inset:0}
+.stage svg{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.stage svg.dragging{cursor:grabbing}
+.nodeG{cursor:pointer}
+.nodeG:focus{outline:none}
+.nodeG:focus-visible .halo{stroke:var(--gold);stroke-width:4;opacity:1}
+.nodeG .core{stroke:#090b10;stroke-width:2;transition:fill .2s}
+.nodeG .hit{fill:transparent}
+.nodeG .lbl{
+  font-size:14px;fill:var(--text);text-anchor:middle;paint-order:stroke;
+  stroke:#090b10;stroke-width:3.5px;stroke-linejoin:round;pointer-events:none;
+}
+.nodeG .sub{font-size:10.5px;fill:var(--muted);text-anchor:middle;paint-order:stroke;stroke:#090b10;stroke-width:3px;pointer-events:none}
+.nodeG.sel .halo{stroke:var(--gold);stroke-width:4;opacity:1}
+.nodeG.sel .core{stroke:var(--gold);stroke-width:3}
+.edge{fill:none;stroke:#d8b477;opacity:.22;stroke-width:1.6}
+.edge.on{opacity:.95;stroke-width:2.6}
+.edge.dash{stroke-dasharray:7 9}
+.legend{
+  position:fixed;right:clamp(10px,2vw,20px);bottom:clamp(84px,12vh,120px);z-index:25;
+  background:#111720cc;border:1px solid var(--line);border-radius:14px;
+  padding:10px 12px;font-size:.8rem;max-width:240px;
+}
+.legend h4{margin:0 0 8px;font-size:.8rem;color:var(--gold);text-transform:uppercase;letter-spacing:.08em}
+.legend .row{display:flex;align-items:center;gap:8px;margin:4px 0}
+.legend .dot{width:11px;height:11px;border-radius:50%;flex:none;border:1px solid #090b10}
+.legend .cnt{color:var(--muted);margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.legend .catlist,.list .catlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.legend .catlist a,.list .catlist a{background:#202a34;color:var(--gold);border:1px solid #485565;border-radius:999px;padding:5px 10px;text-decoration:none;font-size:.78rem;overflow-wrap:anywhere}
+.legend .catlist a:hover,.list .catlist a:hover{border-color:var(--gold)}
+@media(max-width:900px){.legend{display:none}}
+
+/* ---------- Зум ---------- */
+.zoom{
+  position:fixed;right:clamp(10px,2vw,20px);top:70px;z-index:25;display:flex;flex-direction:column;gap:8px;
+}
+.zoom button{
+  width:46px;height:46px;border-radius:12px;background:#151a22dd;color:var(--text);
+  border:1px solid var(--line);cursor:pointer;font-size:1.15rem;
+}
+@media(max-width:760px){.zoom{top:118px}}
+
+/* ---------- Карточка ---------- */
+.card{
+  position:fixed;z-index:28;background:#12161fcc;backdrop-filter:blur(10px);
+  border:1px solid var(--line);border-radius:22px;
+  overflow:hidden auto;overscroll-behavior:contain;
+  transition:transform .25s ease,opacity .25s ease;
+}
+.card[hidden]{display:none}
+.card-side{
+  top:70px;right:clamp(10px,2vw,20px);bottom:clamp(84px,12vh,120px);
+  width:min(430px,calc(100vw - 32px));
+}
+.card-sheet{
+  left:8px;right:8px;bottom:8px;max-height:min(62vh,520px);
+  border-radius:20px;
+}
+.card h3{margin:0;font-size:1.45rem;color:var(--gold);line-height:1.2}
+.card .child{color:var(--text);font-size:1.05rem;margin:8px 0 2px;font-style:italic}
+.card .domain{
+  display:inline-block;background:#29251d;border:1px solid var(--gold);
+  color:var(--gold);border-radius:999px;padding:2px 10px;font-size:.72rem;
+  text-transform:uppercase;letter-spacing:.08em;margin-top:10px;
+}
+.chain{list-style:none;margin:14px 0 0;padding:0;counter-reset:step}
+.chain li{
+  counter-increment:step;position:relative;padding:0 0 14px 42px;margin:0;
+}
+.chain li::before{
+  content:counter(step);position:absolute;left:0;top:1px;width:26px;height:26px;
+  border-radius:50%;border:2px solid var(--gold);color:var(--gold);
+  display:flex;align-items:center;justify-content:center;font-size:.85rem;font-weight:700;
+  background:#0d1117;
+}
+.chain li::after{
+  content:"";position:absolute;left:13px;top:29px;bottom:2px;width:2px;background:#343b47;
+}
+.chain li:last-child::after{display:none}
+.chain .st{color:var(--gold);font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;display:block}
+.chain .lim{color:#f2c9c9}
+.chain p{margin:3px 0 0;font-size:.93rem}
+.safe{
+  border:1px dashed #6fbf8f;border-radius:12px;padding:10px 12px;margin-top:4px;font-size:.9rem;
+}
+.safe .st{color:#6fbf8f;font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;display:block}
+.adult{
+  margin-top:14px;border-top:1px solid var(--line);padding-top:10px;color:var(--muted);font-size:.84rem;
+}
+.doors{margin-top:14px}
+.doors .st{color:var(--gold);font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;display:block;margin-bottom:8px}
+.doors button{
+  display:block;width:100%;text-align:left;background:#1a2230;color:var(--text);
+  border:1px solid #485565;border-radius:12px;padding:10px 12px;margin:6px 0;cursor:pointer;min-height:48px;
+}
+.doors button:hover{border-color:var(--gold)}
+.doors button strong{color:var(--gold)}
+.doors button small{display:block;color:var(--muted);font-size:.82rem;margin-top:2px}
+.extra{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.extra a,.extra button{
+  background:#202a34;color:var(--gold);border:1px solid #485565;border-radius:999px;
+  padding:7px 12px;cursor:pointer;text-decoration:none;font-size:.86rem;
+}
+.card-close{
+  position:absolute;top:10px;right:10px;width:42px;height:42px;border-radius:50%;
+  background:#0d1117cc;border:1px solid var(--line);color:var(--text);cursor:pointer;font-size:1.1rem;
+}
+.card-pad{padding:18px 18px 22px}
+@media(max-width:900px){.card-side{display:none}}
+@media(min-width:901px){.card-sheet{display:none}}
+
+/* ---------- Путь ---------- */
+.path{
+  position:fixed;left:clamp(10px,2vw,20px);bottom:clamp(10px,2vh,18px);z-index:26;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:min(62vw,760px);
+}
+/* фикс приёмки 2026-12-16: display:flex перебивал атрибут hidden — пустая панель пути
+   оставалась висеть после «стереть»; атрибутный инвариант восстановлен */
+.path[hidden]{display:none}
+.path .lbl{font-size:.78rem;color:var(--gold);text-transform:uppercase;letter-spacing:.08em}
+.path .chip{
+  background:#151a22dd;border:1px solid var(--line);color:var(--text);
+  border-radius:999px;padding:5px 12px;cursor:pointer;font-size:.85rem;min-height:36px;
+}
+.path .chip.cur{border-color:var(--gold);color:var(--gold)}
+.path .wipe{background:none;border:none;color:var(--muted);cursor:pointer;font-size:.8rem;text-decoration:underline;min-height:36px}
+@media(max-width:900px){.path{max-width:calc(100vw - 90px)}}
+
+/* ---------- Список ---------- */
+.list{
+  position:fixed;inset:0;z-index:20;overflow:auto;padding:76px clamp(14px,4vw,42px) 40px;
+  background:radial-gradient(ellipse at 50% 0,#1d2933,#090b10 65%);
+}
+.list h2{color:var(--gold);font-size:1.6rem;margin:6px 0 4px}
+.list .lead{color:var(--muted);max-width:700px}
+.dom-group{margin-top:22px}
+.dom-group h3{color:var(--gold);font-size:1rem;text-transform:uppercase;letter-spacing:.08em}
+.nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+.nodes .node{
+  min-height:84px;text-align:left;background:var(--panel);border:1px solid var(--line);
+  border-radius:14px;color:var(--text);padding:13px;cursor:pointer;
+}
+.nodes .node[aria-pressed="true"]{border-color:var(--gold);background:#29251d}
+.nodes .node small{display:block;color:var(--muted);font-size:.78rem;margin-top:5px}
+
+/* ---------- Подсказка / справка ---------- */
+.overlay{
+  position:fixed;inset:0;z-index:40;background:#090b10d9;display:flex;align-items:center;justify-content:center;
+  padding:20px;
+}
+.overlay[hidden]{display:none}
+.help{
+  background:#12161f;border:1px solid var(--line);border-radius:22px;max-width:520px;
+  padding:24px;max-height:86vh;overflow:auto;
+}
+.help h2{color:var(--gold);margin:0 0 10px}
+.help ul{margin:10px 0;padding-left:20px;color:var(--muted)}
+.help li{margin:6px 0}
+.help .src{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+.help .ok{
+  display:block;width:100%;margin-top:14px;background:var(--gold);color:#0d1117;border:none;
+  border-radius:12px;padding:13px;cursor:pointer;font-weight:700;min-height:48px;
+}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sr-status{position:fixed;left:-9999px}
+
+/* ---------- Движение ---------- */
+@media(prefers-reduced-motion:reduce){
+  .card{transition:none}
+}
+body.paused .stage svg *{animation:none !important}
+@keyframes drift{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+body:not(.paused) .nodeG .core{animation:drift 6s ease-in-out infinite}
+body:not(.paused) .nodeG:nth-child(2n) .core{animation-duration:7.5s}
+body:not(.paused) .nodeG:nth-child(3n) .core{animation-duration:8.3s}
+@media(prefers-reduced-motion:reduce){
+  body .nodeG .core{animation:none !important}
+  .edge.dash{stroke-dasharray:none}
+}
+.foot-note{
+  position:fixed;left:clamp(10px,2vw,20px);bottom:clamp(44px,7vh,64px);z-index:24;
+  color:#a9b0bacc;font-size:.74rem;max-width:430px;pointer-events:none;
+}
+@media(max-width:900px){.foot-note{display:none}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="back" href="../СИНГУЛЯР_64_РУМУ.html">&larr; РУМУ</a>
+  <h1 class="title">GENESIS · Созвездие открытий</h1>
+  <div class="controls" role="group" aria-label="Управление картой">
+    <button id="view-map" aria-pressed="true" title="Показать созвездие">Карта<span class="w"> созвездие</span></button>
+    <button id="view-list" aria-pressed="false" title="Показать список тем">Спис<span class="w">ок тем</span></button>
+    <button id="voice-btn" aria-pressed="false" title="Читать карточку вслух">Голос<span class="w">: выкл</span></button>
+    <button id="pause-btn" aria-pressed="false" title="Остановить движение">Пауза</button>
+    <button id="help-btn" title="Как пользоваться картой">?</button>
+  </div>
+</header>
+
+<main class="stage" id="stage" aria-label="Созвездие открытий GENESIS">
+  <svg id="sky" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" role="application"
+       aria-label="Интерактивная карта тем. Стрелки — перемещение, плюс и минус — приблизить и отдалить, Enter — открыть тему.">
+    <g id="far"></g>
+    <g id="world"></g>
+  </svg>
+</main>
+
+<section class="list" id="list" hidden aria-label="Список тем">
+  <h2>Все темы GENESIS</h2>
+  <p class="lead">Каждая тема — часть сети связей. Для ребёнка это приключение; для взрослого — точность, источники и границы аналогий.</p>
+  <div id="list-groups"></div>
+</section>
+
+<aside class="card card-side" id="card-side" hidden aria-label="Карточка темы">
+  <div class="card-pad card-body"></div>
+</aside>
+<aside class="card card-sheet" id="card-sheet" hidden aria-label="Карточка темы">
+  <button class="card-close" data-close title="Закрыть карточку" aria-label="Закрыть карточку">&#215;</button>
+  <div class="card-pad card-body"></div>
+</aside>
+
+<div class="path" id="path" hidden>
+  <span class="lbl">Мой путь</span>
+  <span id="path-chips" style="display:contents"></span>
+  <button class="wipe" id="path-wipe">стереть</button>
+</div>
+
+<div class="zoom" role="group" aria-label="Приближение">
+  <button id="z-in" aria-label="Приблизить">+</button>
+  <button id="z-out" aria-label="Отдалить">&minus;</button>
+  <button id="z-fit" aria-label="Показать всё">⌂</button>
+</div>
+
+<section class="legend" id="legend" aria-label="Обозначения">
+  <h4>Миры</h4>
+  <div id="legend-rows"></div>
+  <div id="legend-cats-wrap" hidden><h4 style="margin-top:12px">Каталоги и маршруты</h4><div class="catlist" id="legend-cats"></div></div>
+  <div class="cnt" id="legend-cnt"></div>
+</section>
+
+<p class="foot-note" id="foot-note">Для ребёнка это карта приключений. Научные пояснения и оговорки — слой для взрослого. Связь между природой и технологией не означает автоматически, что человек скопировал природу.</p>
+
+<div class="overlay" id="help" hidden role="dialog" aria-modal="true" aria-labelledby="help-title">
+  <div class="help">
+    <h2 id="help-title">Созвездие GENESIS</h2>
+    <p>Каждая звезда — отдельный мир: свет, вода, клетка, разум, космос. От звезды к звезде ведут двери-связи.</p>
+    <ul>
+      <li>Нажми на любую звезду — откроется её история.</li>
+      <li>Внутри — пять шагов красной линии: от наблюдения до границ аналогии.</li>
+      <li>Внизу карточки — двери. Открой любую: карта сама перенесёт тебя к следующей звезде.</li>
+      <li>Двигать карту: перетаскивание или стрелки. Приблизить: колесо, щипок или кнопки справа.</li>
+      <li>«Мой путь» внизу — твоё сегодняшнее путешествие. Можно вернуться в любую точку.</li>
+      <li>«Голос» читает карточку вслух, если включить. «Пауза» останавливает движение звёзд.</li>
+    </ul>
+    <p>Никаких тестов, оценок и таймеров. Останавливайся и продолжай, когда захочешь.</p>
+    <p class="src">Данные: GENESIS/atlas.json (единый источник истины). Для взрослого: научные пояснения и оговорки — в карточках и в файлах-фундаментах.</p>
+    <button class="ok" id="help-ok">Отправиться</button>
+  </div>
+</div>
+
+<script id="atlas-fallback" type="application/json">{"version":"1.0.0","schema_version":"1.0","title":"GENESIS — карта открытий","principle":"Каждая история — часть сети связей. Ребёнку показываем приключение; взрослому — точность, источники и границы аналогий.","clusters":[{"id":"nature","name":"Природа и стихии","color":"#4ea1ff"},{"id":"life","name":"Жизнь","color":"#62c370"},{"id":"physics","name":"Физика и волны","color":"#d8b477"},{"id":"world","name":"Планета и космос","color":"#b39ddb"},{"id":"human","name":"Человек и общество","color":"#ff9e7d"},{"id":"patterns","name":"Связи и закономерности","color":"#7fd8d8"}],"nodes":[{"id":"light","name":"Свет и цвет","cluster":"nature","domain":"Природа","child":"Почему пузырь переливается?","story":"Мыльная плёнка","note":"Тонкая плёнка отражает свет от двух границ; отражённые волны могут интерферировать.","human":"Оптические покрытия линз уменьшают отражение; фильтры избирательно пропускают свет.","relation":"Общий физический принцип; не утверждаем, что технология скопирована с пузыря.","try":"Понаблюдать за мыльным пузырём при разном угле освещения. Только вместе со взрослым.","foundation":"LIGHT_AND_VISION.md","see_also":["SENSES_AND_PERCEPTION.md"],"next":["water","seeing","optics","space","naturecode"],"doors":{"water":"Капелька и пузырь блестят по-родственному — свет играет на поверхностях","seeing":"Как глаз ловит свет и рождает цвет","optics":"Люди делают линзы, чтобы управлять светом","space":"Свет звёзд путешествует к нам через космос","naturecode":"Цвета радуги идут по порядку — у природы есть свой код"},"adventures":[{"id":"001-soap-bubble-rainbow","title":"Куда спряталась радуга?","path":"adventures/001-soap-bubble-rainbow.md","status":"storyboard","connection_type":"shared_principle"},{"id":"003-blue-sky","title":"Почему небо голубое, а закат красный?","path":"adventures/003-blue-sky.md","status":"storyboard","connection_type":"shared_principle"}],"scenario":[{"id":"spm-001","title":"СПМ-001 · Радуга на мыльной плёнке","path":"scenarios/spm-001-soap-film-rainbow.html","status":"draft"},{"id":"spm-004","title":"СПМ-004 · Почему небо голубое, а закат красный?","path":"scenarios/spm-004-blue-sky.html","status":"draft"}]},{"id":"water","name":"Вода и поверхности","cluster":"nature","domain":"Природа","child":"Почему капелька убегает с листа?","story":"Лист лотоса","note":"Микрорельеф и восковой слой уменьшают смачивание; капли могут скатываться и уносить частицы грязи.","human":"Водоотталкивающие и самоочищающиеся покрытия.","relation":"Биомиметические решения существуют, но свойства конкретных покрытий различаются.","try":"Сравнить каплю на листе и на гладкой поверхности; не срывать растения.","foundation":"WATER_AND_LIFE.md","next":["materials","light","living","earth","cell"],"doors":{"materials":"Поверхности можно сделать как у лотоса — люди учатся у листа","light":"Капля блестит — свет преломляется на границе","living":"Листья не мокнут — как им это удаётся","earth":"Почти вся вода Земли собрана в океанах","cell":"Жизнь внутри клетки держится на воде"}},{"id":"living","name":"Живые формы","cluster":"life","domain":"Жизнь","child":"Как живое меняется и растёт?","story":"Рост растения","note":"Организмы развиваются во времени; форма связана с наследственностью и условиями среды.","human":"Биология, сельское хозяйство, медицина и материалы изучают живые системы, но не всякое сходство — заимствование.","relation":"Связь исследовательская; конкретные технологические примеры требуют отдельной проверки.","try":"Наблюдать рост одного растения несколько дней, не ускоряя и не повреждая его.","foundation":"LIVING_WORLD.md","see_also":["LIFE_AND_EVOLUTION.md"],"next":["cell","water","flight","materials","time"],"doors":{"cell":"Всё живое начинается с клетки","water":"Живое пьёт и растёт на воде","flight":"Крылья, семена и бабочки — формы живого, которое летит","materials":"Паутина и дерево — тоже материалы","time":"Рост — это изменение во времени"}},{"id":"flight","name":"Полёт и движение","cluster":"nature","domain":"Природа и движение","child":"Как крыло держит птицу в воздухе?","story":"Птица в полёте","note":"Полёт зависит от взаимодействия крыла с воздухом, формы, скорости, массы и управления.","human":"Самолёты используют аэродинамику; крылья самолёта не являются просто копией птичьих крыльев.","relation":"Общие законы движения воздуха; биомимикрия должна подтверждаться для каждого отдельного изобретения.","try":"Пустить бумажный самолётик в безопасном месте вместе со взрослым и менять сгибы по одному.","foundation":"MOTION_AND_FORCES.md","see_also":["MOTION_AND_FORCES.md"],"next":["motion","living","materials"],"doors":{"motion":"Крыло и мяч живут по одним законам движения","living":"Птицы, семена, бабочки — кто ещё летает","materials":"Лёгкое и прочное — главная тайна крыла"}},{"id":"materials","name":"Прочность и материалы","cluster":"nature","domain":"Природа","child":"Как паутина выдерживает нагрузку?","story":"Паучий шёлк","note":"Шёлк пауков сочетает прочность и растяжимость; свойства зависят от структуры и состава белка.","human":"Исследователи создают волокна и материалы, изучая природные белки и структуры.","relation":"Есть прямые исследования биомиметики паучьего шёлка; не всякое синтетическое волокно создано по его образцу.","try":"Рассмотреть паутину издалека, не трогать пауков и не разрушать сеть.","foundation":"MATERIALS_AND_DESIGN.md","next":["cell","living","flight","water","ingenuity"],"doors":{"cell":"Внутри клетки свои строительные материалы","living":"Паутина, раковина, дерево — материалы живого","flight":"Крыло держит форму, потому что материалы упругие","water":"Отталкивать воду или впитывать — свойство поверхности","ingenuity":"Люди учатся прочности у природы"}},{"id":"seeing","name":"Зрение и восприятие","cluster":"life","domain":"Живое и свет","child":"Как глаза видят цвета?","story":"Глаз и свет","note":"Свет попадает в глаз, фоторецепторы сетчатки преобразуют его в нервные сигналы; мозг обрабатывает информацию.","human":"Камеры и датчики регистрируют свет, но работают не так, как человеческий глаз.","relation":"Функциональная аналогия; устройство и обработка сигнала различаются.","try":"Поморгать, закрыть глаза и вспомнить картинку — зрение дорисовывает мозг.","foundation":"SENSES_AND_PERCEPTION.md","next":["light","optics","sound","body"],"doors":{"light":"Цвет рождается встречей света и глаза","optics":"Очки и камеры помогают глазам","sound":"Слух — это волны, только другие","body":"Глаз — часть тела, и мозг тоже"},"adventures":[{"id":"002-vanishing-colors","title":"Куда исчезают цвета?","path":"adventures/002-vanishing-colors.md","status":"storyboard","connection_type":"independent_similarity"}],"scenario":{"id":"spm-003","title":"СПМ-003 · Куда исчезают цвета","path":"scenarios/spm-003-vanishing-colors.html","status":"draft"}},{"id":"optics","name":"Оптика и инструменты","cluster":"human","domain":"Человеческие инструменты","child":"Как увидеть то, что очень далеко или мало?","story":"Линза и телескоп","note":"Линзы изменяют направление световых лучей и позволяют строить изображения.","human":"Очки, микроскопы, телескопы, камеры.","relation":"Человеческие оптические инструменты основаны на изученных свойствах света и линз.","try":"Посмотреть через каплю воды на букву — вместе со взрослым.","foundation":"LIGHT_AND_VISION.md","next":["light","seeing","ingenuity"],"doors":{"light":"Линза меняет путь света","seeing":"Инструмент расширяет зрение","ingenuity":"Телескоп — изобретение, изменившее мир"}},{"id":"cell","name":"Клетка и жизнь","cluster":"life","domain":"Жизнь","child":"Из чего начинается живое?","story":"Клетка","note":"Клетка — базовая структурная и функциональная единица жизни; клетки разнообразны и взаимодействуют.","human":"Клеточная биология, медицина, биотехнологии и сельское хозяйство.","relation":"Человеческие технологии используют знания о клетках; конкретные методы имеют свои ограничения и этические требования.","try":"Рассмотреть под лупой кусочек листа или луковую плёнку — вместе со взрослым.","foundation":"CELL_AND_LIFE.md","next":["living","mind","materials","water","body","evolution"],"doors":{"living":"Из клеток собираются живые формы","mind":"Мозг тоже из клеток — нейронов","materials":"Клетка строит себя из молекул","water":"Клетка живёт в воде","body":"Твоё тело — сообщество клеток","evolution":"Изменения передаются по наследству от клетки к клетке"}},{"id":"evolution","name":"Эволюция и разнообразие","cluster":"life","domain":"Жизнь","child":"Почему живые существа такие разные?","story":"Изменение популяций","note":"Наследственная изменчивость, отбор, дрейф и поток генов влияют на эволюцию популяций.","human":"Селекция, охрана биоразнообразия, медицина и устойчивое сельское хозяйство.","relation":"Эволюционные принципы объясняют разнообразие жизни; не всякое человеческое решение является прямым копированием эволюции.","try":"Сравнить два листа с одного дерева — похожи, но не одинаковы.","foundation":"EVOLUTION_AND_DIVERSITY.md","see_also":["LIFE_AND_EVOLUTION.md"],"next":["cell","living","human","systems","time"],"doors":{"cell":"Изменения передаются по наследству","living":"Разнообразие живых форм — результат долгих изменений","human":"Люди тоже часть живого мира","systems":"Среда и популяция — одна система","time":"Эволюция — время длиной в миллионы лет"}},{"id":"earth","name":"Земля и климат","cluster":"world","domain":"Планета","child":"Почему у разных мест разная погода и природа?","story":"Системы Земли","note":"Атмосфера, океаны, суша, лёд и живые организмы обмениваются энергией и веществом.","human":"Климатология, сельское хозяйство, архитектура, прогнозирование рисков и городское планирование.","relation":"Люди применяют знания о системах Земли; прогнозы имеют диапазоны неопределённости.","try":"Неделю отмечать погоду словами и рисунками — вместе со взрослым.","foundation":"EARTH_SYSTEMS.md","next":["water","energy","human","systems","space","humciv"],"doors":{"water":"Океаны и погода неразлучны","energy":"Погода — это движение энергии","human":"Люди живут в климате и меняют его","systems":"Земля — гигантская система систем","space":"Наша планета живёт светом Солнца и кружится среди планет","humciv":"Город — слой живой системы Земли"}},{"id":"energy","name":"Материя и энергия","cluster":"physics","domain":"Физика","child":"Откуда берутся движение, тепло и свет?","story":"Преобразования энергии","note":"Энергия передаётся и преобразуется; вещество обладает различными свойствами и состояниями.","human":"Энергетика, строительство, производство, транспорт и бытовые приборы.","relation":"Технологии опираются на физические законы; эффективность и экологические последствия зависят от системы.","try":"Подложить ладони к тёплой батарее и почувствовать, как тепло передаётся.","foundation":"MATTER_AND_ENERGY.md","next":["motion","materials","earth","sound"],"doors":{"motion":"Энергия превращается в движение","materials":"Материалы меняются, когда им передают энергию","earth":"Солнце греет планету","sound":"Звук тоже несёт энергию"}},{"id":"motion","name":"Силы и движение","cluster":"physics","domain":"Физика","child":"Что заставляет вещи двигаться?","story":"Движение вокруг нас","note":"Движение меняется при взаимодействии тел; важны силы, масса, трение и энергия.","human":"Машины, транспорт, спорт, робототехника и инженерные конструкции.","relation":"Инженерия применяет механические закономерности, а не просто копирует природные формы.","try":"Прокатить мячик по полу и по ковру — где дальше укатится и почему.","foundation":"MOTION_AND_FORCES.md","next":["flight","energy","materials","human"],"doors":{"flight":"Крыло побеждает воздух","energy":"Движение — одна из форм энергии","materials":"Трение, упругость, прочность","human":"Люди строят машины движения"}},{"id":"sound","name":"Звук и музыка","cluster":"physics","domain":"Физика и искусство","child":"Как невидимое становится слышимым?","story":"Колебания и слух","note":"Звук — механическая волна; источники, среды и органы слуха влияют на восприятие.","human":"Музыкальные инструменты, акустика помещений, микрофоны, сонары и слуховые устройства.","relation":"Общий волновой принцип; электронные датчики и человеческий слух устроены по-разному.","try":"Натянуть резинку между пальцами и щёлкнуть — услышать колебание.","foundation":"SOUND_AND_MUSIC.md","next":["seeing","body","mind","energy","human"],"doors":{"seeing":"Свет и звук — волны, но разные","body":"Ухо слышит — часть тела","mind":"Мозг превращает волны в музыку","energy":"Звук — энергия в движении","human":"Музыка — язык людей"}},{"id":"mind","name":"Разум и познание","cluster":"human","domain":"Человек","child":"Как из наблюдения рождается мысль?","story":"Восприятие и обучение","note":"Восприятие, внимание, память, эмоции и мышление взаимодействуют с телом и средой.","human":"Образование, интерфейсы, когнитивные исследования и совместное решение задач.","relation":"Биологическое вдохновение не означает, что цифровые системы мыслят как люди.","try":"Спрятать предмет и вспомнить, где он, — память работает без экрана.","foundation":"MIND_AND_COGNITION.md","next":["seeing","sound","cell","body","human","discovery","humciv"],"doors":{"seeing":"Зрение кормит мысль","sound":"Слова — звук, который значит","cell":"Мозг состоит из клеток","body":"Мысли живут в теле","human":"Мысль становится общим делом","discovery":"Думать — значит проверять","humciv":"Знания многих людей складываются в память цивилизации"}},{"id":"human","name":"Человек и общество","cluster":"human","domain":"Общество","child":"Как люди создают общий мир?","story":"От сообщества к цивилизации","note":"Язык, сотрудничество, культура, институты и экономика связывают людей в меняющиеся общества.","human":"Города, образование, право, экономика, культура и общественные технологии.","relation":"Общественные решения зависят от истории, среды и разных интересов; нельзя сводить их к одной причине.","try":"Заметить за день, сколько раз люди помогли друг другу договориться.","foundation":"HUMAN_CONNECTION.md","next":["body","mind","earth","ingenuity","systems","humciv"],"doors":{"body":"Общество состоит из живых людей","mind":"Язык и мысль создают общество","earth":"Города стоят на планете","ingenuity":"Изобретения меняют жизнь людей","systems":"Общество — живая система","humciv":"От сообществ людей — к цивилизации, части живой планеты"}},{"id":"ingenuity","name":"Изобретательность человека","cluster":"human","domain":"Человек и технологии","child":"Как идея становится изобретением?","story":"От наблюдения до прототипа","note":"Изобретения развиваются через потребности, знания, ремесло, сотрудничество, эксперименты и улучшения.","human":"Инженерия, медицина, связь, транспорт, вычисления и дизайн.","relation":"Для каждого примера отдельно устанавливаем, было ли вдохновение природой, применение науки или независимое сходство.","try":"Собрать башню из кубиков и улучшить её по одной детали за раз.","foundation":"HUMAN_INGENUITY.md","next":["light","optics","materials","motion","discovery","humciv"],"doors":{"light":"Управлять светом — от очков до оптоволокна","optics":"От лупы до телескопа","materials":"Найти и сделать нужный материал","motion":"От колеса до ракеты","discovery":"Опыт ведёт изобретение","humciv":"Изобретения меняют потоки целого города"}},{"id":"systems","name":"Системы и взаимосвязи","cluster":"patterns","domain":"Связи","child":"Почему изменение одной части влияет на другие?","story":"Система и обратная связь","note":"Системы состоят из взаимодействующих частей, потоков, границ и обратных связей.","human":"Экология, управление, медицина, инженерия и анализ сложных процессов.","relation":"Системные модели упрощают реальность; их границы и допущения нужно явно показывать.","try":"Построить домино-ряд и убрать одну костяшку — увидеть цепную связь.","foundation":"SYSTEMS_THINKING.md","next":["naturecode","earth","living","human","energy","discovery","humciv"],"doors":{"naturecode":"В природе повторяются узоры связей","earth":"Климат — система систем","living":"Экосистема — всё сразу","human":"Город как живая система","energy":"Потоки энергии связывают части","discovery":"Модель проверяют опытом","humciv":"Метаболизм цивилизации — большая система потоков"}},{"id":"math","name":"Математика и закономерности","cluster":"patterns","domain":"Математика","child":"Как числа помогают увидеть порядок?","story":"Узоры, измерения и вероятность","note":"Математика описывает количества, структуры, изменения, неопределённость и отношения.","human":"Измерения, статистика, архитектура, навигация, экономика и вычисления.","relation":"Математическая модель описывает выбранные свойства мира, но не заменяет сам мир.","try":"Пересчитать ступеньки лестницы и искать числа в подъёме и спуске.","foundation":"PATTERNS_AND_MATHEMATICS.md","next":["naturecode","systems","energy","discovery","time","space"],"doors":{"naturecode":"Спираль ракушки — число в форме","systems":"Системы описываются и считаются","energy":"Закономерности превращений","discovery":"Измерить — значит понять половину","time":"Изменения можно измерить","space":"Расстояния космоса измеряются числами"}},{"id":"time","name":"Время и изменения","cluster":"patterns","domain":"Природа и история","child":"Как понять, что меняется?","story":"Следы времени","note":"Процессы разворачиваются в разных временных масштабах — от колебаний до эволюции и истории.","human":"Часы, календарь, геология, климатические модели и исторические шкалы.","relation":"Измерение времени и интерпретация изменений зависят от процесса и масштаба.","try":"Сфотографировать одно дерево в разные дни и найти отличия.","foundation":"TIME_AND_CHANGE.md","see_also":["TIME_MACHINE.md"],"next":["living","earth","evolution","human","space","humciv"],"doors":{"living":"Рост — время в форме","earth":"Слои планеты — летопись времени","evolution":"Миллионы лет перемен","human":"История — время людей","space":"У Вселенной есть возраст","humciv":"Цивилизации возникают и уходят в ленте эпох"},"scenario":{"id":"spm-002","title":"СПМ-002 · Следы времени: как прочитать прошлое","path":"scenarios/spm-002-deep-time-traces.html","status":"draft"}},{"id":"discovery","name":"Лаборатория открытий","cluster":"patterns","domain":"Исследование","child":"Как проверить догадку?","story":"Вопрос — гипотеза — проверка","note":"Исследование отделяет наблюдения от объяснений, проверяет предположения и учитывает неопределённость.","human":"Наука, медицина, инженерные испытания и повседневное принятие решений.","relation":"Один опыт редко решает сложный вопрос; важны повторение, качество данных и альтернативные объяснения.","try":"Проверить догадку дважды: изменится ли результат, если повторить опыт.","foundation":"DISCOVERY_LAB.md","see_also":["TIME_MACHINE.md"],"next":["mind","math","ingenuity","systems","humciv"],"doors":{"mind":"Вопрос рождается в голове","math":"Считать и измерять — инструменты открытий","ingenuity":"Проверка идеи — тоже изобретение","systems":"Модель — карта кусочка мира","humciv":"Проверять сценарии будущего — тоже исследование"}},{"id":"space","name":"Космос","cluster":"world","domain":"Вселенная","child":"Что находится за пределами Земли?","story":"Небо и космические масштабы","note":"Планеты, звёзды и галактики связаны гравитацией и историей Вселенной.","human":"Телескопы, спутники, навигация, связь и исследование космоса.","relation":"Космические технологии используют физические законы; наблюдения ограничены приборами и условиями.","try":"Найти на небе Луну и заметить, каждую ночь ли она одинаковая.","foundation":"SPACE_AND_COSMOS.md","next":["light","motion","time","math","earth"],"doors":{"light":"Звёздный свет долетает до глаз","motion":"Планеты кружатся по законам движения","time":"Свет далёких звёзд — вестник прошлого","math":"Космос живёт в числах и расстояниях","earth":"Земля — наша планета среди планет"}},{"id":"body","name":"Тело человека","cluster":"life","domain":"Человек","child":"Как устроен я?","story":"Тело как одна живая система","note":"Тело — единая система: сердце, лёгкие, кровь, кости и мозг работают вместе и зависят друг от друга.","human":"Медицина, спорт, здоровье, безопасность и первые навыки заботы о себе.","relation":"Объяснения уровня «как устроено», без пугающей анатомической графики; тело каждого человека уникально.","try":"Послушать своё сердце после прыжков и в покое — спокойно, вместе со взрослым.","foundation":"HUMAN_SYSTEMS.md","next":["cell","mind","seeing","sound","human","humciv"],"doors":{"cell":"Ты собран из миллиардов клеток","mind":"Мозг — часть тела, и он думает","seeing":"Глаза — тело смотрит наружу","sound":"Ухо ловит волны воздуха","human":"Твоё тело похоже на тела других людей","humciv":"Ты — часть города, а город — часть живой планеты"}},{"id":"naturecode","name":"Язык природы","cluster":"patterns","domain":"Закономерности","child":"Почему у природы есть общий код?","story":"Узоры, спирали, сети","note":"В природе повторяются формы и процессы: спирали раковин, шестиугольники сот, ветвление рек и деревьев, ритмы приливов.","human":"Архитектура, дизайн, алгоритмы, математика и наука о формах.","relation":"Повторение формы не означает тайного закона всего; каждый узор объясняют отдельно и без мистики.","try":"Найти три повторяющихся узора на прогулке: у листьев, забора, облаков.","foundation":"NATURE_CODE.md","next":["light","math","systems","living","materials"],"doors":{"light":"Цвета радуги идут по порядку","math":"Формы природы можно описать числами","systems":"Один узор работает в разных мирах","living":"Ракушки, соты, листья — узоры живого","materials":"Структура рождает свойства"}},{"id":"humciv","name":"Человечество и цивилизация","cluster":"human","domain":"Цивилизация","child":"Откуда в наш дом приходит вода и куда всё уходит потом?","story":"Один день города","note":"Цивилизация — слой живой системы Земли: города и сёла живут потоками воды, энергии, материалов и еды, которые в них входят, и возвращают в планету отходы, тепло и изменённые поверхности. Правила, знания и инфраструктура передаются дальше поколениями.","human":"Городское планирование, инфраструктура, энергетика, сельское хозяйство, наука и культура — способы договориться о совместной жизни внутри потоков планеты.","relation":"Цивилизация не этаж над природой и не только разрушитель: влияние реально, измеримо и различается по регионам и эпохам — и его можно переустраивать. Не изображаем природу до человека идеальным садом и не рисуем будущее апокалиптикой.","try":"Проследить один день дома: откуда приходит вода и куда уходит то, что использовано, — записать потоки словами или рисунком вместе со взрослым.","foundation":"HUMANITY_AND_CIVILIZATION.md","see_also":["HUMAN_CONNECTION.md","HUMAN_INGENUITY.md","HUMAN_HISTORY_OF_DISCOVERY.md","HUMAN_SYSTEMS.md","MIND_AND_COGNITION.md","CREATIVE_INTELLIGENCE_AND_MAKING.md","DEEP_TIME_AND_COSMIC_ORIGINS.md","EARTH_SYSTEMS.md"],"next":["human","mind","body","ingenuity","systems","time","discovery","earth"],"doors":{"human":"Из сообществ людей вырастает общий мир цивилизации","mind":"Язык и знаки — коллективная память цивилизации","body":"Город держится живыми людьми с телами и потребностями","ingenuity":"Каждая технология вплетена в потоки целого города","systems":"Метаболизм цивилизации — потоки со входами, выходами и обратными связями","time":"Цивилизации появляются и меняются в ленте эпох","discovery":"Будущее — задача для исследования, а не готовый ответ","earth":"Город пьёт воду планеты и живёт её потоками"}}],"edges":[{"from":"light","to":"water","type":"shared_physical_principle"},{"from":"water","to":"light","type":"shared_physical_principle"},{"from":"light","to":"seeing","type":"scientific_explanation"},{"from":"seeing","to":"light","type":"scientific_explanation"},{"from":"light","to":"optics","type":"scientific_application"},{"from":"optics","to":"light","type":"scientific_application"},{"from":"light","to":"space","type":"shared_physical_principle"},{"from":"space","to":"light","type":"shared_physical_principle"},{"from":"light","to":"naturecode","type":"nature_observation"},{"from":"naturecode","to":"light","type":"nature_observation"},{"from":"water","to":"materials","type":"scientific_application"},{"from":"materials","to":"water","type":"scientific_application"},{"from":"water","to":"living","type":"nature_observation"},{"from":"living","to":"water","type":"nature_observation"},{"from":"water","to":"earth","type":"domain_bridge"},{"from":"earth","to":"water","type":"domain_bridge"},{"from":"water","to":"cell","type":"domain_bridge"},{"from":"cell","to":"water","type":"domain_bridge"},{"from":"living","to":"cell","type":"domain_bridge"},{"from":"cell","to":"living","type":"domain_bridge"},{"from":"living","to":"flight","type":"nature_observation"},{"from":"flight","to":"living","type":"nature_observation"},{"from":"living","to":"materials","type":"nature_observation"},{"from":"materials","to":"living","type":"nature_observation"},{"from":"living","to":"time","type":"domain_bridge"},{"from":"time","to":"living","type":"domain_bridge"},{"from":"living","to":"evolution","type":"domain_bridge"},{"from":"evolution","to":"living","type":"domain_bridge"},{"from":"flight","to":"motion","type":"shared_physical_principle"},{"from":"motion","to":"flight","type":"shared_physical_principle"},{"from":"flight","to":"materials","type":"domain_bridge"},{"from":"materials","to":"flight","type":"domain_bridge"},{"from":"materials","to":"cell","type":"domain_bridge"},{"from":"cell","to":"materials","type":"domain_bridge"},{"from":"materials","to":"ingenuity","type":"scientific_application"},{"from":"ingenuity","to":"materials","type":"scientific_application"},{"from":"seeing","to":"optics","type":"scientific_application"},{"from":"optics","to":"seeing","type":"scientific_application"},{"from":"seeing","to":"sound","type":"domain_bridge"},{"from":"sound","to":"seeing","type":"domain_bridge"},{"from":"seeing","to":"body","type":"domain_bridge"},{"from":"body","to":"seeing","type":"domain_bridge"},{"from":"mind","to":"seeing","type":"domain_bridge"},{"from":"seeing","to":"mind","type":"domain_bridge"},{"from":"optics","to":"ingenuity","type":"domain_bridge"},{"from":"ingenuity","to":"optics","type":"domain_bridge"},{"from":"cell","to":"mind","type":"scientific_explanation"},{"from":"mind","to":"cell","type":"scientific_explanation"},{"from":"cell","to":"body","type":"domain_bridge"},{"from":"body","to":"cell","type":"domain_bridge"},{"from":"cell","to":"evolution","type":"domain_bridge"},{"from":"evolution","to":"cell","type":"domain_bridge"},{"from":"evolution","to":"time","type":"domain_bridge"},{"from":"time","to":"evolution","type":"domain_bridge"},{"from":"evolution","to":"human","type":"domain_bridge"},{"from":"human","to":"evolution","type":"domain_bridge"},{"from":"evolution","to":"systems","type":"domain_bridge"},{"from":"systems","to":"evolution","type":"domain_bridge"},{"from":"earth","to":"energy","type":"shared_physical_principle"},{"from":"energy","to":"earth","type":"shared_physical_principle"},{"from":"earth","to":"human","type":"domain_bridge"},{"from":"human","to":"earth","type":"domain_bridge"},{"from":"earth","to":"systems","type":"domain_bridge"},{"from":"systems","to":"earth","type":"domain_bridge"},{"from":"earth","to":"space","type":"domain_bridge"},{"from":"space","to":"earth","type":"domain_bridge"},{"from":"energy","to":"motion","type":"scientific_explanation"},{"from":"motion","to":"energy","type":"scientific_explanation"},{"from":"energy","to":"sound","type":"shared_physical_principle"},{"from":"sound","to":"energy","type":"shared_physical_principle"},{"from":"energy","to":"materials","type":"domain_bridge"},{"from":"materials","to":"energy","type":"domain_bridge"},{"from":"motion","to":"materials","type":"domain_bridge"},{"from":"materials","to":"motion","type":"domain_bridge"},{"from":"motion","to":"human","type":"domain_bridge"},{"from":"human","to":"motion","type":"domain_bridge"},{"from":"sound","to":"body","type":"domain_bridge"},{"from":"body","to":"sound","type":"domain_bridge"},{"from":"sound","to":"mind","type":"domain_bridge"},{"from":"mind","to":"sound","type":"domain_bridge"},{"from":"sound","to":"human","type":"domain_bridge"},{"from":"human","to":"sound","type":"domain_bridge"},{"from":"mind","to":"body","type":"domain_bridge"},{"from":"body","to":"mind","type":"domain_bridge"},{"from":"mind","to":"human","type":"domain_bridge"},{"from":"human","to":"mind","type":"domain_bridge"},{"from":"mind","to":"discovery","type":"domain_bridge"},{"from":"discovery","to":"mind","type":"domain_bridge"},{"from":"body","to":"human","type":"domain_bridge"},{"from":"human","to":"body","type":"domain_bridge"},{"from":"human","to":"ingenuity","type":"domain_bridge"},{"from":"ingenuity","to":"human","type":"domain_bridge"},{"from":"human","to":"systems","type":"domain_bridge"},{"from":"systems","to":"human","type":"domain_bridge"},{"from":"ingenuity","to":"light","type":"scientific_application"},{"from":"light","to":"ingenuity","type":"scientific_application"},{"from":"ingenuity","to":"motion","type":"domain_bridge"},{"from":"motion","to":"ingenuity","type":"domain_bridge"},{"from":"ingenuity","to":"discovery","type":"domain_bridge"},{"from":"discovery","to":"ingenuity","type":"domain_bridge"},{"from":"systems","to":"discovery","type":"domain_bridge"},{"from":"discovery","to":"systems","type":"domain_bridge"},{"from":"systems","to":"naturecode","type":"domain_bridge"},{"from":"naturecode","to":"systems","type":"domain_bridge"},{"from":"math","to":"naturecode","type":"nature_observation"},{"from":"naturecode","to":"math","type":"nature_observation"},{"from":"math","to":"systems","type":"domain_bridge"},{"from":"systems","to":"math","type":"domain_bridge"},{"from":"math","to":"energy","type":"scientific_explanation"},{"from":"energy","to":"math","type":"scientific_explanation"},{"from":"math","to":"discovery","type":"domain_bridge"},{"from":"discovery","to":"math","type":"domain_bridge"},{"from":"math","to":"time","type":"domain_bridge"},{"from":"time","to":"math","type":"domain_bridge"},{"from":"math","to":"space","type":"domain_bridge"},{"from":"space","to":"math","type":"domain_bridge"},{"from":"time","to":"earth","type":"domain_bridge"},{"from":"earth","to":"time","type":"domain_bridge"},{"from":"time","to":"human","type":"domain_bridge"},{"from":"human","to":"time","type":"domain_bridge"},{"from":"time","to":"space","type":"domain_bridge"},{"from":"space","to":"time","type":"domain_bridge"},{"from":"space","to":"motion","type":"shared_physical_principle"},{"from":"motion","to":"space","type":"shared_physical_principle"},{"from":"systems","to":"living","type":"domain_bridge"},{"from":"living","to":"systems","type":"domain_bridge"},{"from":"systems","to":"energy","type":"domain_bridge"},{"from":"energy","to":"systems","type":"domain_bridge"},{"from":"naturecode","to":"living","type":"nature_observation"},{"from":"living","to":"naturecode","type":"nature_observation"},{"from":"naturecode","to":"materials","type":"domain_bridge"},{"from":"materials","to":"naturecode","type":"domain_bridge"},{"from":"humciv","to":"human","type":"domain_bridge"},{"from":"human","to":"humciv","type":"domain_bridge"},{"from":"humciv","to":"mind","type":"domain_bridge"},{"from":"mind","to":"humciv","type":"domain_bridge"},{"from":"humciv","to":"body","type":"domain_bridge"},{"from":"body","to":"humciv","type":"domain_bridge"},{"from":"humciv","to":"ingenuity","type":"domain_bridge"},{"from":"ingenuity","to":"humciv","type":"domain_bridge"},{"from":"humciv","to":"systems","type":"domain_bridge"},{"from":"systems","to":"humciv","type":"domain_bridge"},{"from":"humciv","to":"time","type":"domain_bridge"},{"from":"time","to":"humciv","type":"domain_bridge"},{"from":"humciv","to":"discovery","type":"domain_bridge"},{"from":"discovery","to":"humciv","type":"domain_bridge"},{"from":"humciv","to":"earth","type":"domain_bridge"},{"from":"earth","to":"humciv","type":"domain_bridge"}],"updated":"2026-12-16","methodology":{"relation_types":["nature_observation","scientific_explanation","documented_biomimicry","scientific_application","shared_physical_principle","independent_similarity","historical_knowledge_exchange","domain_bridge"],"relation_type_labels":{"nature_observation":"наблюдение природы","scientific_explanation":"научное объяснение","documented_biomimicry":"документированная биомимикрия","scientific_application":"научное применение","shared_physical_principle":"общий физический принцип","independent_similarity":"независимое сходство","historical_knowledge_exchange":"исторический обмен знаниями","domain_bridge":"мост между областями знания"},"rule":"Не объявлять человеческое изобретение копией природы без документальных свидетельств. Различать природное явление, научное описание, практическое применение и прямое вдохновение.","child_layer":"Вопрос, наблюдение, выбор следующей двери и безопасный опыт простым языком.","adult_layer":"Точное объяснение, исторический контекст, источники, уровень уверенности и ограничения модели.","doors":"Двери двусторонние: из каждой темы можно вернуться и уйти в любую связанную. Подпись двери объясняет связь словами ребёнка (ADAPTIVE_DISCOVERY §5)."},"navigation":{"entry":"light","principle":"Каждая тема должна вести минимум к двум другим темам. Сеть (edges) двусторонняя по смыслу; двери ребёнка — подписанные направления.","foundations":"Файлы GENESIS/*.md являются расширенными материалами; foundation указывает на соответствующий файл.","engines":"Слой производства: файлы-двигатели, из которых рождаются новые приключения и двери."},"engines":[{"file":"QUESTION_ENGINE.md","role":"двигатель детского вопроса"},{"file":"WONDER_ENGINE.md","role":"эмоциональная драматургия удивления"},{"file":"ADVENTURE_FACTORY.md","role":"рождение приключений из связей атласа"},{"file":"ADAPTIVE_DISCOVERY.md","role":"адаптация пути под вопрос ребёнка без оценок"},{"file":"VISUAL_BIBLE.md","role":"единый визуальный и анимационный стандарт"},{"file":"TIME_MACHINE.md","role":"методология историй науки и открытий"},{"file":"LIFE_AND_EVOLUTION.md","role":"визуальный фундамент живых систем (see_also)"}],"catalogs":[{"file":"routes.json","role":"рекомендации следующей двери (76 вариантов — подхвачены сетью атласа)","layer":"child"},{"file":"labs.json","role":"каталог безопасных опытов с воротами безопасности","layer":"adult"},{"file":"nature_to_technology.json","role":"проверенные случаи природа→технология","layer":"adult"},{"file":"patterns_and_universal_principles.json","role":"каталог повторяющихся принципов","layer":"adult"},{"file":"systems_and_consequences.json","role":"каталог системных последствий","layer":"adult"},{"file":"human_history_of_discovery.json","role":"история человеческих открытий","layer":"adult"},{"file":"human_history.json","role":"маршруты историй науки","layer":"adult"},{"file":"energy_forces_and_motion.json","role":"исследовательский каталог: энергия, силы и движение","layer":"adult"},{"file":"life_evolution_and_adaptation.json","role":"исследовательский каталог: жизнь, эволюция и приспособление","layer":"adult"},{"file":"earth_climate_and_cosmos.json","role":"исследовательский каталог: Земля, климат и космос","layer":"adult"}]}</script>
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var svg=$("sky"),world=$("world"),far=$("far");
+var REDUCED=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function rmNow(){return !!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);}
+if(window.matchMedia){
+  var _mq=window.matchMedia("(prefers-reduced-motion: reduce)");
+  var _onrm=function(){REDUCED=_mq.matches;};
+  if(_mq.addEventListener)_mq.addEventListener("change",_onrm);else if(_mq.addListener)_mq.addListener(_onrm);
+}
+var paused=false,voiceOn=false;
+var ATLAS=null,NODES=[],BYID={},EDGES=[],REV={},DOORSI={},CLB={};
+var POS={ /* позиции звёзд — слой представления; данные живут в atlas.json */
+  space:[500,60],time:[680,100],earth:[310,80],
+  seeing:[200,220],optics:[80,340],light:[360,260],water:[520,200],
+  sound:[260,400],mind:[640,280],motion:[860,220],energy:[820,400],
+  materials:[460,420],living:[260,580],human:[880,580],math:[600,520],
+  flight:[440,660],cell:[120,620],evolution:[260,740],
+  systems:[580,740],ingenuity:[780,680],discovery:[680,440],
+  body:[850,100],naturecode:[460,560]
+};
+var TYPE_LABEL={
+  nature_observation:"наблюдение природы",scientific_explanation:"научное объяснение",
+  documented_biomimicry:"документированная биомимикрия",scientific_application:"научное применение",
+  shared_physical_principle:"общий физический принцип",independent_similarity:"независимое сходство",
+  historical_knowledge_exchange:"исторический обмен знаниями",domain_bridge:"мост между областями"
+};
+var HUBS={light:2,systems:2,discovery:2,space:1.4,human:1.4};
+
+/* ---------- данные ---------- */
+/* C-codeql-fix 2026-12-16: href каталогов строится как путь к файлу репозитория:
+   каждый сегмент проходит encodeURIComponent (признанный барьер CodeQL для
+   URL-компонентов) — DOM-текст из данных не переинтерпретируется как схему URL
+   (javascript:/data: превращаются в буквальные имена файлов). Каталоги по схеме
+   атласа — файлы репозитория; внешние http(s)-ссылки каталогами не объявлялись,
+   если понадобятся — отдельный явный механизм, не молчаливый passthrough. */
+function safeHref(u){
+  u=String(u==null?"":u);
+  return "./" + u.split("/").map(encodeURIComponent).join("/");
+}
+function load(){
+  var embed=null;
+  try{embed=JSON.parse($("atlas-fallback").textContent);}catch(e){}
+  return fetch("atlas.json",{cache:"no-cache"})
+    .then(function(r){if(!r.ok)throw new Error("http");return r.json();})
+    .then(function(json){
+      if(!json||!Array.isArray(json.nodes)||!json.nodes.length)throw new Error("empty");
+      ATLAS=json;markSource("живые данные atlas.json");return json;
+    })
+    .catch(function(){
+      if(!embed){$("legend-cnt").textContent="Карта недоступна. Обновите страницу.";throw new Error("no-data");}
+      ATLAS=embed;markSource("встроенная копия atlas.json (офлайн)");return embed;
+    });
+}
+function markSource(t){
+  var s=$("foot-note");
+  s.textContent=s.textContent+" Данные: "+t+".";
+}
+function buildGraph(nodes){
+  NODES=nodes;
+  BYID={};nodes.forEach(function(n){BYID[n.id]=n;});
+  CLB={};(ATLAS&&ATLAS.clusters||[]).forEach(function(c){CLB[c.id]=c;});
+  var seen={},out=[];
+  DOORSI={};REV={};
+  nodes.forEach(function(n){DOORSI[n.id]=[];REV[n.id]=[];});
+  function addOut(from,to,type,expl){
+    var mine=DOORSI[from],i;
+    /* дверь, объявленная самим узлом, авторитетнее обратной пометки */
+    for(i=0;i<mine.length;i++){if(mine[i].to===to&&mine[i].dir==="back"){mine.splice(i,1);break;}}
+    DOORSI[from].push({to:to,type:type||null,expl:expl||null,dir:"out"});
+  }
+  function addBack(from,to,type,expl){
+    var mine=DOORSI[to],i;
+    for(i=0;i<mine.length;i++){if(mine[i].to===from&&mine[i].dir==="out")return;}
+    DOORSI[to].push({to:from,type:type||null,expl:expl||null,dir:"back"});
+  }
+  var E=(ATLAS&&Array.isArray(ATLAS.edges)&&ATLAS.edges.length)?ATLAS.edges:null;
+  if(E){
+    /* v1.0.0: типизированные рёбра, обе стороны заданы явным списком */
+    E.forEach(function(e){
+      if(!BYID[e.from]||!BYID[e.to]||e.from===e.to)return;
+      var k=e.from<e.to?e.from+"|"+e.to:e.to+"|"+e.from;
+      if(!seen[k]){seen[k]=1;out.push([e.from,e.to]);}
+      var src=BYID[e.from];
+      var expl=(src.doors&&src.doors[e.to])||null;
+      addOut(e.from,e.to,e.type,expl);
+      addBack(e.from,e.to,e.type,expl);
+      if(REV[e.to].indexOf(e.from)<0)REV[e.to].push(e.from);
+    });
+  }else{
+    /* запасной путь для старой схемы: двери из next */
+    nodes.forEach(function(n){
+      (n.next||[]).forEach(function(m){
+        if(!BYID[m])return;
+        var k=n.id<m?n.id+"|"+m:m+"|"+n.id;
+        if(!seen[k]){seen[k]=1;out.push([n.id,m]);}
+        addOut(n.id,m,null,null);
+        addBack(n.id,m,null,null);
+        if(REV[m].indexOf(n.id)<0)REV[m].push(n.id);
+      });
+    });
+  }
+  EDGES=out;
+}
+function posOf(n){
+  if(POS[n.id])return{x:POS[n.id][0],y:POS[n.id][1]};
+  var i=NODES.indexOf(n),a=i*2.39996,r=230+(i%5)*60;
+  return{x:500+r*Math.cos(a),y:350+r*Math.sin(a)*0.72};
+}
+function clusterOf(n){return CLB[n.cluster]||null;}
+function colorOf(n){var c=clusterOf(n);return(c&&c.color)||"#d8b477";}
+function groupOf(n){var c=clusterOf(n);return(c&&c.name)||"Другие миры";}
+
+/* ---------- рендер созвездия ---------- */
+function renderSky(){
+  while(far.firstChild)far.removeChild(far.firstChild);
+  var seed=42;
+  function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
+  for(var i=0;i<150;i++){
+    var c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+    c.setAttribute("cx",(rnd()*1000).toFixed(1));
+    c.setAttribute("cy",(rnd()*700).toFixed(1));
+    c.setAttribute("r",(rnd()*1.3+0.3).toFixed(2));
+    c.setAttribute("fill","#f2eee6");
+    c.setAttribute("opacity",(rnd()*0.5+0.12).toFixed(2));
+    far.appendChild(c);
+  }
+  var NS="http://www.w3.org/2000/svg";
+  var eL=document.createElementNS(NS,"g");eL.setAttribute("id","edges");
+  EDGES.forEach(function(e){
+    var a=posOf(BYID[e[0]]),b=posOf(BYID[e[1]]);
+    var p=document.createElementNS(NS,"path");
+    var mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    var dx=b.x-a.x,dy=b.y-a.y,len=Math.sqrt(dx*dx+dy*dy)||1;
+    var bow=Math.min(26,len*0.16),nx=-dy/len,ny=dx/len;
+    p.setAttribute("d","M"+a.x.toFixed(1)+" "+a.y.toFixed(1)+
+      " Q"+(mx+nx*bow).toFixed(1)+" "+(my+ny*bow).toFixed(1)+
+      " "+b.x.toFixed(1)+" "+b.y.toFixed(1));
+    p.setAttribute("class","edge");
+    p.dataset.a=e[0];p.dataset.b=e[1];
+    eL.appendChild(p);
   });
- });
-}
-function drawMap(){
- const wrap=$("mapwrap");wrap.replaceChildren();
- const svg=document.createElementNS(SVGNS,"svg");
- svg.setAttribute("viewBox","0 0 1000 820");svg.setAttribute("role","group");svg.setAttribute("aria-label","Сеть тем карты GENESIS");
- const hub=document.createElementNS(SVGNS,"circle");
- hub.setAttribute("cx",500);hub.setAttribute("cy",410);hub.setAttribute("r",46);hub.setAttribute("class","hub");
- const hubT=document.createElementNS(SVGNS,"text");hubT.setAttribute("x",500);hubT.setAttribute("y",414);hubT.setAttribute("class","hubtxt");hubT.textContent="GENESIS";
- const eg=document.createElementNS(SVGNS,"g"),ng=document.createElementNS(SVGNS,"g");
- data.edges.forEach(e=>{
-  const a=pos[e.from],b=pos[e.to];if(!a||!b)return;
-  const l=document.createElementNS(SVGNS,"line");
-  l.setAttribute("x1",a.x);l.setAttribute("y1",a.y);l.setAttribute("x2",b.x);l.setAttribute("y2",b.y);
-  l.setAttribute("class","edge");l.dataset.a=e.from;l.dataset.b=e.to;eg.append(l);
- });
- data.clusters.forEach(c=>{
-  const members=Object.keys(pos).filter(id=>byId[id]&&byId[id].cluster===c.id);
-  if(!members.length)return;
-  const mx=members.reduce((s,id)=>s+pos[id].x,0)/members.length,my=members.reduce((s,id)=>s+pos[id].y,0)/members.length;
-  const t=document.createElementNS(SVGNS,"text");t.setAttribute("x",500+(mx-500)*1.22);t.setAttribute("y",410+(my-410)*1.16);t.setAttribute("class","clab");t.textContent=c.name;ng.append(t);
- });
- data.nodes.forEach(n=>{
-  const p=pos[n.id];if(!p)return;
-  const g=document.createElementNS(SVGNS,"g");
-  g.setAttribute("class","mnode");g.setAttribute("tabindex","0");g.setAttribute("role","button");
-  g.setAttribute("aria-pressed","false");g.dataset.id=n.id;
-  g.setAttribute("aria-label",n.name+". "+(n.child||""));
-  const c=document.createElementNS(SVGNS,"circle");
-  c.setAttribute("cx",p.x);c.setAttribute("cy",p.y);c.setAttribute("r",p.r);
-  const col=(data.clusters.find(x=>x.id===n.cluster)||{}).color||"#d8b477";
-  c.setAttribute("fill","#10151f");c.setAttribute("stroke",col);
-  const t=document.createElementNS(SVGNS,"text");
-  t.setAttribute("x",p.x);t.setAttribute("y",p.y+p.r+15);t.textContent=n.name;
-  g.append(c,t);ng.append(g);
-  g.addEventListener("click",()=>select(n.id));
-  g.addEventListener("keydown",ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();select(n.id);}});
- });
- svg.append(eg,hub,hubT,ng);wrap.append(svg);
- order=[...svg.querySelectorAll(".mnode")];
- svg.addEventListener("keydown",ev=>{
-  if(ev.key!=="ArrowRight"&&ev.key!=="ArrowLeft")return;
-  const idx=order.indexOf(document.activeElement);if(idx<0)return;
-  ev.preventDefault();
-  const ni=(idx+(ev.key==="ArrowRight"?1:order.length-1))%order.length;
-  order[ni].focus();
- });
-}
-function renderPanel(id){
- const n=byId[id];
- $("name").textContent=n.name;$("child").textContent=n.child||"";
- $("note").textContent=n.note||"";$("human").textContent=n.human||"";
- $("relation").textContent=n.relation||"";$("try").textContent=n.try||"";
- const f=$("foundation");f.replaceChildren();
- const a=document.createElement("a");a.href=n.foundation;a.textContent="Открыть фундамент: "+n.foundation;f.append(a);
- if(n.see_also&&n.see_also.length){const s=document.createElement("span");s.style.color="var(--muted)";s.textContent=" · также: "+n.see_also.join(", ");f.append(s);}
- const host=$("doors");host.replaceChildren();
- const label=$("doors")&&document.querySelector(".detail .label:last-of-type");
- data.edges.filter(e=>e.from===id).forEach(e=>{
-  const t=byId[e.to];if(!t)return;
-  const b=document.createElement("button");b.type="button";
-  const nm=document.createElement("span");nm.className="dname";nm.textContent="→ "+t.name;
-  const tx=document.createElement("span");tx.textContent=(n.doors&&n.doors[e.to])||"Связано по смыслу";
-  const tp=document.createElement("span");tp.className="dtype";tp.textContent=TYPE_LABEL[e.type]||e.type;
-  b.append(nm,tx,tp);
-  b.addEventListener("click",()=>select(e.to));
-  host.append(b);
- });
- const adv=$("adv");
- if(n.adventures&&n.adventures.length){
-  adv.hidden=false;adv.replaceChildren();
-  n.adventures.forEach(ad=>{
-   const b=document.createElement("b"),br=document.createElement("br"),sm=document.createElement("small");
-   const a=document.createElement("a");a.href=ad.path;a.textContent=ad.title;
-   b.textContent="Приключение: ";sm.textContent="статус: "+ad.status+" · связь: "+(TYPE_LABEL[ad.connection_type]||ad.connection_type);
-   adv.append(b,a,br,sm);
+  var nL=document.createElementNS(NS,"g");nL.setAttribute("id","nodesL");
+  NODES.forEach(function(n){
+    var p=posOf(n),col=colorOf(n),r=(HUBS[n.id]?19:14)*(HUBS[n.id]===2?1.15:1);
+    var g=document.createElementNS(NS,"g");
+    g.setAttribute("class","nodeG");g.setAttribute("tabindex","0");
+    g.setAttribute("role","button");g.setAttribute("aria-pressed","false");
+    g.setAttribute("aria-label",n.name+". "+(n.child||""));
+    g.dataset.id=n.id;
+    var hit=document.createElementNS(NS,"circle");
+    hit.setAttribute("cx",p.x);hit.setAttribute("cy",p.y);hit.setAttribute("r",34);
+    hit.setAttribute("class","hit");
+    var halo=document.createElementNS(NS,"circle");
+    halo.setAttribute("cx",p.x);halo.setAttribute("cy",p.y);halo.setAttribute("r",r+7);
+    halo.setAttribute("class","halo");halo.setAttribute("fill","none");
+    halo.setAttribute("stroke",col);halo.setAttribute("stroke-width","1.5");halo.setAttribute("opacity",".35");
+    var core=document.createElementNS(NS,"circle");
+    core.setAttribute("cx",p.x);core.setAttribute("cy",p.y);core.setAttribute("r",r);
+    core.setAttribute("class","core");core.setAttribute("fill",col);
+    var lbl=document.createElementNS(NS,"text");
+    lbl.setAttribute("x",p.x);lbl.setAttribute("y",p.y+r+18);lbl.setAttribute("class","lbl");
+    lbl.textContent=n.name;
+    var sub=document.createElementNS(NS,"text");
+    sub.setAttribute("x",p.x);sub.setAttribute("y",p.y+r+32);sub.setAttribute("class","sub");
+    sub.textContent=groupOf(n);
+    g.appendChild(hit);g.appendChild(halo);g.appendChild(core);g.appendChild(lbl);g.appendChild(sub);
+    g.addEventListener("click",function(ev){ev.stopPropagation();select(n.id,{fly:true,fromMap:true});});
+    g.addEventListener("keydown",function(ev){
+      if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();select(n.id,{fly:true,fromMap:true});}
+    });
+    nL.appendChild(g);
   });
- }else{adv.hidden=true;adv.replaceChildren();}
+  world.appendChild(eL);world.appendChild(nL);
 }
-function renderTrail(){
- const host=$("trail");host.replaceChildren();
- if(trail.length>1){
-  const back=document.createElement("button");back.type="button";back.className="back-step";
-  back.textContent="← Шаг назад (Esc)";back.addEventListener("click",()=>goBack());host.append(back);
- }
- trail.forEach((id,i)=>{
-  const b=document.createElement("button");b.type="button";b.textContent=byId[id]?byId[id].name:id;
-  b.setAttribute("aria-current",String(id===cur));
-  b.addEventListener("click",()=>select(id,false));
-  host.append(b);
-  if(i<trail.length-1){const s=document.createElement("span");s.textContent="·";host.append(s);}
- });
+
+/* ---------- камера ---------- */
+var cam={x:0,y:0,k:1},anim=null;
+var W=1000,H=700;
+function applyCam(){
+  world.setAttribute("transform","translate("+cam.x.toFixed(1)+" "+cam.y.toFixed(1)+") scale("+cam.k.toFixed(3)+")");
+  far.setAttribute("transform","translate("+(cam.x*0.35).toFixed(1)+" "+(cam.y*0.35).toFixed(1)+")");
 }
-function highlight(id){
- document.querySelectorAll(".edge").forEach(l=>{
-  const hot=l.dataset.a===id||l.dataset.b===id;
-  l.classList.toggle("hot",hot);l.classList.toggle("dim",!hot);
- });
- document.querySelectorAll(".mnode").forEach(g=>{
-  const mine=g.dataset.id===id;
-  const nb=data.edges.some(e=>(e.from===id&&e.to===g.dataset.id)||(e.to===id&&e.from===g.dataset.id));
-  g.setAttribute("aria-pressed",String(mine));
-  g.classList.toggle("dim",!mine&&!nb);
- });
+function clampCam(){
+  var slack=90,lo,hi;
+  lo=Math.min(0,(1-cam.k)*W)-slack;hi=Math.max(0,(1-cam.k)*W)+slack;
+  cam.x=Math.max(lo,Math.min(hi,cam.x));
+  lo=Math.min(0,(1-cam.k)*H)-slack;hi=Math.max(0,(1-cam.k)*H)+slack;
+  cam.y=Math.max(lo,Math.min(hi,cam.y));
 }
-function select(id,push=true){
- if(!byId[id])return;
- cur=id;
- if(push){if(trail[trail.length-1]!==id)trail.push(id);}
- else trail=trail.slice(0,trail.indexOf(id)+1);
- renderPanel(id);renderTrail();highlight(id);
- if(voiceOn)speak((byId[id].name+". ")+ (byId[id].child||"")+" "+(byId[id].note||""));
+function stopAnim(){if(anim){cancelAnimationFrame(anim);anim=null;}}
+function animateCam(tx,ty,tk){
+  stopAnim();
+  if(rmNow()||REDUCED||paused){cam={x:tx,y:ty,k:tk};clampCam();applyCam();return;}
+  var s={x:cam.x,y:cam.y,k:cam.k},t0=null,D=560;
+  function step(ts){
+    if(!t0)t0=ts;
+    var q=Math.min(1,(ts-t0)/D);q=q<0.5?4*q*q*q:1-Math.pow(-2*q+2,3)/2;
+    cam.x=s.x+(tx-s.x)*q;cam.y=s.y+(ty-s.y)*q;cam.k=s.k+(tk-s.k)*q;
+    applyCam();
+    if(q<1)anim=requestAnimationFrame(step);else anim=null;
+  }
+  anim=requestAnimationFrame(step);
 }
-function goBack(){
- if(trail.length>1){trail.pop();select(trail[trail.length-1],false);}
+function sheetMode(){return window.innerWidth<=900;}
+function flyTo(id){
+  var n=BYID[id];if(!n)return;
+  var p=posOf(n),tk=Math.max(cam.k,1.25);
+  var tx=W/2-tk*p.x,ty=(sheetMode()?H*0.26:H/2)-tk*p.y;
+  animateCam(tx,ty,tk);
 }
-document.addEventListener("keydown",ev=>{if(ev.key==="Escape")goBack();});
-$("voice").addEventListener("click",()=>{
- voiceOn=!voiceOn;
- $("voice").setAttribute("aria-pressed",String(voiceOn));
- $("voice").textContent=voiceOn?"Замолчать":"Озвучить";
- if(voiceOn&&cur)speak(byId[cur].name+". "+(byId[cur].child||""));else try{speechSynthesis.cancel();}catch(e){}
+function fitAll(){
+  animateCam(0,0,1);
+}
+
+/* ---------- панорамирование и pinch ---------- */
+var ptrs=new Map(),drag=null,pinch=null;
+svg.addEventListener("pointerdown",function(ev){
+  if(ev.target.closest(".nodeG"))return;
+  svg.setPointerCapture(ev.pointerId);
+  ptrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+  stopAnim();
+  if(ptrs.size===1){
+    drag={x:ev.clientX,y:ev.clientY,cx:cam.x,cy:cam.y,moved:false};
+    svg.classList.add("dragging");
+  }else if(ptrs.size===2){
+    drag=null;
+    var a=Array.from(ptrs.values());
+    pinch={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),k:cam.k};
+  }
 });
-fetch("./atlas.json",{cache:"no-cache"})
- .then(r=>{if(!r.ok)throw new Error("http "+r.status);return r.json();})
- .then(json=>{
-  data=json;byId=Object.fromEntries(json.nodes.map(n=>[n.id,n]));
-  buildLayout(json.nodes,json.clusters,json.edges);drawMap();
-  const cl=$("catlist");cl.replaceChildren();
-  (json.catalogs||[]).forEach(c=>{
-   const a=document.createElement("a");a.href=c.file;a.textContent=c.file;a.title=c.role;
-   a.style.cssText="background:#1a2130;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:.85rem;text-decoration:none";
-   cl.append(a);
+svg.addEventListener("pointermove",function(ev){
+  if(!ptrs.has(ev.pointerId))return;
+  ptrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+  if(pinch&&ptrs.size===2){
+    var a=Array.from(ptrs.values());
+    var d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+    cam.k=Math.max(0.5,Math.min(3,pinch.k*d/pinch.d));
+    clampCam();applyCam();
+  }else if(drag){
+    var dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;
+    if(Math.abs(dx)+Math.abs(dy)>6)drag.moved=true;
+    var rect=svg.getBoundingClientRect();
+    cam.x=drag.cx+dx*(W/rect.width);
+    cam.y=drag.cy+dy*(H/rect.height);
+    clampCam();applyCam();
+  }
+});
+function endPtr(ev){
+  ptrs.delete(ev.pointerId);
+  if(ptrs.size<2)pinch=null;
+  if(ptrs.size===0){drag=null;svg.classList.remove("dragging");}
+}
+svg.addEventListener("pointerup",endPtr);
+svg.addEventListener("pointercancel",endPtr);
+svg.addEventListener("wheel",function(ev){
+  ev.preventDefault();stopAnim();
+  var f=ev.deltaY<0?1.12:1/1.12;
+  var rect=svg.getBoundingClientRect();
+  var mx=(ev.clientX-rect.left)*(W/rect.width),my=(ev.clientY-rect.top)*(H/rect.height);
+  var nk=Math.max(0.5,Math.min(3,cam.k*f));
+  cam.x=mx-(mx-cam.x)*(nk/cam.k);cam.y=my-(my-cam.y)*(nk/cam.k);cam.k=nk;
+  clampCam();applyCam();
+},{passive:false});
+svg.addEventListener("keydown",function(ev){
+  var st=90/cam.k;
+  if(ev.key==="ArrowLeft"){cam.x+=st;clampCam();applyCam();ev.preventDefault();}
+  else if(ev.key==="ArrowRight"){cam.x-=st;clampCam();applyCam();ev.preventDefault();}
+  else if(ev.key==="ArrowUp"){cam.y+=st;clampCam();applyCam();ev.preventDefault();}
+  else if(ev.key==="ArrowDown"){cam.y-=st;clampCam();applyCam();ev.preventDefault();}
+  else if(ev.key==="+"||ev.key==="="){zoomBy(1.18);}
+  else if(ev.key==="-"){zoomBy(1/1.18);}
+  else if(ev.key==="Escape"){closeCard();}
+});
+function zoomBy(f){
+  stopAnim();
+  var nk=Math.max(0.5,Math.min(3,cam.k*f));
+  cam.x=W/2-(W/2-cam.x)*(nk/cam.k);
+  cam.y=H/2-(H/2-cam.y)*(nk/cam.k);
+  cam.k=nk;clampCam();applyCam();
+}
+$("z-in").addEventListener("click",function(){zoomBy(1.25);});
+$("z-out").addEventListener("click",function(){zoomBy(1/1.25);});
+$("z-fit").addEventListener("click",fitAll);
+
+/* ---------- карточка ---------- */
+var cardSide=$("card-side"),cardSheet=$("card-sheet"),current=null,journey=[];
+function cardEl(){return sheetMode()?cardSheet:cardSide;}
+function openCard(el){
+  cardSide.hidden=true;cardSheet.hidden=true;
+  el.hidden=false;
+}
+function closeCard(){
+  cardSide.hidden=true;cardSheet.hidden=true;
+  stopSpeak();
+  if(current){
+    var g=world.querySelector('.nodeG[data-id="'+current+'"]');
+    if(g)g.setAttribute("aria-pressed","false");
+  }
+  current=null;status("Карточка закрыта");
+}
+function esc(s){
+  return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function makeNode(tag,cls,text){
+  var e=document.createElement(tag);
+  if(cls)e.className=cls;
+  if(text!==undefined&&text!==null)e.textContent=String(text);
+  return e;
+}
+function makeLink(parent,path,label){
+  var a=makeNode("a","",label);
+  a.href=safeHref(path);a.target="_blank";a.rel="noopener";
+  parent.appendChild(a);return a;
+}
+function renderCard(n){
+  var el=cardEl(),body=el.querySelector(".card-body");
+  body.replaceChildren();
+  var title=makeNode("h3","",n.name);title.tabIndex=-1;body.appendChild(title);
+  body.appendChild(makeNode("p","child",n.child||""));
+  body.appendChild(makeNode("span","domain",n.domain||""));
+  var chain=makeNode("ol","chain");
+  [["Вопрос ребёнка",n.child],["Наблюдение",n.story],["Научное объяснение",n.note],["Применение у человека",n.human],["Границы аналогии",n.relation,"lim"]].forEach(function(item){
+    if(!item[1])return;
+    var li=makeNode("li","");
+    li.appendChild(makeNode("span","st"+(item[2]?" "+item[2]:""),item[0]));
+    li.appendChild(makeNode("p","",item[1]));chain.appendChild(li);
   });
-  $("stats").textContent="Версия "+json.version+" · тем: "+json.nodes.length+" · связей: "+(json.edges.length/2)+" · дверь выбирает ребёнок";
-  select(json.navigation&&json.navigation.entry?json.navigation.entry:json.nodes[0].id);
- })
- .catch(()=>{
-  $("mapwrap").textContent="Карта пока недоступна. Открой её через веб-сервер (например: python3 -m http.server) или на GitHub Pages — и обнови страницу.";
- });
-</script></body></html>
+  body.appendChild(chain);
+  if(n.try){
+    var safe=makeNode("div","safe");
+    safe.appendChild(makeNode("span","st","Можно попробовать (вместе со взрослым)"));
+    safe.appendChild(makeNode("p","",n.try));body.appendChild(safe);
+  }
+  if(n.adventures&&n.adventures.length){
+    var extra=makeNode("div","extra");
+    n.adventures.forEach(function(a){makeLink(extra,a.path,"Приключение: "+(a.title||a.path));});
+    body.appendChild(extra);
+  }
+  if(n.foundation){
+    var foundation=makeNode("div","extra");
+    makeLink(foundation,n.foundation,"Фундамент: "+n.foundation);
+    if(n.see_also&&n.see_also.length)foundation.appendChild(makeNode("span","see-also"," · также: "+n.see_also.join(", ")));
+    body.appendChild(foundation);
+  }
+  if(n.scenario){
+    var scen=makeNode("div","extra");
+    var scenLabel="Сценарий СПМ: "+(n.scenario.title||n.scenario.id||n.scenario.path);
+    if(n.scenario.status==="draft")scenLabel+=" (черновик)";
+    makeLink(scen,n.scenario.path,scenLabel);
+    body.appendChild(scen);
+  }
+  var doors=DOORSI[n.id]||[];
+  if(doors.length){
+    var section=makeNode("div","doors");
+    section.appendChild(makeNode("span","st","Двери — куда пойти дальше"));
+    doors.forEach(function(d){
+      var target=BYID[d.to];if(!target)return;
+      var sub=d.expl?(d.type?d.expl+" · "+(TYPE_LABEL[d.type]||d.type):d.expl):(TYPE_LABEL[d.type]||target.child||"Связано по смыслу");
+      var button=makeNode("button","");
+      button.type="button";button.dataset.door=d.to;
+      var strong=makeNode("strong","",target.name);
+      strong.insertBefore(document.createTextNode(d.dir==="back"?"↩":"→ "),strong.firstChild);
+      button.appendChild(strong);button.appendChild(makeNode("small","",sub));
+      button.addEventListener("click",function(){select(button.dataset.door,{fly:true,fromDoor:true});});
+      section.appendChild(button);
+    });
+    body.appendChild(section);
+  }
+  body.appendChild(makeNode("p","adult","Слой для взрослого: каждая связь природы и технологии проверяется отдельно. Типы связей и правило честности — в GENESIS/atlas.json."));
+  title.focus({preventScroll:true});
+  if(voiceOn)speak(n);
+}
+function status(t){
+  var s=$("sr-status");
+  s.textContent=t;
+}
+function select(id,opts){
+  opts=opts||{};
+  var n=BYID[id];if(!n)return;
+  stopAnim();
+  if(current){
+    var g0=world.querySelector('.nodeG[data-id="'+current+'"]');
+    if(g0)g0.setAttribute("aria-pressed","false");
+  }
+  current=id;
+  var g=world.querySelector('.nodeG[data-id="'+id+'"]');
+  if(g){
+    g.setAttribute("aria-pressed","true");
+    if(opts.fromMap)g.setAttribute("aria-pressed","true");
+  }
+  world.querySelectorAll(".edge").forEach(function(e){
+    var on=(e.dataset.a===id||e.dataset.b===id);
+    e.classList.toggle("on",on);
+    if(!rmNow()&&!paused)e.classList.toggle("dash",on);
+    else e.classList.remove("dash");
+  });
+  if(!opts.fromDoor)addJourney(id);else addJourney(id);
+  renderCard(n);
+  openCard(cardEl());
+  if(opts.fly)flyTo(id);
+  status("Открыта тема: "+n.name);
+}
+document.addEventListener("click",function(ev){
+  var b=ev.target.closest("[data-close]");
+  if(b)closeCard();
+});
+document.addEventListener("keydown",function(ev){
+  if(ev.key==="Escape"&&!cardSide.hidden&&!cardSheet.hidden)closeCard();
+});
+
+/* ---------- путь ---------- */
+function addJourney(id){
+  if(journey[journey.length-1]===id)return;
+  journey=journey.filter(function(x){return x!==id;});
+  journey.push(id);
+  if(journey.length>14)journey=journey.slice(-14);
+  renderPath();
+}
+function renderPath(){
+  var p=$("path");
+  if(!journey.length){p.hidden=true;return;}
+  p.hidden=false;
+  var host=$("path-chips");host.replaceChildren();
+  var shown=sheetMode()?journey.slice(-3):journey;
+  shown.forEach(function(id,i){
+    var n=BYID[id];if(!n)return;
+    var b=document.createElement("button");
+    b.type="button";b.className="chip"+(i===shown.length-1?" cur":"");
+    b.textContent=(i===0?"":"> ")+n.name;
+    b.setAttribute("aria-label","Вернуться к теме "+n.name);
+    b.addEventListener("click",function(){select(id,{fly:true});});
+    host.appendChild(b);
+  });
+}
+$("path-wipe").addEventListener("click",function(){
+  journey=[];renderPath();status("Путь очищен");
+});
+
+/* ---------- список ---------- */
+function renderList(){
+  var host=$("list-groups");host.replaceChildren();
+  var groups={};
+  NODES.forEach(function(n){
+    var g=groupOf(n);(groups[g]=groups[g]||[]).push(n);
+  });
+  Object.keys(groups).forEach(function(g){
+    var wrap=document.createElement("section");wrap.className="dom-group";
+    var h=document.createElement("h3");h.textContent=g;
+    var grid=document.createElement("div");grid.className="nodes";
+    groups[g].forEach(function(n){
+      var b=document.createElement("button");
+      b.type="button";b.className="node";b.dataset.id=n.id;b.setAttribute("aria-pressed","false");
+      var s=document.createElement("strong");s.textContent=n.name;
+      var sm=document.createElement("small");sm.textContent=n.child||"";
+      b.appendChild(s);b.appendChild(sm);
+      b.addEventListener("click",function(){
+        setView("map");
+        select(n.id,{fly:true});
+      });
+      grid.appendChild(b);
+    });
+    wrap.appendChild(h);wrap.appendChild(grid);host.appendChild(wrap);
+  });
+  var cats=ATLAS.catalogs||[];
+  if(cats.length){
+    var cwrap=document.createElement("section");cwrap.className="dom-group";
+    var ch=document.createElement("h3");ch.textContent="Каталоги и маршруты";
+    var cgrid=document.createElement("div");cgrid.className="catlist";
+    cats.forEach(function(c){
+      var a=document.createElement("a");
+      a.href=safeHref(c.file);a.target="_blank";a.rel="noopener";
+      a.textContent=c.file;a.title=c.role||"";
+      cgrid.appendChild(a);
+    });
+    cwrap.appendChild(ch);cwrap.appendChild(cgrid);host.appendChild(cwrap);
+  }
+}
+
+/* ---------- виды ---------- */
+function setView(v){
+  var m=$("view-map"),l=$("view-list");
+  if(v==="map"){
+    $("list").hidden=true;$("stage").style.display="";
+    m.setAttribute("aria-pressed","true");l.setAttribute("aria-pressed","false");
+  }else{
+    $("list").hidden=false;$("stage").style.display="none";
+    l.setAttribute("aria-pressed","true");m.setAttribute("aria-pressed","false");
+  }
+}
+$("view-map").addEventListener("click",function(){setView("map");});
+$("view-list").addEventListener("click",function(){setView("list");});
+
+/* ---------- голос ---------- */
+var synth=window.speechSynthesis||null;
+if(!synth){$("voice-btn").hidden=true;}
+function stopSpeak(){if(synth)synth.cancel();}
+function speak(n){
+  if(!synth)return;
+  synth.cancel();
+  var u=new SpeechSynthesisUtterance(
+    n.name+". "+(n.child||"")+" "+(n.story||"")+" "+(n.note||"")+
+    " Связь с человеком: "+(n.human||"")+" Важно не перепутать: "+(n.relation||""));
+  u.lang="ru-RU";u.rate=0.95;
+  var vs=synth.getVoices();
+  for(var i=0;i<vs.length;i++){if(/^ru/i.test(vs[i].lang)){u.voice=vs[i];break;}}
+  synth.speak(u);
+}
+$("voice-btn").addEventListener("click",function(){
+  voiceOn=!voiceOn;
+  this.setAttribute("aria-pressed",String(voiceOn));
+  this.innerHTML=voiceOn?'Голос<span class="w">: вкл</span>':'Голос<span class="w">: выкл</span>';
+  if(!voiceOn)stopSpeak();
+  else if(current)speak(BYID[current]);
+});
+
+/* ---------- пауза ---------- */
+$("pause-btn").addEventListener("click",function(){
+  paused=!paused;
+  document.body.classList.toggle("paused",paused);
+  this.setAttribute("aria-pressed",String(paused));
+  status(paused?"Движение остановлено":"Движение включено");
+});
+
+/* ---------- справка ---------- */
+var help=$("help"),lastFocus=null;
+function showHelp(){lastFocus=document.activeElement;help.hidden=false;$("help-ok").focus();}
+function hideHelp(){
+  help.hidden=true;
+  try{localStorage.setItem("atlas-seen","1");}catch(e){}
+  if(lastFocus&&lastFocus.focus)lastFocus.focus();
+}
+$("help-btn").addEventListener("click",showHelp);
+$("help-ok").addEventListener("click",hideHelp);
+help.addEventListener("keydown",function(ev){
+  if(ev.key==="Escape")hideHelp();
+});
+
+/* ---------- легенда ---------- */
+function renderLegend(){
+  var rows=$("legend-rows");rows.replaceChildren();
+  (ATLAS.clusters||[]).forEach(function(c){
+    var r=document.createElement("div");r.className="row";
+    var dot=document.createElement("span");dot.className="dot";
+    dot.style.background=c.color||"#d8b477";
+    var t=document.createElement("span");t.textContent=c.name;
+    r.appendChild(dot);r.appendChild(t);rows.appendChild(r);
+  });
+  $("legend-cnt").textContent=NODES.length+" тем · "+EDGES.length+" связей"+(ATLAS.version?" · атлас v"+ATLAS.version:"");
+  var cats=ATLAS.catalogs||[],ch=$("legend-cats");
+  ch.replaceChildren();
+  cats.forEach(function(c){
+    var a=document.createElement("a");
+    a.href=safeHref(c.file);a.textContent=c.file;a.title=c.role||"";
+    a.target="_blank";a.rel="noopener";
+    ch.appendChild(a);
+  });
+  $("legend-cats-wrap").hidden=!cats.length;
+}
+
+/* ---------- смена ориентира карточки (телефон/стол) ---------- */
+var lastMode=sheetMode();
+window.addEventListener("resize",function(){
+  var m=sheetMode();
+  if(m!==lastMode){
+    lastMode=m;
+    if(current){renderCard(BYID[current]);openCard(cardEl());}
+  }
+});
+
+/* ---------- старт ---------- */
+load().then(function(json){
+  buildGraph(json.nodes||[]);
+  renderSky();renderList();renderLegend();applyCam();
+  if(window.innerWidth<700){
+    var e0=posOf(BYID[ATLAS.navigation&&ATLAS.navigation.entry||"light"]||NODES[0]);
+    cam.k=1.7;cam.x=500-cam.k*e0.x;cam.y=330-cam.k*e0.y;
+  }
+  status("Карта готова: "+NODES.length+" тем, "+EDGES.length+" связей");
+  var entry=BYID[ATLAS.navigation&&ATLAS.navigation.entry||"light"]||NODES[0];
+  if(entry)select(entry.id,{fly:false});
+  var seen=null;
+  try{seen=localStorage.getItem("atlas-seen");}catch(e){}
+  if(!seen)showHelp();
+}).catch(function(err){
+  if($("legend-cnt").textContent.indexOf("недоступна")<0)
+    $("legend-cnt").textContent="Карта недоступна: "+err;
+});
+})();
+</script>
+<div class="sr-status" id="sr-status" role="status" aria-live="polite"></div>
+</body>
+</html>

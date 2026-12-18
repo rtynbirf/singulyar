@@ -1,0 +1,685 @@
+<!doctype html>
+<!-- СПМ · сценарий 002 «Следы времени: как прочитать прошлое».
+     Данные: GENESIS/scenarios/spm-002-deep-time-traces.json (канон) — встроенная
+     копия в script#spm-fallback генерируется tools/build_spm_scenario.py.
+     Методология: GENESIS/SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md (§12 — контракт сценария);
+     GENESIS/DEEP_TIME_AND_COSMIC_ORIGINS.md (§12–14 — ребёнок как исследователь прошлого).
+     Правила: без innerHTML, без оценок и таймеров, одна подсказка за раз,
+     «объясни прямо» всегда доступно, reduced-motion уважается, путь — только localStorage. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>СПМ · 002 — Следы времени</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#090b10;--panel:#151a22;--line:#343b47;--gold:#d8b477;
+  --text:#f2eee6;--muted:#a9b0ba;--deep:#0d1117;--warn:#e0a2a2;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
+body{
+  margin:0;background:radial-gradient(ellipse at 50% 0,#141c26,#090b10 70%);
+  color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;
+  min-height:100vh;
+}
+button{font:inherit;min-height:44px}
+a{color:var(--gold)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:-999px;top:0;background:var(--panel);padding:8px 14px;z-index:99}
+.skip:focus{left:8px}
+@media(prefers-reduced-motion:reduce){.skip:focus{transition:none}}
+
+/* ---------- Шапка ---------- */
+.top{
+  position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px clamp(10px,2vw,20px);padding-top:calc(10px + env(safe-area-inset-top));
+  background:linear-gradient(#090b10f2,#090b10e6);border-bottom:1px solid #232a33;
+}
+.back{color:var(--gold);text-decoration:none;white-space:nowrap}
+.title{margin:0;font-size:1.02rem;color:var(--gold);letter-spacing:.02em;flex:1 1 auto;min-width:200px}
+.controls{display:flex;gap:8px}
+.controls button{
+  background:var(--panel);border:1px solid var(--line);color:var(--text);
+  border-radius:10px;padding:6px 12px;cursor:pointer;
+}
+.controls button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+
+/* ---------- Рельс шагов ---------- */
+.rail{
+  display:flex;gap:6px;overflow-x:auto;padding:10px clamp(10px,2vw,20px);
+  border-bottom:1px solid #232a33;background:#0b0e14;scrollbar-width:thin;
+}
+.rail button{
+  flex:0 0 auto;background:var(--deep);border:1px solid var(--line);color:var(--muted);
+  border-radius:999px;padding:6px 13px;cursor:pointer;white-space:nowrap;min-height:40px;
+}
+.rail button .no{color:var(--gold);font-weight:600;margin-right:6px}
+.rail button[aria-current="step"]{border-color:var(--gold);color:var(--text);background:#221d15}
+.rail button.done{color:var(--text);border-color:#4a5663}
+.rail button.done::after{content:" ·";color:var(--gold)}
+
+/* ---------- Карточка шага ---------- */
+main{padding:18px clamp(10px,3vw,26px) 90px;max-width:860px;margin:0 auto;width:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px clamp(14px,2.5vw,26px)}
+.cyc{color:var(--muted);font-size:.92rem;letter-spacing:.04em}
+h2{margin:.2em 0 .4em;font-size:1.35rem;color:var(--gold)}
+.lead{font-size:1.06rem;margin:.4em 0 1em}
+.block{margin:14px 0;padding:12px 14px;background:var(--deep);border:1px solid #2a323d;border-radius:12px}
+.block h3{margin:.1em 0 .5em;font-size:1rem;color:var(--gold)}
+.block p{margin:.4em 0}
+.q-btn{
+  display:block;width:100%;text-align:left;background:var(--deep);border:1px solid var(--line);
+  color:var(--text);border-radius:12px;padding:10px 14px;margin:8px 0;cursor:pointer;
+}
+.q-btn[aria-pressed="true"],.q-btn.open{border-color:var(--gold)}
+.q-btn .why{display:block;color:var(--muted);font-size:.92rem;margin-top:3px}
+.reveal{margin:-4px 0 10px;padding:10px 14px;border-left:3px solid var(--gold);background:#1a2029;border-radius:0 10px 10px 0}
+.reveal p{margin:.3em 0}
+ol.instr,ul.mats,ul.risks{margin:.4em 0;padding-left:1.3em}
+ol.instr li,ul.mats li,ul.risks li{margin:.3em 0}
+ul.risks{border-left:3px solid var(--warn);padding-left:1em}
+ul.risks li{color:#f0dede}
+.chip{
+  display:inline-block;border:1px solid var(--line);border-radius:999px;color:var(--gold);
+  font-size:.8rem;padding:1px 10px;margin:2px 4px 2px 0;white-space:nowrap;vertical-align:middle;
+}
+.hint-list{margin:.3em 0;padding-left:1.2em;color:#e6d9bd}
+.hint-list li{margin:.25em 0}
+.note{color:var(--muted);font-size:.95rem}
+.direct-block{border-left:3px solid var(--gold);background:#221d15;border-radius:0 10px 10px 0;padding:10px 14px;margin:10px 0}
+.direct-block .lbl{color:var(--gold);font-size:.85rem;letter-spacing:.05em}
+.sub{color:var(--muted);font-size:.92rem}
+.child-lab,.adult-lab{color:var(--gold);font-weight:600}
+.sortgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
+.badge{
+  display:inline-block;background:#2a2519;border:1px solid var(--gold);color:var(--gold);
+  border-radius:8px;padding:2px 10px;font-size:.85rem;margin:4px 0;
+}
+
+/* ---------- Нижняя панель действий ---------- */
+.dock{
+  position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;gap:8px;justify-content:center;
+  flex-wrap:wrap;padding:10px clamp(10px,2vw,20px);padding-bottom:calc(10px + env(safe-area-inset-bottom));
+  background:linear-gradient(#090b1000,#090b10f2 30%);
+}
+.dock button{
+  background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;
+  padding:8px 16px;cursor:pointer;
+}
+.dock button:disabled{opacity:.45;cursor:default}
+.dock #direct-btn{border-color:var(--gold);color:var(--gold)}
+
+/* ---------- Подвал ---------- */
+.foot{padding:14px clamp(10px,3vw,26px) 110px;max-width:860px;margin:0 auto;color:var(--muted);font-size:.92rem}
+.foot a{color:var(--gold)}
+.foot details{margin:8px 0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+.foot summary{cursor:pointer;color:var(--text)}
+.foot li{margin:.35em 0}
+
+/* ---------- Диалог и тост ---------- */
+dialog{
+  background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;
+  max-width:480px;width:calc(100vw - 40px);padding:18px 20px;
+}
+dialog::backdrop{background:#090b10cc}
+dialog h2{font-size:1.1rem}
+dialog dl{margin:0}
+dialog dt{color:var(--gold);font-weight:600;margin-top:.7em}
+dialog dd{margin:.15em 0 0;color:var(--muted)}
+dialog .close{margin-top:14px;background:var(--deep);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 16px;cursor:pointer}
+#toast{
+  position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:40;background:var(--deep);
+  border:1px solid var(--gold);color:var(--text);border-radius:10px;padding:8px 16px;opacity:0;
+  pointer-events:none;max-width:86vw;
+}
+#toast.show{opacity:1}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<a class="skip" href="#stage">К содержанию</a>
+
+<header class="top">
+  <a class="back" href="../atlas.html">← Карта созвездия</a>
+  <h1 class="title">СПМ · 002 — Следы времени</h1>
+  <div class="controls">
+    <button id="legend-btn" type="button" title="Что значат метки знания">Метки знания</button>
+    <button id="voice-btn" type="button" aria-pressed="false" hidden title="Читать шаг вслух">Голос: выкл</button>
+  </div>
+</header>
+
+<nav class="rail" id="rail" aria-label="Девять шагов цикла мышления"></nav>
+
+<main id="stage" tabindex="-1">
+  <article class="card" id="card"></article>
+</main>
+
+<div class="dock" role="toolbar" aria-label="Помощь и путь исследования">
+  <button id="hint-btn" type="button" title="Маленькая опора, по одной за раз">Подсказка</button>
+  <button id="direct-btn" type="button" title="Короткое прямое объяснение — в любой момент">Объясни прямо</button>
+  <button id="wipe-btn" type="button" title="Удалить сохранённый путь из этого браузера">Стереть путь</button>
+</div>
+
+<footer class="foot">
+  <p id="data-note">Загрузка данных…</p>
+  <p id="privacy-note"></p>
+  <details>
+    <summary>Как сопровождать ребёнка (для взрослого)</summary>
+    <ul>
+      <li>Шаги можно проходить в любом порядке и возвращаться назад — это поддержка хода мысли, а не анкета.</li>
+      <li>Подсказки минимальные: одна за раз. Ребёнок может попросить объяснение прямо — это нормально и всегда доступно.</li>
+      <li>Ни шаг, ни выбор ребёнка не оценивается: «Подсказка» и «Объясни прямо» не влияют ни на что, кроме помощи.</li>
+      <li>Опыт — только вместе со взрослым и добровольно; есть путь без оборудования.</li>
+      <li>Спорные случаи — приглашение рассуждать вместе, а не тест с правильным ответом.</li>
+    </ul>
+  </details>
+  <details id="sources-box">
+    <summary>Источники для взрослого</summary>
+    <ul id="src-list"></ul>
+  </details>
+  <p class="mth"><a href="../SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md">Методология СПМ</a> · сценарий по разделу 12 «Минимальный контракт сценария» · статус: черновик, ожидает детской и научной приёмки</p>
+</footer>
+
+<dialog id="legend" aria-labelledby="legend-title">
+  <h2 id="legend-title">Метки знания</h2>
+  <p class="note">Каждое утверждение сценария имеет честный статус. Метка не «оценка», а напоминание, откуда взято.</p>
+  <dl id="legend-list"></dl>
+  <button class="close" type="button" id="legend-close">Понятно</button>
+</dialog>
+
+<div id="toast" role="status"></div>
+<div class="sr" aria-live="polite" id="live"></div>
+
+<script id="spm-fallback" type="application/json">{"id":"spm-002","schema":"spm-scenario/0.1","version":"0.1.0","title":"Следы времени: как прочитать прошлое","question":"Как по следам прочитать прошлое — и откуда мы знаем, сколько лет Земле?","status":"draft","age":"5–12 лет; глубину объяснения выбирает ребёнок (короткое — подробнее — термины)","goal":"Законченный вертикальный срез СПМ на линии глубокого времени: ребёнок сам замечает следы, спрашивает, предполагает, связывает, проверяет, объясняет, ограничивает и переносит умение читать прошлое по свидетельствам; взрослый рядом, но не вместо. Без оценок, таймеров и скрытых рейтингов.","entry_node":"time","linked_nodes":["time","living","earth","evolution","human","space"],"method":"GENESIS/SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md, раздел 12 — минимальный контракт сценария; GENESIS/DEEP_TIME_AND_COSMIC_ORIGINS.md, разделы 12–14 — ребёнок как исследователь прошлого, возрастная драматургия, карточка научного утверждения о прошлом","statuses":[{"id":"observation","label":"наблюдение","description":"то, что зафиксировали глазами или ушами"},{"id":"trace","label":"след","description":"то, что оставило после себя событие; след хранит информацию о событии и его порядке"},{"id":"data","label":"данные","description":"то, что измерено или найдено в источнике"},{"id":"hypothesis","label":"гипотеза","description":"возможное объяснение, которое ещё проверяют"},{"id":"reconstruction","label":"реконструкция","description":"история, восстановленная по следам; всегда с погрешностью и границами"},{"id":"model","label":"модель","description":"упрощённое представление; работает в своих границах"},{"id":"established","label":"установленное знание","description":"вывод, который проверяли многие и разными способами"},{"id":"historical","label":"историческое свидетельство","description":"кто, когда и что описал; требует своего источника"},{"id":"analogy","label":"аналогия","description":"сходство помогает понять, но не доказывает тождество"}],"steps":[{"id":"notice","cycle":1,"name":"Заметь","lead":"Спил старого дерева: на нём круги, как кольца на воде. У обрыва, у скалы, у стройки — слои лежат друг на друге, как страницы. Никто не подписывал их годами.","direct":"Ты уже заметил главное: время оставляет следы — кольца, слои, полосы. Это твоё первое доказательство.","prompts":[{"ask":"Кольца на спиле все одинаковые или разные?","reveal":"Разные: годы бывают тёплыми и холодными, сытыми и голодными — и каждое оставляет свой отпечаток.","status":"observation"},{"ask":"Слои земли в овраге или на склоне лежат ровно друг на друге или как-то иначе?","reveal":"Слои лежат один на другом, как страницы книги: нижние положили раньше верхних.","status":"observation"},{"ask":"Что случится с верхним слоем, если его размоет дождём?","reveal":"Часть «страниц» может стереться совсем: след не вечный. Поэтому учёные сравнивают много следов между собой.","status":"trace"}]},{"id":"wonder","cycle":2,"name":"Спроси","lead":"Что тебе хочется понять про следы времени? Любой выбор ведёт к одному большому открытию.","direct":"Мы ищем ответ на вопрос: как по следам прочитать прошлое.","options":[{"id":"q1","text":"Откуда мы знаем, сколько лет Земле? Её же никто не считал.","note":"самый прямой путь к главному открытию"},{"id":"q2","text":"Как по слоям и кольцам узнать, что было раньше?","note":"открытие про порядок событий"},{"id":"q3","text":"Есть ли у природы свои часы, которые всегда идут?","note":"открытие про атомные часы"}]},{"id":"hypothesize","cycle":3,"name":"Предположи","lead":"Как ты думаешь, откуда люди узнают возраст планеты? Выбери версию — любую. Каждую можно проверить, и проверка здесь интересна, а не страшна.","direct":"Главные версии: память и записи; возраст по виду гор; посчитать все слои; атомные часы в камнях. Что происходит на самом деле — решает проверка, а не угадывание.","note":"Здесь нет неправильного ответа. Каждая версия — дверь в проверку.","hypotheses":[{"id":"h1","kind":"misconception","text":"Возраст Земли передали по памяти: люди всё время помнили и записывали","response":"Честная версия: записи правда хранят память! Проверим их границы: самые старые письменные источники — около пяти тысяч лет, а самые старые следы на Земле — в сотни тысяч раз старше. Записями покрыта только последняя страница истории. Откуда тогда взяли всю книгу?","check":"Сравни возраст самых старых записей (около 5 тысяч лет) и возраст Земли (4,54 миллиарда лет): во сколько раз записям не хватает времени?","hint":"Записи — последняя страница толстой книги: почти вся история написана раньше букв."},{"id":"h2","kind":"misconception","text":"Земле столько лет, сколько она выглядит: самая старая гора и есть возраст планеты","response":"Горы правда старые — миллионы лет! Но следы ведут глубже взгляда: есть породы старше любой горы, а метеориты — старше всех камней Земли. Как проверить, что след выходит за вид?","check":"Найди в источнике возраст самых старых метеоритов — и подумай, что это значит для гор: гора растёт и разрушается, а след её возраста нельзя посчитать глазами.","hint":"Самая старая гора — молодая по меркам планеты: след смотрит глубже, чем глаза."},{"id":"h3","kind":"alternative","text":"Посчитали все слои земли, как кольца у дерева, и узнали возраст","response":"Это настоящий путь, которым шли первые исследователи! Слои дают порядок: что раньше, что позже. Но вот загадка: слои копятся неравномерно, а часть страниц исчезла совсем — сложить все страницы не получится. Что тогда измерять?","check":"Опыт со слоями в шаге «Проверь»: посмотри, ровными ли получаются слои и можно ли по ним посчитать дни.","hint":"Кольцо дерева считает сам год. А у слоёв земли нет единого счётчика: один слой может расти и сто лет, и один день."},{"id":"h4","kind":"working","text":"В камнях и метеоритах идут атомные часы: одни элементы медленно превращаются в другие с постоянной скоростью — по доле превращённого считают возраст","response":"Это направление, которое исследователи проверяли много раз и разными способами. Прекрасно: теперь у нас есть версия, которую можно проверить. Перейдём к проверке.","check":"Смотри шаг «Проверь»: следы дают порядок событий, а счёт лет — в шаге «Объясни».","hint":"Ты подошёл к идее, которую проверяют уже больше ста лет: радиоактивные элементы — это часы планеты."}]},{"id":"connect","cycle":4,"name":"Свяжи","lead":"Где ещё природа хранит следы времени? Выбери то, что видел в жизни, — или только что открыл для себя.","direct":"Следы времени бывают у дерева, у земли, у льда, у Луны и даже у света звёзд.","phenomena":[{"id":"f1","title":"Годовые кольца на спиле","note":"Каждое кольцо — один год: дерево пишет свою историю само.","status":"trace"},{"id":"f2","title":"Слои в овраге или на склоне","note":"Нижний слой положили раньше верхнего: летопись осадков.","status":"trace"},{"id":"f3","title":"Ледяной керн — столбик льда из ледника","note":"Лёд растёт слоями и хранит пузырьки древнего воздуха: он был здесь задолго до нас.","status":"trace"},{"id":"f4","title":"Кратеры на Луне","note":"Следы давних ударов не стёрлись: у Луны нет ни дождя, ни ветра, чтобы стирать их.","status":"trace"},{"id":"f5","title":"Свет далёкой звезды","note":"Звёздный свет идёт до нас годы, века и тысячелетия: глядя на небо, ты видишь прошлое.","status":"established"}],"compare":[{"title":"Что общего","text":"Везде событие оставляет след, и след хранит порядок: что произошло раньше, лежит ниже, глубже — или идёт к нам дольше."},{"title":"Чем отличаются","text":"Следы хранят разную глубину времени: кольца — годы, слои и лёд — тысячи и миллионы лет, свет звёзд — века и миллиарды лет."},{"title":"Осторожная часть","text":"«Слои как страницы книги» — это аналогия: страница может выпасть, след может стереться. Аналогия помогает заметить, но не заменяет проверку.","status":"analogy"}]},{"id":"verify","cycle":5,"name":"Проверь","lead":"Как отличить версию от догадки? Наблюдением и опытом. Выбери путь — оба честные.","direct":"Опыт со слоями показывает главный закон следов: что произошло раньше, лежит ниже.","paths":[{"id":"path_experiment","ref":"experiment","title":"Опыт со слоями — вместе со взрослым","subtitle":"банка, вода, песок и глина; 15–20 минут плюс ожидание"},{"id":"path_free","title":"Путь без банки: следы вокруг тебя","subtitle":"археология комнаты и следы времени на прогулке","instruction":["Устрой археологию комнаты: по следам — влажное полотенце, открытая книга, посуда — восстанови, что здесь происходило вчера.","Раздели своё объяснение на две части: что ты видел точно (наблюдение) и что додумал (реконструкция).","Найди следы времени рядом: спил дерева в парке, слои в овраге или на склоне издалека, слоёный торт или бутерброд на кухне.","Зарисуй три следа и отметь на каждом: что случилось раньше, а что позже?"],"shows":"По следам можно восстановить порядок событий — даже тех, которых ты не видел своими глазами.","doesnt":"Этот путь не считает годы: для счёта лет нужен ровный шаг — кольца с известным шагом и атомные часы, об этом в шаге «Объясни»."}]},{"id":"explain","cycle":6,"name":"Объясни","lead":"Сначала словами объясни ты. Попробуй рассказать взрослому — или самому себе тихонько: как по следам прочитать прошлое?","direct":"Следы хранят порядок событий; счёт лет ведут атомные часы в камнях.","choices":[{"id":"c1","text":"Объяснил своими словами"},{"id":"c2","text":"Пока не хочется объяснять — покажи объяснение"}],"child":"Время записывает себя в следы. Кольца дерева — по году на кольцо. Слои земли и льда — как страницы: что случилось раньше, лежит ниже. А чтобы узнать возраст в годах, человек нашёл у природы часы: в камнях и метеоритах некоторые элементы медленно превращаются из одних в другие, и превращение идёт с постоянной скоростью. Сколько уже превратилось — столько времени прошло. Так узнали возраст метеоритов и Земли: около 4,54 миллиарда лет. А вся Вселенная старше Земли: около 13,8 миллиарда лет.","adult":"Следы дают относительную хронологию: стратиграфия — порядок слоёв (что ниже, то старше), дендрохронология — счёт годовых колец с известным шагом. Абсолютный возраст даёт радиометрическое датирование: нестабильные изотопы распадаются с известной скоростью (период полураспада), и по соотношению исходных и конечных элементов считают время. Возраст Земли — 4,54 миллиарда лет с погрешностью меньше одного процента — установлен по метеоритам, старейшим материалам Солнечной системы, и согласуется с древнейшими земными породами и зёрнами циркона. Возраст Вселенной (около 13,8 миллиарда лет) измеряют другой линией методов — по реликтовому излучению и расширению Вселенной. Вместе слои и радиометрия образуют геологическую шкалу времени.","claims":[{"text":"След хранит информацию о событии и его порядке","status":"established"},{"text":"В слоях осадка то, что осело раньше, лежит ниже","status":"established"},{"text":"Земле около 4,54 миллиарда лет; погрешность — меньше одного процента","status":"established"},{"text":"Возраст Вселенной — около 13,8 миллиарда лет","status":"established"},{"text":"«Атомные часы» — наша модель распада как счётчика времени; она работает в своих границах","status":"model"},{"text":"Как выглядела и как жила Земля в первые сотни миллионов лет — реконструкция по следам, а не фотография","status":"reconstruction"}]},{"id":"limit","cycle":7,"name":"Ограничь","lead":"Честное объяснение знает свои границы. Вот что мы пока не доказали — и это нормально.","direct":"Мы поняли, как следы дают порядок событий, но сами годы не считали — и не решали исторический вопрос о первых измерениях.","cards":[{"text":"Мы сами не датировали камни: мы опираемся на проверенные источники и на своё наблюдение слоёв и колец.","status":"data"},{"text":"Опыт со слоями показывает порядок, но не считает годы: слои копятся с разной скоростью, а часть «страниц» исчезла навсегда.","status":"model"},{"text":"Числа «миллиард» вне прямого опыта: мы представляем их линейкой времени — это приём для воображения, а не измерение.","status":"model"},{"text":"Наука называет диапазон: 4,54 миллиарда лет с погрешностью меньше одного процента — это честная точность, а не одно точное число.","status":"data"},{"text":"Кто и когда первым измерил возраст Земли и почему первые оценки оказались неверными — отдельная история со своими источниками.","status":"historical"},{"text":"Как появилась первая жизнь — открытый вопрос: гипотезы конкурируют, и этот сценарий его не решает.","status":"hypothesis"}]},{"id":"transfer","cycle":8,"name":"Перенеси","lead":"Умение читать следы человек сделал своим методом. Пройдём красную линию: природа — наблюдение — закономерность — применение.","direct":"Человек разработал методы чтения следов: археологию, геологию, дендрохронологию, керны льда.","redline":[{"step":"В природе","text":"Природа сама хранит следы: кольца дерева, слои породы, лёд, кратеры, свет звёзд — без всякого человека.","status":"observation"},{"step":"Что человек наблюдает","text":"Следы упорядочены: старшее — ниже, глубже, древнее; по следу видно, что было раньше.","status":"observation"},{"step":"Закономерность","text":"Событие оставляет след, след сохраняется и хранит порядок — по следу можно восстановить прошлое.","status":"established"},{"step":"Применение у человека","text":"Археологи читают слои древних городов, геологи собирают шкалу времени Земли, дендрохронологи датируют по кольцам, климатологи читают керны льда, астрономы читают свет далёких звёзд.","status":"established"},{"step":"Тип связи","text":"Природа хранит следы сама, а способы их чтения человек разработал сам: это перенос метода, а не копия природы и не копия какого-то животного.","chip":"человек разработал метод чтения следов","status":"established"},{"step":"Ограничения","text":"След можно стереть, перепутать или подделать; вывод по следу — всегда реконструкция с погрешностью, поэтому учёные сравнивают много следов и честно называют диапазоны.","status":"model"}],"sort":[{"title":"Игра на рассуждение: где тот же принцип — по следу восстановить прошлое?","note":"Здесь нет правильных ответов — просто рассуждай. Спорные случаи самые интересные. Не решаешь один — позови взрослого: спорить вместе интереснее."},{"id":"s1","text":"Годовые кольца на спиле дерева","why":"Кольцо за кольцом — след с известным шагом: так работает дендрохронология."},{"id":"s2","text":"Ледяной керн с пузырьками воздуха","why":"Лёд хранит древний воздух: по слоям керна читают климат прошлого."},{"id":"s3","text":"Обещание погоды на завтра","why":"Это про будущее: следа ещё нет. По следу можно восстановить только то, что уже произошло."},{"id":"s4","text":"Кратеры на Луне","why":"Следы давних ударов сохранились без ветра и дождя — по ним читают историю Луны."},{"id":"s5","text":"Фотография бабушки в детстве","why":"Историческое свидетельство: кто и когда снимал — тоже нужно проверять по источнику."},{"id":"s6","text":"След ботинка на снегу","why":"След есть, но быстро исчезает. Спорный случай: что надёжнее — след в камне или на снегу? Как раз для спора."}]},{"id":"door","cycle":9,"name":"Выбери дверь","lead":"Исследование можно продолжить, углубить или оставить до завтра. Все двери необязательные.","direct":"Двери — это соседние звёзды на карте. Выбирать не обязательно.","doors":[{"to":"living","text":"Рост — время в форме"},{"to":"earth","text":"Слои планеты — летопись времени"},{"to":"evolution","text":"Миллионы лет перемен"},{"to":"human","text":"История — время людей"},{"to":"space","text":"У Вселенной есть возраст"}],"atlas_link":"../atlas.html","rest":"Закончить на сегодня — тоже хороший выбор. Карта подождёт."}],"experiment":{"when":"вместе со взрослым, на кухне или на столе, который не жалко","age":"с 5 лет: руки ребёнка, глаза взрослого рядом","time":"15–20 минут плюс ожидание осадка","materials":["прозрачная банка или стакан с крышкой","вода","песок и немного глины или земли","мелкие камешки и щепки","лист бумаги и карандаш для зарисовки","ложка"],"instruction":["Насыпь в банку песок, глину и камешки: сначала всё перемешано, как после бури.","Залей водой, закрой крышку и взболтай: получился мутный шторм в банке.","Поставь банку и не трогай. Смотри, как оседает: что опускается первым?","Через 10 минут зарисуй, что видно. Через час зарисуй снова: слои стали ровнее?","Сравни: тяжёлое и крупное внизу, мелкое сверху — так же ли лежат слои в овраге?"],"risks":["Банку и воду не подносить к лицу и глазам; взбалтывать только крепко закрытой.","Стекло может разбиться: работать на столе, не бегать с банкой.","Грязную воду вылить в раковину или в ведро, не на растения и не на дорогу.","Не брать землю и камни из обрывов, строек и дорог: обвал и машины опаснее любого опыта.","Участие добровольное: можно только смотреть, как делает взрослый."],"expected":"Муть оседает слоями: крупное и тяжёлое ложится первым — внизу, мелкое — сверху.","confirms":"События осаждения оставляют упорядоченный след: что произошло раньше, лежит ниже.","not_confirms":"Опыт не считает возраст и не доказывает, что слои на Земле копятся равномерно: в природе скорость всегда разная — это модель, а не счётчик лет."},"misconceptions":[{"id":"m1","child_says":"возраст передали по памяти и записям","covered_by":"h1","adult_note":"письменная история покрывает около 5 тысяч лет против 4,54 миллиарда; записи — историческое свидетельство, но не счётчик планетарного времени"},{"id":"m2","child_says":"столько, сколько выглядит: старая гора = старая планета","covered_by":"h2","adult_note":"видимый рельеф молод по меркам планеты; возраст считают по метеоритам и древнейшим породам, а не по внешнему виду"},{"id":"m3","child_says":"посчитали все слои земли","covered_by":"h3","adult_note":"слои дают относительный порядок; пропуски и неравномерная скорость исключают простой счёт; абсолютный возраст — радиометрия"},{"id":"m4","child_says":"один слой = один год","covered_by":"limit","adult_note":"скорость осадконакопления переменная; ровный шаг известен у годовых колец, а не у осадка"}],"hints":{"notice":["Найди на спиле или на картинке кольца: они разные или одинаковые?","Сравни верхний и нижний слой: какой положили первым?"],"wonder":["Задай вопрос так, чтобы на него можно было ответить по следам.","Начни с простого: где время оставило след прямо рядом с тобой?"],"hypothesize":["Спроси себя: кто мог бы «считать» время без людей?","Что общего у колец, слоёв и керна льда?"],"connect":["Спроси у взрослого, где он видел следы времени.","Смотри не на вещество, а на порядок: где старшее лежит ниже?"],"verify":["Один опыт — одно изменение: сегодня проверяем только слои.","Зарисуй банку дважды: сразу и через час — что изменилось без твоих рук?"],"explain":["Скажи одним предложением: что делает след с событием?","Объясни так, чтобы понял младший брат или сестра: почему старшее ниже?"],"limit":["Спроси себя: а что мой ответ не объясняет?","Где твой вывод может ошибиться — если след стёрся?"],"transfer":["Отдели два вопроса: как работает след и кто научился его читать.","Спроси: какие профессии целыми днями читают следы?"],"door":["Вернись на карту и пройди другую дверь от звезды «Время и изменения».","Выбери дверь, про которую хочется задать ещё вопрос."]},"feedback":{"text":"Добровольно: расскажи взрослому, какой шаг был самым интересным и что осталось загадкой. Письменных опросов и оценок у СПМ нет — только живой разговор.","no_data":"СПМ ничего не отправляет и никуда не пишет, кроме пути в этом браузере."},"privacy":"Путь исследования хранится только в этом браузере (localStorage), без имён, оценок и профилей. Кнопка «Стереть путь» удаляет его полностью.","sources":[{"id":"usgs-age-earth","title":"USGS, Geologic Time — Age of the Earth","url":"https://pubs.usgs.gov/gip/geotime/age.html","for":"возраст Земли 4,54 миллиарда лет с погрешностью меньше одного процента, датирование по метеоритам"},{"id":"nature-dating-rocks","title":"Nature Education (Peppe & Deino) — Dating Rocks and Fossils Using Geologic Methods","url":"https://www.nature.com/scitable/knowledge/library/dating-rocks-and-fossils-using-geologic-methods-107924044","for":"относительное датирование (стратиграфия) и абсолютное (радиометрия)"},{"id":"ltrr-dendro","title":"University of Arizona, Laboratory of Tree-Ring Research — Dendrochronology","url":"https://www.ltrr.arizona.edu/dendrochronology.html","for":"счёт годовых колец и дендрохронология"},{"id":"noaa-ice-core","title":"NOAA NCEI — Paleoclimatology: Ice Core","url":"https://www.ncei.noaa.gov/products/paleoclimatology/ice-core","for":"ледяные керны и древний воздух"},{"id":"jpl-planck-age","title":"NASA JPL — Planck Mission Brings Universe Into Sharp Focus","url":"https://www.jpl.nasa.gov/news/planck-mission-brings-universe-into-sharp-focus","for":"возраст Вселенной около 13,8 миллиарда лет по данным миссии Planck"}]}</script>
+
+<script>
+"use strict";
+/* ---------- утилиты ---------- */
+function $(id){return document.getElementById(id)}
+function el(tag,cls,text){
+  var e=document.createElement(tag);
+  if(cls)e.className=cls;
+  if(text!==undefined&&text!==null)e.textContent=String(text);
+  return e;
+}
+/* Белый список внешних ссылок — константы плеера. В href не попадает ничего
+   из данных: ссылка берётся только из этого списка по id источника;
+   сборщик tools/build_spm_scenario.py сверяет его с JSON. */
+var SRC_OK={
+  "usgs-age-earth":"https://pubs.usgs.gov/gip/geotime/age.html",
+  "nature-dating-rocks":"https://www.nature.com/scitable/knowledge/library/dating-rocks-and-fossils-using-geologic-methods-107924044",
+  "ltrr-dendro":"https://www.ltrr.arizona.edu/dendrochronology.html",
+  "noaa-ice-core":"https://www.ncei.noaa.gov/products/paleoclimatology/ice-core",
+  "jpl-planck-age":"https://www.jpl.nasa.gov/news/planck-mission-brings-universe-into-sharp-focus"
+};
+var ATLAS_HREF="../atlas.html"; /* структурная константа репозитория */
+function toast(msg){
+  var t=$("toast");t.textContent=msg;t.classList.add("show");
+  clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("show")},2600);
+}
+var REDUCED=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- данные ---------- */
+var DATA=null,SRC="встроенная копия";
+var SCHEMA_FILE="spm-002-deep-time-traces.json";
+function loadFallback(){
+  try{DATA=JSON.parse($("spm-fallback").textContent);}catch(e){DATA=null;}
+}
+function load(){
+  if(!("fetch" in window)){loadFallback();return;}
+  fetch(SCHEMA_FILE,{cache:"no-store"}).then(function(r){
+    if(!r.ok)throw new Error("http "+r.status);
+    return r.json();
+  }).then(function(j){
+    if(!j||j.id!=="spm-002"||!j.steps||j.steps.length!==9)throw new Error("bad data");
+    DATA=j;SRC="живые данные "+SCHEMA_FILE;
+  }).catch(function(){
+    loadFallback();
+  }).then(function(){boot()});
+}
+
+/* ---------- состояние (минимум данных, только для продолжения пути) ---------- */
+var KEY="genesis-spm-002-path";
+var state={step:"notice",visited:["notice"],picked:{},doors:[],explained:false};
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify({
+    v:1,step:state.step,visited:state.visited,picked:state.picked,
+    doors:state.doors,explained:state.explained
+  }));}catch(e){}
+}
+function restore(){
+  try{
+    var s=JSON.parse(localStorage.getItem(KEY)||"null");
+    if(s&&s.v===1&&DATA.steps.some(function(x){return x.id===s.step})){
+      state.step=s.step;state.visited=Array.isArray(s.visited)?s.visited:["notice"];
+      state.picked=s.picked&&typeof s.picked==="object"?s.picked:{};
+      state.doors=Array.isArray(s.doors)?s.doors:[];state.explained=!!s.explained;
+    }
+  }catch(e){}
+}
+function wipe(){
+  try{localStorage.removeItem(KEY)}catch(e){}
+  state={step:"notice",visited:["notice"],picked:{},doors:[],explained:false};
+  setStep("notice");toast("Путь стёрт. Исследование начинается заново — или можно закрыть страницу.");
+}
+
+/* ---------- статусы знания ---------- */
+function statusMeta(id){
+  var m=DATA.statuses.filter(function(s){return s.id===id})[0];
+  return m||{id:id,label:id,description:""};
+}
+function chip(statusId){
+  var m=statusMeta(statusId);
+  var c=el("span","chip");c.textContent=m.label;
+  c.title=m.description;c.setAttribute("data-status",m.id);
+  return c;
+}
+
+/* ---------- рельс шагов ---------- */
+function renderRail(){
+  var r=$("rail");r.textContent="";
+  DATA.steps.forEach(function(s){
+    var b=el("button",null,null);b.type="button";
+    b.setAttribute("data-step",s.id);
+    b.appendChild(el("span","no",String(s.cycle)));
+    b.appendChild(document.createTextNode(s.name));
+    if(s.id===state.step)b.setAttribute("aria-current","step");
+    if(state.visited.indexOf(s.id)>=0)b.classList.add("done");
+    b.addEventListener("click",function(){setStep(s.id)});
+    r.appendChild(b);
+  });
+}
+function setStep(id){
+  state.step=id;
+  if(state.visited.indexOf(id)<0){state.visited.push(id);save();}
+  renderRail();renderStep();applyVoice();
+  var st=$("stage");if(st&&st.focus)st.focus({preventScroll:true});
+}
+
+/* ---------- карточка шага ---------- */
+var directShown=false;
+function renderStep(){
+  var s=DATA.steps.filter(function(x){return x.id===state.step})[0];
+  if(!s)return;
+  var card=$("card");card.textContent="";
+  card.appendChild(el("p","cyc","Шаг "+s.cycle+" из 9 · цикл мышления СПМ"));
+  card.appendChild(el("h2",null,s.name));
+  card.appendChild(el("p","lead",s.lead));
+  if(s.note)card.appendChild(el("p","note",s.note));
+  var r=RENDER[s.id];if(r)r(card,s);
+  card._stepId=s.id;
+  var lv=$("live");lv.textContent="Шаг "+s.cycle+": "+s.name;
+  $("hint-btn").disabled=false;$("hint-btn").textContent="Подсказка";
+  if(DATA.hints&&DATA.hints[s.id]&&DATA.hints[s.id].length===0)$("hint-btn").disabled=true;
+}
+function directBlock(){
+  var s=DATA.steps.filter(function(x){return x.id===state.step})[0];
+  var card=$("card");
+  var old=card.querySelector(".direct-block");
+  if(old){old.remove();return;}
+  var b=el("div","direct-block");
+  b.appendChild(el("div","lbl","Объяснение прямо"));
+  b.appendChild(el("p",null,s.direct||""));
+  card.appendChild(b);
+}
+
+/* ---------- рендереры шагов ---------- */
+var RENDER={};
+RENDER.notice=function(card,s){
+  var ol=el("div");
+  s.prompts.forEach(function(p){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-expanded","false");
+    btn.textContent=p.ask;
+    var rev=el("div","reveal");
+    rev.hidden=true;
+    var sp=el("p",null,p.reveal);
+    rev.appendChild(sp);rev.appendChild(chip(p.status));
+    btn.addEventListener("click",function(){
+      rev.hidden=!rev.hidden;
+      btn.setAttribute("aria-expanded",String(!rev.hidden));
+      btn.classList.toggle("open",!rev.hidden);
+      if(!rev.hidden)speak(p.reveal);
+    });
+    ol.appendChild(btn);ol.appendChild(rev);
+  });
+  card.appendChild(ol);
+};
+RENDER.wonder=function(card,s){
+  s.options.forEach(function(o){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-pressed",String(state.picked[s.id]&&state.picked[s.id].indexOf(o.id)>=0));
+    btn.appendChild(document.createTextNode(o.text));
+    btn.appendChild(el("span","why",o.note));
+    var chosen=el("div","reveal");chosen.hidden=true;
+    btn.addEventListener("click",function(){
+      state.picked[s.id]=[o.id];save();
+      Array.prototype.forEach.call(card.querySelectorAll(".q-btn"),function(b){b.setAttribute("aria-pressed","false")});
+      btn.setAttribute("aria-pressed","true");
+      Array.prototype.forEach.call(card.querySelectorAll(".reveal"),function(x){x.hidden=true});
+      chosen.textContent="";
+      chosen.appendChild(el("p",null,"Выбрано: «"+o.text+"». Этот вопрос останется с нами до конца исследования."));
+      chosen.hidden=false;
+      speak("Вопрос выбран");
+    });
+    card.appendChild(btn);card.appendChild(chosen);
+    if(btn.getAttribute("aria-pressed")==="true")chosen.hidden=false;
+  });
+};
+RENDER.hypothesize=function(card,s){
+  var wrap=el("div");
+  s.hypotheses.forEach(function(h){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-expanded","false");
+    btn.textContent=h.text;
+    var rev=el("div","reveal");rev.hidden=true;
+    rev.appendChild(el("p",null,h.response));
+    var chk=el("p");chk.appendChild(el("strong",null,"Как проверить: "));
+    chk.appendChild(document.createTextNode(h.check));
+    rev.appendChild(chk);
+    var hh=el("p","note");hh.appendChild(el("strong",null,"Подсказка: "));
+    hh.appendChild(document.createTextNode(h.hint));
+    rev.appendChild(hh);
+    btn.addEventListener("click",function(){
+      rev.hidden=!rev.hidden;
+      btn.setAttribute("aria-expanded",String(!rev.hidden));
+      btn.classList.toggle("open",!rev.hidden);
+      state.picked[s.id]=state.picked[s.id]||[];
+      var i=state.picked[s.id].indexOf(h.id);
+      if(i<0){state.picked[s.id].push(h.id);save();}
+      if(!rev.hidden)speak(h.response);
+    });
+    wrap.appendChild(btn);wrap.appendChild(rev);
+    if(state.picked[s.id]&&state.picked[s.id].indexOf(h.id)>=0){/* выбор сохранён, панель не открываем принудительно */}
+  });
+  card.appendChild(wrap);
+};
+RENDER.connect=function(card,s){
+  var grid=el("div","sortgrid");
+  s.phenomena.forEach(function(f){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-pressed","false");
+    btn.appendChild(document.createTextNode(f.title));
+    btn.appendChild(el("span","why",f.note));
+    btn.appendChild(chip(f.status));
+    btn.addEventListener("click",function(){
+      var v=btn.getAttribute("aria-pressed")!=="true";
+      btn.setAttribute("aria-pressed",String(v));
+      state.picked[s.id]=state.picked[s.id]||[];
+      if(v&&state.picked[s.id].indexOf(f.id)<0){state.picked[s.id].push(f.id);save();}
+    });
+    grid.appendChild(btn);
+  });
+  card.appendChild(grid);
+  s.compare.forEach(function(cp){
+    var b=el("div","block");
+    b.appendChild(el("h3",null,cp.title));
+    b.appendChild(el("p",null,cp.text));
+    if(cp.status)b.appendChild(chip(cp.status));
+    card.appendChild(b);
+  });
+};
+RENDER.verify=function(card,s){
+  var tabs=el("div");
+  var panel=el("div");
+  function showPath(p){
+    panel.textContent="";
+    var b=el("div","block");
+    b.appendChild(el("h3",null,p.title));
+    b.appendChild(el("p","sub",p.subtitle||""));
+    if(p.ref==="experiment"){
+      var ex=DATA.experiment;
+      b.appendChild(el("p","note",ex.when+" · "+ex.time+" · "+ex.age));
+      var h3=el("h3",null,"Что понадобится");
+      b.appendChild(h3);
+      var ul=el("ul","mats");
+      ex.materials.forEach(function(m){ul.appendChild(el("li",null,m))});
+      b.appendChild(ul);
+      b.appendChild(el("h3",null,"Как делать"));
+      var ol=el("ol","instr");
+      ex.instruction.forEach(function(m){ol.appendChild(el("li",null,m))});
+      b.appendChild(ol);
+      b.appendChild(el("h3",null,"Безопасность"));
+      var ul2=el("ul","risks");
+      ex.risks.forEach(function(m){ul2.appendChild(el("li",null,m))});
+      b.appendChild(ul2);
+      var exp=el("p");exp.appendChild(el("strong",null,"Ожидаемое наблюдение: "));
+      exp.appendChild(document.createTextNode(ex.expected));exp.appendChild(chip("observation"));
+      b.appendChild(exp);
+      var cf=el("p");cf.appendChild(el("strong",null,"Что это подтверждает: "));
+      cf.appendChild(document.createTextNode(ex.confirms));cf.appendChild(chip("hypothesis"));
+      b.appendChild(cf);
+      var nc=el("p");nc.appendChild(el("strong",null,"Чего это не доказывает: "));
+      nc.appendChild(document.createTextNode(ex.not_confirms));nc.appendChild(chip("model"));
+      b.appendChild(nc);
+    }else{
+      var ol2=el("ol","instr");
+      p.instruction.forEach(function(m){ol2.appendChild(el("li",null,m))});
+      b.appendChild(ol2);
+      var sh=el("p");sh.appendChild(el("strong",null,"Что это показывает: "));
+      sh.appendChild(document.createTextNode(p.shows));sh.appendChild(chip("observation"));
+      b.appendChild(sh);
+      var dn=el("p");dn.appendChild(el("strong",null,"Чего это не показывает: "));
+      dn.appendChild(document.createTextNode(p.doesnt));dn.appendChild(chip("model"));
+      b.appendChild(dn);
+    }
+    panel.appendChild(b);
+    Array.prototype.forEach.call(tabs.querySelectorAll("button"),function(x){x.setAttribute("aria-pressed","false")});
+    tabs._cur=p.id;
+    var cur=Array.prototype.filter.call(tabs.querySelectorAll("button"),function(x){return x._pid===p.id})[0];
+    if(cur)cur.setAttribute("aria-pressed","true");
+    speak(p.title);
+  }
+  s.paths.forEach(function(p){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.textContent=p.title+" — "+(p.subtitle||"");
+    btn._pid=p.id;
+    btn.setAttribute("aria-pressed","false");
+    btn.addEventListener("click",function(){showPath(p)});
+    tabs.appendChild(btn);
+  });
+  card.appendChild(tabs);card.appendChild(panel);
+  showPath(s.paths[0]);
+};
+RENDER.explain=function(card,s){
+  var row=el("div");
+  s.choices.forEach(function(c){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.textContent=c.text;
+    btn.addEventListener("click",function(){
+      if(c.id==="c1"){state.explained=true;save();toast("Спасибо: объяснение своими словами — лучшая часть исследования.");}
+      reveal();
+    });
+    row.appendChild(btn);
+  });
+  card.appendChild(row);
+  var out=el("div");out.id="explain-out";
+  card.appendChild(out);
+  function reveal(){
+    if(card._rev)return;
+    card._rev=true;
+    var b1=el("div","block");
+    b1.appendChild(el("h3",null,"Объяснение коротко (ребёнку)"));
+    b1.appendChild(el("p",null,s.child));
+    out.appendChild(b1);
+    var b2=el("div","block");
+    b2.appendChild(el("h3",null,"Подробнее (для взрослых и «углубляющихся»)"));
+    b2.appendChild(el("p",null,s.adult));
+    out.appendChild(b2);
+    var b3=el("div","block");
+    b3.appendChild(el("h3",null,"Что мы утверждаем и с каким статусом"));
+    s.claims.forEach(function(c){
+      var p=el("p",null,null);
+      p.appendChild(chip(c.status));
+      p.appendChild(document.createTextNode(" "+c.text));
+      b3.appendChild(p);
+    });
+    out.appendChild(b3);
+    speak(s.child);
+  }
+};
+RENDER.limit=function(card,s){
+  s.cards.forEach(function(c){
+    var b=el("div","block");
+    b.appendChild(chip(c.status));
+    b.appendChild(el("p",null,c.text));
+    card.appendChild(b);
+  });
+};
+RENDER.transfer=function(card,s){
+  s.redline.forEach(function(r){
+    var b=el("div","block");
+    b.appendChild(el("h3",null,r.step));
+    var p=el("p",null,r.text);
+    b.appendChild(p);
+    if(r.chip)b.appendChild(el("span","badge",r.chip));
+    if(r.status)b.appendChild(chip(r.status));
+    card.appendChild(b);
+  });
+  card.appendChild(el("h3",null,s.sort[0].title));
+  card.appendChild(el("p","note",s.sort[0].note));
+  var grid=el("div","sortgrid");
+  s.sort.slice(1).forEach(function(it){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-expanded","false");
+    btn.textContent=it.text;
+    var rev=el("div","reveal");rev.hidden=true;
+    rev.appendChild(el("p",null,it.why));
+    btn.addEventListener("click",function(){
+      rev.hidden=!rev.hidden;
+      btn.setAttribute("aria-expanded",String(!rev.hidden));
+      btn.classList.toggle("open",!rev.hidden);
+      if(!rev.hidden)speak(it.why);
+    });
+    grid.appendChild(btn);grid.appendChild(rev);
+  });
+  card.appendChild(grid);
+};
+RENDER.door=function(card,s){
+  s.doors.forEach(function(d){
+    var done=state.doors.indexOf(d.to)>=0;
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-pressed",String(done));
+    btn.textContent=d.text;
+    var note=el("div","reveal");note.hidden=true;
+    note.appendChild(el("p",null,"Дверь отмечена. Она откроется на карте созвездия — звезда рядом со «Светом и цветом»."));
+    btn.addEventListener("click",function(){
+      var v=btn.getAttribute("aria-pressed")!=="true";
+      btn.setAttribute("aria-pressed",String(v));
+      note.hidden=!v;
+      state.doors=state.doors||[];
+      if(v&&state.doors.indexOf(d.to)<0){state.doors.push(d.to);save();}
+    });
+    card.appendChild(btn);card.appendChild(note);
+    if(done)note.hidden=false;
+  });
+  var rest=el("button","q-btn");rest.type="button";
+  rest.textContent=s.rest;
+  rest.addEventListener("click",function(){
+    toast("Хорошее решение. Путь сохранён в этом браузере; стереть можно кнопкой «Стереть путь».");
+  });
+  card.appendChild(rest);
+  var toAtlas=el("a","q-btn");toAtlas.href=ATLAS_HREF;
+  toAtlas.style.display="block";toAtlas.style.textDecoration="none";
+  toAtlas.textContent="Открыть карту созвездия";
+  card.appendChild(toAtlas);
+};
+
+/* ---------- голос (необязательный, по нажатию) ---------- */
+var voiceOn=false;
+function applyVoice(){
+  var b=$("voice-btn");
+  if(!("speechSynthesis" in window)){b.hidden=true;return;}
+  b.hidden=false;
+  b.setAttribute("aria-pressed",String(voiceOn));
+  b.textContent=voiceOn?"Голос: вкл":"Голос: выкл";
+  if(!voiceOn&&window.speechSynthesis)speechSynthesis.cancel();
+}
+function speak(text){
+  if(!voiceOn||!("speechSynthesis" in window))return;
+  try{
+    var u=new SpeechSynthesisUtterance(String(text));
+    var v=speechSynthesis.getVoices().filter(function(x){return /^ru/i.test(x.lang)})[0];
+    if(v)u.voice=v;u.lang="ru-RU";u.rate=.95;
+    speechSynthesis.cancel();speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* ---------- подсказки ---------- */
+function hint(){
+  var s=DATA.steps.filter(function(x){return x.id===state.step})[0];
+  var list=DATA.hints&&DATA.hints[s.id]?DATA.hints[s.id]:[];
+  var card=$("card");
+  var box=card.querySelector(".hint-box");
+  if(!box){
+    box=el("div","block hint-box");
+    box.appendChild(el("h3",null,"Подсказки — по одной"));
+    box.appendChild(el("ul","hint-list"));
+    card.appendChild(box);
+  }
+  var ul=box.querySelector("ul");
+  var shown=ul.children.length;
+  if(shown>=list.length){
+    $("hint-btn").disabled=true;
+    $("hint-btn").textContent="Подсказки кончились";
+    toast("Подсказок больше нет. «Объясни прямо» всегда рядом — и это тоже честный путь.");
+    return;
+  }
+  ul.appendChild(el("li",null,list[shown]));
+  speak(list[shown]);
+}
+
+/* ---------- легенда статусов ---------- */
+function openLegend(){
+  var dl=$("legend-list");dl.textContent="";
+  DATA.statuses.forEach(function(st){
+    var dt=el("dt",null,st.label);var dd=el("dd",null,st.description);
+    dl.appendChild(dt);dl.appendChild(dd);
+  });
+  var d=$("legend");
+  if(typeof d.showModal==="function")d.showModal();else d.setAttribute("open","");
+}
+
+/* ---------- запуск ---------- */
+function boot(){
+  if(!DATA){$("data-note").textContent="Данные сценария не загрузились. Обновите страницу — или напишите взрослому, что карта устала.";return;}
+  restore();
+  /* приватность и данные */
+  $("privacy-note").textContent=DATA.privacy||"";
+  $("data-note").textContent="Данные: "+SRC+" · версия сценария "+DATA.version+" · статус: "+DATA.status+" · возраст: "+DATA.age;
+  /* источники */
+  var ul=$("src-list");
+  DATA.sources.forEach(function(src){
+    var li=el("li");
+    var u=src.id&&Object.prototype.hasOwnProperty.call(SRC_OK,src.id)?SRC_OK[src.id]:null;
+    if(u){
+      var a=el("a",null,src.title);a.href=u;a.target="_blank";a.rel="noopener noreferrer";
+      li.appendChild(a);
+    }else li.appendChild(el("span",null,src.title));
+    li.appendChild(document.createTextNode(" — "+src["for"]));
+    ul.appendChild(li);
+  });
+  /* легенда */
+  $("legend-btn").addEventListener("click",openLegend);
+  $("legend-close").addEventListener("click",function(){
+    var d=$("legend");if(typeof d.close==="function")d.close();else d.removeAttribute("open");
+  });
+  /* действия */
+  $("hint-btn").addEventListener("click",hint);
+  $("direct-btn").addEventListener("click",directBlock);
+  $("wipe-btn").addEventListener("click",wipe);
+  $("voice-btn").addEventListener("click",function(){voiceOn=!voiceOn;applyVoice();if(voiceOn){var s=DATA.steps.filter(function(x){return x.id===state.step})[0];speak(s.lead);}});
+  /* рельс и первый шаг */
+  renderRail();renderStep();applyVoice();
+}
+load();
+</script>
+</body>
+</html>
