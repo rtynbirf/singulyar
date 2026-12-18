@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/genesis_pack.py'
       - 'scripts/tests/test_genesis_pack.py'
+      - 'scripts/tests/test_genesis_episode_parity.py'
       - 'data/genesis/apo-chemu/ep-001/**'
       - '.github/workflows/genesis-package-security.yml'
   push:
