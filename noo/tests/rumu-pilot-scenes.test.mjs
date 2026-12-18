@@ -34,10 +34,10 @@ test('thin-film controls disclose that the diagram is qualitative and not to sca
 
 
 test('interactive controls expose names and native button semantics', () => {
-  const buttons = [...html.matchAll(/<button\\b([^>]*)>([\\s\\S]*?)<\\/button>/gi)];
+  const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)];
   assert.ok(buttons.length >= 8, 'expected scene, navigation, audio and model controls');
   for (const [, attrs, body] of buttons) {
-    const hasName = /aria-label\\s*=/.test(attrs) || body.replace(/<[^>]*>/g, '').trim().length > 0;
+    const hasName = /aria-label\s*=/.test(attrs) || body.replace(/<[^>]*>/g, '').trim().length > 0;
     assert.ok(hasName, `button must have an accessible name: ${attrs}`);
   }
   assert.match(html, /aria-live="polite"/, 'scene changes must be announced');
@@ -45,16 +45,16 @@ test('interactive controls expose names and native button semantics', () => {
 });
 
 test('illustrations have text alternatives and motion respects user preference', () => {
-  const images = [...html.matchAll(/<img\\b([^>]*)>/gi)];
+  const images = [...html.matchAll(/<img\b([^>]*)>/gi)];
   assert.ok(images.length >= 8, 'expected cast and episode reference images');
   for (const [, attrs] of images) {
-    assert.match(attrs, /\\balt="[^"]+"/, `image needs a text alternative: ${attrs}`);
+    assert.match(attrs, /\balt="[^"]+"/, `image needs a text alternative: ${attrs}`);
   }
   assert.match(html, /prefers-reduced-motion:reduce/, 'reduced-motion preference must disable animation');
 });
 
 test('audio is optional and has a non-speech fallback', () => {
-  assert.match(html, /if\\(!speech\\)[\\s\\S]*?Озвучивание недоступно|if\\(!speech\\)[\\s\\S]*?ОЗВУЧИВАНИЕ НЕДОСТУПНО/);
+  assert.match(html, /if\(!speech\)[\s\S]*?Озвучивание недоступно|if\(!speech\)[\s\S]*?ОЗВУЧИВАНИЕ НЕДОСТУПНО/);
   assert.match(html, /Историю можно читать вместе/);
   assert.match(html, /не актёрская озвучка/);
 });
