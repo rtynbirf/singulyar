@@ -1,6 +1,186 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "schema": "genesis-media/0.1",
-  "description": "Реестр медиа-активов GENESIS. Один актив — одна запись: id, приключение по id, роль, тип, путь, лицензия (обязательна), alt, статус. Площадки не владеют содержанием. Реестр пуст до начала производства мультимедиа — это честное состояние, не пропуск.",
-  "items": []
+  "description": "Реестр медиа-активов GENESIS. Один актив — одна запись: id, приключение по id, роль, тип, путь, лицензия (обязательна), alt, статус, длительность. Площадки не владеют содержанием. С 2026-12-18 реестр ведётся по факту производства: первый актив — видео приключения №001.",
+  "items": [
+    {
+      "id": "001-001-cover",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "cover",
+      "type": "image",
+      "path": "adventures/media/stills/cover.png",
+      "license": "GENESIS · собственное производство проекта, 2026 (изображения сгенерированы в проекте)",
+      "alt": "Тихий солнечный сад; большой прозрачный пузырь ловит переливы; силуэт ребёнка наблюдает",
+      "status": "produced"
+    },
+    {
+      "id": "001-002-scene",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "scene",
+      "type": "image",
+      "path": "adventures/media/stills/sc1.png",
+      "license": "GENESIS · собственное производство проекта, 2026 (изображения сгенерированы в проекте)",
+      "alt": "Мальчик осторожно выдувает один большой прозрачный пузырь, камера следует",
+      "status": "produced"
+    },
+    {
+      "id": "001-003-scene",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "scene",
+      "type": "image",
+      "path": "adventures/media/stills/sc2.png",
+      "license": "GENESIS · собственное производство проекта, 2026 (изображения сгенерированы в проекте)",
+      "alt": "По плёнке пузыря плывут нежные голубые, розовые, золотые и зелёные переливы; ребёнок замер от удивления",
+      "status": "produced"
+    },
+    {
+      "id": "001-004-scene",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "scene",
+      "type": "image",
+      "path": "adventures/media/stills/sc3.png",
+      "license": "GENESIS · собственное производство проекта, 2026 (изображения сгенерированы в проекте)",
+      "alt": "Макро тончайшей плёнки без букв и цифр; белый свет подходит к ней",
+      "status": "produced"
+    },
+    {
+      "id": "001-005-scene",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "scene",
+      "type": "image",
+      "path": "adventures/media/stills/sc4.png",
+      "license": "GENESIS · собственное производство проекта, 2026 (изображения сгенерированы в проекте)",
+      "alt": "Анимация: две световые волны встречаются — в одних местах усиливаются, в других ослабляют; без формул",
+      "status": "produced"
+    },
+    {
+      "id": "001-006-scene",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "scene",
+      "type": "image",
+      "path": "adventures/media/stills/sc5.png",
+      "license": "GENESIS · собственное производство проекта, 2026 (изображения сгенерированы в проекте)",
+      "alt": "Толщина плёнки меняется — цветные области перетекают по поверхности",
+      "status": "produced"
+    },
+    {
+      "id": "001-007-scene",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "scene",
+      "type": "image",
+      "path": "adventures/media/stills/sc6.png",
+      "license": "GENESIS · собственное производство проекта, 2026 (изображения сгенерированы в проекте)",
+      "alt": "Линза очков и объектив: на стекле тонкое покрытие, блики мягкие",
+      "status": "produced"
+    },
+    {
+      "id": "001-008-scene",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "scene",
+      "type": "image",
+      "path": "adventures/media/stills/sc7.png",
+      "license": "GENESIS · собственное производство проекта, 2026 (изображения сгенерированы в проекте)",
+      "alt": "Пузырь уплывает, темнеет в одном месте и тихо лопается; мальчик замечает новый пузырь",
+      "status": "produced"
+    },
+    {
+      "id": "001-009-voiceover",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "voiceover",
+      "type": "audio",
+      "path": "adventures/media/voice/sc1.wav",
+      "license": "GENESIS · собственное производство проекта, 2026; синтез речи Piper (rhasspy/piper-voices, ru_RU-irina-medium)",
+      "alt": "«Смотри, какой прозрачный!»",
+      "status": "produced",
+      "duration_seconds": 1.916
+    },
+    {
+      "id": "001-010-voiceover",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "voiceover",
+      "type": "audio",
+      "path": "adventures/media/voice/sc2.wav",
+      "license": "GENESIS · собственное производство проекта, 2026; синтез речи Piper (rhasspy/piper-voices, ru_RU-irina-medium)",
+      "alt": "«Погоди… откуда взялись цвета?»",
+      "status": "produced",
+      "duration_seconds": 2.067
+    },
+    {
+      "id": "001-011-voiceover",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "voiceover",
+      "type": "audio",
+      "path": "adventures/media/voice/sc3.wav",
+      "license": "GENESIS · собственное производство проекта, 2026; синтез речи Piper (rhasspy/piper-voices, ru_RU-irina-medium)",
+      "alt": "«Свет встречает тоненькую плёночку…»",
+      "status": "produced",
+      "duration_seconds": 2.601
+    },
+    {
+      "id": "001-012-voiceover",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "voiceover",
+      "type": "audio",
+      "path": "adventures/media/voice/sc4.wav",
+      "license": "GENESIS · собственное производство проекта, 2026; синтез речи Piper (rhasspy/piper-voices, ru_RU-irina-medium)",
+      "alt": "«Две световые волны встречаются и складываются по-разному.»",
+      "status": "produced",
+      "duration_seconds": 4.865
+    },
+    {
+      "id": "001-013-voiceover",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "voiceover",
+      "type": "audio",
+      "path": "adventures/media/voice/sc5.wav",
+      "license": "GENESIS · собственное производство проекта, 2026; синтез речи Piper (rhasspy/piper-voices, ru_RU-irina-medium)",
+      "alt": "«Плёночка меняется — и меняются цвета.»",
+      "status": "produced",
+      "duration_seconds": 3.228
+    },
+    {
+      "id": "001-014-voiceover",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "voiceover",
+      "type": "audio",
+      "path": "adventures/media/voice/sc6.wav",
+      "license": "GENESIS · собственное производство проекта, 2026; синтез речи Piper (rhasspy/piper-voices, ru_RU-irina-medium)",
+      "alt": "«Люди тоже научились управлять светом с помощью очень тонких слоёв.»",
+      "status": "produced",
+      "duration_seconds": 4.853
+    },
+    {
+      "id": "001-015-voiceover",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "voiceover",
+      "type": "audio",
+      "path": "adventures/media/voice/sc7.wav",
+      "license": "GENESIS · собственное производство проекта, 2026; синтез речи Piper (rhasspy/piper-voices, ru_RU-irina-medium)",
+      "alt": "«Радуга не спряталась внутри. Это свет так играет с тонкой плёночкой.»",
+      "status": "produced",
+      "duration_seconds": 5.814
+    },
+    {
+      "id": "001-016-voiceover",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "voiceover",
+      "type": "audio",
+      "path": "adventures/media/voice/end.wav",
+      "license": "GENESIS · собственное производство проекта, 2026; синтез речи Piper (rhasspy/piper-voices, ru_RU-irina-medium)",
+      "alt": "«Следующая дверь: почему небо голубое, а закат красный?»",
+      "status": "produced",
+      "duration_seconds": 5.387
+    },
+    {
+      "id": "001-017-scene",
+      "adventure_id": "001-soap-bubble-rainbow",
+      "role": "scene",
+      "type": "video",
+      "path": "adventures/media/adv-001-rainbow.mp4",
+      "license": "GENESIS · собственное производство проекта, 2026 (монтаж из активов этого реестра)",
+      "alt": "Готовое видео приключения №001 «Куда спряталась радуга?»: 8 сегментов, титул + 7 сцен + финальная дверь; 1280x720, 25 fps, H.264+AAC, loudnorm -16 LUFS",
+      "status": "produced",
+      "duration_seconds": 197.559
+    }
+  ]
 }
