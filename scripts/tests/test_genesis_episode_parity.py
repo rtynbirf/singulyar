@@ -39,7 +39,8 @@ class ReaderDialogueParser(HTMLParser):
 
     def handle_data(self, data):
         if self.in_who:
-            self.current["who"] += data.strip()
+            label = data.strip()
+            self.current["who"] += ("ЗАКАДРОВЫЙ ГОЛОС" if label == "ГОЛОС" else label)
         elif self.in_say:
             self.current["line"] += data.strip()
 
