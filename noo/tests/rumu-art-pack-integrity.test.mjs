@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 
 const manifest = JSON.parse(readFileSync(new URL('../РУМУ-КАДРЫ/art-pack-manifest.v1.json', import.meta.url), 'utf8'));
 const root = new URL('../../', import.meta.url);
-const file = (path) => new URL(path.replace(/^noo\//, ''), root);
+const file = (path) => new URL(path, root);
 const gitBlobSha1 = (bytes) => createHash('sha1')
   .update(Buffer.concat([Buffer.from(`blob ${bytes.length}\0`), bytes]))
   .digest('hex');
