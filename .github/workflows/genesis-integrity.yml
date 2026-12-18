@@ -1,5 +1,7 @@
 name: GENESIS integrity
 
+# Art-pack manifest regression is part of the production-readiness evidence; this workflow must run on the exact branch HEAD.
+
 # Пять контролей качества карты GENESIS + единый источник данных
 # (ревизия РУМУ 2026-12-16, ТЗ «Дорожная карта стабилизации» раздел 4):
 #   C1 связность — недостижимых тем нет;
