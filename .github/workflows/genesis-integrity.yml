@@ -19,11 +19,21 @@ on:
     paths:
       - 'GENESIS/**'
       - '.github/workflows/genesis-integrity.yml'
+      - 'noo/РУМУ-КАДРЫ/**'
+      - 'noo/РУМУ-ПИЛОТ-01-ПУЗЫРЬ.md'
+      - 'noo/РУМУ-ВИЗУАЛЬНАЯ-БИБЛИЯ.md'
+      - 'noo/tests/rumu-pilot-scenes.test.mjs'
+      - 'СИНГУЛЯР_64_РУМУ.html'
   push:
     branches: [rumu, feat/s64-rumu-world-of-discovery]
     paths:
       - 'GENESIS/**'
       - '.github/workflows/genesis-integrity.yml'
+      - 'noo/РУМУ-КАДРЫ/**'
+      - 'noo/РУМУ-ПИЛОТ-01-ПУЗЫРЬ.md'
+      - 'noo/РУМУ-ВИЗУАЛЬНАЯ-БИБЛИЯ.md'
+      - 'noo/tests/rumu-pilot-scenes.test.mjs'
+      - 'СИНГУЛЯР_64_РУМУ.html'
   workflow_dispatch:
 
 permissions:
@@ -45,6 +55,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+      - name: Регрессия пилота РУМУ · порядок сцен и визуальные соответствия
+        run: node --test noo/tests/rumu-pilot-scenes.test.mjs
       - name: Валидатор атласа (PASS или FAIL с причиной)
         run: python3 GENESIS/tools/validate_atlas.py
       - name: Пломба атласа (sha256 канона — для журнала изменений)
