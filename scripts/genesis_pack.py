@@ -16,6 +16,7 @@ ROADMAP Этап 6, backlog B-015/B-016/B-021, Gate 6. Зависимостей 
 import hashlib
 import json
 import os
+import re
 import sys
 
 ROLES_DIRS = {
@@ -45,15 +46,44 @@ def role_of(rel):
 
 
 def walk_files(root):
+    """List regular package files; reject symlinks instead of hashing outside data."""
     out = []
-    for base, _dirs, names in os.walk(root):
-        for n in sorted(names):
-            rel = os.path.relpath(os.path.join(base, n), root)
-            rel = rel.replace(os.sep, "/")
+    for base, dirs, names in os.walk(root, topdown=True, followlinks=False):
+        for name in list(dirs):
+            path = os.path.join(base, name)
+            if os.path.islink(path):
+                raise ValueError(f"символьная ссылка каталога запрещена: {path}")
+        for name in sorted(names):
+            path = os.path.join(base, name)
+            if os.path.islink(path):
+                raise ValueError(f"символьная ссылка файла запрещена: {path}")
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
             if rel == "manifest.json":
                 continue
+            if not os.path.isfile(path):
+                raise ValueError(f"необычный объект в пакете: {path}")
             out.append(rel)
     return sorted(out)
+
+
+def validate_manifest_entries(entries):
+    """Reject duplicate, absolute, traversal, malformed and non-portable paths."""
+    seen = set()
+    for entry in entries:
+        rel = entry.get("path")
+        if not isinstance(rel, str) or not rel or rel.startswith("/") or "\\\\" in rel:
+            raise ValueError(f"недопустимый путь в manifest: {rel!r}")
+        parts = rel.split("/")
+        if any(part in ("", ".", "..") for part in parts) or rel == "manifest.json":
+            raise ValueError(f"недопустимый путь в manifest: {rel!r}")
+        if rel in seen:
+            raise ValueError(f"повтор пути в manifest: {rel}")
+        seen.add(rel)
+        if not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("sha256", ""))):
+            raise ValueError(f"недопустимый SHA-256 в manifest: {rel}")
+        if not isinstance(entry.get("bytes"), int) or isinstance(entry.get("bytes"), bool) or entry["bytes"] < 0:
+            raise ValueError(f"недопустимый размер в manifest: {rel}")
+    return {entry["path"]: entry for entry in entries}
 
 
 def cmd_pack(pkg):
@@ -84,7 +114,7 @@ def cmd_verify(pkg, report=None):
     with open(mpath, encoding="utf-8") as f:
         m = json.load(f)
     ok, problems = True, []
-    listed = {x["path"]: x for x in m["files"]}
+    listed = validate_manifest_entries(m["files"])
     actual = walk_files(pkg)
     for rel in actual:
         if rel not in listed:
