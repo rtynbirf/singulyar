@@ -30,6 +30,12 @@ test('all eight source references exist and match their Git blob fingerprints', 
     assert.ok(existsSync(sourceUrl), `missing source reference: ${source.path}`);
     const bytes = readFileSync(sourceUrl);
     assert.equal(gitBlobSha1(bytes), source.git_blob_sha1, `source reference changed: ${source.path}`);
+    assert.equal(source.detected_media_type, 'image/jpeg');
+    assert.equal(source.file_extension, 'png');
+    assert.equal(source.extension_matches_content, false);
+    assert.equal(bytes[0], 0xff, `unexpected media signature: ${source.path}`);
+    assert.equal(bytes[1], 0xd8, `unexpected media signature: ${source.path}`);
+    assert.equal(bytes[2], 0xff, `unexpected media signature: ${source.path}`);
   }
 });
 
