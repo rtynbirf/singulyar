@@ -83,6 +83,8 @@ jobs:
         run: npm run test:e2e:communicator-process-recovery
       - name: Existing protocol unit tests (bounded)
         timeout-minutes: 6
+        env:
+          SG_ENGINE: ${{ matrix.browser }}
         run: timeout --signal=TERM --kill-after=15s 5m npm run test:unit
 
   rust-js:
