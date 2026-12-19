@@ -756,22 +756,22 @@ try {
   // Relay acceptance metadata is committed before the following message-state
   // CAS. Wait for both durable state and the common DOM projection instead of
   // sampling the intentional intermediate PENDING_SEND window.
-  await alice.waitForFunctionAsync(async id => {
+  // Return one atomic observation from the async poll. Separate DOM and IndexedDB
+  // reads after the wait can straddle a SENT -> RECEIVED transition and report
+  // a false mismatch even though the projection was consistent when the wait settled.
+  const senderSnapshot = await alice.waitForFunctionAsync(async id => {
     const client=window.__singulyarSUCP;
     const message=await client.vault.get("message:"+id);
     const node=[...document.querySelectorAll("#messages [data-logical-message-id]")]
       .find(item=>item.dataset.logicalMessageId===id);
     const rank={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
-    return message && (rank[message.state]??-1)>=rank.SENT
-      && node && node.dataset.deliveryState===message.state
-      && !!node.querySelector("[data-delivery-state]")?.textContent;
+    const label=node?.querySelector("[data-delivery-state]")?.textContent||"";
+    if(!message || (rank[message.state]??-1)<rank.SENT
+      || !node || node.dataset.deliveryState!==message.state || !label) return null;
+    return {state:message.state,durableState:message.state,label};
   }, sentLogicalMessageId, { timeout: 10000 });
-  const senderTimelineState = await alice.locator(`#messages [data-logical-message-id="${sentLogicalMessageId}"]`).evaluate(node => ({
-    state: node.dataset.deliveryState,
-    label: node.querySelector("[data-delivery-state]")?.textContent || ""
-  }));
-  const durableSenderState = await alice.evaluate(async id =>
-    (await window.__singulyarSUCP.vault.get("message:"+id))?.state, sentLogicalMessageId);
+  const senderTimelineState = {state:senderSnapshot.state,label:senderSnapshot.label};
+  const durableSenderState = senderSnapshot.durableState;
   check(deliveryRank[senderTimelineState?.state]>=deliveryRank.SENT
     && senderTimelineState.state===durableSenderState
     && senderTimelineState.label.length>0,
