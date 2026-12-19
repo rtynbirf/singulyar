@@ -37,7 +37,8 @@ test('interactive controls expose names and native button semantics', () => {
   const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)];
   assert.ok(buttons.length >= 8, 'expected scene, navigation, audio and model controls');
   for (const [, attrs, body] of buttons) {
-    const hasTextNode = />([^<>]*\S[^<>]*)</.test(body);
+    const textSegments = body.split(/<[^>]*>/);
+    const hasTextNode = textSegments.some((segment) => segment.trim().length > 0);
     const hasName = /aria-label\s*=/.test(attrs) || hasTextNode;
     assert.ok(hasName, `button must have an accessible name: ${attrs}`);
   }
