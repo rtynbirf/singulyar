@@ -1237,8 +1237,11 @@ try {
   // Reverse the direction: Bob now sends to Alice. Shared facts must reconcile
   // identically while the sender/receiver projections remain role-specific.
   const reversePayload = "SUCP-REVERSE-DIRECTION-" + crypto.randomUUID();
+  const reverseSentBefore = await bob.evaluate(() => window.__singulyarSUCP.__e2eSentMessages.length);
   await bob.fill("#sucpText", reversePayload);
   await bob.locator("#sucpForm button[type=submit]").click();
+  await bob.waitForFunction(count => window.__singulyarSUCP.__e2eSentMessages.length > count,
+    reverseSentBefore, { timeout: 10000 });
   const reverseEventId = await bob.evaluate(() => window.__singulyarSUCP.__e2eSentMessages.at(-1));
   check(reverseEventId, "reverse-direction message has a stable event_id");
   await alice.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), reversePayload, { timeout: 15000 });
