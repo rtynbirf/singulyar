@@ -236,16 +236,19 @@ export async function encryptSessionRecord(session, metadata, plaintext) {
   const ciphertext = await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,additionalData:enc.encode(canonical(header)),tagLength:128},session.txKey,bytes);
   return {...header,nonce:b64(nonce),ciphertext:b64(ciphertext)};
 }
-export async function decryptSessionRecord(session, record) {
+export async function decryptSessionRecord(session, record, { allowExactReplay = false, deferReplayCommit = false } = {}) {
   if (!session?.rxKey || !record || record.protocol!=="sucp-session" || record.version!==1 || record.session_id!==session.sessionId || record.epoch!==0) throw new Error("Wrong SUCP session/epoch");
   const expectedDirection=session.role==="initiator"?"b2a":"a2b";
   if(record.direction!==expectedDirection || !Number.isSafeInteger(record.sequence) || record.sequence<0 || record.sequence>0xffffffff) throw new Error("Invalid SUCP direction/sequence");
-  if(session.rxSeen.has(record.sequence)) throw new Error("SUCP replay rejected");
+  // A caller may opt into re-authenticating a byte-identical envelope only
+  // after proving it already exists in the durable inbox. Never relax nonce,
+  // direction, session, or AES-GCM authentication checks.
+  if(session.rxSeen.has(record.sequence) && !allowExactReplay) throw new Error("SUCP replay rejected");
   const nonce=await sessionNonce(session.sessionId,record.sequence);
   if(b64(nonce)!==record.nonce) throw new Error("SUCP nonce/sequence mismatch");
   const {nonce:ignored,ciphertext,...header}=record;
   const plaintext=await crypto.subtle.decrypt({name:"AES-GCM",iv:nonce,additionalData:enc.encode(canonical(header)),tagLength:128},session.rxKey,unb64(record.ciphertext));
-  session.rxSeen.add(record.sequence);
+  if (!deferReplayCommit) session.rxSeen.add(record.sequence);
   return dec.decode(plaintext);
 }
 

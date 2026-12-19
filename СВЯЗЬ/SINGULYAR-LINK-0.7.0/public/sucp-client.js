@@ -18,7 +18,31 @@ export async function deriveTransportEventId(envelope){
 }
 
 class LocalVault {
-  constructor(name) { this.name=name; this.db=null; }
+  constructor(name) {
+    this.name=name; this.db=null;
+    // Bounded IndexedDB transactions. Under runner/storage contention a
+    // transaction can stall indefinitely; an unresolved promise inside the
+    // receipt/receive lock chains would deadlock every later delivery of the
+    // same message. Every vault operation therefore rejects after a bounded
+    // watchdog window. All SUCP projections are idempotent (acceptInbox is
+    // the durable arbiter), so the relay catch-up re-delivery safely re-runs
+    // any projection that was interrupted by a stall.
+    for(const method of ["put","get","getAll","delete","acceptInbox","claimReplay","advanceMessageState","putOutboxUnlessAcknowledged","putReceiptOutboxIfAbsent"]){
+      const original=this[method].bind(this);
+      this[method]=(...args)=>{
+        const pending=original(...args);
+        let watchdogTimer=null;
+        const watchdog=new Promise((_,reject)=>{
+          watchdogTimer=setTimeout(()=>reject(new Error("IndexedDB транзакция зависла в "+method+"; идемпотентный повтор продолжит проекцию")),6000);
+        });
+        return Promise.race([pending,watchdog]).finally(()=>clearTimeout(watchdogTimer)).catch(error=>{
+          // A late rejection of the loser must not surface as unhandled.
+          pending.catch(()=>{});
+          throw error;
+        });
+      };
+    }
+  }
   async open() {
     if (!("indexedDB" in window)) return;
     this.db=await new Promise((resolve,reject)=>{
@@ -132,6 +156,22 @@ class LocalVault {
     if (!this.db) throw new Error("Persistent SUCP ACK recovery requires IndexedDB");
     const outboxKey="outbox:"+eventId;
     const tombstoneKey="ack-confirmed:"+transportEventId;
+    let envelopeEvidence={};
+    if(envelopeSnapshot){
+      let envelope;
+      try{envelope=JSON.parse(envelopeSnapshot);}catch{throw new Error("ACK snapshot is not valid envelope JSON");}
+      if(envelope?.event_id!==eventId)throw new Error("ACK snapshot event_id does not match the retired outbox attempt");
+      const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(envelope.ciphertext||"")));
+      envelopeEvidence={
+        logicalMessageId:envelope.logical_message_id||eventId,
+        ciphertextSha256:[...digest].map(byte=>byte.toString(16).padStart(2,"0")).join(""),
+        eventType:envelope.event_type||null,
+        contentCommitment:envelope.content_commitment||null,
+        causalParentIds:Array.isArray(envelope.causal_parent_ids)?envelope.causal_parent_ids:[],
+        senderDevice:envelope.sender_device||null,
+        identityProofSignature:envelope.identity_proof?.signature||null
+      };
+    }
     return new Promise((resolve,reject)=>{
       const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
       const ackReq=store.get(tombstoneKey),outboxReq=store.get(outboxKey);
@@ -159,7 +199,7 @@ class LocalVault {
           result="stale";
           return;
         }
-        store.put({key:tombstoneKey,value:{eventId,transportEventId,sessionId,confirmedAt:Date.now()}});
+        store.put({key:tombstoneKey,value:{eventId,transportEventId,sessionId,confirmedAt:Date.now(),...envelopeEvidence}});
         store.delete(outboxKey);
         result="accepted";
       };
@@ -230,6 +270,110 @@ class LocalVault {
       t.onabort=()=>reject(t.error||new Error("SUCP inbox transaction aborted"));
     });
   }
+  // A verified receipt is one durable state transition: replay claim, inbox
+  // evidence, monotonic message projection, signed witness and sync cursor commit
+  // together. Recovery can therefore observe either the whole transition or none.
+  async commitReceipt(envelope,payload,witnessEvent,cursor,conversationId) {
+    if(!this.db)throw new Error("Persistent SUCP receipt commit requires IndexedDB");
+    const ranks={PENDING_SEND:0,SENT:1,RECEIVED:2,ACKNOWLEDGED:3,UNDERSTOOD:4};
+    if(!(payload?.state in ranks)||!payload?.messageId)throw new Error("Invalid receipt projection");
+    const replayKey="replay:"+[envelope.session_id,envelope.epoch,envelope.sender_device,envelope.sequence].join(":");
+    const logicalId=envelope.logical_message_id||envelope.event_id;
+    const inboxKey="inbox:"+logicalId;
+    const messageKey="message:"+payload.messageId;
+    const witnessKey=witnessEvent
+      ?"sng-receipt-event:"+payload.messageId+":"+payload.state
+      :payload.state==="ACKNOWLEDGED"?"sng-pending-acknowledgement:"+payload.messageId
+      :payload.state==="UNDERSTOOD"?"sng-pending-understanding:"+payload.messageId:null;
+    const cursorKey="cursor:"+conversationId;
+    return new Promise((resolve,reject)=>{
+      const t=this.db.transaction("records","readwrite"),store=t.objectStore("records");
+      const requests={
+        inbox:store.get(inboxKey),replay:store.get(replayKey),
+        message:store.get(messageKey),cursor:store.get(cursorKey)
+      };
+      if(witnessKey)requests.witness=store.get(witnessKey);
+      let remaining=Object.keys(requests).length,error=null,result=null,aborting=false;
+      // A synchronous abort can deactivate this transaction before the
+      // remaining writes in the same request callback are queued. Stop at
+      // that boundary and let onabort reject the atomic transition normally.
+      const queueWrite=record=>{
+        if(aborting||error)return false;
+        try{store.put(record);return true;}
+        catch(cause){
+          error=cause;aborting=true;
+          try{t.abort();}catch{}
+          return false;
+        }
+      };
+      const decide=()=>{
+        if(aborting||error)return;
+        if(--remaining!==0)return;
+        const inbox=requests.inbox.result;
+        const replay=requests.replay.result;
+        const messageRecord=requests.message.result;
+        if(inbox&&JSON.stringify(inbox.value?.envelope)!==JSON.stringify(envelope)){
+          error=new Error("Receipt event conflicts with its durable inbox evidence");t.abort();return;
+        }
+        if(replay&&!inbox){
+          error=new Error("Receipt replay marker exists without matching inbox evidence");t.abort();return;
+        }
+        if(!messageRecord){
+          error=new Error("Receipt references a missing logical message");t.abort();return;
+        }
+        const message=messageRecord.value;
+        const currentRank=ranks[message.state]??-1;
+        if(currentRank<ranks.SENT){
+          error=new Error("Receipt cannot advance a message that was not durably sent");t.abort();return;
+        }
+        if(ranks[payload.state]>currentRank+1){
+          error=new Error("Receipt state transition is not monotonic");t.abort();return;
+        }
+        const projected={...message};
+        if(ranks[payload.state]>currentRank)projected.state=payload.state;
+        if(!inbox){
+          if(!queueWrite({key:replayKey,value:{sessionId:envelope.session_id,epoch:envelope.epoch,senderDevice:envelope.sender_device,sequence:envelope.sequence,claimedAt:Date.now()}}))return;
+          if(!queueWrite({key:inboxKey,value:{envelope,acceptedAt:Date.now()}}))return;
+          // The accepted receipt itself is durable evidence: one message-store
+          // record per receipt event, keyed by the receipt envelope's own
+          // event_id — the same projection the inbox path commits for logical
+          // messages. Replay hits the duplicate branch and must not create a
+          // second record.
+          if(!queueWrite({key:"message:"+envelope.event_id,value:{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at||new Date().toISOString()}}))return;
+        }
+        if(!queueWrite({key:messageKey,value:projected}))return;
+        if(witnessKey){
+          const witness=requests.witness?.result;
+          if(witness){
+            // A re-certifying receipt for the same (message, state) proves the
+            // same fact again. Its signature was already verified against the
+            // pinned peer key before this transaction, so it cannot be a
+            // witness substitution. Reject only a different actor; keep the
+            // first durable witness and let the re-certifying envelope live
+            // in the inbox evidence.
+            const evidence=witnessEvent||payload.signed;
+            const incomingActor=witnessEvent?.actorId||evidence?.payload?.fromDevice||null;
+            const durableActor=witness.value?.actorId||witness.value?.payload?.fromDevice||null;
+            if(incomingActor&&durableActor&&incomingActor!==durableActor){
+              error=new Error("Receipt witness conflicts with its durable evidence");t.abort();return;
+            }
+          }else{
+            if(!queueWrite({key:witnessKey,value:witnessEvent||payload.signed}))return;
+          }
+        }
+        const priorCursor=Number(requests.cursor.result?.value)||0;
+        if(!queueWrite({key:cursorKey,value:Math.max(priorCursor,Number(cursor)||0)}))return;
+        result={accepted:inbox?"duplicate":"accepted",projected};
+      };
+      for(const request of Object.values(requests)){
+        request.onsuccess=decide;
+        request.onerror=()=>{error=request.error;t.abort();};
+      }
+      t.oncomplete=()=>error?reject(error):resolve(result);
+      t.onerror=()=>reject(t.error||error||new Error("Atomic SUCP receipt transaction failed"));
+      t.onabort=()=>reject(error||t.error||new Error("Atomic SUCP receipt transaction aborted"));
+    });
+  }
   async claimReplay(sessionId, epoch, senderDevice, sequence) {
     if (!this.db) throw new Error("Persistent replay protection requires IndexedDB");
     const key="replay:"+[sessionId,epoch,senderDevice,sequence].join(":");
@@ -287,14 +431,55 @@ function makePanel() {
 class SUCPClient {
   constructor({room,name}) {
     this.room=room; this.name=name; this.conversationId="conv_"+room.replace(/[^A-Za-z0-9_-]/g,"").padEnd(16,"0").slice(0,40);
-    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();this.receiveLocks=new Map();this.receiptFlushLocks=new Map();this.outboxFlushLocks=new Map();
+    this.vault=new LocalVault("sucp"); this.peers=new Map(); this.cursor=0; this.ws=null; this.pending=new Map(); this.linkId=null; this.rtc=new Map(); this.transport="relay";this.iceServers=[{urls:"stun:stun.l.google.com:19302"}];this.iceQueues=new Map();this.seenEvents=new Set();this.rtcStarting=new Set();this.sessionOffers=new Map();this.sessionPending=new Map();this.sessions=new Map();this.deferredSignals=new Map();this.mediaStreams=new Map();this.iceTransportPolicy="all";this.outgoingStateCache=new Map();this.receiptLocks=new Map();this.receiveLocks=new Map();this.receiptFlushLocks=new Map();this.outboxFlushLocks=new Map();this.relayCatchupTimer=null;this.relaySyncTimeout=null;this.relaySyncInFlight=false;
     this.account=localStorage.getItem("sg:sucp:account")||randomId(20);
     this.device=localStorage.getItem("sg:sucp:device")||randomId(14);
     localStorage.setItem("sg:sucp:account",this.account);localStorage.setItem("sg:sucp:device",this.device);
   }
   async start() {
     makePanel();
-    try { await this.vault.open(); } catch(e) { this.status("IndexedDB недоступна: "+e.message); }
+    // A browser process can be hard-killed while its IndexedDB lock is still
+    // held. Retrying the open is required; fabricating a fresh identity
+    // because the durable key could not be read is forbidden — that would
+    // silently break device pins and the non-copyable key contract.
+    let vaultError=null;
+    for(let attempt=0;attempt<30&&!this.vault.db;attempt++){
+      try{ await this.vault.open(); }
+      catch(error){ vaultError=error; }
+      if(!this.vault.db) await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    if(!this.vault.db){
+      this.status("IndexedDB недоступна: "+(vaultError?.message||"хранилище не открылось"));
+      throw new Error("Persistent SUCP storage unavailable: "+(vaultError?.message||"IndexedDB did not open after retries"));
+    }
+    // Account/device routing identifiers are durable identity, not disposable
+    // browser preferences. localStorage may be lost on an OS-process SIGKILL
+    // before Chromium flushes its LevelDB log, while IndexedDB transaction
+    // completion is the durability boundary used by the SUCP vault.
+    // Migrate the legacy localStorage values once, then always prefer the
+    // committed IndexedDB record on every subsequent process start.
+    const storedDeviceIdentity=await this.vault.get("device:local");
+    if(storedDeviceIdentity!==null){
+      if(storedDeviceIdentity?.version!==1
+        ||typeof storedDeviceIdentity.account!=="string"||!storedDeviceIdentity.account
+        ||typeof storedDeviceIdentity.device!=="string"||!storedDeviceIdentity.device){
+        throw new Error("Persistent SUCP device identity record is malformed; refusing to mint a replacement identity");
+      }
+      this.account=storedDeviceIdentity.account;
+      this.device=storedDeviceIdentity.device;
+    }else{
+      await this.vault.put("device:local",{
+        version:1,account:this.account,device:this.device,createdAt:Date.now()
+      });
+    }
+    try{
+      localStorage.setItem("sg:sucp:account",this.account);
+      localStorage.setItem("sg:sucp:device",this.device);
+    }catch(error){
+      // IndexedDB remains authoritative; a blocked localStorage mirror must
+      // not prevent the durable SUCP identity from being restored.
+      this.status("SUCP identity restored from IndexedDB; localStorage mirror unavailable: "+error.message);
+    }
     this.identity=await this.vault.get("identity:local");
     if(!this.identity?.signingPrivateKey) this.identity=await createIdentity();
     else this.identity=await protectIdentity(this.identity);
@@ -318,6 +503,7 @@ class SUCPClient {
     ws.onopen=()=>ws.send(JSON.stringify({type:"join",room:this.room,name:this.name+" · SUCP",needs:{}}));
     ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch{return}this.onMessage(m).catch(e=>this.status("Обработка: "+e.message));};
     ws.onclose=()=>{
+      this.stopRelayCatchup();
       for(const [eventId,p] of this.pending){clearTimeout(p.timer);p.reject(new Error("Relay connection closed before ACK for "+eventId));}
       this.pending.clear();
       this.status("SUCP отключён; повторное подключение…");
@@ -331,8 +517,29 @@ class SUCPClient {
     ws.onerror=()=>this.status("Ошибка сетевого канала SUCP");
   }
   send(o){if(this.ws?.readyState!==WebSocket.OPEN)throw new Error("Нет соединения с релеем");this.ws.send(JSON.stringify(o));}
+  startRelayCatchup(){
+    this.stopRelayCatchup();
+    // Relay push is the fast path; cursor sync is the durable catch-up path.
+    // A modest poll also repairs a missed live broadcast without creating a
+    // second logical event. Keep comfortably below the Relay's 20/10s limit.
+    this.relayCatchupTimer=setInterval(()=>{
+      if(this.ws?.readyState!==WebSocket.OPEN||this.relaySyncInFlight)return;
+      this.relaySyncInFlight=true;
+      try{
+        this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});
+        this.relaySyncTimeout=setTimeout(()=>{
+          this.relaySyncInFlight=false;this.relaySyncTimeout=null;
+        },2200);
+      }catch(error){this.relaySyncInFlight=false;this.status("Relay catch-up ожидает соединения: "+error.message);}
+    },2500);
+  }
+  stopRelayCatchup(){
+    if(this.relayCatchupTimer){clearInterval(this.relayCatchupTimer);this.relayCatchupTimer=null;}
+    if(this.relaySyncTimeout){clearTimeout(this.relaySyncTimeout);this.relaySyncTimeout=null;}
+    this.relaySyncInFlight=false;
+  }
   async onMessage(m){
-    if(m.type==="joined"){this.linkId=m.id;this.status("SUCP подключён · синхронизация");this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});await this.publishKey();return;}
+    if(m.type==="joined"){this.linkId=m.id;this.status("SUCP подключён · синхронизация");this.send({type:"sucp:sync",conversation_id:this.conversationId,after:this.cursor,limit:100});await this.publishKey();this.startRelayCatchup();return;}
     if(m.type==="sucp:event"){await this.receive(m.envelope,m.cursor);return;}
     if(m.type==="signal" && (m.payload?.sucpHandshake || m.payload?.sucpRtc)){
       const peer=[...this.peers.values()].find(p=>p.linkId===m.from);
@@ -346,7 +553,11 @@ class SUCPClient {
       else await this.onRtcSignal(m.from,m.payload.sucpRtc);
       return;
     }
-    if(m.type==="sucp:sync-result"){for(const item of m.events||[])await this.receive(item.envelope,item.cursor);this.status("SUCP готов · "+this.peers.size+" ключ(ей) обнаружено");return;}
+    if(m.type==="sucp:sync-result"){
+      try{for(const item of m.events||[])await this.receive(item.envelope,item.cursor);}
+      finally{if(this.relaySyncTimeout){clearTimeout(this.relaySyncTimeout);this.relaySyncTimeout=null;}this.relaySyncInFlight=false;}
+      this.status("SUCP готов · "+this.peers.size+" ключ(ей) обнаружено");return;
+    }
     if(m.type==="sucp:accepted"){
       const p=this.pending.get(m.event_id);
       if(p){this.pending.delete(m.event_id);clearTimeout(p.timer);p.resolve({eventId:m.event_id,cursor:m.cursor,duplicate:!!m.duplicate});}
@@ -354,6 +565,7 @@ class SUCPClient {
       return;
     }
     if(m.type==="sucp:error"||m.type==="error"){
+      if(this.relaySyncTimeout){clearTimeout(this.relaySyncTimeout);this.relaySyncTimeout=null;}this.relaySyncInFlight=false;
       const pendingId=m.event_id;
       const p=pendingId?this.pending.get(pendingId):null;
       if(p){this.pending.delete(pendingId);clearTimeout(p.timer);p.reject(new Error(m.error||m.message||"Relay rejected publish"));}
@@ -363,6 +575,22 @@ class SUCPClient {
   baseMeta(type,scope="group"){
     return {conversation_id:this.conversationId,event_id:"evt_"+randomId(20),sender_account:this.account,sender_device:this.device,
       scope:{kind:"group",group_id:this.conversationId,epoch:0},event_type:type,content_type:"application/octet-stream"};
+  }
+  async attachIdentityCommitment(metadata,plaintext){
+    const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(plaintext)));
+    const contentCommitment="sha256:"+[...digest].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+    metadata.content_commitment=contentCommitment;
+    metadata.identity_proof=await signIdentity(this.identity,{
+      protocol:"SUCP-IDENTITY-COMMITMENT-2",
+      logical_message_id:metadata.logical_message_id,
+      conversation_id:metadata.conversation_id,
+      sender_account:metadata.sender_account,
+      sender_device:metadata.sender_device,
+      event_type:metadata.event_type,
+      content_commitment:contentCommitment,
+      causal_parent_ids:metadata.causal_parent_ids
+    });
+    return metadata;
   }
   async publishKey(){
     const meta=this.baseMeta("key-package");
@@ -381,7 +609,11 @@ class SUCPClient {
     const previous=this.receiveLocks.get(eventId)||Promise.resolve();
     const current=previous.catch(()=>{}).then(async()=>{
       const logicalId=envelope.logical_message_id||eventId;
-      if(this.seenEvents.has(eventId))return true;
+      // Receipt replay must reach the durable inbox projection even when the
+      // transport event is already in the in-memory seen set. A prior attempt
+      // may have marked it seen before the signed witness/state projection was
+      // committed; acceptInbox() is the durable idempotency arbiter.
+      if(this.seenEvents.has(eventId)&&envelope.event_type!=="receipt")return true;
       // A receipt's inbox marker may have committed just before a process
       // crash interrupted its message-state/witness projection. Re-run the
       // idempotent receipt projection on recovery instead of skipping it.
@@ -450,7 +682,14 @@ class SUCPClient {
       try{
         const session=this.sessions.get(peer.device);
         if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для квитанции");
-        const raw=await decryptSessionRecord(session,envelope);
+        // Reprocessing an already accepted receipt is allowed only when the
+        // complete encrypted envelope exactly matches the durable inbox copy.
+        // AES-GCM still authenticates the bytes; changed ciphertext/nonce under
+        // a reused sequence remains a hard replay failure.
+        const durableInbox=await this.vault.get("inbox:"+(envelope.logical_message_id||envelope.event_id));
+        const allowExactReplay=!!durableInbox?.envelope
+          && JSON.stringify(durableInbox.envelope)===JSON.stringify(envelope);
+        const raw=await decryptSessionRecord(session,envelope,{allowExactReplay,deferReplayCommit:true});
         const signed=JSON.parse(raw);
         const payload=signed?.payload;
         if(!payload||!(await verifyReceipt(signed,{
@@ -464,22 +703,17 @@ class SUCPClient {
           const rank={SENT:0,RECEIVED:1,ACKNOWLEDGED:2,UNDERSTOOD:3};
           const currentRank=rank[current],incomingRank=rank[payload.state];
           if(currentRank===undefined||incomingRank===undefined||incomingRank>currentRank+1)throw new Error("Нарушен порядок SENT → RECEIVED → ACKNOWLEDGED → UNDERSTOOD");
-          // Commit the signed receipt to the durable replay/inbox ledger
-          // before changing the message projection or retiring its outbox item.
-          // A crash before this commit must leave the logical message recoverable.
-          const accepted=await this.vault.acceptInbox(envelope,{type:"receipt",state:payload.state,messageId:payload.messageId,at:payload.at});
-          if(accepted==="replay")throw new Error("Повторная квитанция отклонена журналом");
-          // The same event can arrive from live transport and sync replay.
-          // IndexedDB's atomic inbox result is the final cross-path arbiter.
-          // A duplicate inbox marker is not a completed projection: a prior
-          // process may have crashed after acceptInbox() and before witness,
-          // message state, or cursor were committed. Continue idempotently.
-          // A duplicate or stale receipt preserves the newest state from the
-          // in-memory projection; never write an older snapshot over it.
-          const projected=await this.vault.advanceMessageState(payload.messageId,payload.state);
-          if(witnessEvent)await this.vault.put("sng-receipt-event:"+payload.messageId+":"+payload.state,witnessEvent);
-          else if(payload.state==="ACKNOWLEDGED")await this.vault.put("sng-pending-acknowledgement:"+payload.messageId,signed);
-          else if(payload.state==="UNDERSTOOD")await this.vault.put("sng-pending-understanding:"+payload.messageId,signed);
+          // Inbox/replay evidence, signed witness, monotonic projection and
+          // cursor checkpoint are one IndexedDB commit. No crash can expose a
+          // partially applied receipt that recovery must guess how to complete.
+          const committed=await this.vault.commitReceipt(envelope,{...payload,signed},witnessEvent,cursor,this.conversationId);
+          if(payload.state==="RECEIVED"&&typeof window!=="undefined")window.__lastReceivedReceiptEnvelope=structuredClone(envelope);
+          // Replay protection becomes visible in memory only after the same
+          // event has a durable IndexedDB commit. A failed verification or
+          // aborted transaction must remain retryable after reconnect/recovery.
+          session.rxSeen.add(envelope.sequence);
+          const accepted=committed.accepted;
+          const projected=committed.projected;
           this.outgoingStateCache.set(payload.messageId,projected.state);
           // Retire only after the signed receipt and its replay marker are
           // durable and the monotonic projection has been committed.
@@ -493,7 +727,6 @@ class SUCPClient {
           }
           this.seenEvents.add(envelope.event_id);
           this.cursor=Math.max(this.cursor,cursor||0);
-          await this.vault.put("cursor:"+this.conversationId,this.cursor);
           this.updateMessageStatus(payload.messageId,projected.state,peer);
           return accepted==="accepted"||accepted==="duplicate";
         });
@@ -634,6 +867,8 @@ class SUCPClient {
         const metadata={...item.logical.metadata,event_id:"evt_"+randomId(20)};
         if(item.kind==="message"&&typeof item.logical.text==="string"){
           metadata.logical_message_id=item.logical.logicalId||metadata.logical_message_id||previousEventId;
+          await this.attachIdentityCommitment(metadata,item.logical.text);
+          item.logical.metadata=metadata;
           envelope=await encryptSessionRecord(session,metadata,item.logical.text);
         }else if(item.kind==="receipt"&&item.logical.receipt){
           envelope=await encryptSessionRecord(session,metadata,JSON.stringify(item.logical.receipt));
@@ -1258,11 +1493,15 @@ class SUCPClient {
       ? [...this.peers.values()].find(candidate=>candidate.device===options.peerDeviceId&&candidate.verified)
       : [...this.peers.values()].find(candidate=>candidate.verified);
     if(!peer)throw new Error("Нет собеседника с независимо сверенным отпечатком ключа");
+    const causalParentIds=options.causalParentIds??[];
+    if(!Array.isArray(causalParentIds)||causalParentIds.some(id=>typeof id!=="string"||!/^[A-Za-z0-9_-]{16,128}$/.test(id))
+      ||new Set(causalParentIds).size!==causalParentIds.length)throw new TypeError("Некорректные причинные родители сообщения");
     const meta={...this.baseMeta("message"),content_type:options.contentType||"text/plain; charset=utf-8",
-      created_at:options.createdAt??Date.now()};
+      causal_parent_ids:[...causalParentIds].sort(),created_at:options.createdAt??Date.now()};
     const session=this.sessions.get(peer.device);if(!session)throw new Error("Защищённая сессия ещё не установлена");
     const logicalId=options.logicalMessageId||meta.event_id;
     meta.logical_message_id=logicalId;
+    await this.attachIdentityCommitment(meta,text);
     const envelope=await encryptSessionRecord(session,meta,text);
     const message={text,from:"Вы",toDevice:peer.device,toName:peer.name,at:meta.created_at,id:logicalId,state:"PENDING_SEND"};
     await this.vault.put("message:"+logicalId,message);
@@ -1271,6 +1510,14 @@ class SUCPClient {
       logical:{text,metadata:meta,logicalId}
     });
     this.renderMessage("Вы",text,true,logicalId,"PENDING_SEND",peer);
+    // Project the durable logical message into the shared conversation timeline
+    // before transport I/O. Relay may be slow or unavailable; the user must
+    // still see the locally committed message and its PENDING_SEND state.
+    try {
+      window.__sgUI?.addMsg({id:logicalId,mine:true,name:"Вы",text,at:meta.created_at,via:"SUCP",deliveryState:"PENDING_SEND"});
+    } catch(error) {
+      this.status("Сообщение сохранено локально; общая лента не обновилась: "+error.message);
+    }
     // Serialize the transport submission and SENT projection with receipt
     // application. A fast RECEIVED receipt must never be overwritten by a
     // late SENT write from this sendText continuation.
@@ -1298,9 +1545,10 @@ class SUCPClient {
       if(via==="relay")this.status("SENT · исходящий конверт передан Relay; ожидается RECEIVED");else this.status("SENT · исходящий конверт передан Relay и P2P; ожидается RECEIVED");
     }
     $("sucpText").value="";
-    try {
-      window.__sgUI?.addMsg({id:logicalId,mine:true,name:"Вы",text,at:meta.created_at,via:"SUCP",deliveryState:finalState});
-    } catch(error) { this.status("SUCP отправлено; общая лента не обновилась: "+error.message); }
+    // The shared timeline was updated inside the per-message receipt lock.
+    // Do not publish finalState again here: a RECEIVED receipt may have advanced
+    // the durable projection after this lock was released, and this continuation
+    // would otherwise regress the shared UI back to stale SENT.
     return {status:"queued",messageId:logicalId,eventId:envelope.event_id,via,cursor:relayCursor};
   }
   async restore(){

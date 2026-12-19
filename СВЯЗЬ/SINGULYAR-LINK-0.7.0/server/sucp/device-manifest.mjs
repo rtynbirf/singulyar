@@ -288,7 +288,7 @@ export function createDeviceManifestReplicator({ registry, peers = [], token, fe
           const response = await fetchImpl(conflictUrl + "?account_id=" + encodeURIComponent(account), { headers });
           if (!response.ok) throw new Error("peer conflict export failed: HTTP " + response.status);
           const remote = await response.json();
-          if (remote.account_id !== account || !Array.isArray(remote.conflicts)) throw new Error("peer returned invalid conflict ledger");
+          if (remote.account_id !== account || !Array.isArray(remote.conflicts)) throw new Error("peer returned invalid conflict ledger; account=" + account + " body=" + JSON.stringify(remote).slice(0, 200));
           for (const conflict of remote.conflicts) registry.importConflict(conflict);
           for (const conflict of registry.getConflicts(account)) {
             const posted = await fetchImpl(conflictUrl, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(conflict) });

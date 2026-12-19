@@ -1,4 +1,4 @@
-name: communicator-runtime · SMS, durable journal and relay regression
+name: communicator-runtime · SMS, durable journal and Relay regression
 
 on:
   pull_request:
@@ -41,6 +41,10 @@ jobs:
       - name: Install locked dependencies
         working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
         run: npm ci
+
+      - name: Install Chromium for browser-backed regression tests
+        working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
+        run: npx playwright install --with-deps chromium
 
       - name: Syntax and static checks
         working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0

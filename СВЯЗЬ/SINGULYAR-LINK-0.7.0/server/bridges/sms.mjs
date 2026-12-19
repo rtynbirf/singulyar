@@ -82,16 +82,18 @@ export function smsBridge(cfg, hub) {
     const match = /^\s*(ACK|UNDERSTOOD)\s+([A-Za-z0-9][A-Za-z0-9._:-]{0,127})\s*$/i.exec(String(body || ""));
     if (!match || !admitted(from)) return false;
     const messageId = match[2];
+    const status = match[1].toUpperCase() === "ACK" ? "HUMAN_ACKNOWLEDGED" : "HUMAN_UNDERSTOOD";
     const deliveredToSender = (hub.evidence?.(cfg.room) || []).some(e =>
       e.channel === "sms" && e.messageId === messageId && e.recipientId === from &&
       e.status === "PROVIDER_DELIVERED"
     );
-    if (!deliveredToSender) return false;
-    const status = match[1].toUpperCase() === "ACK" ? "HUMAN_ACKNOWLEDGED" : "HUMAN_UNDERSTOOD";
-    hub.broadcast?.(cfg.room, { type: "channel-evidence", evidence: {
+    if (deliveredToSender) hub.broadcast?.(cfg.room, { type: "channel-evidence", evidence: {
       messageId, channel: "sms", recipientId: from, status,
       confirmation: "explicit-inbound-sms-command", observedAt: Date.now()
     } });
+    // An explicit human command is consumed even when the referenced message
+    // is unknown: it must never be posted into the room as conversation and
+    // never fabricates evidence for a message the provider never delivered.
     return true;
   };
 
@@ -175,6 +177,10 @@ export function smsBridge(cfg, hub) {
             }
             const from = params.From || "";
             if (!admitted(from)) { res.writeHead(200); res.end("{}"); return; }   // вне семьи — не проходит
+            // ACK/UNDERSTOOD in the body is an explicit human command bound to
+            // the exact recipient and logical message — it must not be posted
+            // into the room as if it were ordinary conversation.
+            if (handleHumanCommand(from, params.Body)) { res.writeHead(200); res.end("{}"); return; }
             const ok = !!hub.post(cfg.room, { id: params.MessageSid ? inboundId(params.MessageSid) : undefined, externalId: params.MessageSid || null, name: nameOf(from), text: clip(params.Body), via });
             res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
             res.end(JSON.stringify({ ok }));
@@ -184,6 +190,7 @@ export function smsBridge(cfg, hub) {
             const p = ev.payload || {};
             const from = p.phoneNumber || "";
             if (!admitted(from)) { res.writeHead(200); res.end("{}"); return; }
+            if (handleHumanCommand(from, p.message)) { res.writeHead(200); res.end("{}"); return; }
             const ok = !!hub.post(cfg.room, { id: p.messageId != null ? inboundId(p.messageId) : undefined, externalId: p.messageId ?? null, name: nameOf(from), text: clip(p.message), via });
             res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
             res.end(JSON.stringify({ ok }));

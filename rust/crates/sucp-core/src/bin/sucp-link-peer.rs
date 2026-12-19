@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use sucp_core::link::LinkSession;
 use sucp_core::durable::DurableLinkSession;
 use sucp_core::store::DeliveryStore;
-use sucp_core::session::{create_identity_key_package, TrustedIdentity};
+use sucp_core::session::{create_identity_key_package, create_identity_commitment_proof, TrustedIdentity};
 use sucp_core::TransportKind;
 use sucp_core::webrtc_transport::{WebRtcDataChannel, WebRtcEvent};
 use webrtc::{ice_transport::ice_candidate::RTCIceCandidateInit, peer_connection::sdp::{sdp_type::RTCSdpType, session_description::RTCSessionDescription}};
@@ -172,9 +172,9 @@ fn handle_native_data(
             let transport_event_id = DurableLinkSession::transport_event_id(envelope)?;
             let plaintext = session.decrypt_once(envelope)?;
             if let Some(plaintext) = plaintext {
-                emit(json!({"type":"received_p2p","event_id":event_id,"bytes":plaintext.len()}));
+                emit(json!({"type":"received_p2p","event_id":event_id,"transport_event_id":transport_event_id,"bytes":plaintext.len()}));
             } else {
-                emit(json!({"type":"duplicate_suppressed_p2p","event_id":event_id}));
+                emit(json!({"type":"duplicate_suppressed_p2p","event_id":event_id,"transport_event_id":transport_event_id}));
             }
             // decrypt_once commits the authenticated inbox + replay identity in
             // SQLite before returning. ACKs are idempotent and may be repeated.
@@ -359,16 +359,29 @@ fn main() -> Result<(), Box<dyn Error>> {
             let crash_after_queue = std::env::var("SUCP_CRASH_AFTER_QUEUE").as_deref()==Ok("1");
             if crash_before_send || !crash_after_queue || native_webrtc.as_ref().is_some_and(|channel| channel.is_open()) {
                 let session=link.as_mut().ok_or("active SUCP session missing")?;
+                let plaintext=b"Rust client over real LINK";
+                // The logical identity is created once and persisted with the
+                // durable outbox metadata. Every later ciphertext attempt reuses
+                // this ID, commitment and Ed25519 proof.
+                let logical_message_id=format!("evt_{}",random_url(20));
+                let content_commitment=format!("sha256:{:x}",Sha256::digest(plaintext));
+                let identity_proof=create_identity_commitment_proof(
+                    &seed,&logical_message_id,conversation,&account,device,"message",&content_commitment,&[]
+                )?;
                 let metadata=json!({
                     "conversation_id":conversation,
-                    "event_id":format!("evt_{}",random_url(20)),
+                    "event_id":logical_message_id,
+                    "logical_message_id":logical_message_id,
                     "sender_account":account,
                     "sender_device":device,
                     "scope":{"kind":"group","group_id":conversation,"epoch":0},
                     "event_type":"message","content_type":"text/plain; charset=utf-8",
+                    "content_commitment":content_commitment,
+                    "causal_parent_ids":[],
+                    "identity_proof":identity_proof,
                     "created_at":now_ms()
                 });
-                let record=session.queue_for_send(metadata,b"Rust client over real LINK")?;
+                let record=session.queue_for_send(metadata,plaintext)?;
                 let event_id=record["event_id"].clone();
                 if crash_before_send {
                     emit(json!({"type":"logical_queued","event_id":event_id,

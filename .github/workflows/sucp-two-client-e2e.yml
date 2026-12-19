@@ -5,6 +5,7 @@ on:
     branches:
       - test/sucp-two-client-playwright
       - feat/rust-core-foundation
+      - feat/communicator-device-stand
     paths:
       - "СВЯЗЬ/SINGULYAR-LINK-0.7.0/**"
       - "rust/**"
@@ -53,6 +54,12 @@ jobs:
           cache-dependency-path: СВЯЗЬ/SINGULYAR-LINK-0.7.0/package-lock.json
       - name: Install project dependencies
         run: npm install
+      - name: Remove unavailable third-party apt feed from ephemeral runner
+        run: |
+          # Playwright's dependency installer runs apt-get update. The hosted
+          # runner's unrelated Microsoft feed can intermittently return 403,
+          # aborting browser setup before any project test starts.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       - name: Install Playwright browser
         run: |
           npm install --no-save playwright@1.57.0
@@ -64,13 +71,21 @@ jobs:
           SG_ENGINE: ${{ matrix.browser }}
           SUCP_REQUIRE_P2P: ${{ matrix.browser == 'webkit' && '0' || '1' }}
         run: npm run test:e2e:sucp
-      - name: Full browser-process restart and durable logical outbox recovery
+      - name: Full Chromium OS-process SIGKILL and durable logical outbox recovery
+        if: matrix.browser == 'chromium'
         env:
-          SG_ENGINE: ${{ matrix.browser }}
+          SG_ENGINE: chromium
         run: npm run test:e2e:sucp:restart
+      - name: Communicator device-process recovery (Chromium only)
+        if: matrix.browser == 'chromium'
+        env:
+          SG_ENGINE: chromium
+        run: npm run test:e2e:communicator-process-recovery
       - name: Existing protocol unit tests (bounded)
         timeout-minutes: 6
-        run: timeout --signal=TERM --kill-after=15s 5m npm test
+        env:
+          SG_ENGINE: ${{ matrix.browser }}
+        run: timeout --signal=TERM --kill-after=15s 5m npm run test:unit
 
   rust-js:
     strategy:
@@ -95,6 +110,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install project dependencies
         run: npm install
+      - name: Remove unavailable third-party apt feed from ephemeral runner
+        run: |
+          # Playwright's dependency installer runs apt-get update. The hosted
+          # runner's unrelated Microsoft feed can intermittently return 403,
+          # aborting browser setup before any project test starts.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       - name: Install Playwright browser
         run: |
           npm install --no-save playwright@1.57.0
@@ -149,14 +170,29 @@ jobs:
       - name: Generate and validate CycloneDX production dependency SBOM
         working-directory: СВЯЗЬ/SINGULYAR-LINK-0.7.0
         run: |
-          npm ci --omit=dev
+          # Generate from the complete lockfile-backed install first: npm sbom
+          # resolves the lock graph, while npm ci --omit=dev prunes node_modules
+          # and can leave npm's inventory view inconsistent on some npm 10 builds.
+          npm ci
           npm sbom --omit=dev --sbom-format=cyclonedx > "$RUNNER_TEMP/sucp-production-sbom.cdx.json"
           node --input-type=module -e '
             import fs from "node:fs";
             const sbom = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/sucp-production-sbom.cdx.json", "utf8"));
-            const ws = (sbom.components || []).find(component => component.name === "ws");
+            const components = sbom.components || [];
+            const ws = components.find(component => component.name === "ws");
+            const playwright = components.find(component => component.name === "playwright" || component.name === "playwright-core");
             if (!ws || ws.version !== "8.23.2") throw new Error("CycloneDX SBOM does not contain ws@8.23.2");
-            console.log("CycloneDX production SBOM validated: " + (sbom.components || []).length + " components; ws@8.23.2 present");
+            if (playwright) throw new Error("Development-only Playwright leaked into production SBOM");
+            console.log("CycloneDX production SBOM validated: " + components.length + " components; ws@8.23.2 present; Playwright excluded");
+          '
+          npm prune --omit=dev
+          node --input-type=module -e '
+            import fs from "node:fs";
+            for (const name of ["ws", "werift"]) {
+              if (!fs.existsSync("node_modules/" + name + "/package.json")) throw new Error("Missing production dependency: " + name);
+            }
+            if (fs.existsSync("node_modules/playwright")) throw new Error("Development dependency Playwright remains after production prune");
+            console.log("Production-only node_modules verified after npm prune --omit=dev");
           '
       - name: Upload CycloneDX production dependency SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -219,3 +255,39 @@ jobs:
           test -f "$data_dir/mailbox.json.lock"
           docker stop --time 10 "$container"
           test ! -e "$data_dir/mailbox.json.lock"
+
+  rust-core:
+    name: Rust SUCP Core workspace tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: JavaScript compatibility vectors
+        run: node СВЯЗЬ/SINGULYAR-LINK-0.7.0/tests/sucp-compat-vectors.mjs
+      - name: Test complete Rust workspace
+        run: cargo test --workspace
+        working-directory: rust
+
+  joint-acceptance:
+    name: joint acceptance · same HEAD
+    if: always()
+    needs: [two-client, rust-js, container, rust-core]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all browser, Rust↔JS, production-container and Rust-core checks
+        env:
+          TWO_CLIENT: ${{ needs['two-client'].result }}
+          RUST_JS: ${{ needs['rust-js'].result }}
+          CONTAINER: ${{ needs.container.result }}
+          RUST_CORE: ${{ needs['rust-core'].result }}
+        run: |
+          printf 'two-client=%s rust-js=%s container=%s rust-core=%s\\n' "$TWO_CLIENT" "$RUST_JS" "$CONTAINER" "$RUST_CORE"
+          test "$TWO_CLIENT" = success
+          test "$RUST_JS" = success
+          test "$CONTAINER" = success
+          test "$RUST_CORE" = success
+          echo "JOINT ACCEPTANCE: PASS"

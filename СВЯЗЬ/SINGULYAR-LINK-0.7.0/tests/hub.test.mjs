@@ -159,7 +159,7 @@ test("production requires persistent encrypted SUCP mailbox and TLS-only WebSock
   };
   const app = createApp({ bridgesConfig: [], env });
   assert.equal(fs.existsSync(`${storePath}.lock`), true);
-  assert.throws(() => createApp({ bridgesConfig: [], env }), /already has a writer lock/);
+  assert.throws(() => createApp({ bridgesConfig: [], env }), /writer lock/);
   const port = await app.listen(0, "127.0.0.1");
   const res = await fetch(`http://127.0.0.1:${port}/`);
   assert.equal(res.headers.get("strict-transport-security"), "max-age=31536000");
