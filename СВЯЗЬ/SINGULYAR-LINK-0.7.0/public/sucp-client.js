@@ -452,6 +452,34 @@ class SUCPClient {
       this.status("IndexedDB недоступна: "+(vaultError?.message||"хранилище не открылось"));
       throw new Error("Persistent SUCP storage unavailable: "+(vaultError?.message||"IndexedDB did not open after retries"));
     }
+    // Account/device routing identifiers are durable identity, not disposable
+    // browser preferences. localStorage may be lost on an OS-process SIGKILL
+    // before Chromium flushes its LevelDB log, while IndexedDB transaction
+    // completion is the durability boundary used by the SUCP vault.
+    // Migrate the legacy localStorage values once, then always prefer the
+    // committed IndexedDB record on every subsequent process start.
+    const storedDeviceIdentity=await this.vault.get("device:local");
+    if(storedDeviceIdentity!==null){
+      if(storedDeviceIdentity?.version!==1
+        ||typeof storedDeviceIdentity.account!=="string"||!storedDeviceIdentity.account
+        ||typeof storedDeviceIdentity.device!=="string"||!storedDeviceIdentity.device){
+        throw new Error("Persistent SUCP device identity record is malformed; refusing to mint a replacement identity");
+      }
+      this.account=storedDeviceIdentity.account;
+      this.device=storedDeviceIdentity.device;
+    }else{
+      await this.vault.put("device:local",{
+        version:1,account:this.account,device:this.device,createdAt:Date.now()
+      });
+    }
+    try{
+      localStorage.setItem("sg:sucp:account",this.account);
+      localStorage.setItem("sg:sucp:device",this.device);
+    }catch(error){
+      // IndexedDB remains authoritative; a blocked localStorage mirror must
+      // not prevent the durable SUCP identity from being restored.
+      this.status("SUCP identity restored from IndexedDB; localStorage mirror unavailable: "+error.message);
+    }
     this.identity=await this.vault.get("identity:local");
     if(!this.identity?.signingPrivateKey) this.identity=await createIdentity();
     else this.identity=await protectIdentity(this.identity);
