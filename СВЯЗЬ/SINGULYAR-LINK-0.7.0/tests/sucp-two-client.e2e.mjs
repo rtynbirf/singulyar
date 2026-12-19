@@ -289,6 +289,7 @@ try {
   for (const page of [alice, bob]) await page.evaluate(() => {
     const client = window.__singulyarSUCP;
     client.__e2eSent = [];
+    client.__e2eSentMessages = [];
     client.__e2eReceived = [];
     client.__receiptTrace = [];
     const trace = (stage, detail = {}) => client.__receiptTrace.push({ at: performance.now(), stage, ...detail });
@@ -397,6 +398,7 @@ try {
     const transmit = client.transmitEnvelope.bind(client);
     client.transmitEnvelope = async (envelope, peer) => {
       client.__e2eSent.push(envelope.event_id);
+      if (envelope.event_type === "message") client.__e2eSentMessages.push(envelope.event_id);
       trace("transport:transmit-call", { eventType: envelope.event_type, eventId: envelope.event_id, metadataEventId: envelope.metadata?.event_id, sessionId: envelope.session_id });
       try {
         const result = await transmit(envelope, peer);
@@ -733,7 +735,7 @@ try {
   // долговременно» = durable-состояние >= SENT при нулевой очереди публикаций.
   const relayAccepted = await alice.waitForFunctionAsync(async payload => {
     const client = window.__singulyarSUCP;
-    if (!client.__e2eSent.at(-1)) return false;
+    if (!client.__e2eSentMessages.at(-1)) return false;
     const rank = { PENDING_SEND: 0, SENT: 1, RECEIVED: 2, ACKNOWLEDGED: 3, UNDERSTOOD: 4 };
     const message = (await client.vault.getAll("message:"))
       .find(record => record.text === payload && record.state);
@@ -788,7 +790,7 @@ try {
     "Relay stores the exact SHA-256 commitment of the original UTF-8 message bytes");
   await bob.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), payload, { timeout: 15000 });
   console.log("PASS: Bob decrypts Alice's SUCP message");
-  const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
+  const firstEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSentMessages.at(-1));
   await bob.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), firstEventId, { timeout: 10000 });
   check(firstEventId, "sender recorded a stable event_id");
   console.log("PASS: receiver recorded the identical event_id");
@@ -1171,7 +1173,7 @@ try {
     console.error("RELAY FALLBACK DIAGNOSTICS", JSON.stringify({ diagnostics, relayEventIds: relaySnapshot.map(x => x.envelope.event_id), relayHasFallback: relaySnapshot.some(x => x.envelope.event_type === "message" && x.envelope.event_id === (diagnostics[0].sent.at(-1))) }));
     throw error;
   }
-  const fallbackEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
+  const fallbackEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSentMessages.at(-1));
   await bob.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), fallbackEventId, { timeout: 10000 });
   check(fallbackEventId !== firstEventId, "fallback delivery uses a distinct event_id");
   console.log("PASS: Relay fallback delivered the event exactly once by event_id");
@@ -1220,7 +1222,7 @@ try {
   const queuedPayload = "SUCP-AFTER-OUTAGE-" + crypto.randomUUID();
   await alice.fill("#sucpText", queuedPayload);
   await alice.locator("#sucpForm button[type=submit]").click();
-  const queuedEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
+  const queuedEventId = await alice.evaluate(() => window.__singulyarSUCP.__e2eSentMessages.at(-1));
   check(queuedEventId, "offline-recipient event has a stable event_id");
   await bob.context().setOffline(false);
   await bob.waitForFunction(() => window.__singulyarSUCP.ws?.readyState === WebSocket.OPEN, null, { timeout: 20000 });
@@ -1237,7 +1239,7 @@ try {
   const reversePayload = "SUCP-REVERSE-DIRECTION-" + crypto.randomUUID();
   await bob.fill("#sucpText", reversePayload);
   await bob.locator("#sucpForm button[type=submit]").click();
-  const reverseEventId = await bob.evaluate(() => window.__singulyarSUCP.__e2eSent.at(-1));
+  const reverseEventId = await bob.evaluate(() => window.__singulyarSUCP.__e2eSentMessages.at(-1));
   check(reverseEventId, "reverse-direction message has a stable event_id");
   await alice.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), reversePayload, { timeout: 15000 });
   const reverseDebug = await Promise.all([
