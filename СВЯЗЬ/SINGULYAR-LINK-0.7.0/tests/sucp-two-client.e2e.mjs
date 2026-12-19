@@ -1241,10 +1241,32 @@ try {
   check(reverseEventId, "reverse-direction message has a stable event_id");
   await alice.waitForFunction(value => document.querySelector("#sucpMessages")?.textContent.includes(value), reversePayload, { timeout: 15000 });
   const reverseDebug = await Promise.all([
-    bob.evaluate(() => ({ status: document.querySelector("#sucpStatus")?.textContent || "", sentCount: window.__singulyarSUCP.__e2eSent.length })),
-    alice.evaluate(() => ({ status: document.querySelector("#sucpStatus")?.textContent || "", receivedCount: window.__singulyarSUCP.__e2eReceived.length }))
+    bob.evaluate(async id => {
+      const c=window.__singulyarSUCP;
+      const message=await c.vault.get("message:"+id);
+      const outbox=await c.vault.get("outbox:"+id);
+      return {
+        status:document.querySelector("#sucpStatus")?.textContent||"",
+        sent:c.__e2eSent, message,
+        outbox:outbox?.envelope||null,
+        peers:[...c.peers.values()].map(p=>({device:p.device,verified:p.verified,linkId:p.linkId})),
+        trace:c.__receiptTrace.filter(x=>x.eventId===id||x.messageId===id||x.peerDevice==="device_alice_e2e").slice(-35)
+      };
+    },reverseEventId),
+    alice.evaluate(async id => {
+      const c=window.__singulyarSUCP;
+      return {
+        status:document.querySelector("#sucpStatus")?.textContent||"",
+        received:c.__e2eReceived,
+        message:await c.vault.get("message:"+id),
+        inbox:await c.vault.get("inbox:"+id),
+        seen:c.seenEvents.has(id),cursor:c.cursor,
+        peers:[...c.peers.values()].map(p=>({device:p.device,verified:p.verified,linkId:p.linkId})),
+        trace:c.__receiptTrace.filter(x=>x.eventId===id||x.messageId===id||x.peerDevice==="device_bob_e2e").slice(-35)
+      };
+    },reverseEventId)
   ]);
-  console.log("REVERSE-DEBUG bob:", JSON.stringify(reverseDebug[0]), "alice:", JSON.stringify(reverseDebug[1]));
+  console.log("REVERSE-DEBUG event:",reverseEventId,"bob:",JSON.stringify(reverseDebug[0]),"alice:",JSON.stringify(reverseDebug[1]));
   await alice.waitForFunction(id => window.__singulyarSUCP.__e2eReceived.includes(id), reverseEventId, { timeout: 10000 });
   const reversePersisted = await alice.evaluate(id => window.__singulyarSUCP.vault.get("message:"+id), reverseEventId);
   check(reversePersisted?.id === reverseEventId, "reverse-direction delivery is durably applied on Alice");
