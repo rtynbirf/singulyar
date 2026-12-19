@@ -76,9 +76,14 @@ jobs:
         env:
           SG_ENGINE: chromium
         run: npm run test:e2e:sucp:restart
+      - name: Communicator device-process recovery (Chromium only)
+        if: matrix.browser == 'chromium'
+        env:
+          SG_ENGINE: chromium
+        run: npm run test:e2e:communicator-process-recovery
       - name: Existing protocol unit tests (bounded)
         timeout-minutes: 6
-        run: timeout --signal=TERM --kill-after=15s 5m npm test
+        run: timeout --signal=TERM --kill-after=15s 5m npm run test:unit
 
   rust-js:
     strategy:
