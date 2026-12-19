@@ -221,7 +221,30 @@ try{
   await wait(alice,()=>window.__singulyarSUCP.sessions.size===1,"Alice completes a fresh authenticated session after process restart",45000);
   await wait(bob,()=>window.__singulyarSUCP.sessions.size===1,"Bob completes a fresh authenticated session after process restart",45000);
 
-  await wait(bob,async id=>!!(await window.__singulyarSUCP.vault.get("message:"+id)), "Bob durably receives the queued logical message",30000,logicalId);
+  try{
+    await wait(bob,async id=>!!(await window.__singulyarSUCP.vault.get("message:"+id)),
+      "Bob durably receives the queued logical message",30000,logicalId);
+  }catch(error){
+    const [aliceDiagnostic,bobDiagnostic]=await Promise.all([alice,bob].map(async page=>page.evaluate(async id=>{
+      const client=window.__singulyarSUCP;
+      const outbox=await client.vault.getAll("outbox:");
+      return {
+        device:client.device,account:client.account,cursor:client.cursor,
+        status:document.querySelector("#sucpStatus")?.textContent||"",
+        sessions:[...client.sessions].map(([device,session])=>({device,sessionId:session.sessionId})),
+        peers:[...client.peers.values()].map(peer=>({device:peer.device,verified:peer.verified})),
+        message:await client.vault.get("message:"+id),
+        outbox:outbox.map(item=>({kind:item.kind,peerDevice:item.peerDevice,logicalId:item.logical?.logicalId,
+          eventId:item.envelope?.event_id,sessionId:item.envelope?.session_id,
+          relayAcceptedSessionId:item.relayAcceptedSessionId,storageKey:item.storageKey}))
+      };
+    },logicalId)));
+    const relayDiagnostics=app.sucp.sync(conversationId,0,100).map(item=>({
+      cursor:item.cursor,eventId:item.envelope?.event_id,logicalId:item.envelope?.logical_message_id,
+      sessionId:item.envelope?.session_id,sender:item.envelope?.sender_device,type:item.envelope?.event_type
+    }));
+    throw new Error(error.message+"; recovery diagnostics="+JSON.stringify({alice:aliceDiagnostic,bob:bobDiagnostic,relay:relayDiagnostics}));
+  }
   await wait(alice,async id=>(await window.__singulyarSUCP.vault.get("message:"+id))?.state==="RECEIVED",
     "Alice receives the signed RECEIVED receipt for the restored logical message",30000,logicalId);
   const relayed=app.sucp.sync(await alice.evaluate(()=>window.__singulyarSUCP.conversationId),0,100).map(item=>item.envelope);
