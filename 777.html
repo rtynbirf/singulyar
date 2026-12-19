@@ -1,183 +1,107 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ДВЕРЬ ·777 · А ПОЧЕМУ? — мир детских вопросов · СИНГУЛЯР</title>
-<meta name="description" content="Дверь ·777 дома СИНГУЛЯР: «А ПОЧЕМУ?» — детская исследовательская серия. Одна серия — одно удивление, одно наблюдение, одна проверяемая идея и следующая загадка. Видео ещё в производстве — дверь уже открыта.">
-<link rel="icon" href="./favicon.svg">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="А ПОЧЕМУ? — познавательная история для детей. Хелен Келлер, Энн Салливан и сила языка: как знак связывается с предметом и становится знанием.">
+<meta name="theme-color" content="#100d09">
+<title>А ПОЧЕМУ? — Хелен Келлер: когда слово стало знанием</title>
 <style>
-:root{--bg:#0B0906;--bg2:#14100A;--line:#2A2216;--gold:#B08D3E;--gold2:#F2C464;--gold3:#6E5A2E;--tx:#D8CDB4;--dim:#8A7D62;--paper:rgba(20,16,10,.72);--mono:ui-monospace,'Cascadia Mono',Consolas,monospace;--serif:Georgia,'Times New Roman',serif}
-@font-face{font-family:'Unbounded';font-style:normal;font-weight:200 900;font-display:swap;src:url('./fonts/unbounded-cyrillic.woff2') format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
-@font-face{font-family:'Unbounded';font-style:normal;font-weight:200 900;font-display:swap;src:url('./fonts/unbounded-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Manrope';font-style:normal;font-weight:200 800;font-display:swap;src:url('./fonts/manrope-cyrillic.woff2') format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
-@font-face{font-family:'Manrope';font-style:normal;font-weight:200 800;font-display:swap;src:url('./fonts/manrope-latin.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-*{margin:0;padding:0;box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--tx);font-family:var(--serif);overflow-x:hidden}
-#stars{position:fixed;inset:0;z-index:0;pointer-events:none}
-.wrap{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:34px 22px 60px}
-.skip{position:absolute;left:-9999px}
-.skip:focus{left:12px;top:12px;padding:8px 14px;background:var(--bg2);border:1px solid var(--gold);border-radius:8px;color:var(--gold2);z-index:9}
-header{text-align:center;padding:22px 0 16px}
-.nad{font-family:var(--mono);font-size:12px;letter-spacing:5px;color:var(--gold);text-transform:uppercase}
-h1{font-family:'Unbounded',Georgia,serif;font-size:clamp(36px,6.4vw,62px);font-weight:400;letter-spacing:8px;color:var(--gold2);margin:14px 0 10px;text-shadow:0 0 34px rgba(178,141,62,.35)}
-.pod{font-family:var(--mono);font-size:13px;color:var(--dim);letter-spacing:1px}
-.rule{max-width:560px;height:1px;margin:20px auto;background:linear-gradient(90deg,transparent,var(--gold) 30%,var(--gold2) 50%,var(--gold) 70%,transparent)}
-/* дверь ·777 — эмблема входа */
-.dver-zone{display:flex;justify-content:center;margin:6px 0 8px}
-.dver{width:min(190px,46vw);filter:drop-shadow(0 0 26px rgba(178,141,62,.28));transition:transform .35s}
-.dver:hover{transform:translateY(-4px)}
-.plashka{font-family:var(--mono);letter-spacing:4px;fill:var(--gold2)}
-.takto{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px 0 4px}
-.takto span{font-family:var(--mono);font-size:11.5px;letter-spacing:1.5px;color:var(--tx);border:1px solid var(--line);border-radius:999px;padding:7px 14px}
-.takto span b{color:var(--gold2);font-weight:400}
-/* честная строка статуса */
-.honesto{margin:18px auto 26px;max-width:760px;text-align:center;font-size:15px;line-height:1.6;color:var(--tx);border:1px solid var(--line);border-radius:14px;padding:14px 18px;background:var(--paper)}
-.honesto b{color:var(--gold2);font-weight:400}
-/* серии */
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:10px 0 30px}
-.karta{position:relative;border:1px solid var(--line);border-radius:18px;padding:24px 22px 20px;background:var(--paper);transition:border-color .25s,box-shadow .25s,transform .25s}
-.karta:hover{border-color:rgba(178,141,62,.55);box-shadow:0 0 24px rgba(178,141,62,.12);transform:translateY(-3px)}
-.karta .num{font-family:var(--mono);font-size:12px;letter-spacing:3px;color:var(--gold)}
-.karta h2{font-family:'Unbounded',Georgia,serif;font-weight:400;font-size:21px;line-height:1.35;color:var(--gold2);margin:10px 0 10px;letter-spacing:.5px}
-.karta p{font-size:15.5px;line-height:1.62;color:var(--tx)}
-.karta .meta{font-family:var(--mono);font-size:11.5px;letter-spacing:1px;color:var(--dim);margin-top:14px;line-height:1.7}
-.stick{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:2px;color:var(--gold2);border:1px solid rgba(178,141,62,.5);border-radius:999px;padding:4px 12px;margin-top:14px;background:rgba(178,141,62,.08)}
-.karta.vopros{text-align:center}
-.karta.vopros .znak{font-size:44px;color:var(--gold2);line-height:1;margin:8px 0 10px;text-shadow:0 0 22px rgba(178,141,62,.4)}
-/* для больших */
-.bolshim{border:1px solid var(--line);border-radius:18px;background:var(--paper);padding:20px 22px;margin:0 0 30px}
-.bolshim h2{font-family:var(--mono);font-size:12.5px;letter-spacing:3px;color:var(--gold);text-transform:uppercase;font-weight:400;margin-bottom:10px}
-.bolshim p{font-size:14.5px;line-height:1.62;color:var(--tx)}
-.bolshim a{color:var(--gold2);text-decoration:none;border-bottom:1px solid rgba(178,141,62,.45)}
-.bolshim a:hover{border-bottom-color:var(--gold2)}
-/* назад */
-.domoi{text-align:center;margin:26px 0 8px}
-.domoi a{display:inline-flex;align-items:center;gap:10px;font-family:var(--mono);font-size:13px;letter-spacing:2px;color:var(--tx);border:1px solid var(--line);border-radius:999px;padding:11px 22px;text-decoration:none;transition:.25s}
-.domoi a:hover{border-color:var(--gold);color:var(--gold2)}
-footer{text-align:center;font-family:var(--mono);font-size:11px;letter-spacing:1.5px;color:var(--dim);padding:26px 0 8px;line-height:1.9}
-footer b{color:var(--gold);font-weight:400}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.dver,.karta{transition:none}.dver:hover,.karta:hover{transform:none}}
+:root{color-scheme:dark;--bg:#100d09;--panel:#1b160f;--line:#49391e;--gold:#f2c464;--text:#f4ead5;--muted:#c0b49a;--green:#a7d7b2;--blue:#b9d9f4}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#382714 0,transparent 55%),var(--bg);color:var(--text);font:18px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--gold);text-underline-offset:4px}a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+.skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;background:#000;padding:10px;z-index:5}
+header,main,footer{width:min(920px,calc(100% - 32px));margin:auto}header{padding:42px 0 24px;text-align:center}
+.kicker{font-size:.78rem;letter-spacing:.16em;color:var(--gold);text-transform:uppercase}
+h1{font-size:clamp(2rem,7vw,4.2rem);line-height:1.12;margin:.5em 0;color:var(--gold)}
+h2{font-size:clamp(1.45rem,4vw,2rem);line-height:1.2;color:var(--gold);margin:0 0 .55em}
+h3{font-size:1.2rem;color:var(--blue);margin:.2em 0}
+.lead{font-size:clamp(1.1rem,3vw,1.35rem);max-width:740px;margin:0 auto;color:var(--muted)}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:24px 0}
+nav a,.button{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:10px 16px;text-decoration:none}
+section,.panel{background:rgba(27,22,15,.92);border:1px solid var(--line);border-radius:20px;padding:clamp(18px,4vw,30px);margin:22px 0}
+.hero{border-color:#80612d;background:linear-gradient(145deg,#2c2112,#17120c)}
+.fact{border-left:4px solid var(--green);padding:10px 16px;background:#172019;border-radius:8px;margin:16px 0}
+.rebuild{border-left:4px solid var(--blue);padding:10px 16px;background:#14202a;border-radius:8px;margin:16px 0}
+.warning{border-left:4px solid var(--gold);padding:10px 16px;background:#241d11;border-radius:8px;margin:16px 0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;list-style:none;padding:0}
+.steps li{border:1px solid var(--line);border-radius:14px;padding:14px;background:#15110c}
+.steps b{display:block;color:var(--gold);font-size:1.05rem}
+.question{font-size:1.2rem;color:var(--gold)}
+details{border-top:1px solid var(--line);padding:14px 0}summary{cursor:pointer;color:var(--blue);font-weight:650}
+.small{font-size:.9rem;color:var(--muted)}
+footer{padding:24px 0 50px;text-align:center;color:var(--muted);font-size:.9rem}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-<canvas id="stars" aria-hidden="true"></canvas>
-<a class="skip" href="#serii">к сериям</a>
-<div class="wrap">
+<a class="skip" href="#content">Перейти к истории</a>
 <header>
-  <p class="nad">ДОМ СИНГУЛЯР · ДВЕРЬ ·777</p>
-  <h1>А ПОЧЕМУ?</h1>
-  <p class="pod">мир детских вопросов · одна серия — одно удивление, одно наблюдение или безопасный опыт, одна проверяемая идея и следующая загадка</p>
-  <div class="rule" aria-hidden="true"></div>
+<p class="kicker">СИНГУЛЯР · А ПОЧЕМУ? · ЭПИЗОД 001</p>
+<h1>Когда слово стало знанием</h1>
+<p class="lead">История Хелен Келлер и Энн Салливан. О том, как знак может связаться с тем, что человек ощущает, и открыть новые возможности общения и обучения.</p>
+<nav aria-label="Навигация по истории">
+<a href="#story">История</a><a href="#discover">Что произошло</a><a href="#think">Подумай</a><a href="#adults">Источники взрослым</a>
+</nav>
 </header>
-
-<div style="text-align:center;margin:2px 0 16px">
-  <a href="skazka.html" style="display:inline-flex;align-items:center;gap:10px;font-family:Georgia,'Times New Roman',serif;font-size:clamp(17px,3.6vw,21px);font-weight:bold;letter-spacing:1px;color:#1A140A;background:linear-gradient(135deg,#FFD77E,#F2C464);border-radius:999px;padding:16px 30px;text-decoration:none;box-shadow:0 0 30px rgba(242,196,100,.5),0 8px 0 rgba(176,141,62,.55);transition:transform .2s">◇ ОТКРЫТЬ ДВЕРЬ 777 — В СТРАНУ ПОЧЕМУ</a>
-  <p style="font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;font-size:11.5px;letter-spacing:2px;color:#8A7D62;margin-top:10px">сказка для детей · пузырлянда · город углов · звёздный фонтан вопросов</p>
-</div>
-
-<div class="dver-zone" aria-hidden="true">
-  <svg class="dver" viewBox="0 0 120 190" role="img">
-    <defs>
-      <linearGradient id="stv" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#241B0E"/>
-        <stop offset="1" stop-color="#120D06"/>
-      </linearGradient>
-      <linearGradient id="svet" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#F2C464" stop-opacity=".9"/>
-        <stop offset="1" stop-color="#B08D3E" stop-opacity=".15"/>
-      </linearGradient>
-    </defs>
-    <rect x="10" y="8" width="100" height="174" rx="48" fill="url(#stv)" stroke="#B08D3E" stroke-width="2"/>
-    <rect x="22" y="20" width="76" height="150" rx="38" fill="none" stroke="#6E5A2E" stroke-width="1.5"/>
-    <rect x="57" y="26" width="6" height="138" rx="3" fill="url(#svet)" opacity=".55"/>
-    <circle cx="88" cy="112" r="3.4" fill="#F2C464"/>
-    <text class="plashka" x="60" y="60" font-size="17" text-anchor="middle">·777</text>
-  </svg>
-</div>
-<p class="pod" style="text-align:center">каждый вопрос открывает дверь</p>
-
-<div class="takto" role="list">
-  <span role="listitem">удивление <b>·</b> наблюдение <b>·</b> опыт без опаски <b>·</b> проверяемая идея <b>·</b> следующая загадка</span>
-</div>
-
-<p class="honesto">Пока честно, как в доме принято: <b>видео ещё не вышло</b> — серия в производстве, сценарии готовятся к раскадровке. Дверь уже открыта: заглядывай и смотри, как дом строит твой мир.</p>
-
-<section id="serii" class="grid" aria-label="Серии мира «А ПОЧЕМУ?»">
-  <article class="karta" role="listitem">
-    <p class="num">ЭПИЗОД 001</p>
-    <h2>Куда пропали углы?</h2>
-    <p>Почему свободный мыльный пузырь стремится быть круглым? Плёнка тянет себя внутрь — и для заданного объёма сфера берёт меньше всего поверхности.</p>
-    <p class="meta">хронометраж: 3:30–4:00 · смотреть вместе со взрослым</p>
-    <span class="stick">готовится к раскадровке</span>
-  </article>
-  <article class="karta" role="listitem">
-    <p class="num">ЭПИЗОД 002</p>
-    <h2>Почему мыльный пузырь переливается цветами?</h2>
-    <p>Радужные полосы бегут по тонкой плёнке: свет встречает сам себя на двух её сторонах. Цвета пузыря — не краска, а игра света.</p>
-    <p class="meta">продолжение наблюдения из эпизода 001</p>
-    <span class="stick">готовится к раскадровке</span>
-  </article>
-  <article class="karta vopros" role="listitem">
-    <p class="num">НОВАЯ ДВЕРЬ</p>
-    <p class="znak" aria-hidden="true">?</p>
-    <h2>Твой вопрос</h2>
-    <p>Мир «А ПОЧЕМУ?» растёт из вопросов детей: спроси взрослого рядом — и задай вопрос дому. Дверь, которой не было, откроется.</p>
-    <span class="stick">дверь ждёт вопроса</span>
-  </article>
+<main id="content">
+<section class="hero" id="story">
+<p class="kicker">Алабама, США · 1887 год</p>
+<h2>Две руки. Вода. Одно слово.</h2>
+<p>Хелен Келлер не видела и не слышала. Она уже чувствовала, помнила, хотела общаться и пользовалась привычными жестами. Но ей было трудно понимать слова окружающих и выражать всё, что хотелось.</p>
+<p>Её учительница Энн Салливан искала способ связать движения пальцев с предметами и событиями вокруг Хелен.</p>
 </section>
-
-<section class="bolshim" aria-label="Для взрослых">
-  <h2>Для больших</h2>
-  <p>«А ПОЧЕМУ?» — детская исследовательская серия дома; производство ведётся открыто: сценарии, раскадровка, гардероб, музыка и честный пакет запуска живут в репозитории <a href="https://github.com/rtynbirf/genesis-v05" rel="noopener">genesis-v05</a>. Научная редакторская проверка — обязательный шаг перед записью.</p>
-  <p>Серия 001 существует уже и как <b>переносимый канонический пакет</b> (ТЗ: платформонезависимый контент GENESIS): <a href="data/genesis/apo-chemu/ep-001/manifest.json">manifest.json с SHA-256 всех файлов</a>, канонические сценарии, субтитры SRT/VTT, транскрипт, alt-тексты и два производных представления — <a href="data/genesis/apo-chemu/ep-001/derivatives/reader/ep-001-reader.html">сказка-чтение серии 001</a> и интерактивные данные для мира детей. Пакет читается и проверяется локально, без аккаунтов и внешних площадок.</p>
+<section>
+<h2>Момент у водяной помпы</h2>
+<p>5 апреля 1887 года Энн направила воду на одну руку Хелен. На другой ладони она пальцами написала английское слово <strong>W-A-T-E-R</strong>.</p>
+<p>Хелен почувствовала воду и одновременно ощутила последовательность букв на ладони. Она поняла, что этот знак обозначает воду. Затем захотела узнать названия других вещей.</p>
+<div class="fact"><strong>Подтверждённый факт:</strong> этот эпизод описан самой Хелен Келлер в автобиографии и подтверждается биографическими материалами её школы и архивов.</div>
+<div class="warning"><strong>Важно:</strong> это не было рождением разума и не означало, что Хелен до этого ничего не понимала. Это был прорыв в доступе к языку — начало долгого обучения.</div>
 </section>
-
-<p class="domoi"><a href="./index.html">← вернуться в дом</a></p>
-
-<footer>
-  ДОМ СИНГУЛЯР · дверь <b>·777</b> · А ПОЧЕМУ? · мир детей<br>
-  MEANING ≠ TRANSPORT · REPRESENTATION ≠ DIRECT ACCESS · поёт без сети
-</footer>
-</div>
-<script>
-(function(){
-  'use strict';
-  var c=document.getElementById('stars'); if(!c) return;
-  var ctx=c.getContext('2d'); if(!ctx) return;
-  var reduce=false;
-  try{ reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
-  var W=0,H=0,stars=[];
-  function seed(){
-    W=c.width=window.innerWidth; H=c.height=window.innerHeight;
-    var n=Math.min(160,Math.floor(W*H/12000));
-    stars=[];
-    for(var i=0;i<n;i++){
-      stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.4+.3,p:Math.random()*Math.PI*2,s:.5+Math.random()*1.2});
-    }
-  }
-  function draw(t){
-    ctx.clearRect(0,0,W,H);
-    for(var i=0;i<stars.length;i++){
-      var st=stars[i];
-      var a=reduce?.55:(.35+.45*Math.abs(Math.sin(st.p+t*.0006*st.s)));
-      ctx.globalAlpha=a;
-      ctx.fillStyle='#E8C89C';
-      ctx.beginPath(); ctx.arc(st.x,st.y,st.r,0,6.2832); ctx.fill();
-    }
-    ctx.globalAlpha=1;
-    if(!reduce) window.requestAnimationFrame(draw);
-  }
-  var timer=null;
-  window.addEventListener('resize',function(){
-    seed();
-    if(reduce) draw(0);
-  });
-  seed();
-  if(reduce){ draw(0); }
-  else{ window.requestAnimationFrame(draw); }
-})();
-</script>
+<section id="discover">
+<h2>Что изменилось?</h2>
+<p>Знак стал не просто движением пальцев. Он начал обозначать предмет и помог Хелен связывать опыт с понятиями и словами.</p>
+<ol class="steps">
+<li><b>Ощущение</b>Хелен чувствует воду.</li>
+<li><b>Знак</b>Энн складывает пальцами буквы W-A-T-E-R.</li>
+<li><b>Связь</b>Хелен понимает, что знак обозначает воду.</li>
+<li><b>Вопросы</b>Она хочет узнать названия других вещей.</li>
+<li><b>Обучение</b>Слова, чтение и письмо открывают новые возможности.</li>
+</ol>
+<p class="small">Это простая схема для понимания истории, а не точная карта всех процессов в мозге.</p>
+</section>
+<section>
+<h2>Это не история одного волшебного мгновения</h2>
+<p>После эпизода у помпы Хелен продолжала учиться. Она осваивала ручную азбуку, чтение, письмо и Брайль. В 1904 году окончила колледж Radcliffe. Позже стала писательницей и общественной деятельницей.</p>
+<p>В этой истории важны оба человека: настойчивость Энн Салливан и собственная работа Хелен — её вопросы, усилия, открытия и учёба.</p>
+</section>
+<section id="think">
+<h2>Попробуй подумать</h2>
+<p class="question">Как понять, что знак действительно что-то означает?</p>
+<p>Представь, что взрослый касается твоей ладони и повторяет один и тот же знак, когда рядом находится чашка. Как можно проверить, что знак связан именно с чашкой, а не просто с прикосновением?</p>
+<details><summary>Открой подсказку</summary><p>Нужно повторить наблюдение в разных ситуациях: чашка может стоять в другом месте, быть пустой или полной. Можно попросить показать знак снова и посмотреть, что именно он обозначает.</p></details>
+<p class="question">Почему важно, чтобы знания были доступны разными способами?</p>
+<details><summary>Открой подсказку</summary><p>Люди воспринимают мир по-разному. Язык, жесты, рельефные буквы, Брайль, звук и изображения помогают делиться знаниями разными путями.</p></details>
+</section>
+<section>
+<h2>Что исследуем дальше?</h2>
+<p>История Хелен — не начало человеческого языка. Люди пользовались языками и знаками задолго до 1887 года. Поэтому следующий большой вопрос нашей серии:</p>
+<p class="question">Как люди научились сохранять знания и передавать их тем, кого ещё не встретили?</p>
+<p>От личного опыта — к знакам, памяти поколений, счёту, письму, доказательствам, науке и технологиям.</p>
+</section>
+<section id="adults">
+<h2>Источники и заметки для взрослых</h2>
+<ul>
+<li><a href="https://www.perkins.org/helen-keller/" rel="noopener">Perkins School for the Blind — Helen Keller</a></li>
+<li><a href="https://www.afb.org/about-afb/history/helen-keller/biography-and-chronology/biography" rel="noopener">American Foundation for the Blind — биография и хронология</a></li>
+<li><a href="https://www.gutenberg.org/ebooks/2397" rel="noopener">Helen Keller, The Story of My Life (1903) — первичный источник</a></li>
+</ul>
+<div class="rebuild"><strong>Как отделяем факты от реконструкции:</strong> даты, биографические события и эпизод у помпы основаны на источниках. Диалоги, движения камеры и визуальные переходы в будущей анимации будут художественной реконструкцией, а не документальной записью. В этой странице вымышленных цитат Хелен и Энн нет.</div>
+<p class="small">Это образовательная история и сценарная разработка. Видеомультфильм ещё не опубликован. Научная и историческая редактура сценария продолжается.</p>
+<p><a href="https://github.com/rtynbirf/genesis-v05/blob/main/GENESIS/production/apo-chemu/EPISODE_001_HELEN_KELLER_v0_2.md" rel="noopener">Открыть полный сценарный черновик и режиссёрские заметки</a></p>
+</section>
+<p><a class="button" href="./index.html">← На главную СИНГУЛЯР</a></p>
+</main>
+<footer>А ПОЧЕМУ? · знания без выдуманных фактов · доступно для чтения с клавиатуры и экранного диктора</footer>
 </body>
 </html>
