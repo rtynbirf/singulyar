@@ -1,0 +1,676 @@
+{
+ "meta": {
+  "project_code": "AP",
+  "project_title": "А ПОЧЕМУ?",
+  "scope_season": "AP-S1",
+  "episodes": 8,
+  "created": "2026-12-19",
+  "created_by": "GENESIS Orchestrator (агенты 2-a Стратег-продюсер, 2-b Инженер производства)",
+  "source_catalog": "ПРОИЗВОДСТВО.txt · 71 этап · 1585 операций",
+  "mapping_file": "mapping_1585.json",
+  "rules_file": "AP/REG-RULES#V1.0.0 (LOCKED после G01)",
+  "updated": "2026-12-20"
+ },
+ "resolved_parameters": {
+  "episode_duration": "5 мин 30 сек ± 20 сек",
+  "frame": "1920x1080, 25 fps, прогрессивная развёртка",
+  "audio": "−14 LUFS integrated, true peak ≤ −1 dBTP, AAC 48 кГц / 192 кбит/с",
+  "age": "ядро 4–6, расширение 7–8; маркировка made for kids (COPPA)",
+  "season1_episodes": 8,
+  "gate_instances": 93,
+  "pilot_weeks": 6
+ },
+ "decisions": [
+  {
+   "id": "JR-0001",
+   "date": "2026-12-19",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G01",
+   "what": "Длительность эпизода 5:30 ± 0:20 (не 5:00 ± 0:15)",
+   "why": "Принят детальный тайминг-скелет агента 2-a (крючок 0:20 → объяснение 3:30 → закрепление → интерактив); согласован с масштабом 12–18 планов",
+   "affected": [
+    "AP/PLAN-SEA#V0.5→APPROVED"
+   ],
+   "status": "IMPLEMENTED"
+  },
+  {
+   "id": "JR-0002",
+   "date": "2026-12-19",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G01",
+   "what": "Норма громкости −14 LUFS / TP ≤ −1 dBTP (не −23 LUFS)",
+   "why": "−23 LUFS — норма EBU R128 для ТВ-эфира; платформа релиза YouTube нормализует к −14 LUFS",
+   "affected": [
+    "AP/BIB-SER#V0.5→APPROVED"
+   ],
+   "status": "IMPLEMENTED"
+  },
+  {
+   "id": "JR-0003",
+   "date": "2026-12-19",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G01",
+   "what": "Картинка 1920x1080 / 25 fps (не 3840x2160)",
+   "why": "2D-вектор + нулевой денежный бюджет: 4K утраивает вычисления без выгоды для метода",
+   "affected": [
+    "AP/BIB-SER#V0.5→APPROVED"
+   ],
+   "status": "IMPLEMENTED"
+  },
+  {
+   "id": "JR-0004",
+   "date": "2026-12-19",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G01",
+   "what": "Сезон 1 = 8 эпизодов (E01–E08), 93 экземпляра ворот",
+   "why": "Пилот валидирует конвейер; 8 = 3 сериальных + 2 сезонных + 11x8 эпизодных ворот",
+   "affected": [
+    "AP/PLAN-SEA#V0.5→APPROVED"
+   ],
+   "status": "IMPLEMENTED"
+  },
+  {
+   "id": "JR-0005",
+   "date": "2026-12-19",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G01",
+   "what": "Возрастная группа 4–8 (ядро 4–6, расширение 7–8)",
+   "why": "Объединение формулировок агентов; лексика сценария проверяется по частотному словарю A1 4+",
+   "affected": [
+    "AP/BIB-SER#V0.5→APPROVED"
+   ],
+   "status": "IMPLEMENTED"
+  },
+  {
+   "id": "JR-0006",
+   "date": "2026-12-19",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G01",
+   "what": "Каталог смэппирован: 1585/1585 операций в иерархию ФАЗА-ЭТАП.ОП",
+   "why": "1560 этапных + 25 сквозных (Часть VIII); 0 пропусков, 0 дубликатов; дефолт-владельцы по этапам",
+   "affected": [
+    "AP/DEV-01.22/T-0001→DONE"
+   ],
+   "status": "IMPLEMENTED"
+  },
+  {
+   "id": "JR-0007",
+   "date": "2026-12-19",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G01",
+   "what": "Дефолт-привязка операций к ролям принята; уточнение чек-листов — дедлайн G02",
+   "why": "Механический маппинг даёт владельца этапа; пооперационные чек-листы QC-STD уточняются Континуити до G02",
+   "affected": [
+    "AP/REG-RULES#V0.5→V1.0.0→LOCKED"
+   ],
+   "status": "IMPLEMENTED"
+  },
+  {
+   "id": "JR-0008",
+   "date": "2026-12-20",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G02",
+   "what": "Ворота G02 собраны по карте чартера: предмет — сериальная библия + сценарный стандарт; экземплярный сценарий Э01 остаётся за воротами G06 (Н1 пилота)",
+   "why": "Гейт-карта G01 (табл. 3 чартера) и объём этапов 4–5 каталога (56 операций)"
+  },
+  {
+   "id": "JR-0009",
+   "date": "2026-12-20",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G02",
+   "what": "FACTS повышен до V1.0.0: каждая из 8 тем подтверждена ≥3 независимыми источниками; формула дня и мини-эксперимент зафиксированы на тему",
+   "why": "Критерий G02 «научная опора» и стандарт QC-STD-BIB: 0 тем без опоры"
+  },
+  {
+   "id": "JR-0010",
+   "date": "2026-12-20",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G02",
+   "what": "Запись JR-0007 закрыта: пооперационные чек-листы QC-STD выпущены на все 1585 операций (14102 проверки), реестр AP/QC-STD-REG#V1.0.0",
+   "why": "Дедлайн JR-0007 = G02; генерация чеков из шагов алгоритмов + критериев ворот"
+  },
+  {
+   "id": "JR-0011",
+   "date": "2026-12-20",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G02",
+   "what": "Канон героев зафиксирован: Поя (7 лет, «Я знаю, что делать!»), Вопросик (кот-робот, «ВОТ!», боится луж); сезонная арка пары — к самостоятельному эксперименту Вопросика (Э08)",
+   "why": "Сверка карточек героев (табл. 2 библии) с ограничениями чартера (≤2 героя в кадре)"
+  },
+  {
+   "id": "JR-0012",
+   "date": "2026-12-20",
+   "type": "DECISION",
+   "author": "ORCHESTRATOR",
+   "gate": "AP/G02",
+   "what": "SCR-STD выделен отдельным артефактом (LOCKED): эпизодные сценарии потребляют стандарт без копирования библии",
+   "why": "Сериальные артефакты LOCKED, правка только через Change Board (REG-RULES гл. 10)"
+  }
+ ],
+ "gates": [
+  {
+   "gate": "G01",
+   "name": "Project Approval",
+   "level": "сериал",
+   "instances": 1,
+   "signers": [
+    "Продюсер-стратег",
+    "QA-агент"
+   ]
+  },
+  {
+   "gate": "G02",
+   "name": "Series Bible",
+   "level": "сериал",
+   "instances": 1,
+   "signers": [
+    "Драматург",
+    "Арт-директор",
+    "QA-агент"
+   ],
+   "status": "CLOSED · APPROVED",
+   "convened": "2026-12-20",
+   "verdict": "APPROVED",
+   "score": "8/8 критериев",
+   "inputs": [
+    "AP/BIB-SER#V1.0.0",
+    "AP/SCR-STD#V1.0.0",
+    "AP/FACTS#V1.0.0",
+    "AP/QC-STD-REG#V1.0.0",
+    "AP/DEV-ALG#V1.0.0"
+   ],
+   "report": "gates/G02_Gate_Report.md",
+   "opens": [
+    "G03 Season Plan (PLAN-SEA V0.5 → V1.0.0)",
+    "G04 Design Bible (style-lock борд, 10 артефактов)",
+    "Н1 пилота: аутлайн Э01 (G05) и сценарий Э01 (G06)"
+   ]
+  },
+  {
+   "gate": "G03",
+   "name": "Season Plan",
+   "level": "сезон",
+   "instances": 1,
+   "signers": [
+    "Продюсер-стратег",
+    "Континуити-агент"
+   ]
+  },
+  {
+   "gate": "G04",
+   "name": "Design Bible",
+   "level": "сезон",
+   "instances": 1,
+   "signers": [
+    "Арт-директор",
+    "QA-агент"
+   ]
+  },
+  {
+   "gate": "G05",
+   "name": "Outline",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Драматург",
+    "Континуити-агент"
+   ]
+  },
+  {
+   "gate": "G06",
+   "name": "Script",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Драматург",
+    "QA-агент"
+   ]
+  },
+  {
+   "gate": "G07",
+   "name": "Storyboard",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Арт-директор",
+    "QA-агент"
+   ]
+  },
+  {
+   "gate": "G08",
+   "name": "Animatic",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Монтажёр",
+    "QA-агент"
+   ]
+  },
+  {
+   "gate": "G09",
+   "name": "Layout",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Арт-директор",
+    "QA-агент"
+   ]
+  },
+  {
+   "gate": "G10",
+   "name": "Assets Ready",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Production-инженер",
+    "QA-агент"
+   ]
+  },
+  {
+   "gate": "G11",
+   "name": "Animation",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Аниматор",
+    "QA-агент"
+   ]
+  },
+  {
+   "gate": "G12",
+   "name": "Sound",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Звукорежиссёр",
+    "Континуити-агент"
+   ]
+  },
+  {
+   "gate": "G13",
+   "name": "Render",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Production-инженер",
+    "QA-агент"
+   ]
+  },
+  {
+   "gate": "G14",
+   "name": "Picture Lock",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Монтажёр",
+    "Продюсер-стратег"
+   ]
+  },
+  {
+   "gate": "G15",
+   "name": "Episode Delivery",
+   "level": "эпизод",
+   "instances": 8,
+   "signers": [
+    "Продюсер-стратег",
+    "QA-агент"
+   ]
+  },
+  {
+   "gate": "G16",
+   "name": "Series Delivery",
+   "level": "сериал",
+   "instances": 1,
+   "signers": [
+    "Продюсер-стратег",
+    "Архивариус"
+   ]
+  }
+ ],
+ "roles": [
+  {
+   "role": "Оркестратор",
+   "zone": "маршрутизация задач, созыв ворот, регрессии, dailies",
+   "kpi": ">=90% задач в SLA"
+  },
+  {
+   "role": "Продюсер-стратег",
+   "zone": "стратегия, смета, вердикты ворот, арбитраж",
+   "kpi": ">=70% ворот с 1 итерацией"
+  },
+  {
+   "role": "Драматург",
+   "zone": "аутлайны, сценарии, диалоги",
+   "kpi": "first-pass yield G06 >=60%"
+  },
+  {
+   "role": "Арт-директор",
+   "zone": "стиль, палитра, приёмка дизайнов",
+   "kpi": "0 стилевых коллизий на G13"
+  },
+  {
+   "role": "Дизайнер-ассетов",
+   "zone": "персонажи, локации, реквизит, эффекты",
+   "kpi": ">=95% ассетов тех-QC с 1 попытки"
+  },
+  {
+   "role": "Production-инженер",
+   "zone": "пайплайн, валидаторы, сборка рендера",
+   "kpi": "0 блокирующих отказов пайплайна"
+  },
+  {
+   "role": "Аниматор",
+   "zone": "анимация шотов, интерполяция, полировка",
+   "kpi": ">=80% шотов без ретейка"
+  },
+  {
+   "role": "Звукорежиссёр",
+   "zone": "озвучка, шумы, музыка, микс, липсинк",
+   "kpi": "100% сегментов -14 LUFS ±1"
+  },
+  {
+   "role": "Монтажёр",
+   "zone": "сборка эпизода, тайминг, picture lock",
+   "kpi": "хронометраж ±2%"
+  },
+  {
+   "role": "QA-агент",
+   "zone": "независимая проверка по QC-STD",
+   "kpi": "<=5% дефектов пропущено"
+  },
+  {
+   "role": "Континуити-агент",
+   "zone": "канон, научные факты, целостность",
+   "kpi": "0 открытых континуити-дефектов на G15"
+  },
+  {
+   "role": "Архивариус",
+   "zone": "хранение, версии, SHA-256, аудит",
+   "kpi": "100% артефактов с валидным ID/хешем"
+  }
+ ],
+ "season_topics": [
+  {
+   "episode": "AP-S1-E01",
+   "block": "Природа",
+   "question": "Почему небо голубое?",
+   "mechanism": "рэлеевское рассеяние: короткие волны рассеиваются сильнее"
+  },
+  {
+   "episode": "AP-S1-E02",
+   "block": "Природа",
+   "question": "Почему идёт дождь?",
+   "mechanism": "испарение → конденсация → укрупнение капель → осадки"
+  },
+  {
+   "episode": "AP-S1-E03",
+   "block": "Природа",
+   "question": "Почему снег белый, если лёд прозрачный?",
+   "mechanism": "многократное рассеяние света на гранях кристаллов льда"
+  },
+  {
+   "episode": "AP-S1-E04",
+   "block": "Механика",
+   "question": "Почему мяч подпрыгивает?",
+   "mechanism": "упругая деформация и коэффициент восстановления"
+  },
+  {
+   "episode": "AP-S1-E05",
+   "block": "Механика",
+   "question": "Почему магнит притягивает?",
+   "mechanism": "домены в ферромагнетиках и магнитное поле"
+  },
+  {
+   "episode": "AP-S1-E06",
+   "block": "Механика",
+   "question": "Почему чайник свистит?",
+   "mechanism": "пар и колебания при прохождении через узкий канал свистка"
+  },
+  {
+   "episode": "AP-S1-E07",
+   "block": "Живое",
+   "question": "Почему кот видит в темноте?",
+   "mechanism": "тапетум люцидум — отражающий слой за сетчаткой"
+  },
+  {
+   "episode": "AP-S1-E08",
+   "block": "Живое",
+   "question": "Почему мокрое бельё сохнет?",
+   "mechanism": "испарение с поверхности, движение молекул воды в воздух"
+  }
+ ],
+ "facts": [
+  {
+   "topic": "E01 небо",
+   "episode": "AP-S1-E01",
+   "mechanism": "рэлеевское рассеяние: короткие волны рассеиваются сильнее",
+   "sources": [
+    "https://science.mail.ru/articles/1749-pochemu-nebo-goluboe",
+    "https://festivalnauki.ru/media/articles/interesno-o-nauke/pochemu-nebo-goluboe1",
+    "https://habr.com/ru/articles/345630"
+   ],
+   "verified": "2026-12-20",
+   "n_sources": 3
+  },
+  {
+   "topic": "E02 дождь",
+   "episode": "AP-S1-E02",
+   "mechanism": "испарение → конденсация пара на ядрах → капли падают",
+   "sources": [
+    "https://www.kp.ru/edu/shkola/pochemu-idet-dozhd",
+    "https://shkola.obozrevatel.com/news/pochemu-idet-dozhd-prostoe-obyasnenie-krugovorota-vodyi-v-prirode.htm",
+    "https://infourok.ru/konspekt-uroka-po-okruzhayushemu-miru-krugovorot-vody-v-prirode-3-klass-8095617.html"
+   ],
+   "verified": "2026-12-20",
+   "n_sources": 3
+  },
+  {
+   "topic": "E03 снег",
+   "episode": "AP-S1-E03",
+   "mechanism": "многократное рассеяние света на гранях кристаллов льда",
+   "sources": [
+    "https://sciencexxi.com/pochemu-sneg-belyj-hotya-lyod-prozrachnyj-kak-kristally-rasseivayut-svet",
+    "https://pikabu.ru/story/pochemu_sneg_belyiy_esli_on_iz_prozrachnyikh_kristallov_14099889",
+    "https://otvet.mail.ru/question/56935963"
+   ],
+   "verified": "2026-12-20",
+   "n_sources": 3
+  },
+  {
+   "topic": "E04 мяч",
+   "episode": "AP-S1-E04",
+   "mechanism": "упругая деформация и сжатый воздух возвращают энергию удара (закон Гука)",
+   "sources": [
+    "https://infourok.ru/konspekt-uroka-fiziki-na-temu-zakon-guka-v-klasse-1163190.html",
+    "https://infourok.ru/konspekt-uroka-sila-uprugosti-zakon-guka-klass-526184.html",
+    "https://multiurok.ru/files/vneklassnoe-meropriiatie-po-fizike-tainy-chiornykh.html"
+   ],
+   "verified": "2026-12-20",
+   "n_sources": 3
+  },
+  {
+   "topic": "E05 магнит",
+   "episode": "AP-S1-E05",
+   "mechanism": "ферромагнетизм: домены железа выстраиваются в магнитном поле",
+   "sources": [
+    "https://www.magnitrade.ru/articles/pochemu-magnit-prityagivaet-metally",
+    "https://hi-news.ru/science/pochemu-magnit-prityagivaet-tolko-nekotorye-metally-a-drugie-net.html",
+    "https://ru.wikipedia.org/wiki/%D0%9C%D0%B0%D0%B3%D0%BD%D0%B5%D1%82%D0%B8%D0%B7%D0%BC"
+   ],
+   "verified": "2026-12-20",
+   "n_sources": 3
+  },
+  {
+   "topic": "E06 чайник",
+   "episode": "AP-S1-E06",
+   "mechanism": "пар-вихри в свистке (hole-tone): вихри пара дают звук, свисток — резонатор",
+   "sources": [
+    "https://www.cam.ac.uk/research/news/how-the-kettle-got-its-whistle",
+    "https://phys.org/news/2013-10-kettle.html",
+    "https://improbable.com/2013/10/24/a-british-analysis-of-the-physics-of-a-tea-kettle-whistle"
+   ],
+   "verified": "2026-12-20",
+   "n_sources": 3
+  },
+  {
+   "topic": "E07 кот",
+   "episode": "AP-S1-E07",
+   "mechanism": "тапетум: отражающий слой за сетчаткой пропускает свет дважды",
+   "sources": [
+    "https://moya-planeta.ru/travel/view/fakty_o_domashnikh_zhivotnykh",
+    "https://glavred.info/life/dyavolskiy-znak-pochemu-glaza-koshek-svetyatsya-v-temnote-10517773.html",
+    "https://ufospace.net/pochemu-glaza-koshek-svetyatsya-v-temnote"
+   ],
+   "verified": "2026-12-20",
+   "n_sources": 3
+  },
+  {
+   "topic": "E08 бельё",
+   "episode": "AP-S1-E08",
+   "mechanism": "испарение: тепло, ветер и сухой воздух уносят капли воды",
+   "sources": [
+    "https://trends.rbc.ru/trends/green/68df7ab29a7947a5d7d447b6",
+    "https://interneturok.ru/h/biblioteka/fizika/8-klass/isparenie-pogloshenie-energii-pri-isparenii-zhidkosti-i-vydelenie-ee-pri-kondensatsii-para/1",
+    "https://umschool.net/library/fizika/vlazhnost"
+   ],
+   "verified": "2026-12-20",
+   "n_sources": 3
+  }
+ ],
+ "artifacts": [
+  {
+   "id": "AP/CON-LOG#V1.0.0",
+   "name": "Концепция (логлайн, формат, аудитория)",
+   "status": "APPROVED",
+   "gate": "AP/G01",
+   "file": "charter/G01_Project_Charter_APochemu.docx"
+  },
+  {
+   "id": "AP/PLAN-SEA#V0.5",
+   "name": "План сезона: 8 тем, порядок, хронометраж",
+   "status": "APPROVED",
+   "gate": "AP/G01",
+   "file": "plan/G01_Production_Plan_APochemu.xlsx"
+  },
+  {
+   "id": "AP/REG-RULES#V1.0.0",
+   "name": "Правила-файл: роли, ID, версии, QC, ворота",
+   "status": "LOCKED",
+   "gate": "AP/G01",
+   "file": "gates/G01_Gate_Report.md"
+  },
+  {
+   "id": "AP/ROSTER#V1.0.0",
+   "name": "12 ролей-агентов с KPI",
+   "status": "APPROVED",
+   "gate": "AP/G01",
+   "file": "registry/registry.json"
+  },
+  {
+   "id": "AP/BUD-001#V0.9",
+   "name": "Смета: ~360 агенто-часов на сезон",
+   "status": "APPROVED",
+   "gate": "AP/G01",
+   "file": "plan/G01_Production_Plan_APochemu.xlsx"
+  },
+  {
+   "id": "AP/RSK-001#V0.9",
+   "name": "Риски стратегии: стиль, демонетизация, удержание",
+   "status": "APPROVED",
+   "gate": "AP/G01",
+   "file": "charter/G01_Project_Charter_APochemu.docx"
+  },
+  {
+   "id": "AP/DEV-01.22/T-0001",
+   "name": "Маппинг каталога: 1585 операций",
+   "status": "DONE",
+   "gate": "—",
+   "file": "registry/mapping_1585.json"
+  },
+  {
+   "id": "AP/FACTS#V1.0.0",
+   "name": "Реестр фактов: 8 тем × ≥3 источника (24 источника, веб-верификация 2026-12-20)",
+   "status": "APPROVED",
+   "gate": "AP/G02",
+   "file": "registry/registry.json (facts)",
+   "date": "2026-12-20"
+  },
+  {
+   "id": "AP/BIB-SER#V1.0.0",
+   "name": "Сериальная библия: мир, герои, формула серии, гэги, канон",
+   "status": "LOCKED",
+   "gate": "AP/G02",
+   "file": "bible/G02_Series_Bible_APochemu.docx",
+   "date": "2026-12-20"
+  },
+  {
+   "id": "AP/SCR-STD#V1.0.0",
+   "name": "Сценарный стандарт: карточка сцены, реплики, ретейки, Script Lock",
+   "status": "LOCKED",
+   "gate": "AP/G02",
+   "file": "bible/G02_Series_Bible_APochemu.docx (гл. 7–9)",
+   "date": "2026-12-20"
+  },
+  {
+   "id": "AP/QC-STD-REG#V1.0.0",
+   "name": "Пооперационные чек-листы: 1585 операций, 14102 проверки",
+   "status": "APPROVED",
+   "gate": "AP/G02",
+   "file": "registry/qc_std_checklists_1585.csv|.json",
+   "date": "2026-12-20"
+  },
+  {
+   "id": "AP/DEV-ALG#V1.0.0",
+   "name": "Человекочитаемый экспорт алгоритмов фазы DEV (290 операций)",
+   "status": "APPROVED",
+   "gate": "AP/G02",
+   "file": "algorithms/DEV_Алгоритмы_290_операций.docx",
+   "date": "2026-12-20"
+  }
+ ],
+ "budget": {
+  "unit": "агенто-часы",
+  "pilot_setup": "60-80 ч",
+  "per_episode_after_setup": "25-35 ч",
+  "season1_total_estimate": 360,
+  "constraint": "лимит 3 полных перегенерации эпизода"
+ },
+ "calendar_pilot": [
+  {
+   "week": "Н1",
+   "phase": "Стратегия+Дизайн",
+   "deliverables": "style-lock борд 10 артефактов; сценарий Э01 750-850 слов; раскадровка 12-18 планов"
+  },
+  {
+   "week": "Н2",
+   "phase": "Прототип",
+   "deliverables": "PoC 60 сек (стиль+TTS+музыка); проверка -14 LUFS; фиксация промпт-конвейера"
+  },
+  {
+   "week": "Н3-Н4",
+   "phase": "Продакшн",
+   "deliverables": "генерация клипов 3-15 с по референсам; анимация; озвучка; монтаж чернового и чистового мастера"
+  },
+  {
+   "week": "Н5",
+   "phase": "Пост",
+   "deliverables": "SRT; A/B thumbnail x2; метаданные; нормализация -14 LUFS / -1 dBTP; COPPA-чеклист"
+  },
+  {
+   "week": "Н6",
+   "phase": "Публикация+разбор",
+   "deliverables": "загрузка made for kids; 2 Shorts; замер 72 ч: CTR >= 4%, удержание >= 45%, 0:30 >= 70%; ретро"
+  }
+ ]
+}
