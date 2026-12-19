@@ -1178,14 +1178,18 @@ try {
   check(fallbackEventId !== firstEventId, "fallback delivery uses a distinct event_id");
   console.log("PASS: Relay fallback delivered the event exactly once by event_id");
 
-  // Recovery gate: after the forced close, both endpoints must negotiate a NEW
-  // DataChannel. Replaying the same authenticated envelope over that channel
-  // must be deduplicated by the receiver's persistent inbox/replay ledger.
+  // Capture the exact unacknowledged envelope while P2P is still down.
+  // Once the new DataChannel opens, its durable transport ACK is allowed to
+  // retire the sender outbox; replay testing must use the captured attempt,
+  // not assume the outbox remains after that ACK has legitimately arrived.
   if (hadOpenChannel && requireP2P) {
+    const replayEnvelope = await alice.evaluate(async id => (await window.__singulyarSUCP.vault.get("outbox:"+id))?.envelope, fallbackEventId);
+    check(!!replayEnvelope, "sender retained the unacknowledged logical envelope while P2P was down");
+    // Recovery gate: after the forced close, both endpoints must negotiate a NEW
+    // DataChannel. Replaying the same authenticated envelope over that channel
+    // must be deduplicated by the receiver's persistent inbox/replay ledger.
     await waitForChannel(alice, "Alice automatically re-establishes P2P after Relay fallback");
     await waitForChannel(bob, "Bob automatically re-establishes P2P after Relay fallback");
-    const replayEnvelope = await alice.evaluate(async id => (await window.__singulyarSUCP.vault.get("outbox:"+id))?.envelope, fallbackEventId);
-    check(!!replayEnvelope, "sender retained the unacknowledged logical envelope across P2P loss");
     await alice.evaluate(envelope => {
       const peer=[...window.__singulyarSUCP.peers.values()].find(p=>p.verified);
       const state=window.__singulyarSUCP.rtc.get(peer.device);
