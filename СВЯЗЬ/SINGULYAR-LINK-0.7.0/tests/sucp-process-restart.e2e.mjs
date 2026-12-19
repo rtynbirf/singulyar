@@ -277,5 +277,10 @@ try{
   if(bobContext)await killBrowserProcess(bobContext).catch(()=>{});
   if(aliceContext)await killBrowserProcess(aliceContext).catch(()=>{});
   if(port!==undefined)await app.close();
-  rmSync(profiles,{recursive:true,force:true});
+  // SIGKILL exits the owned browser parent, but Chromium renderer/utility
+  // children may still release profile files asynchronously on hosted runners.
+  // Retry transient ENOTEMPTY/EBUSY cleanup instead of failing a successful
+  // durability assertion during teardown.
+  await delay(500);
+  rmSync(profiles,{recursive:true,force:true,maxRetries:12,retryDelay:250});
 }
