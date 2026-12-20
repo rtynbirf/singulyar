@@ -1,0 +1,27 @@
+name: GENESIS engine
+on:
+  push:
+    paths:
+      - "GENESIS/ENGINE/**"
+      - ".github/workflows/genesis-engine.yml"
+  pull_request:
+    paths:
+      - "GENESIS/ENGINE/**"
+      - ".github/workflows/genesis-engine.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests
+        run: python -m unittest discover -s GENESIS/ENGINE -p 'test_*.py' -v
+      - name: Execute example DAG
+        run: |
+          python GENESIS/ENGINE/genesis_engine.py GENESIS/ENGINE/pipeline.example.json --workdir /tmp/genesis-demo --workers 4
+          python -c "import json; r=json.load(open('/tmp/genesis-demo/genesis-run-report.json')); assert r['status']=='SUCCEEDED', r"
