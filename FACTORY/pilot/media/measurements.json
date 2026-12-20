@@ -1,0 +1,95 @@
+{
+ "p01": {
+  "plan": 8.0,
+  "actual": 8.0,
+  "plan_no": 1
+ },
+ "p02": {
+  "plan": 12.0,
+  "actual": 12.0,
+  "plan_no": 2
+ },
+ "p03": {
+  "plan": 15.0,
+  "actual": 15.0,
+  "plan_no": 3
+ },
+ "p04": {
+  "plan": 20.0,
+  "actual": 20.0,
+  "plan_no": 4
+ },
+ "p05": {
+  "plan": 25.0,
+  "actual": 25.0,
+  "plan_no": 5
+ },
+ "p06": {
+  "plan": 25.0,
+  "actual": 25.0,
+  "plan_no": 6
+ },
+ "p07": {
+  "plan": 25.0,
+  "actual": 25.0,
+  "plan_no": 7
+ },
+ "p08": {
+  "plan": 20.0,
+  "actual": 20.0,
+  "plan_no": 8
+ },
+ "p09": {
+  "plan": 25.0,
+  "actual": 25.0,
+  "plan_no": 9
+ },
+ "p10": {
+  "plan": 25.0,
+  "actual": 25.0,
+  "plan_no": 10
+ },
+ "p11": {
+  "plan": 20.0,
+  "actual": 20.0,
+  "plan_no": 11
+ },
+ "p12": {
+  "plan": 20.0,
+  "actual": 20.0,
+  "plan_no": 12
+ },
+ "p13a": {
+  "plan": 20.0,
+  "actual": 20.0,
+  "plan_no": 13
+ },
+ "p13b": {
+  "plan": 20.0,
+  "actual": 20.0,
+  "plan_no": 13
+ },
+ "p14": {
+  "plan": 30.0,
+  "actual": 30.0,
+  "plan_no": 14
+ },
+ "p15a": {
+  "plan": 14.0,
+  "actual": 14.0,
+  "plan_no": 15
+ },
+ "p15b": {
+  "plan": 6.0,
+  "actual": 6.0,
+  "plan_no": 15
+ },
+ "media/clips/faded": {
+  "faded": 6.014
+ },
+ "final": {
+  "plan": 330.0,
+  "actual": 330.224
+ },
+ "total_plan": 330.0
+}

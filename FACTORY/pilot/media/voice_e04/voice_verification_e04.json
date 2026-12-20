@@ -1,0 +1,1026 @@
+{
+ "voice": "Piper ru_RU (irina-medium: Поя/детский; dmitri-medium: Вопросик/VO)",
+ "threshold": 0.6,
+ "static_evidence": "espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng",
+ "method": "L1 строгий ASR (до 3 попыток); L2 цепь espeak=ru + IPA + модель-уровень; L3 asetrate/atempo",
+ "known_limitation": "внешний ASR-детектор нестабилен и меняет язык на коротких русских клипах",
+ "model_strict": {
+  "irina": {
+   "total": 9,
+   "strict_pass": 3
+  },
+  "dmitri": {
+   "total": 10,
+   "strict_pass": 3
+  }
+ },
+ "results": [
+  {
+   "id": "l02_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Мяч прыгает сам! Это почему??",
+   "best_similarity": 1.0,
+   "strict_pass": true,
+   "pass": true,
+   "note": "НЕТ ЦЕПИ",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "马戏表演者，他为什么？"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "马戏表演者自己，这为什么？"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "马戏表演者，这是什么？"
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "ipa_ru": "mʲˈɑtʃʲ prˈyɡʌjit sˈɑm\nˈɛtʌ pʌtʃʲimˈu",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l02_q_x2_a0",
+       "similarity": 0.0,
+       "asr": "马戏表演者自己，这为什么？"
+      },
+      {
+       "tag": "l02_q_x2_a1",
+       "similarity": 0.0,
+       "asr": "马戏表演者，这是什么？"
+      },
+      {
+       "tag": "l02_q_x2_a2",
+       "similarity": 0.0,
+       "asr": "马戏表演者，这是什么？"
+      },
+      {
+       "tag": "l02_q_x2_a3",
+       "similarity": 1.0,
+       "asr": "Мяч прыгает сам, это почему?"
+      },
+      {
+       "tag": "l02_q_x2_tr_a0",
+       "similarity": 0.0,
+       "asr": "马戏表演者，这为什么？"
+      },
+      {
+       "tag": "l02_q_x2_tr_a1",
+       "similarity": 0.8,
+       "asr": "Мяч пролетает сам, это почему?"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l03_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Смотри, Вопросик! Наш мяч вернулся!",
+   "best_similarity": 0.8,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.8,
+     "asr": "Смотрите, вопросик наш мяч вернулся."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "smʌtrʲˈɪ\nvʌprˈosʲik\nnˈɑʃ mʲˈɑtʃʲ vʲirnˈuɭsʲʌ"
+  },
+  {
+   "id": "l04_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Осторожно! Она превратилась в озеро!",
+   "best_similarity": 1.0,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 1.0,
+     "asr": "Осторожно, она превратилась в озеро."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "ʌstʌrˈoʒnʌ\nʌnˈɑ prʲivratʲˈiɭʌsʲ v ˈoʑirʌ"
+  },
+  {
+   "id": "l04_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "ВОТ! Мяч из лужи выпрыгнул!",
+   "best_similarity": 0.667,
+   "strict_pass": true,
+   "pass": true,
+   "note": "НЕТ ЦЕПИ",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "Нечистый лужиный пруд."
+    },
+    {
+     "similarity": 0.0,
+     "asr": "Нечистый лужиный пруд."
+    },
+    {
+     "similarity": 0.0,
+     "asr": "Нечистый лужиный пруд."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "ipa_ru": "vˈot\nmʲˈɑtʃʲ ɪs ɭˈuʒy vˈypryɡnuɭ",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l04_q_x2_a0",
+       "similarity": 0.0,
+       "asr": "Нечистый лужиный пруд."
+      },
+      {
+       "tag": "l04_q_x2_a1",
+       "similarity": 0.0,
+       "asr": "Нечистый лужиный пруд."
+      },
+      {
+       "tag": "l04_q_x2_a2",
+       "similarity": 0.0,
+       "asr": "Нечистый лужиный пруд."
+      },
+      {
+       "tag": "l04_q_x2_a3",
+       "similarity": 0.0,
+       "asr": "Нечистый лужиный пруд."
+      },
+      {
+       "tag": "l04_q_x2_tr_a0",
+       "similarity": 0.667,
+       "asr": "Мяч из лужи вырвал!"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l05_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Каждый мяч скачет по-своему!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "每个马赛克都按自己的方式跳跃"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "每个马赛克都按自己的方式跳跃。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "每个马戏团都想自己表演"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "kˈɑʒdyj mʲˈɑtʃʲ skˈɑtʃʲit pˈosvʌjimˈu",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l05_p_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l05_p_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l05_p_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l05_p_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l06_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "ВОТ! В мяче пружинка-кузнечик!",
+   "best_similarity": 0.25,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.25,
+     "asr": "В мяч пружинка кузнеч."
+    },
+    {
+     "similarity": 0.25,
+     "asr": "В мяч пружинка кузнеч."
+    },
+    {
+     "similarity": 0.25,
+     "asr": "В мяч пружинка кузнеч."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.25,
+     "asr": "В мячь пружинка кузнечий."
+    }
+   ],
+   "ipa_ru": "vˈot\nv mʲatʃʲˈe pruʒˈynkakuʑnʲˈetʃʲik",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l06_q_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l06_q_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l06_q_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l06_q_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l06_q_x2_tr_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l06_q_x2_tr_a1",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l07_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Может быть! Проверим. У нас четыре спортсмена!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "mˈoʒyt bytʲ\nprʌvʲˈerʲim\nu nˈɑs tʃʲitˈyrʲi spʌrtsmʲˈena",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l07_p_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l07_p_x2_a1",
+       "similarity": 0.0,
+       "asr": "可能吧，验证一下，我们有四个运动员。"
+      },
+      {
+       "tag": "l07_p_x2_a2",
+       "similarity": 0.0,
+       "asr": "可能吧，验证一下，我们有四个运动员。"
+      },
+      {
+       "tag": "l07_p_x2_a3",
+       "similarity": 0.0,
+       "asr": "可能吧，验证一下，我们有四个运动员。"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l08_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Прыг высоко! А почему??",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.0,
+     "asr": "对啊，卡塔巴切莫"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "对，卡萨克塔巴切姆。"
+    }
+   ],
+   "ipa_ru": "prˈyk vysʌkˈo\na pʌtʃʲimˈu",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l08_q_x2_a0",
+       "similarity": 0.0,
+       "asr": "Прекаса, капа чиму?"
+      },
+      {
+       "tag": "l08_q_x2_a1",
+       "similarity": 0.0,
+       "asr": "Прекаса, да почиему?"
+      },
+      {
+       "tag": "l08_q_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l08_q_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l08_q_x2_tr_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l08_q_x2_tr_a1",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l09_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Я знаю, что делать! Бросим всё с одной высоты!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "ˈja znˈɑju\nʃto dʲˈeɭʌtʲ\nbrˈosʲim fsʲˈɵ s ʌdnˈoj vysˈoty",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l09_p_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l09_p_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l09_p_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l09_p_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l10_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "ВОТ! Мяч прыгает, а пластилин — нет!",
+   "best_similarity": 0.545,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.333,
+     "asr": "Мяч пролетает в полосу линий, нет."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.545,
+     "asr": "Мяч прыгает на постели, нет."
+    },
+    {
+     "similarity": 0.545,
+     "asr": "Мяч прыгает на постели, нет."
+    }
+   ],
+   "ipa_ru": "vˈot\nmʲˈɑtʃʲ prˈyɡʌjit\na pɭʌsʲtʲiɭʲˈin\nnʲˈet",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l10_q_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l10_q_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l10_q_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l10_q_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l10_q_x2_tr_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l10_q_x2_tr_a1",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l10_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Смотри! Мяч сжимается и толкает себя вверх!",
+   "best_similarity": 0.571,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.571,
+     "asr": "Смотрите, мяч жимаешь и толкает тебя вверх."
+    },
+    {
+     "similarity": 0.571,
+     "asr": "Смотрите, мяч жимаешь и толкает тебя вверх."
+    },
+    {
+     "similarity": 0.571,
+     "asr": "Смотрите, мяч жимаешь и толкает тебя вверх."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "smʌtrʲˈɪ\nmʲˈɑdʒʲ ʒʒymˈɑjitsʌ ɪ tʌɭkˈɑjit sʲibʲˈɑ vvʲˈerx",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l10_p_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l10_p_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l10_p_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l10_p_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l11_v",
+   "role": "v",
+   "model": "dmitri",
+   "original": "Полка Знаний: мяч сжимается при ударе, распрямляется и выталкивает мяч вверх — мяч прыгает.",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "只有知道，球被击中时，会弹起并弹出。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "只有知道，球被击中时，会弹跳并弹出。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "只有知道，球被击中时，会弹跳并弹出。"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "pˈoɭka znˈɑnʲij\nmʲˈɑdʒʲ ʒʒymˈɑjitsʌ prʲɪ udˈɑrʲi\nrʌsprʲamɭʲˈɑjitsʌ ɪ vytˈɑɭkʲivʌjit mʲˈɑtʃʲ vvʲˈerx\nmʲˈɑtʃʲ prˈyɡʌjit",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l11_v_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l11_v_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l11_v_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l11_v_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l12_v",
+   "role": "v",
+   "model": "dmitri",
+   "original": "Мяч сжимается и толкает обратно — мяч прыгает!",
+   "best_similarity": 0.571,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.571,
+     "asr": "Мяч шумит и таракает обратно, мяч пролет."
+    },
+    {
+     "similarity": 0.571,
+     "asr": "Мяч шумит и таракает обратно, мяч пролет."
+    },
+    {
+     "similarity": 0.571,
+     "asr": "Мяч шумит и таракает обратно. Мяч пролет."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "mʲˈɑdʒʲ ʒʒymˈɑjitsʌ ɪ tʌɭkˈɑjit ʌbrˈɑtnʌ\nmʲˈɑtʃʲ prˈyɡʌjit",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l12_v_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l12_v_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l12_v_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l12_v_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l13_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Каждый прыжок чуть ниже — сила уходит в тепло!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "每个喷嚏都比前一个低，力量在减弱。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "每个喷嚏都比前一个低，力量在减弱。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "每个喷嚏都比前一个低，力量在减弱。"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "kˈɑʒdyj pryʒˈok tʃʲˈutʲ nʲˈiʒy\nsʲˈiɭa uxˈodʲit f tʲipɭˈo",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l13_p_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l13_p_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l13_p_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l13_p_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l13_c",
+   "role": "c",
+   "model": "irina",
+   "original": "Мяч сжимается и толкает обратно — мяч прыгает!",
+   "best_similarity": 0.714,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.714,
+     "asr": "Мяч захигается и толкает обратно, мяч прыгнет."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.714,
+     "asr": "Мяч жимаешь и толкает обратно, мяч прыгнет."
+    },
+    {
+     "similarity": 0.714,
+     "asr": "Мяч жимаешь и толкает обратно, мяч прыгнет."
+    }
+   ],
+   "ipa_ru": "mʲˈɑdʒʲ ʒʒymˈɑjitsʌ ɪ tʌɭkˈɑjit ʌbrˈɑtnʌ\nmʲˈɑtʃʲ prˈyɡʌjit"
+  },
+  {
+   "id": "l14_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Сж-сж-сжимается и прыг!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "Aja ja jo jääytyy, ipäk."
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.0,
+     "asr": "她接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，接住，"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "她接住，接住，她说：“我来，我来。”"
+    }
+   ],
+   "ipa_ru": "ˌɛsʒˈɛˌɛsʒˈɛʒʒymˈɑjitsʌ ɪ prˈyk",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l14_q_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l14_q_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l14_q_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l14_q_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l14_q_x2_tr_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l14_q_x2_tr_a1",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l14_p",
+   "role": "p",
+   "model": "irina",
+   "original": "А ты сможешь повторить? Попробуй!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "a tˈy smˌoʒyʃ pʌftʌrʲˈitʲ\npʌprˈobuj",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l14_p_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l14_p_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l14_p_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l14_p_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "l15_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Шарик? Он летает? Это почему??",
+   "best_similarity": 0.8,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.8,
+     "asr": "Чарик он летает, это почему?"
+    },
+    {
+     "similarity": 0.8,
+     "asr": "Чарик он летает, это почему?"
+    }
+   ],
+   "ipa_ru": "ʃˈɑrʲik\nˈon ɭʲitˈɑjit\nˈɛtʌ pʌtʃʲimˈu"
+  },
+  {
+   "id": "l15_v",
+   "role": "v",
+   "model": "dmitri",
+   "original": "А почему шарик улетает вверх? Увидимся!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng; IPA русские; модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "a pʌtʃʲimˈu ʃˈɑrʲik uɭʲitˈɑjit vvʲˈerx\nuvʲˈidʲimsʲʌ",
+   "retry_rounds": [
+    {
+     "round": "x2",
+     "attempts": [
+      {
+       "tag": "l15_v_x2_a0",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l15_v_x2_a1",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l15_v_x2_a2",
+       "similarity": 0.0,
+       "asr": ""
+      },
+      {
+       "tag": "l15_v_x2_a3",
+       "similarity": 0.0,
+       "asr": ""
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "summary": {
+  "total": 19,
+  "strict": 6,
+  "pass_with_chain": 19
+ }
+}

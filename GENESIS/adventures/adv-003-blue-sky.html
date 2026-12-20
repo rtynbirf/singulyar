@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GENESIS · Почему небо голубое, а закат красный?</title>
+<style>
+  :root { --ink:#26303a; --soft:#5b6b7a; --line:#dfe6ec; --bg:#fbf8f4; --card:#ffffff; --accent:#c2571f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+        font:18px/1.65 Georgia, 'Times New Roman', serif; }
+  main { max-width:760px; margin:0 auto; padding:24px 20px 80px; }
+  .banner { background:#fff4e8; border:1px solid #f2d9bd; border-radius:12px;
+        padding:10px 16px; font-size:15px; color:#7a4a17; margin:0 0 20px; }
+  h1 { font-size:34px; line-height:1.2; margin:8px 0 6px; }
+  .wonder { font-size:21px; color:var(--accent); margin:0 0 22px; }
+  .scene { background:var(--card); border:1px solid var(--line); border-radius:14px;
+        padding:18px 20px; margin:14px 0; }
+  .scene.hidden { display:none; }
+  .scene-no { font-size:14px; letter-spacing:.06em; text-transform:uppercase;
+        color:var(--soft); margin-bottom:10px; }
+  .visual { margin:0 0 12px; }
+  .sound { margin:0 0 12px; color:var(--soft); font-size:16px; }
+  .voice { margin:0; font-size:22px; color:var(--accent); }
+  .chip { display:inline-block; border:1px solid var(--line); border-radius:999px;
+        padding:1px 10px; font-size:13px; font-family:Arial, sans-serif; margin-right:6px;
+        background:#f4f7fa; }
+  .st-confirmed { background:#e8f5ee; border-color:#bfe3cf; }
+  .st-model { background:#eef2fb; border-color:#c9d6f2; }
+  .st-historical { background:#f7eef8; border-color:#dfc6e4; }
+  nav.stepper { display:flex; gap:10px; margin:18px 0; }
+  nav.stepper button { font:16px Arial, sans-serif; padding:10px 18px; border-radius:10px;
+        border:1px solid var(--line); background:var(--card); cursor:pointer; }
+  nav.stepper button:focus-visible { outline:3px solid var(--accent); }
+  h2 { font-size:22px; margin:34px 0 10px; border-top:1px solid var(--line); padding-top:18px; }
+  ul { padding-left:22px; }
+  a { color:#1a5276; }
+  small { color:var(--soft); }
+  .voice-big { font-size:19px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="banner">Интерактивный протокол маршрута приключения. Финальные анимация, звук и
+  видеоряд создаются на Этапе 4; содержание уже целиком живёт в данных
+  (adv-003-blue-sky). Доступность: Реплики произносит взрослый; экран не требует чтения, транскрипт реплик доступен на странице..</div>
+
+  <h1>Почему небо голубое, а закат красный?</h1>
+  <p class="wonder">Днём небо голубое со всех сторон, а вечером у горизонта оно вспыхивает красным и оранжевым — хотя Солнце то же самое и краски в воздухе нет.</p>
+  <p><em>Ребёнок не читает и не отвечает на вопросы; слова произносит взрослый за кадром. Ребёнок понимает историю по движению и образам.</em></p>
+
+  <nav class="stepper" aria-label="Сцены">
+    <button id="prev" type="button">← Назад</button>
+    <button id="next" type="button">Дальше →</button>
+    <button id="all" type="button">Показать всю историю</button>
+  </nav>
+  <div aria-live="polite">
+<section class="scene" id="sc1" aria-label="Сцена 1: Голубой купол"><div class="scene-no">Сцена 1 из 7 · Голубой купол</div><p class="visual">Утро. Девочка и её папа выходят на балкон; камера медленно поднимает взгляд к небу — оно голубое со всех сторон, облака плывут белёсые.</p><p class="sound"><span class="chip">звук</span> Утренний город вдали, лёгкий ветер, птицы.</p><p class="voice">«Почему небо голубое?»</p></section>
+<section class="scene" id="sc2" aria-label="Сцена 2: Где синяя краска?"><div class="scene-no">Сцена 2 из 7 · Где синяя краска?</div><p class="visual">Взгляд сквозь комнату: воздух прозрачный, дальняя стена видна как есть. Затем снова небо — голубое.</p><p class="sound"><span class="chip">звук</span> Тихий любопытный акцент.</p><p class="voice">«В воздухе нет краски… но небо голубое.»</p></section>
+<section class="scene" id="sc3" aria-label="Сцена 3: Путь луча"><div class="scene-no">Сцена 3 из 7 · Путь луча</div><p class="visual">Переход в научную макросцену: солнечный луч входит в слой воздуха, маленькие прозрачные молекулы; свет мягко рассыпается во все стороны. Без букв и цифр, только движение.</p><p class="sound"><span class="chip">звук</span> Приглушённый ambient, шёпот воздуха.</p><p class="voice">«Свет встречает воздух и рассыпается.»</p></section>
+<section class="scene" id="sc4" aria-label="Сцена 4: Маленькие и большие волны"><div class="scene-no">Сцена 4 из 7 · Маленькие и большие волны</div><p class="visual">Волны разной длины — простые прозрачные ленты. Короткие синие ленты разбегаются во все стороны; длинные красные идут прямее.</p><p class="sound"><span class="chip">звук</span> Два мягких тона: короткий разлетается быстрыми нотками, длинный тянется ровно.</p><p class="voice">«Короткие волны разлетаются сильнее всех.»</p></section>
+<section class="scene" id="sc5" aria-label="Сцена 5: Почему закат красный"><div class="scene-no">Сцена 5 из 7 · Почему закат красный</div><p class="visual">Вечер. Луч Солнца тянется сквозь толстый слой воздуха у горизонта; по пути синие ленты одна за другой уходят в стороны, до глаза доходит тёплая красная. Верхнее небо остаётся голубым.</p><p class="sound"><span class="chip">звук</span> Медленный тёплый аккорд, город стихает.</p><p class="voice">«Синий рассыпался по дороге — до нас дошёл красный.»</p></section>
+<section class="scene" id="sc6" aria-label="Сцена 6: Мост в человеческий мир"><div class="scene-no">Сцена 6 из 7 · Мост в человеческий мир</div><p class="visual">Вечерний город: загорается светофор, красный сигнал сквозь лёгкую дымку виден далеко; за ним — красные стоп-сигналы машин и огонёк маяка. Рядом — тот же закат: одно общее правило света, не «копия природы».</p><p class="sound"><span class="chip">звук</span> Шорох вечера, мягкий финал темы.</p><p class="voice">«Красный видно дальше сквозь дымку — его выбирают для важных сигналов.»</p></section>
+<section class="scene" id="sc7" aria-label="Сцена 7: Возвращение к чуду"><div class="scene-no">Сцена 7 из 7 · Возвращение к чуду</div><p class="visual">Ночь наступает. Небо темнеет, появляются первые звёзды. Девочка машет им рукой. Конец не закрывает любопытство: завтра небо снова будет голубым, а звёзды — новая дверь.</p><p class="sound"><span class="chip">звук</span> Тишина, один тихий тёплый акцент.</p><p class="voice">«Небо голубое, потому что свет играет на воздухе. А звёзды… это уже другая дверь.»</p></section>
+  </div>
+
+  <h2>Научное ядро (для взрослого)</h2>
+  <ul>
+<li><span class="chip st-confirmed">подтверждённое знание</span> Солнечный свет рассеивается в атмосфере во все стороны; днём небо светится именно этим рассеянным светом.</li>
+<li><span class="chip st-confirmed">подтверждённое знание</span> Молекулы воздуха рассеивают короткие световые волны заметно сильнее, чем длинные: синий свет разлетается по небу охотнее, чем красный.</li>
+<li><span class="chip st-confirmed">подтверждённое знание</span> Глаз видит рассеянный коротковолновый свет со всех направлений неба — поэтому небо голубое.</li>
+<li><span class="chip st-confirmed">подтверждённое знание</span> На закате свет идёт к глазу через толстый слой атмосферы: большая часть синего рассеивается по пути, и прямым путём доходят красные и жёлтые тона.</li>
+<li><span class="chip st-model">модель</span> Капли облаков много крупнее молекул воздуха и рассеивают видимый свет почти одинаково на всех длинах волн — поэтому облака белёсые. Модель Рэлея описывает мелкие частицы; для крупных её цветовые выводы не работают.</li>
+<li><span class="chip st-model">модель</span> Опыт «закат в стакане» — аналогия: частицы молока много крупнее молекул воздуха. Опыт показывает принцип рассеяния, а не точную модель атмосферы. <em>(источник фиксируется до публикации)</em></li>
+<li><span class="chip st-historical">историческое свидетельство</span> Цвет неба объяснили через рассеяние в XIX веке: лорд Рэлей (Джон Уильям Стретт) показал, что рассеяние света на малых частицах сильно зависит от длины волны. <em>(источник фиксируется до публикации)</em></li>
+<li><span class="chip st-model">модель</span> Длинноволновый (красный) свет рассеивается слабее и доходит сквозь дымку дальше — поэтому красный выбирают для сигналов, которые должны быть видны издалека: светофоры, стоп-сигналы, маяки. <em>(источник фиксируется до публикации)</em></li>
+  </ul>
+
+  <h2>Источники</h2>
+  <ul>
+<li><a href="https://spaceplace.nasa.gov/blue-sky/en/" rel="noopener">NASA Space Place — Why Is the Sky Blue?</a><br><small>Подтверждает: Солнечный свет рассеивается в атмосфере во все стороны; синий свет рассеивается сильнее, потому что идёт более короткими волнами; на закате свет проходит больше атмосферы — синий рассеивается, красные и жёлтые тона доходят до глаза.</small></li>
+<li><a href="https://scied.ucar.edu/activity/blue-skies-and-red-sunsets" rel="noopener">UCAR Center for Science Education — Blue Skies and Red Sunsets (учебная активность)</a><br><small>Подтверждает: Молекулы и частицы атмосферы рассеивают часть длин волн легче других; самые короткие (фиолетовые и синие) рассеиваются чаще всего; учебная демонстрация рассеяния света в воде и цветных жидкостях.</small></li>
+<li><a href="https://www.physicsclassroom.com/tutorial/light-waves-and-colors/physics-of-color/blue-skies-and-red-sunsets" rel="noopener">The Physics Classroom — Blue Skies and Red Sunsets</a><br><small>Подтверждает: Рассеяние коротковолнового (высокочастотного) синего света во все стороны объясняет голубое небо; на закате к наблюдателю доходят длинноволновые тона.</small></li>
+<li><a href="https://hyperphysics.phy-astr.gsu.edu/hbase/atmos/blusky.html" rel="noopener">Georgia State University, HyperPhysics — Blue Sky and Rayleigh Scattering</a><br><small>Подтверждает: Голубой цвет неба — рэлеевское рассеяние солнечного света на молекулах атмосферы, эффективнее на коротких волнах; капли облаков рассеивают почти независимо от длины волны (белёсые облака); лорд Рэлей рассчитал рассеяние на частицах, много меньших длины волны.</small></li>
+  </ul>
+
+  <h2>Безопасность</h2>
+  <p>Участие необязательно; наблюдение — только по желанию ребёнка, вместе со взрослым.</p>
+  <ul>
+<li>Не смотреть прямо на Солнце, даже низкое на закате.</li>
+<li>Не направлять луч фонарика в глаза людям и животным; никаких лазеров — только мягкий бытовой фонарик.</li>
+<li>Воду с молоком не пить; пролитое сразу вытереть; стакан держать двумя руками над столом.</li>
+<li>Наблюдения — из окна или с балкона вместе со взрослым; не проводить опыт возле дороги, розеток или скользких поверхностей.</li>
+  </ul>
+
+  <h2>Запреты для иллюстрации</h2>
+  <ul>
+<li>Не изображать небо как отражение океана или синего предмета.</li>
+<li>Не рисовать «синюю краску» или пигмент в воздухе.</li>
+<li>Не показывать Солнце меняющим собственный цвет: меняется путь света до глаза.</li>
+<li>Не представлять опыт с молоком как точную копию атмосферы: это аналогия.</li>
+<li>Не показывать взгляд прямо на Солнце, даже на закате.</li>
+<li>Не превращать добровольное наблюдение в обязательное задание.</li>
+  </ul>
+
+  <h2>Доступность</h2>
+  <ul>
+<li>Реплики произносит взрослый; экран не требует чтения, транскрипт реплик доступен на странице.</li>
+<li>Без вспышек, стробоскопа, резкого зума и громких звуков; вечер сменяется ночью спокойно.</li>
+<li>Смысл не должен зависеть только от различения цвета: путь луча и рассеяние дублируются движением и звуком (дальтонизм).</li>
+<li>Управление страницей с клавиатуры; текст читается экранным диктором.</li>
+  </ul>
+
+  <h2>Следующая дверь</h2>
+  <p class="voice-big">«Почему звёзды мерцают, а планеты почти нет?» — SPACE_AND_COSMOS.md.</p>
+
+  <h2>Маршрут в системе</h2>
+  <ul>
+    <li>Исследовательский диалог (СПМ): <a href="../scenarios/spm-001-soap-film-rainbow.html">scenarios/spm-004-blue-sky.json</a></li>
+    <li>Научная основа и раскадровка: adventures/003-blue-sky.md</li>
+    <li>Слой пути: блок <code>inq-08-blue-sky</code> в <code>inquiry_blocks.json</code></li>
+  </ul>
+</main>
+<script>
+  const scenes = [...document.querySelectorAll('.scene')];
+  let cur = 0;
+  function show(i, one) {
+    scenes.forEach((s, k) => s.classList.toggle('hidden', one && k !== i));
+  }
+  function step(d) { cur = Math.min(scenes.length - 1, Math.max(0, cur + d));
+    show(cur, !document.body.classList.contains('all-shown'));
+    scenes[cur].scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  document.getElementById('prev').onclick = () => step(-1);
+  document.getElementById('next').onclick = () => step(1);
+  document.getElementById('all').onclick = () => {
+    document.body.classList.toggle('all-shown'); show(0, !document.body.classList.contains('all-shown')); };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') step(1);
+    if (e.key === 'ArrowLeft') step(-1);
+  });
+  show(0, true);
+</script>
+</body>
+</html>

@@ -72,6 +72,27 @@
           "path": "adventures/001-soap-bubble-rainbow.md",
           "status": "storyboard",
           "connection_type": "shared_principle"
+        },
+        {
+          "id": "003-blue-sky",
+          "title": "Почему небо голубое, а закат красный?",
+          "path": "adventures/003-blue-sky.md",
+          "status": "storyboard",
+          "connection_type": "shared_principle"
+        }
+      ],
+      "scenario": [
+        {
+          "id": "spm-001",
+          "title": "СПМ-001 · Радуга на мыльной плёнке",
+          "path": "scenarios/spm-001-soap-film-rainbow.html",
+          "status": "draft"
+        },
+        {
+          "id": "spm-004",
+          "title": "СПМ-004 · Почему небо голубое, а закат красный?",
+          "path": "scenarios/spm-004-blue-sky.html",
+          "status": "draft"
         }
       ]
     },
@@ -208,6 +229,21 @@
         "optics": "Очки и камеры помогают глазам",
         "sound": "Слух — это волны, только другие",
         "body": "Глаз — часть тела, и мозг тоже"
+      },
+      "adventures": [
+        {
+          "id": "002-vanishing-colors",
+          "title": "Куда исчезают цвета?",
+          "path": "adventures/002-vanishing-colors.md",
+          "status": "storyboard",
+          "connection_type": "independent_similarity"
+        }
+      ],
+      "scenario": {
+        "id": "spm-003",
+        "title": "СПМ-003 · Куда исчезают цвета",
+        "path": "scenarios/spm-003-vanishing-colors.html",
+        "status": "draft"
       }
     },
     {
@@ -309,14 +345,16 @@
         "energy",
         "human",
         "systems",
-        "space"
+        "space",
+        "humciv"
       ],
       "doors": {
         "water": "Океаны и погода неразлучны",
         "energy": "Погода — это движение энергии",
         "human": "Люди живут в климате и меняют его",
         "systems": "Земля — гигантская система систем",
-        "space": "Наша планета живёт светом Солнца и кружится среди планет"
+        "space": "Наша планета живёт светом Солнца и кружится среди планет",
+        "humciv": "Город — слой живой системы Земли"
       }
     },
     {
@@ -414,7 +452,8 @@
         "cell",
         "body",
         "human",
-        "discovery"
+        "discovery",
+        "humciv"
       ],
       "doors": {
         "seeing": "Зрение кормит мысль",
@@ -422,7 +461,8 @@
         "cell": "Мозг состоит из клеток",
         "body": "Мысли живут в теле",
         "human": "Мысль становится общим делом",
-        "discovery": "Думать — значит проверять"
+        "discovery": "Думать — значит проверять",
+        "humciv": "Знания многих людей складываются в память цивилизации"
       }
     },
     {
@@ -442,14 +482,16 @@
         "mind",
         "earth",
         "ingenuity",
-        "systems"
+        "systems",
+        "humciv"
       ],
       "doors": {
         "body": "Общество состоит из живых людей",
         "mind": "Язык и мысль создают общество",
         "earth": "Города стоят на планете",
         "ingenuity": "Изобретения меняют жизнь людей",
-        "systems": "Общество — живая система"
+        "systems": "Общество — живая система",
+        "humciv": "От сообществ людей — к цивилизации, части живой планеты"
       }
     },
     {
@@ -469,14 +511,16 @@
         "optics",
         "materials",
         "motion",
-        "discovery"
+        "discovery",
+        "humciv"
       ],
       "doors": {
         "light": "Управлять светом — от очков до оптоволокна",
         "optics": "От лупы до телескопа",
         "materials": "Найти и сделать нужный материал",
         "motion": "От колеса до ракеты",
-        "discovery": "Опыт ведёт изобретение"
+        "discovery": "Опыт ведёт изобретение",
+        "humciv": "Изобретения меняют потоки целого города"
       }
     },
     {
@@ -497,7 +541,8 @@
         "living",
         "human",
         "energy",
-        "discovery"
+        "discovery",
+        "humciv"
       ],
       "doors": {
         "naturecode": "В природе повторяются узоры связей",
@@ -505,7 +550,8 @@
         "living": "Экосистема — всё сразу",
         "human": "Город как живая система",
         "energy": "Потоки энергии связывают части",
-        "discovery": "Модель проверяют опытом"
+        "discovery": "Модель проверяют опытом",
+        "humciv": "Метаболизм цивилизации — большая система потоков"
       }
     },
     {
@@ -557,14 +603,22 @@
         "earth",
         "evolution",
         "human",
-        "space"
+        "space",
+        "humciv"
       ],
       "doors": {
         "living": "Рост — время в форме",
         "earth": "Слои планеты — летопись времени",
         "evolution": "Миллионы лет перемен",
         "human": "История — время людей",
-        "space": "У Вселенной есть возраст"
+        "space": "У Вселенной есть возраст",
+        "humciv": "Цивилизации возникают и уходят в ленте эпох"
+      },
+      "scenario": {
+        "id": "spm-002",
+        "title": "СПМ-002 · Следы времени: как прочитать прошлое",
+        "path": "scenarios/spm-002-deep-time-traces.html",
+        "status": "draft"
       }
     },
     {
@@ -586,13 +640,15 @@
         "mind",
         "math",
         "ingenuity",
-        "systems"
+        "systems",
+        "humciv"
       ],
       "doors": {
         "mind": "Вопрос рождается в голове",
         "math": "Считать и измерять — инструменты открытий",
         "ingenuity": "Проверка идеи — тоже изобретение",
-        "systems": "Модель — карта кусочка мира"
+        "systems": "Модель — карта кусочка мира",
+        "humciv": "Проверять сценарии будущего — тоже исследование"
       }
     },
     {
@@ -639,14 +695,16 @@
         "mind",
         "seeing",
         "sound",
-        "human"
+        "human",
+        "humciv"
       ],
       "doors": {
         "cell": "Ты собран из миллиардов клеток",
         "mind": "Мозг — часть тела, и он думает",
         "seeing": "Глаза — тело смотрит наружу",
         "sound": "Ухо ловит волны воздуха",
-        "human": "Твоё тело похоже на тела других людей"
+        "human": "Твоё тело похоже на тела других людей",
+        "humciv": "Ты — часть города, а город — часть живой планеты"
       }
     },
     {
@@ -674,6 +732,49 @@
         "systems": "Один узор работает в разных мирах",
         "living": "Ракушки, соты, листья — узоры живого",
         "materials": "Структура рождает свойства"
+      }
+    },
+    {
+      "id": "humciv",
+      "name": "Человечество и цивилизация",
+      "cluster": "human",
+      "domain": "Цивилизация",
+      "child": "Откуда в наш дом приходит вода и куда всё уходит потом?",
+      "story": "Один день города",
+      "note": "Цивилизация — слой живой системы Земли: города и сёла живут потоками воды, энергии, материалов и еды, которые в них входят, и возвращают в планету отходы, тепло и изменённые поверхности. Правила, знания и инфраструктура передаются дальше поколениями.",
+      "human": "Городское планирование, инфраструктура, энергетика, сельское хозяйство, наука и культура — способы договориться о совместной жизни внутри потоков планеты.",
+      "relation": "Цивилизация не этаж над природой и не только разрушитель: влияние реально, измеримо и различается по регионам и эпохам — и его можно переустраивать. Не изображаем природу до человека идеальным садом и не рисуем будущее апокалиптикой.",
+      "try": "Проследить один день дома: откуда приходит вода и куда уходит то, что использовано, — записать потоки словами или рисунком вместе со взрослым.",
+      "foundation": "HUMANITY_AND_CIVILIZATION.md",
+      "see_also": [
+        "HUMAN_CONNECTION.md",
+        "HUMAN_INGENUITY.md",
+        "HUMAN_HISTORY_OF_DISCOVERY.md",
+        "HUMAN_SYSTEMS.md",
+        "MIND_AND_COGNITION.md",
+        "CREATIVE_INTELLIGENCE_AND_MAKING.md",
+        "DEEP_TIME_AND_COSMIC_ORIGINS.md",
+        "EARTH_SYSTEMS.md"
+      ],
+      "next": [
+        "human",
+        "mind",
+        "body",
+        "ingenuity",
+        "systems",
+        "time",
+        "discovery",
+        "earth"
+      ],
+      "doors": {
+        "human": "Из сообществ людей вырастает общий мир цивилизации",
+        "mind": "Язык и знаки — коллективная память цивилизации",
+        "body": "Город держится живыми людьми с телами и потребностями",
+        "ingenuity": "Каждая технология вплетена в потоки целого города",
+        "systems": "Метаболизм цивилизации — потоки со входами, выходами и обратными связями",
+        "time": "Цивилизации появляются и меняются в ленте эпох",
+        "discovery": "Будущее — задача для исследования, а не готовый ответ",
+        "earth": "Город пьёт воду планеты и живёт её потоками"
       }
     }
   ],
@@ -1336,6 +1437,86 @@
     {
       "from": "materials",
       "to": "naturecode",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "humciv",
+      "to": "human",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "human",
+      "to": "humciv",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "humciv",
+      "to": "mind",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "mind",
+      "to": "humciv",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "humciv",
+      "to": "body",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "body",
+      "to": "humciv",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "humciv",
+      "to": "ingenuity",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "ingenuity",
+      "to": "humciv",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "humciv",
+      "to": "systems",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "systems",
+      "to": "humciv",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "humciv",
+      "to": "time",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "time",
+      "to": "humciv",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "humciv",
+      "to": "discovery",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "discovery",
+      "to": "humciv",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "humciv",
+      "to": "earth",
+      "type": "domain_bridge"
+    },
+    {
+      "from": "earth",
+      "to": "humciv",
       "type": "domain_bridge"
     }
   ],

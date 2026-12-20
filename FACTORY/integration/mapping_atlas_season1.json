@@ -1,0 +1,116 @@
+{
+  "version": "1.0.0",
+  "date": "2026-12-20",
+  "title": "Маппинг ATLAS ↔ FACTORY · сезон AP-S1",
+  "principle": "Наука живёт в атласе и FACTS, форма — в библии и SCR-STD, производство — в каталоге 1585 операций. Содержание не дублируется вручную: каждый слой ссылается на источник истины.",
+  "sources_of_truth": {
+    "наука": "GENESIS/atlas.json (24 узла) + foundation-документы + GENESIS/registry.json (FACTS)",
+    "форма": "FACTORY/bible/G02_Series_Bible_APochemu.docx (BIB-SER V1.0.0, LOCKED) + SCR-STD V1.0.0 (LOCKED)",
+    "производство": "FACTORY/db/GENESIS_ALGORITHMS_1585.json (1585 операций, 16 ворот, движок genesis_engine.py)"
+  },
+  "season1": [
+    {
+      "episode": "AP-S1-E01",
+      "question": "Почему небо голубое?",
+      "mechanism": "рэлеевское рассеяние: синие волны рассеиваются сильнее",
+      "atlas_nodes": ["light"],
+      "atlas_doors": ["optics", "seeing"],
+      "foundation": "LIGHT_AND_VISION.md",
+      "facts_sources": [
+        "https://science.mail.ru/articles/1749-pochemu-nebo-goluboe",
+        "https://festivalnauki.ru/media/articles/interesno-o-nauke/pochemu-nebo-goluboe1",
+        "https://habr.com/ru/articles/345630"
+      ],
+      "facts_verified": "2026-12-20",
+      "genesis_adventure": "adventures/003-blue-sky",
+      "bridge": "один научный узел light питает обе линии: медиа-приключение 003 (GENESIS) и серийный Э01 (FACTORY)"
+    },
+    {
+      "episode": "AP-S1-E02",
+      "question": "Почему идёт дождь?",
+      "mechanism": "испарение → конденсация пара на ядрах → капли падают",
+      "atlas_nodes": ["water"],
+      "atlas_doors": ["earth", "energy"],
+      "foundation": "EARTH_SYSTEMS.md",
+      "genesis_adventure": null,
+      "bridge": "узел water; опыт «дождь в банке»"
+    },
+    {
+      "episode": "AP-S1-E03",
+      "question": "Почему снег белый, если лёд прозрачный?",
+      "mechanism": "многократное рассеяние света на гранях кристаллов льда",
+      "atlas_nodes": ["light", "materials"],
+      "atlas_doors": ["optics"],
+      "foundation": "LIGHT_AND_VISION.md",
+      "genesis_adventure": null,
+      "bridge": "та же семья рассеяния, что Э01: doors light→materials"
+    },
+    {
+      "episode": "AP-S1-E04",
+      "question": "Почему мяч подпрыгивает?",
+      "mechanism": "упругая деформация и сжатый воздух возвращают энергию удара (закон Гука)",
+      "atlas_nodes": ["motion"],
+      "atlas_doors": ["energy", "materials"],
+      "foundation": "MOTION_AND_FORCES.md",
+      "genesis_adventure": null,
+      "bridge": "узел motion"
+    },
+    {
+      "episode": "AP-S1-E05",
+      "question": "Почему магнит притягивает?",
+      "mechanism": "ферромагнетизм: домены железа выстраиваются в магнитном поле",
+      "atlas_nodes": ["materials"],
+      "atlas_doors": ["energy", "ingenuity"],
+      "foundation": "MATERIALS_AND_DESIGN.md",
+      "genesis_adventure": null,
+      "bridge": "узел materials"
+    },
+    {
+      "episode": "AP-S1-E06",
+      "question": "Почему чайник свистит?",
+      "mechanism": "пар-вихри в свистке (hole-tone): вихри пара дают звук, свисток — резонатор",
+      "atlas_nodes": ["sound"],
+      "atlas_doors": ["energy", "systems"],
+      "foundation": "INFORMATION_AND_SIGNALS.md",
+      "genesis_adventure": null,
+      "bridge": "узел sound"
+    },
+    {
+      "episode": "AP-S1-E07",
+      "question": "Почему кот видит в темноте?",
+      "mechanism": "тапетум люцидум — отражающий слой за сетчаткой пропускает свет дважды",
+      "atlas_nodes": ["seeing", "body"],
+      "atlas_doors": ["light", "living"],
+      "foundation": "LIGHT_AND_VISION.md",
+      "genesis_adventure": null,
+      "bridge": "герой Вопросик — кот: тема про «своего» героя, живое + свет"
+    },
+    {
+      "episode": "AP-S1-E08",
+      "question": "Почему мокрое бельё сохнет?",
+      "mechanism": "испарение с поверхности, движение молекул воды в воздух",
+      "atlas_nodes": ["water"],
+      "atlas_doors": ["energy", "time"],
+      "foundation": "EARTH_SYSTEMS.md",
+      "genesis_adventure": null,
+      "bridge": "узел water; сезонная арка: Вопросик впервые ставит опыт сам (JR-0011)"
+    }
+  ],
+  "media_line": {
+    "adventure_001": "adventures/adv-001-rainbow.mp4 «Куда спряталась радуга?» (197.559 с, приёмка media_acceptance 26/26, манифест genesis-media/0.1 v0.2.0)",
+    "relation_to_serial": "медиа-линия (длинные приключения из данных, 3+ мин) и серийная линия (5:30, формула 6 блоков) потребляют один и тот же научный слой атласа; форматы разные, дублирования содержания нет",
+    "profile": "engine профиль AI-2D-SERIES для серийной линии; медиа-линия — вертикальный контур vertical_run.py + media_acceptance.py"
+  },
+  "layer_mapping": {
+    "RESEARCH (44 операции) ← FACTS + атлас": "Research-агент берёт механизм и источники из FACTS/атласа, не ищет заново",
+    "STORY (43 операции) ← SCR-STD + библия": "Сценарист-агент пишет по формуле 6 блоков и стандарту реплик",
+    "СПМ (наблюдение→гипотеза→модель→подтверждено) ↔ блоки Гипотеза/Эксперимент": "наивная гипотеза Вопросика = статус «гипотеза», мини-эксперимент = «подтверждено», Полка Знаний = «модель»",
+    "QC (438 операций) ← валидаторы": "validate_atlas.py, adventure_contract_acceptance.py, media_acceptance.py, e01_qa_check.py — машинная часть QC; творческие и юридические решения остаются за человеком",
+    "Континуити ← see_also + правила мира М-1..М-6": "Континуити-агент сверяет эпизоды с картой и библией"
+  },
+  "consistency_checks": [
+    "atlas: validate_atlas.py → PASS (24 узла, 148 рёбер, 127 дверей)",
+    "factory: genesis_engine.py --stats → 1585 операций, 16 ворот, 25 сквозных",
+    "pilot: e01_qa_check.py → независимая проверка Э01 (слова, реплики, VO, тайминг, гэги, стоп-лист)"
+  ]
+}

@@ -1,0 +1,330 @@
+{
+  "version": "1.0.0",
+  "schema": "genesis-themes/0.1",
+  "generated": "2026-12-16",
+  "tool": "tools/theme_pipeline.py",
+  "description": "Поток тем фабрики приключений: кандидаты рождаются из подписанных дверей уже покрытых узлов атласа и из открытых дверей данных приключений. Файл генерируется инструментом; ручные правки запрещены (theme_pipeline_acceptance.py сверяет байт-в-байт). Профилирования ребёнка нет: поток строится только по материалам.",
+  "door_themes": [
+    {
+      "theme_id": "theme-light-water",
+      "from": "light",
+      "to": "water",
+      "door": "Капелька и пузырь блестят по-родственному — свет играет на поверхностях",
+      "edge_type": "shared_physical_principle",
+      "connection_type": "shared_principle",
+      "connection_type_note": null,
+      "to_foundation": "WATER_AND_LIFE.md",
+      "to_child_question": "Почему капелька убегает с листа?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": []
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-light-seeing",
+      "from": "light",
+      "to": "seeing",
+      "door": "Как глаз ловит свет и рождает цвет",
+      "edge_type": "scientific_explanation",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип scientific_explanation — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "SENSES_AND_PERCEPTION.md",
+      "to_child_question": "Как глаза видят цвета?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 1,
+        "adventures": 1,
+        "inquiry_blocks": []
+      },
+      "status": "covered"
+    },
+    {
+      "theme_id": "theme-light-optics",
+      "from": "light",
+      "to": "optics",
+      "door": "Люди делают линзы, чтобы управлять светом",
+      "edge_type": "scientific_application",
+      "connection_type": "research_application",
+      "connection_type_note": null,
+      "to_foundation": "LIGHT_AND_VISION.md",
+      "to_child_question": "Как увидеть то, что очень далеко или мало?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": [
+          "inq-07-rainbow",
+          "inq-08-blue-sky"
+        ]
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-light-space",
+      "from": "light",
+      "to": "space",
+      "door": "Свет звёзд путешествует к нам через космос",
+      "edge_type": "shared_physical_principle",
+      "connection_type": "shared_principle",
+      "connection_type_note": null,
+      "to_foundation": "SPACE_AND_COSMOS.md",
+      "to_child_question": "Что находится за пределами Земли?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": [
+          "inq-01-galaxies"
+        ]
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-light-naturecode",
+      "from": "light",
+      "to": "naturecode",
+      "door": "Цвета радуги идут по порядку — у природы есть свой код",
+      "edge_type": "nature_observation",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип nature_observation — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "NATURE_CODE.md",
+      "to_child_question": "Почему у природы есть общий код?",
+      "readiness": {
+        "claim_card": false,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": []
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-seeing-light",
+      "from": "seeing",
+      "to": "light",
+      "door": "Цвет рождается встречей света и глаза",
+      "edge_type": "scientific_explanation",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип scientific_explanation — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "LIGHT_AND_VISION.md",
+      "to_child_question": "Почему пузырь переливается?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 2,
+        "adventures": 2,
+        "inquiry_blocks": [
+          "inq-07-rainbow",
+          "inq-08-blue-sky"
+        ]
+      },
+      "status": "covered"
+    },
+    {
+      "theme_id": "theme-seeing-optics",
+      "from": "seeing",
+      "to": "optics",
+      "door": "Очки и камеры помогают глазам",
+      "edge_type": "scientific_application",
+      "connection_type": "research_application",
+      "connection_type_note": null,
+      "to_foundation": "LIGHT_AND_VISION.md",
+      "to_child_question": "Как увидеть то, что очень далеко или мало?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": [
+          "inq-07-rainbow",
+          "inq-08-blue-sky"
+        ]
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-seeing-sound",
+      "from": "seeing",
+      "to": "sound",
+      "door": "Слух — это волны, только другие",
+      "edge_type": "domain_bridge",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип domain_bridge — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "SOUND_AND_MUSIC.md",
+      "to_child_question": "Как невидимое становится слышимым?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": []
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-seeing-body",
+      "from": "seeing",
+      "to": "body",
+      "door": "Глаз — часть тела, и мозг тоже",
+      "edge_type": "domain_bridge",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип domain_bridge — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "HUMAN_SYSTEMS.md",
+      "to_child_question": "Как устроен я?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": []
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-time-living",
+      "from": "time",
+      "to": "living",
+      "door": "Рост — время в форме",
+      "edge_type": "domain_bridge",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип domain_bridge — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "LIVING_WORLD.md",
+      "to_child_question": "Как живое меняется и растёт?",
+      "readiness": {
+        "claim_card": false,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": []
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-time-earth",
+      "from": "time",
+      "to": "earth",
+      "door": "Слои планеты — летопись времени",
+      "edge_type": "domain_bridge",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип domain_bridge — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "EARTH_SYSTEMS.md",
+      "to_child_question": "Почему у разных мест разная погода и природа?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": []
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-time-evolution",
+      "from": "time",
+      "to": "evolution",
+      "door": "Миллионы лет перемен",
+      "edge_type": "domain_bridge",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип domain_bridge — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "EVOLUTION_AND_DIVERSITY.md",
+      "to_child_question": "Почему живые существа такие разные?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": [
+          "inq-03-one-code"
+        ]
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-time-human",
+      "from": "time",
+      "to": "human",
+      "door": "История — время людей",
+      "edge_type": "domain_bridge",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип domain_bridge — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "HUMAN_CONNECTION.md",
+      "to_child_question": "Как люди создают общий мир?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": []
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-time-space",
+      "from": "time",
+      "to": "space",
+      "door": "У Вселенной есть возраст",
+      "edge_type": "domain_bridge",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип domain_bridge — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "SPACE_AND_COSMOS.md",
+      "to_child_question": "Что находится за пределами Земли?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": [
+          "inq-01-galaxies"
+        ]
+      },
+      "status": "candidate"
+    },
+    {
+      "theme_id": "theme-time-humciv",
+      "from": "time",
+      "to": "humciv",
+      "door": "Цивилизации возникают и уходят в ленте эпох",
+      "edge_type": "domain_bridge",
+      "connection_type": null,
+      "connection_type_note": "сетевой тип domain_bridge — не типизирует связь приключения (§5.2 контракта)",
+      "to_foundation": "HUMANITY_AND_CIVILIZATION.md",
+      "to_child_question": "Откуда в наш дом приходит вода и куда всё уходит потом?",
+      "readiness": {
+        "claim_card": true,
+        "spm_scenarios": 0,
+        "adventures": 0,
+        "inquiry_blocks": [
+          "inq-04-rivers",
+          "inq-05-music",
+          "inq-06-waste"
+        ]
+      },
+      "status": "candidate"
+    }
+  ],
+  "data_next_doors": [
+    {
+      "adventure": "adv-001-rainbow",
+      "door_title": "Почему небо голубое, а закат красный?",
+      "ref": "LIGHT_AND_VISION.md §10",
+      "status": "taken",
+      "taken_by": "adv-003-blue-sky",
+      "match": "фундамент LIGHT_AND_VISION.md у данных приключения"
+    },
+    {
+      "adventure": "adv-003-blue-sky",
+      "door_title": "Почему звёзды мерцают, а планеты почти нет?",
+      "ref": "SPACE_AND_COSMOS.md",
+      "status": "open",
+      "match": "приключения с основой SPACE_AND_COSMOS.md пока нет"
+    }
+  ],
+  "covered_nodes": [
+    "light",
+    "seeing",
+    "time"
+  ],
+  "stats": {
+    "door_themes": 15,
+    "candidates": 13,
+    "covered": 2,
+    "next_doors_open": 1,
+    "next_doors_taken": 1,
+    "next_doors_blocked": 0,
+    "covered_nodes": 3,
+    "nodes_total": 24
+  }
+}

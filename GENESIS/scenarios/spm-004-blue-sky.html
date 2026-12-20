@@ -1,0 +1,683 @@
+<!doctype html>
+<!-- СПМ · сценарий 004 «Почему небо голубое, а закат красный?».
+     Данные: GENESIS/scenarios/spm-004-blue-sky.json (канон) — встроенная
+     копия в script#spm-fallback генерируется tools/build_spm_scenario.py.
+     Методология: GENESIS/SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md (§12 — контракт сценария).
+     Правила: без innerHTML, без оценок и таймеров, одна подсказка за раз,
+     «объясни прямо» всегда доступно, reduced-motion уважается, путь — только localStorage. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>СПМ · 004 — Почему небо голубое, а закат красный?</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#090b10;--panel:#151a22;--line:#343b47;--gold:#d8b477;
+  --text:#f2eee6;--muted:#a9b0ba;--deep:#0d1117;--warn:#e0a2a2;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition:none!important;animation:none!important}
+}
+body{
+  margin:0;background:radial-gradient(ellipse at 50% 0,#141c26,#090b10 70%);
+  color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;
+  min-height:100vh;
+}
+button{font:inherit;min-height:44px}
+a{color:var(--gold)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:-999px;top:0;background:var(--panel);padding:8px 14px;z-index:99}
+.skip:focus{left:8px}
+@media(prefers-reduced-motion:reduce){.skip:focus{transition:none}}
+
+/* ---------- Шапка ---------- */
+.top{
+  position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px clamp(10px,2vw,20px);padding-top:calc(10px + env(safe-area-inset-top));
+  background:linear-gradient(#090b10f2,#090b10e6);border-bottom:1px solid #232a33;
+}
+.back{color:var(--gold);text-decoration:none;white-space:nowrap}
+.title{margin:0;font-size:1.02rem;color:var(--gold);letter-spacing:.02em;flex:1 1 auto;min-width:200px}
+.controls{display:flex;gap:8px}
+.controls button{
+  background:var(--panel);border:1px solid var(--line);color:var(--text);
+  border-radius:10px;padding:6px 12px;cursor:pointer;
+}
+.controls button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+
+/* ---------- Рельс шагов ---------- */
+.rail{
+  display:flex;gap:6px;overflow-x:auto;padding:10px clamp(10px,2vw,20px);
+  border-bottom:1px solid #232a33;background:#0b0e14;scrollbar-width:thin;
+}
+.rail button{
+  flex:0 0 auto;background:var(--deep);border:1px solid var(--line);color:var(--muted);
+  border-radius:999px;padding:6px 13px;cursor:pointer;white-space:nowrap;min-height:40px;
+}
+.rail button .no{color:var(--gold);font-weight:600;margin-right:6px}
+.rail button[aria-current="step"]{border-color:var(--gold);color:var(--text);background:#221d15}
+.rail button.done{color:var(--text);border-color:#4a5663}
+.rail button.done::after{content:" ·";color:var(--gold)}
+
+/* ---------- Карточка шага ---------- */
+main{padding:18px clamp(10px,3vw,26px) 90px;max-width:860px;margin:0 auto;width:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px clamp(14px,2.5vw,26px)}
+.cyc{color:var(--muted);font-size:.92rem;letter-spacing:.04em}
+h2{margin:.2em 0 .4em;font-size:1.35rem;color:var(--gold)}
+.lead{font-size:1.06rem;margin:.4em 0 1em}
+.block{margin:14px 0;padding:12px 14px;background:var(--deep);border:1px solid #2a323d;border-radius:12px}
+.block h3{margin:.1em 0 .5em;font-size:1rem;color:var(--gold)}
+.block p{margin:.4em 0}
+.q-btn{
+  display:block;width:100%;text-align:left;background:var(--deep);border:1px solid var(--line);
+  color:var(--text);border-radius:12px;padding:10px 14px;margin:8px 0;cursor:pointer;
+}
+.q-btn[aria-pressed="true"],.q-btn.open{border-color:var(--gold)}
+.q-btn .why{display:block;color:var(--muted);font-size:.92rem;margin-top:3px}
+.reveal{margin:-4px 0 10px;padding:10px 14px;border-left:3px solid var(--gold);background:#1a2029;border-radius:0 10px 10px 0}
+.reveal p{margin:.3em 0}
+ol.instr,ul.mats,ul.risks{margin:.4em 0;padding-left:1.3em}
+ol.instr li,ul.mats li,ul.risks li{margin:.3em 0}
+ul.risks{border-left:3px solid var(--warn);padding-left:1em}
+ul.risks li{color:#f0dede}
+.chip{
+  display:inline-block;border:1px solid var(--line);border-radius:999px;color:var(--gold);
+  font-size:.8rem;padding:1px 10px;margin:2px 4px 2px 0;white-space:nowrap;vertical-align:middle;
+}
+.hint-list{margin:.3em 0;padding-left:1.2em;color:#e6d9bd}
+.hint-list li{margin:.25em 0}
+.note{color:var(--muted);font-size:.95rem}
+.direct-block{border-left:3px solid var(--gold);background:#221d15;border-radius:0 10px 10px 0;padding:10px 14px;margin:10px 0}
+.direct-block .lbl{color:var(--gold);font-size:.85rem;letter-spacing:.05em}
+.sub{color:var(--muted);font-size:.92rem}
+.child-lab,.adult-lab{color:var(--gold);font-weight:600}
+.sortgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
+.badge{
+  display:inline-block;background:#2a2519;border:1px solid var(--gold);color:var(--gold);
+  border-radius:8px;padding:2px 10px;font-size:.85rem;margin:4px 0;
+}
+
+/* ---------- Нижняя панель действий ---------- */
+.dock{
+  position:fixed;left:0;right:0;bottom:0;z-index:25;display:flex;gap:8px;justify-content:center;
+  flex-wrap:wrap;padding:10px clamp(10px,2vw,20px);padding-bottom:calc(10px + env(safe-area-inset-bottom));
+  background:linear-gradient(#090b1000,#090b10f2 30%);
+}
+.dock button{
+  background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;
+  padding:8px 16px;cursor:pointer;
+}
+.dock button:disabled{opacity:.45;cursor:default}
+.dock #direct-btn{border-color:var(--gold);color:var(--gold)}
+
+/* ---------- Подвал ---------- */
+.foot{padding:14px clamp(10px,3vw,26px) 110px;max-width:860px;margin:0 auto;color:var(--muted);font-size:.92rem}
+.foot a{color:var(--gold)}
+.foot details{margin:8px 0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+.foot summary{cursor:pointer;color:var(--text)}
+.foot li{margin:.35em 0}
+
+/* ---------- Диалог и тост ---------- */
+dialog{
+  background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;
+  max-width:480px;width:calc(100vw - 40px);padding:18px 20px;
+}
+dialog::backdrop{background:#090b10cc}
+dialog h2{font-size:1.1rem}
+dialog dl{margin:0}
+dialog dt{color:var(--gold);font-weight:600;margin-top:.7em}
+dialog dd{margin:.15em 0 0;color:var(--muted)}
+dialog .close{margin-top:14px;background:var(--deep);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 16px;cursor:pointer}
+#toast{
+  position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:40;background:var(--deep);
+  border:1px solid var(--gold);color:var(--text);border-radius:10px;padding:8px 16px;opacity:0;
+  pointer-events:none;max-width:86vw;
+}
+#toast.show{opacity:1}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<a class="skip" href="#stage">К содержанию</a>
+
+<header class="top">
+  <a class="back" href="../atlas.html">← Карта созвездия</a>
+  <h1 class="title">СПМ · 004 — Почему небо голубое, а закат красный?</h1>
+  <div class="controls">
+    <button id="legend-btn" type="button" title="Что значат метки знания">Метки знания</button>
+    <button id="voice-btn" type="button" aria-pressed="false" hidden title="Читать шаг вслух">Голос: выкл</button>
+  </div>
+</header>
+
+<nav class="rail" id="rail" aria-label="Девять шагов цикла мышления"></nav>
+
+<main id="stage" tabindex="-1">
+  <article class="card" id="card"></article>
+</main>
+
+<div class="dock" role="toolbar" aria-label="Помощь и путь исследования">
+  <button id="hint-btn" type="button" title="Маленькая опора, по одной за раз">Подсказка</button>
+  <button id="direct-btn" type="button" title="Короткое прямое объяснение — в любой момент">Объясни прямо</button>
+  <button id="wipe-btn" type="button" title="Удалить сохранённый путь из этого браузера">Стереть путь</button>
+</div>
+
+<footer class="foot">
+  <p id="data-note">Загрузка данных…</p>
+  <p id="privacy-note"></p>
+  <details>
+    <summary>Как сопровождать ребёнка (для взрослого)</summary>
+    <ul>
+      <li>Шаги можно проходить в любом порядке и возвращаться назад — это поддержка хода мысли, а не анкета.</li>
+      <li>Подсказки минимальные: одна за раз. Ребёнок может попросить объяснение прямо — это нормально и всегда доступно.</li>
+      <li>Ни шаг, ни выбор ребёнка не оценивается: «Подсказка» и «Объясни прямо» не влияют ни на что, кроме помощи.</li>
+      <li>Опыт — только вместе со взрослым и добровольно; есть путь без оборудования.</li>
+      <li>Спорные случаи — приглашение рассуждать вместе, а не тест с правильным ответом.</li>
+    </ul>
+  </details>
+  <details id="sources-box">
+    <summary>Источники для взрослого</summary>
+    <ul id="src-list"></ul>
+  </details>
+  <p class="mth"><a href="../SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md">Методология СПМ</a> · сценарий по разделу 12 «Минимальный контракт сценария» · статус: черновик, ожидает детской и научной приёмки</p>
+</footer>
+
+<dialog id="legend" aria-labelledby="legend-title">
+  <h2 id="legend-title">Метки знания</h2>
+  <p class="note">Каждое утверждение сценария имеет честный статус. Метка не «оценка», а напоминание, откуда взято.</p>
+  <dl id="legend-list"></dl>
+  <button class="close" type="button" id="legend-close">Понятно</button>
+</dialog>
+
+<div id="toast" role="status"></div>
+<div class="sr" aria-live="polite" id="live"></div>
+
+<script id="spm-fallback" type="application/json">{"id":"spm-004","schema":"spm-scenario/0.1","version":"0.1.0","title":"Почему небо голубое, а закат красный?","question":"Почему небо голубое, а закат красный, если воздух прозрачный и краски в нём нет?","status":"draft","age":"5–12 лет; глубину объяснения выбирает ребёнок (короткое — подробнее — термины)","goal":"Законченный маршрут фабрики: ребёнок сам замечает, спрашивает, предполагает, связывает, проверяет, объясняет, ограничивает и переносит понимание; взрослый рядом, но не вместо. Без оценок, таймеров и скрытых рейтингов.","entry_node":"light","linked_nodes":["water","seeing","optics","space","naturecode"],"method":"GENESIS/SPM_SYSTEMA_PODDERZHKI_MYSHLENIYA.md, раздел 12 — минимальный контракт сценария","statuses":[{"id":"observation","label":"наблюдение","description":"то, что зафиксировали глазами или ушами"},{"id":"data","label":"данные","description":"то, что измерено или найдено в источнике"},{"id":"hypothesis","label":"гипотеза","description":"возможное объяснение, которое ещё проверяют"},{"id":"model","label":"модель","description":"упрощённое представление; работает в своих границах"},{"id":"established","label":"установленное знание","description":"вывод, который проверяли многие и разными способами"},{"id":"historical","label":"историческое свидетельство","description":"кто, когда и что описал; требует своего источника"},{"id":"analogy","label":"аналогия","description":"сходство помогает понять, но не доказывает тождество"}],"steps":[{"id":"notice","cycle":1,"name":"Заметь","lead":"Днём небо голубое со всех сторон, а вечером у горизонта оно вспыхивает красным и оранжевым. Солнце одно и то же, краски в воздухе нет — а цвет неба меняется.","direct":"Ты уже заметил главное: цвет неба зависит от того, где сейчас Солнце. Это твоё первое доказательство.","prompts":[{"ask":"Что происходит с цветом неба, когда Солнце опускается к горизонту?","reveal":"Небо меняет цвет само: свет тот же, воздух тот же — меняется путь света до твоего глаза.","status":"observation"},{"ask":"Какого цвета облака среди голубого дня?","reveal":"Белёсые: капли облаков отвечают за свой собственный цвет — отдельная загадка внутри большой.","status":"observation"}]},{"id":"wonder","cycle":2,"name":"Спроси","lead":"Что тебе хочется понять про цвет неба? Любой выбор ведёт к одному большому открытию.","direct":"Мы ищем ответ на вопрос: откуда берётся голубой цвет неба и красный цвет заката, если воздух прозрачен.","options":[{"id":"q1","text":"Почему небо голубое, если воздух прозрачный?","note":"самый прямой путь к главному открытию"},{"id":"q2","text":"Почему закат красный, хотя Солнце то же самое?","note":"открытие про путь света через толстый слой воздуха"},{"id":"q3","text":"Куда девается синий цвет вечером?","note":"открытие про то, что свет не пропадает, а уходит в сторону"}]},{"id":"hypothesize","cycle":3,"name":"Предположи","lead":"Как ты думаешь, почему небо голубое? Выбери версию — любую. Каждую можно проверить, и проверка здесь интересна, а не страшна.","direct":"Главные версии: небо отражает океан; в воздухе синяя краска; Солнце само меняет цвет; свет рассыпается на воздухе — короткие волны разлетаются сильнее. Что происходит на самом деле — решает проверка, а не угадывание.","note":"Каждая версия — дверь в проверку.","hypotheses":[{"id":"h1","kind":"misconception","text":"Небо голубое, потому что отражает океан или что-то синее над нами","response":"Честная версия: небо и правда выглядит как огромный синий купол! Проверим: голубое небо видно и в горах, и посреди степи — там, где до океана тысячи километров. А облака, плывущие по этому же небу, остаются белёсыми. Значит, дело не в отражении синего предмета.","check":"Вспомни с взрослым: какого цвета небо в самый сухой ясный день далеко от моря? Голубое — хоть океана и рядом нет.","hint":"Обрати внимание: облака на голубом небе — белые, а не голубые."},{"id":"h2","kind":"misconception","text":"В воздухе есть синяя краска — мелкие синие частички","response":"Понятная версия: раз небо синее — где-то есть синее вещество! Проверим: воздух в комнате прозрачный, и дальняя стена видна сквозь него без всякого голубого налёта. Краски нет, а небо голубое — значит, цвет рождается по дороге, вместе со светом.","check":"Посмотри через комнату на дальнюю стену: воздух не окрашивает её в синий. А небо — тот же воздух над головой — голубое.","hint":"Если бы в воздухе была синяя краска, вечерние облака тоже были бы синими — а на закате они красные."},{"id":"h3","kind":"misconception","text":"Солнце днём бело-жёлтое, а вечером само делается красным","response":"Уважаемая версия: на закате Солнце и правда выглядит красным! Проверим: из космоса Солнце видно почти белым — это знают космонавты и приборы. Меняется не Солнце, а путь его света до нас: вечером луч идёт к глазу сквозь толстый слой воздуха.","check":"На закате низкое Солнце красное, но верхнее небо в тот же вечер остаётся голубым: свет один, воздух один — меняется только путь.","hint":"Спроси взрослого, какого цвета Солнце видят космонавты на орбите."},{"id":"h4","kind":"working","text":"Солнечный свет рассыпается на воздухе: короткие волны (синие) разлетаются во все стороны сильнее, длинные (красные) идут прямее. Днём глаз видит разлетевшийся синий — небо голубое; вечером синий рассыпается по дороге, и до нас доходит красный","response":"Это рабочая версия больших исследователей! Проверим опытом «закат в стакане»: мутная вода рассыпает свет так же — бок стакана голубеет, а свет, дошедший до листа, теплеет.","check":"Опыт со стаканом воды, каплей молока и фонариком: свет за стаканом становится оранжево-красным, а вода сбоку светится голубовато.","hint":"Подумай: почему луч фонарика виден сбоку в тумане, а в чистой комнате — нет?"}]},{"id":"connect","cycle":4,"name":"Свяжи","lead":"Где ещё ты видел, как свет меняет цвет по дороге к твоему глазу? Выбери то, что видел в жизни, — или только что открыл для себя.","direct":"Цвет по пути меняется в мутных и дымчатых средах: утренняя дымка, туман, вода с капелькой молока, далёкие огни.","phenomena":[{"id":"f1","title":"Дымка над утренним городом","note":"Дальние дома кажутся тусклее и светлее: часть света рассеялась по пути к глазу.","status":"observation"},{"id":"f2","title":"Луч фонарика в тумане","note":"В тумане луч виден сбоку — свет рассыпается на капельках воды.","status":"observation"},{"id":"f3","title":"Мутная вода в стакане","note":"След молока в воде — и луч фонарика виден изнутри стакана.","status":"observation"},{"id":"f4","title":"Голубоватые тени на снегу","note":"Тень освещается не только Солнцем, но и голубым рассеянным светом всего неба.","status":"observation"}]},{"id":"verify","cycle":5,"name":"Проверь","lead":"Как отличить версию от догадки? Наблюдением и опытом. Выбери путь — оба честные.","direct":"Опыт показывает: мутная среда рассыпает свет, короткие волны уходят в стороны, длинные доходят дальше. Ни отражения океана, ни краски не понадобилось.","paths":[{"id":"path_experiment","ref":"experiment","title":"Опыт «закат в стакане» — вместе со взрослым","subtitle":"стакан воды, капля молока, фонарик, белый лист, 10–15 минут"},{"id":"path_free","title":"Путь без оборудования","subtitle":"небо из окна: день и закат — два взгляда на одно небо","instruction":["Днём посмотри из окна на небо в стороне от Солнца: цвет синий, хотя Солнце светит сверху.","На закате посмотри туда, где Солнце ушло за дома: у горизонта цвет тёплый, красно-оранжевый, а верхнее небо всё ещё голубое.","Сравни: в какой части неба цвет меняется сильнее всего?","Зарисуй небо дважды — днём и на закате — и сравни рисунки: свет один, воздух один, меняется путь луча."]}]},{"id":"explain","cycle":6,"name":"Объясни","lead":"Сначала словами объясни ты. Попробуй рассказать взрослому — или самому себе тихонько: почему небо голубое и закат красный?","direct":"Свет рассыпается на воздухе; короткие волны разлетаются сильнее; вечером путь длинный — синий рассыпается по дороге, до глаза доходит красный.","choices":[{"id":"c1","text":"Объяснил своими словами"},{"id":"c2","text":"Пока не хочется объяснять — покажи объяснение"}],"child":"Солнечный свет встречает воздух и рассыпается во все стороны. Синие волны — самые короткие, они разлетаются сильнее всех, поэтому днём небо голубое со всех сторон. Вечером луч идёт сквозь толстый слой воздуха: почти весь синий рассыпается по дороге, и до нас доходит красный. Поэтому закат красный. А облака белёсые, потому что их капли крупные — они рассыпают свет ровно, без разбора по цветам.","adult":"Рэлеевское рассеяние: на частицах, много меньших длины волны (молекулы воздуха), интенсивность рассеяния сильно убывает с длиной волны — примерно как четвёртая степень обратной пропорциональности. Поэтому коротковолновый свет разлетается по небу, а длинноволновый доходит при длинном пути через атмосферу (закат). Капли облаков и тумана крупнее длины волны: их рассеяние почти не зависит от длины волны — облака белёсые (модель Ми, вне модели Рэлея). Опыт с молоком — аналогия: частицы молока крупнее молекул воздуха, принцип тот же, количественные закономерности другие."},{"id":"limit","cycle":7,"name":"Ограничь","lead":"Честное объяснение знает свои границы. Вот что мы пока не доказали — и это нормально.","direct":"Мы проверили принцип рассеяния, но не измеряли волны и не решали исторический вопрос о первооткрывателе.","cards":[{"text":"Опыт с молоком — аналогия: частицы молока много крупнее молекул воздуха. Мы проверили принцип, а не точную модель неба.","status":"model"},{"text":"Почему небо всё-таки не фиолетовое — вопрос про состав солнечного света и про то, как глаз ловит цвета. Это отдельное исследование.","status":"model"},{"text":"Точный расчёт рассеяния — четвёртая степень длины волны — уровень взрослых исследователей: нужны волны и математика.","status":"model"},{"text":"Когда и как лорд Рэлей объяснил цвет неба — отдельный исторический вопрос со своим источником.","status":"historical"}]},{"id":"transfer","cycle":8,"name":"Перенеси","lead":"Тот же принцип человек использует в своих сигналах. Пройдём красную линию: природа — наблюдение — закономерность — применение.","direct":"Красный свет рассеивается слабее и виден сквозь дымку дальше — поэтому красные сигналы выбирают для важных предупреждений. Это общий физический принцип, а не копия природы.","redline":[{"step":"В природе","text":"Цвет неба и заката меняется без всякого человека: рассеяние света на воздухе — природное явление.","status":"observation"},{"step":"Что человек наблюдает","text":"Днём небо голубое, закат красный; сквозь лёгкую дымку красный сигнал различим дальше, чем синий.","status":"observation"},{"step":"Закономерность","text":"Короткие волны рассеиваются сильнее, длинные доходят сквозь мутную среду дальше.","status":"model","chip":"shared_principle"},{"step":"Применение","text":"Красный цвет — у сигналов, которые должны быть видны издалека: светофоры, стоп-сигналы машин, маяки.","status":"model","chip":"shared_principle"}]},{"id":"door","cycle":9,"name":"Выбери дверь","lead":"Исследование можно продолжить, углубить или оставить до завтра. Все двери необязательные.","direct":"Двери — это соседние звёзды на карте. Выбирать не обязательно.","doors":[{"to":"water","text":"Капелька и пузырь блестят по-родственному — свет играет на поверхностях"},{"to":"seeing","text":"Как глаз ловит свет и рождает цвет"},{"to":"optics","text":"Люди делают линзы, чтобы управлять светом"},{"to":"space","text":"Свет звёзд путешествует к нам через космос"},{"to":"naturecode","text":"Цвета радуги идут по порядку — у природы есть свой код"}],"atlas_link":"../atlas.html","rest":"Закончить на сегодня — тоже хороший выбор. Карта подождёт."}],"experiment":{"when":"вместе со взрослым, дома при выключенном верхнем свете","age":"с 5 лет: руки ребёнка, глаза взрослого рядом","time":"10–15 минут","materials":["прозрачный стакан с чистой водой","молоко и пипетка или чайная ложка (нужен только след — капля)","фонарик или свет сотового телефона","белый лист бумаги или картона","тряпочка для пролитого"],"instruction":["Добавь в стакан воды одну каплю молока и размешай: вода должна остаться почти прозрачной, лишь чуть мутной.","Выключи верхний свет. Направь фонарик сквозь стакан на белый лист, который держишь позади стакана.","Посмотри на лист: свет, дошедший сквозь воду, выглядит тёплым — оранжево-красноватым.","Теперь посмотри на стакан сбоку: вода в стакане светится голубовато.","Добавь ещё одну каплю и сравни: «слой воздуха» стал толще — свет на листе ещё теплее, а бок ещё голубее."],"risks":["Не смотреть в луч фонарика и не направлять свет в глаза людям и животным.","Никаких лазеров: только мягкий бытовой фонарик или свет телефона.","Воду с молоком не пить: опыт — не про еду.","Пролитое сразу вытереть; стакан держать двумя руками над столом."],"expected":"Свет на листе за стаканом — тёплый, оранжево-красный; вода в стакане сбоку светится голубовато. Чем мутнее вода, тем теплее дошедший свет и голубее бок.","confirms":"Мутная среда рассыпает свет: короткие волны уходят в стороны (голубоватый бок), до «экрана» за стаканом доходят длинные волны (тёплый цвет). Тот же принцип даёт голубое небо и красный закат.","not_confirms":"Опыт не измеряет длины волн и не доказывает точный закон рассеяния: частицы молока крупнее молекул воздуха. Это аналогия, показывающая принцип, а не копия атмосферы."},"misconceptions":[{"id":"m1","child_says":"небо отражает океан","covered_by":"h1","adult_note":"голубое небо есть в горах и в степи, далеко от моря; с высоты море видно синим отчасти потому, что отражает и рассеивает свет неба"},{"id":"m2","child_says":"в воздухе синяя краска","covered_by":"h2","adult_note":"воздух прозрачен: сквозь комнату дальняя стена видна без голубого налёта; цвет рождается при рассеянии света, а не из пигмента"},{"id":"m3","child_says":"солнце само становится красным","covered_by":"h3","adult_note":"из космоса Солнце почти белое; красным его делает длинный путь света сквозь атмосферу"},{"id":"m4","child_says":"вечером небо красное потому, что солнце остывает","covered_by":"h3","adult_note":"температура Солнца за день не меняется; меняется толщина слоя воздуха на пути луча к глазу"}],"hints":{"notice":["Посмотри на небо дважды в один день: днём и на закате. Что изменилось?","Сравни цвет неба у горизонта и высоко над головой."],"wonder":["Выбери вопрос, который тебе правда интересен: каждый ведёт к открытию.","Спроси взрослого, что удивляло его в цвете неба."],"hypothesize":["Выбери любую версию: каждую можно проверить.","Подумай: что ты видел, что подтверждает твою версию, а что — против неё?"],"connect":["Вспомни туман или дымку: как выглядел свет там?","Поищи дома мутное и прозрачное: как через них видно свет?"],"verify":["Опыт делай медленно: одна капля молока — один взгляд.","Путь без оборудования тоже честный: день и закат — два наблюдения одного неба."],"explain":["Расскажи своими словами: куда уходит синий цвет вечером?","Нарисуй схему: Солнце — воздух — глаз."],"limit":["Вспомни: чем опыт с молоком отличается от настоящего неба?","Какие вопросы остались открытыми?"],"transfer":["Поищи красные сигналы на улице: где ещё человек использует «видный издалека» цвет?","Подумай: почему не синий?"],"door":["Двери необязательные: можно просто посмотреть на закат.","Загляни на карту: там видна вся сеть исследований."]},"feedback":{"text":"Добровольно: расскажи взрослому, какой шаг был самым интересным и что осталось загадкой. Письменных опросов и оценок у СПМ нет — только живой разговор.","no_data":"СПМ ничего не отправляет и никуда не пишет, кроме пути в этом браузере."},"privacy":"Путь исследования хранится только в этом браузере (localStorage), без имён, оценок и профилей. Кнопка «Стереть путь» удаляет его полностью.","sources":[{"id":"src-1-nasa-spaceplace","title":"NASA Space Place — Why Is the Sky Blue?","url":"https://spaceplace.nasa.gov/blue-sky/en/","confirms":"Солнечный свет рассеивается в атмосфере во все стороны; синий свет рассеивается сильнее, потому что идёт более короткими волнами; на закате свет проходит больше атмосферы — синий рассеивается, красные и жёлтые тона доходят до глаза."},{"id":"src-2-ucar-scied","title":"UCAR Center for Science Education — Blue Skies and Red Sunsets (учебная активность)","url":"https://scied.ucar.edu/activity/blue-skies-and-red-sunsets","confirms":"Молекулы и частицы атмосферы рассеивают часть длин волн легче других; самые короткие (фиолетовые и синие) рассеиваются чаще всего; учебная демонстрация рассеяния света в воде и цветных жидкостях."},{"id":"src-3-physicsclassroom","title":"The Physics Classroom — Blue Skies and Red Sunsets","url":"https://www.physicsclassroom.com/tutorial/light-waves-and-colors/physics-of-color/blue-skies-and-red-sunsets","confirms":"Рассеяние коротковолнового (высокочастотного) синего света во все стороны объясняет голубое небо; на закате к наблюдателю доходят длинноволновые тона."},{"id":"src-4-hyperphysics","title":"Georgia State University, HyperPhysics — Blue Sky and Rayleigh Scattering","url":"https://hyperphysics.phy-astr.gsu.edu/hbase/atmos/blusky.html","confirms":"Голубой цвет неба — рэлеевское рассеяние солнечного света на молекулах атмосферы, эффективнее на коротких волнах; капли облаков рассеивают почти независимо от длины волны (белёсые облака); лорд Рэлей рассчитал рассеяние на частицах, много меньших длины волны."}]}</script>
+
+<script>
+"use strict";
+/* ---------- утилиты ---------- */
+function $(id){return document.getElementById(id)}
+function el(tag,cls,text){
+  var e=document.createElement(tag);
+  if(cls)e.className=cls;
+  if(text!==undefined&&text!==null)e.textContent=String(text);
+  return e;
+}
+/* Белый список внешних ссылок — константы плеера. В href не попадает ничего
+   из данных: ссылка берётся только из этого списка по id источника;
+   сборщик tools/build_spm_scenario.py сверяет его с JSON. */
+var SRC_OK={
+  "src-1-nasa-spaceplace":"https://spaceplace.nasa.gov/blue-sky/en/",
+  "src-2-ucar-scied":"https://scied.ucar.edu/activity/blue-skies-and-red-sunsets",
+  "src-3-physicsclassroom":"https://www.physicsclassroom.com/tutorial/light-waves-and-colors/physics-of-color/blue-skies-and-red-sunsets",
+  "src-4-hyperphysics":"https://hyperphysics.phy-astr.gsu.edu/hbase/atmos/blusky.html"
+};
+var ATLAS_HREF="../atlas.html"; /* структурная константа репозитория */
+function toast(msg){
+  var t=$("toast");t.textContent=msg;t.classList.add("show");
+  clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("show")},2600);
+}
+var REDUCED=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- данные ---------- */
+var DATA=null,SRC="встроенная копия";
+var SCHEMA_FILE="spm-004-blue-sky.json";
+function loadFallback(){
+  try{DATA=JSON.parse($("spm-fallback").textContent);}catch(e){DATA=null;}
+}
+function load(){
+  if(!("fetch" in window)){loadFallback();return;}
+  fetch(SCHEMA_FILE,{cache:"no-store"}).then(function(r){
+    if(!r.ok)throw new Error("http "+r.status);
+    return r.json();
+  }).then(function(j){
+    if(!j||j.id!=="spm-004"||!j.steps||j.steps.length!==9)throw new Error("bad data");
+    DATA=j;SRC="живые данные "+SCHEMA_FILE;
+  }).catch(function(){
+    loadFallback();
+  }).then(function(){boot()});
+}
+
+/* ---------- состояние (минимум данных, только для продолжения пути) ---------- */
+var KEY="genesis-spm-004-path";
+var state={step:"notice",visited:["notice"],picked:{},doors:[],explained:false};
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify({
+    v:1,step:state.step,visited:state.visited,picked:state.picked,
+    doors:state.doors,explained:state.explained
+  }));}catch(e){}
+}
+function restore(){
+  try{
+    var s=JSON.parse(localStorage.getItem(KEY)||"null");
+    if(s&&s.v===1&&DATA.steps.some(function(x){return x.id===s.step})){
+      state.step=s.step;state.visited=Array.isArray(s.visited)?s.visited:["notice"];
+      state.picked=s.picked&&typeof s.picked==="object"?s.picked:{};
+      state.doors=Array.isArray(s.doors)?s.doors:[];state.explained=!!s.explained;
+    }
+  }catch(e){}
+}
+function wipe(){
+  try{localStorage.removeItem(KEY)}catch(e){}
+  state={step:"notice",visited:["notice"],picked:{},doors:[],explained:false};
+  setStep("notice");toast("Путь стёрт. Исследование начинается заново — или можно закрыть страницу.");
+}
+
+/* ---------- статусы знания ---------- */
+function statusMeta(id){
+  var m=DATA.statuses.filter(function(s){return s.id===id})[0];
+  return m||{id:id,label:id,description:""};
+}
+function chip(statusId){
+  var m=statusMeta(statusId);
+  var c=el("span","chip");c.textContent=m.label;
+  c.title=m.description;c.setAttribute("data-status",m.id);
+  return c;
+}
+
+/* ---------- рельс шагов ---------- */
+function renderRail(){
+  var r=$("rail");r.textContent="";
+  DATA.steps.forEach(function(s){
+    var b=el("button",null,null);b.type="button";
+    b.setAttribute("data-step",s.id);
+    b.appendChild(el("span","no",String(s.cycle)));
+    b.appendChild(document.createTextNode(s.name));
+    if(s.id===state.step)b.setAttribute("aria-current","step");
+    if(state.visited.indexOf(s.id)>=0)b.classList.add("done");
+    b.addEventListener("click",function(){setStep(s.id)});
+    r.appendChild(b);
+  });
+}
+function setStep(id){
+  state.step=id;
+  if(state.visited.indexOf(id)<0){state.visited.push(id);save();}
+  renderRail();renderStep();applyVoice();
+  var st=$("stage");if(st&&st.focus)st.focus({preventScroll:true});
+}
+
+/* ---------- карточка шага ---------- */
+var directShown=false;
+function renderStep(){
+  var s=DATA.steps.filter(function(x){return x.id===state.step})[0];
+  if(!s)return;
+  var card=$("card");card.textContent="";
+  card.appendChild(el("p","cyc","Шаг "+s.cycle+" из 9 · цикл мышления СПМ"));
+  card.appendChild(el("h2",null,s.name));
+  card.appendChild(el("p","lead",s.lead));
+  if(s.note)card.appendChild(el("p","note",s.note));
+  var r=RENDER[s.id];if(r)r(card,s);
+  card._stepId=s.id;
+  var lv=$("live");lv.textContent="Шаг "+s.cycle+": "+s.name;
+  $("hint-btn").disabled=false;$("hint-btn").textContent="Подсказка";
+  if(DATA.hints&&DATA.hints[s.id]&&DATA.hints[s.id].length===0)$("hint-btn").disabled=true;
+}
+function directBlock(){
+  var s=DATA.steps.filter(function(x){return x.id===state.step})[0];
+  var card=$("card");
+  var old=card.querySelector(".direct-block");
+  if(old){old.remove();return;}
+  var b=el("div","direct-block");
+  b.appendChild(el("div","lbl","Объяснение прямо"));
+  b.appendChild(el("p",null,s.direct||""));
+  card.appendChild(b);
+}
+
+/* ---------- рендереры шагов ---------- */
+var RENDER={};
+RENDER.notice=function(card,s){
+  var ol=el("div");
+  s.prompts.forEach(function(p){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-expanded","false");
+    btn.textContent=p.ask;
+    var rev=el("div","reveal");
+    rev.hidden=true;
+    var sp=el("p",null,p.reveal);
+    rev.appendChild(sp);rev.appendChild(chip(p.status));
+    btn.addEventListener("click",function(){
+      rev.hidden=!rev.hidden;
+      btn.setAttribute("aria-expanded",String(!rev.hidden));
+      btn.classList.toggle("open",!rev.hidden);
+      if(!rev.hidden)speak(p.reveal);
+    });
+    ol.appendChild(btn);ol.appendChild(rev);
+  });
+  card.appendChild(ol);
+};
+RENDER.wonder=function(card,s){
+  s.options.forEach(function(o){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-pressed",String(state.picked[s.id]&&state.picked[s.id].indexOf(o.id)>=0));
+    btn.appendChild(document.createTextNode(o.text));
+    btn.appendChild(el("span","why",o.note));
+    var chosen=el("div","reveal");chosen.hidden=true;
+    btn.addEventListener("click",function(){
+      state.picked[s.id]=[o.id];save();
+      Array.prototype.forEach.call(card.querySelectorAll(".q-btn"),function(b){b.setAttribute("aria-pressed","false")});
+      btn.setAttribute("aria-pressed","true");
+      Array.prototype.forEach.call(card.querySelectorAll(".reveal"),function(x){x.hidden=true});
+      chosen.textContent="";
+      chosen.appendChild(el("p",null,"Выбрано: «"+o.text+"». Этот вопрос останется с нами до конца исследования."));
+      chosen.hidden=false;
+      speak("Вопрос выбран");
+    });
+    card.appendChild(btn);card.appendChild(chosen);
+    if(btn.getAttribute("aria-pressed")==="true")chosen.hidden=false;
+  });
+};
+RENDER.hypothesize=function(card,s){
+  var wrap=el("div");
+  s.hypotheses.forEach(function(h){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-expanded","false");
+    btn.textContent=h.text;
+    var rev=el("div","reveal");rev.hidden=true;
+    rev.appendChild(el("p",null,h.response));
+    var chk=el("p");chk.appendChild(el("strong",null,"Как проверить: "));
+    chk.appendChild(document.createTextNode(h.check));
+    rev.appendChild(chk);
+    var hh=el("p","note");hh.appendChild(el("strong",null,"Подсказка: "));
+    hh.appendChild(document.createTextNode(h.hint));
+    rev.appendChild(hh);
+    btn.addEventListener("click",function(){
+      rev.hidden=!rev.hidden;
+      btn.setAttribute("aria-expanded",String(!rev.hidden));
+      btn.classList.toggle("open",!rev.hidden);
+      state.picked[s.id]=state.picked[s.id]||[];
+      var i=state.picked[s.id].indexOf(h.id);
+      if(i<0){state.picked[s.id].push(h.id);save();}
+      if(!rev.hidden)speak(h.response);
+    });
+    wrap.appendChild(btn);wrap.appendChild(rev);
+    if(state.picked[s.id]&&state.picked[s.id].indexOf(h.id)>=0){/* выбор сохранён, панель не открываем принудительно */}
+  });
+  card.appendChild(wrap);
+};
+RENDER.connect=function(card,s){
+  var grid=el("div","sortgrid");
+  s.phenomena.forEach(function(f){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-pressed","false");
+    btn.appendChild(document.createTextNode(f.title));
+    btn.appendChild(el("span","why",f.note));
+    btn.appendChild(chip(f.status));
+    btn.addEventListener("click",function(){
+      var v=btn.getAttribute("aria-pressed")!=="true";
+      btn.setAttribute("aria-pressed",String(v));
+      state.picked[s.id]=state.picked[s.id]||[];
+      if(v&&state.picked[s.id].indexOf(f.id)<0){state.picked[s.id].push(f.id);save();}
+    });
+    grid.appendChild(btn);
+  });
+  card.appendChild(grid);
+  s.compare.forEach(function(cp){
+    var b=el("div","block");
+    b.appendChild(el("h3",null,cp.title));
+    b.appendChild(el("p",null,cp.text));
+    if(cp.status)b.appendChild(chip(cp.status));
+    card.appendChild(b);
+  });
+};
+RENDER.verify=function(card,s){
+  var tabs=el("div");
+  var panel=el("div");
+  function showPath(p){
+    panel.textContent="";
+    var b=el("div","block");
+    b.appendChild(el("h3",null,p.title));
+    b.appendChild(el("p","sub",p.subtitle||""));
+    if(p.ref==="experiment"){
+      var ex=DATA.experiment;
+      b.appendChild(el("p","note",ex.when+" · "+ex.time+" · "+ex.age));
+      var h3=el("h3",null,"Что понадобится");
+      b.appendChild(h3);
+      var ul=el("ul","mats");
+      ex.materials.forEach(function(m){ul.appendChild(el("li",null,m))});
+      b.appendChild(ul);
+      b.appendChild(el("h3",null,"Как делать"));
+      var ol=el("ol","instr");
+      ex.instruction.forEach(function(m){ol.appendChild(el("li",null,m))});
+      b.appendChild(ol);
+      b.appendChild(el("h3",null,"Безопасность"));
+      var ul2=el("ul","risks");
+      ex.risks.forEach(function(m){ul2.appendChild(el("li",null,m))});
+      b.appendChild(ul2);
+      var exp=el("p");exp.appendChild(el("strong",null,"Ожидаемое наблюдение: "));
+      exp.appendChild(document.createTextNode(ex.expected));exp.appendChild(chip("observation"));
+      b.appendChild(exp);
+      var cf=el("p");cf.appendChild(el("strong",null,"Что это подтверждает: "));
+      cf.appendChild(document.createTextNode(ex.confirms));cf.appendChild(chip("hypothesis"));
+      b.appendChild(cf);
+      var nc=el("p");nc.appendChild(el("strong",null,"Чего это не доказывает: "));
+      nc.appendChild(document.createTextNode(ex.not_confirms));nc.appendChild(chip("model"));
+      b.appendChild(nc);
+    }else{
+      var ol2=el("ol","instr");
+      p.instruction.forEach(function(m){ol2.appendChild(el("li",null,m))});
+      b.appendChild(ol2);
+      var sh=el("p");sh.appendChild(el("strong",null,"Что это показывает: "));
+      sh.appendChild(document.createTextNode(p.shows));sh.appendChild(chip("observation"));
+      b.appendChild(sh);
+      var dn=el("p");dn.appendChild(el("strong",null,"Чего это не показывает: "));
+      dn.appendChild(document.createTextNode(p.doesnt));dn.appendChild(chip("model"));
+      b.appendChild(dn);
+    }
+    panel.appendChild(b);
+    Array.prototype.forEach.call(tabs.querySelectorAll("button"),function(x){x.setAttribute("aria-pressed","false")});
+    tabs._cur=p.id;
+    var cur=Array.prototype.filter.call(tabs.querySelectorAll("button"),function(x){return x._pid===p.id})[0];
+    if(cur)cur.setAttribute("aria-pressed","true");
+    speak(p.title);
+  }
+  s.paths.forEach(function(p){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.textContent=p.title+" — "+(p.subtitle||"");
+    btn._pid=p.id;
+    btn.setAttribute("aria-pressed","false");
+    btn.addEventListener("click",function(){showPath(p)});
+    tabs.appendChild(btn);
+  });
+  card.appendChild(tabs);card.appendChild(panel);
+  showPath(s.paths[0]);
+};
+RENDER.explain=function(card,s){
+  var row=el("div");
+  s.choices.forEach(function(c){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.textContent=c.text;
+    btn.addEventListener("click",function(){
+      if(c.id==="c1"){state.explained=true;save();toast("Спасибо: объяснение своими словами — лучшая часть исследования.");}
+      reveal();
+    });
+    row.appendChild(btn);
+  });
+  card.appendChild(row);
+  var out=el("div");out.id="explain-out";
+  card.appendChild(out);
+  function reveal(){
+    if(card._rev)return;
+    card._rev=true;
+    var b1=el("div","block");
+    b1.appendChild(el("h3",null,"Объяснение коротко (ребёнку)"));
+    b1.appendChild(el("p",null,s.child));
+    out.appendChild(b1);
+    var b2=el("div","block");
+    b2.appendChild(el("h3",null,"Подробнее (для взрослых и «углубляющихся»)"));
+    b2.appendChild(el("p",null,s.adult));
+    out.appendChild(b2);
+    var b3=el("div","block");
+    b3.appendChild(el("h3",null,"Что мы утверждаем и с каким статусом"));
+    s.claims.forEach(function(c){
+      var p=el("p",null,null);
+      p.appendChild(chip(c.status));
+      p.appendChild(document.createTextNode(" "+c.text));
+      b3.appendChild(p);
+    });
+    out.appendChild(b3);
+    speak(s.child);
+  }
+};
+RENDER.limit=function(card,s){
+  s.cards.forEach(function(c){
+    var b=el("div","block");
+    b.appendChild(chip(c.status));
+    b.appendChild(el("p",null,c.text));
+    card.appendChild(b);
+  });
+};
+RENDER.transfer=function(card,s){
+  s.redline.forEach(function(r){
+    var b=el("div","block");
+    b.appendChild(el("h3",null,r.step));
+    var p=el("p",null,r.text);
+    b.appendChild(p);
+    if(r.chip)b.appendChild(el("span","badge",r.chip));
+    if(r.status)b.appendChild(chip(r.status));
+    card.appendChild(b);
+  });
+  card.appendChild(el("h3",null,s.sort[0].title));
+  card.appendChild(el("p","note",s.sort[0].note));
+  var grid=el("div","sortgrid");
+  s.sort.slice(1).forEach(function(it){
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-expanded","false");
+    btn.textContent=it.text;
+    var rev=el("div","reveal");rev.hidden=true;
+    rev.appendChild(el("p",null,it.why));
+    btn.addEventListener("click",function(){
+      rev.hidden=!rev.hidden;
+      btn.setAttribute("aria-expanded",String(!rev.hidden));
+      btn.classList.toggle("open",!rev.hidden);
+      if(!rev.hidden)speak(it.why);
+    });
+    grid.appendChild(btn);grid.appendChild(rev);
+  });
+  card.appendChild(grid);
+};
+RENDER.door=function(card,s){
+  s.doors.forEach(function(d){
+    var done=state.doors.indexOf(d.to)>=0;
+    var btn=el("button","q-btn");btn.type="button";
+    btn.setAttribute("aria-pressed",String(done));
+    btn.textContent=d.text;
+    var note=el("div","reveal");note.hidden=true;
+    note.appendChild(el("p",null,"Дверь отмечена. Она откроется на карте созвездия — звезда рядом со «Светом и цветом»."));
+    btn.addEventListener("click",function(){
+      var v=btn.getAttribute("aria-pressed")!=="true";
+      btn.setAttribute("aria-pressed",String(v));
+      note.hidden=!v;
+      state.doors=state.doors||[];
+      if(v&&state.doors.indexOf(d.to)<0){state.doors.push(d.to);save();}
+    });
+    card.appendChild(btn);card.appendChild(note);
+    if(done)note.hidden=false;
+  });
+  var rest=el("button","q-btn");rest.type="button";
+  rest.textContent=s.rest;
+  rest.addEventListener("click",function(){
+    toast("Хорошее решение. Путь сохранён в этом браузере; стереть можно кнопкой «Стереть путь».");
+  });
+  card.appendChild(rest);
+  var toAtlas=el("a","q-btn");toAtlas.href=ATLAS_HREF;
+  toAtlas.style.display="block";toAtlas.style.textDecoration="none";
+  toAtlas.textContent="Открыть карту созвездия";
+  card.appendChild(toAtlas);
+};
+
+/* ---------- голос (необязательный, по нажатию) ---------- */
+var voiceOn=false;
+function applyVoice(){
+  var b=$("voice-btn");
+  if(!("speechSynthesis" in window)){b.hidden=true;return;}
+  b.hidden=false;
+  b.setAttribute("aria-pressed",String(voiceOn));
+  b.textContent=voiceOn?"Голос: вкл":"Голос: выкл";
+  if(!voiceOn&&window.speechSynthesis)speechSynthesis.cancel();
+}
+function speak(text){
+  if(!voiceOn||!("speechSynthesis" in window))return;
+  try{
+    var u=new SpeechSynthesisUtterance(String(text));
+    var v=speechSynthesis.getVoices().filter(function(x){return /^ru/i.test(x.lang)})[0];
+    if(v)u.voice=v;u.lang="ru-RU";u.rate=.95;
+    speechSynthesis.cancel();speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* ---------- подсказки ---------- */
+function hint(){
+  var s=DATA.steps.filter(function(x){return x.id===state.step})[0];
+  var list=DATA.hints&&DATA.hints[s.id]?DATA.hints[s.id]:[];
+  var card=$("card");
+  var box=card.querySelector(".hint-box");
+  if(!box){
+    box=el("div","block hint-box");
+    box.appendChild(el("h3",null,"Подсказки — по одной"));
+    box.appendChild(el("ul","hint-list"));
+    card.appendChild(box);
+  }
+  var ul=box.querySelector("ul");
+  var shown=ul.children.length;
+  if(shown>=list.length){
+    $("hint-btn").disabled=true;
+    $("hint-btn").textContent="Подсказки кончились";
+    toast("Подсказок больше нет. «Объясни прямо» всегда рядом — и это тоже честный путь.");
+    return;
+  }
+  ul.appendChild(el("li",null,list[shown]));
+  speak(list[shown]);
+}
+
+/* ---------- легенда статусов ---------- */
+function openLegend(){
+  var dl=$("legend-list");dl.textContent="";
+  DATA.statuses.forEach(function(st){
+    var dt=el("dt",null,st.label);var dd=el("dd",null,st.description);
+    dl.appendChild(dt);dl.appendChild(dd);
+  });
+  var d=$("legend");
+  if(typeof d.showModal==="function")d.showModal();else d.setAttribute("open","");
+}
+
+/* ---------- запуск ---------- */
+function boot(){
+  if(!DATA){$("data-note").textContent="Данные сценария не загрузились. Обновите страницу — или напишите взрослому, что карта устала.";return;}
+  restore();
+  /* приватность и данные */
+  $("privacy-note").textContent=DATA.privacy||"";
+  $("data-note").textContent="Данные: "+SRC+" · версия сценария "+DATA.version+" · статус: "+DATA.status+" · возраст: "+DATA.age;
+  /* источники */
+  var ul=$("src-list");
+  DATA.sources.forEach(function(src){
+    var li=el("li");
+    var u=src.id&&Object.prototype.hasOwnProperty.call(SRC_OK,src.id)?SRC_OK[src.id]:null;
+    if(u){
+      var a=el("a",null,src.title);a.href=u;a.target="_blank";a.rel="noopener noreferrer";
+      li.appendChild(a);
+    }else li.appendChild(el("span",null,src.title));
+    li.appendChild(document.createTextNode(" — "+src["for"]));
+    ul.appendChild(li);
+  });
+  /* легенда */
+  $("legend-btn").addEventListener("click",openLegend);
+  $("legend-close").addEventListener("click",function(){
+    var d=$("legend");if(typeof d.close==="function")d.close();else d.removeAttribute("open");
+  });
+  /* действия */
+  $("hint-btn").addEventListener("click",hint);
+  $("direct-btn").addEventListener("click",directBlock);
+  $("wipe-btn").addEventListener("click",wipe);
+  $("voice-btn").addEventListener("click",function(){voiceOn=!voiceOn;applyVoice();if(voiceOn){var s=DATA.steps.filter(function(x){return x.id===state.step})[0];speak(s.lead);}});
+  /* рельс и первый шаг */
+  renderRail();renderStep();applyVoice();
+}
+load();
+</script>
+</body>
+</html>
