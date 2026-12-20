@@ -1,0 +1,24 @@
+{
+  "schema": "genesis.job.v1",
+  "job_id": "demo-001",
+  "intent": "Build and verify a production artifact from a supplied script",
+  "workspace": "work",
+  "max_workers": 4,
+  "toolchain": {},
+  "tasks": [
+    {
+      "id": "prepare-script",
+      "kind": "write_text",
+      "outputs": {"script": "source/script.txt"},
+      "content": "SCENE 01\\nA sample scene description.\\n"
+    },
+    {
+      "id": "package",
+      "kind": "copy",
+      "needs": ["prepare-script"],
+      "inputs": {"script": "source/script.txt"},
+      "outputs": {"deliverable": "delivery/script-package.txt"}
+    }
+  ],
+  "deliverables": ["delivery/script-package.txt"]
+}
