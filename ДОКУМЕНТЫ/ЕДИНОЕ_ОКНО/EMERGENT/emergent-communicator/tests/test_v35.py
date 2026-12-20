@@ -15,6 +15,7 @@
 """
 import os, sys, subprocess
 from datetime import datetime, timezone
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "planner"))
@@ -64,16 +65,19 @@ def manifest_text(from_node="text", to_node="user"):
 
 
 def build_device(grant_masha=True, grant_self=True):
-    dev = HumanCommunicatorDevice("vasya")
-    dev.add_person("vasya")
-    dev.add_person("masha")
-    dev.grant_capability("microphone", "распознавание речи", "vasya")
-    dev.install(manifest_asr(), LossyASRAdapter)
-    dev.install(manifest_text(), PlainTextAdapter)
-    if grant_self:
-        dev.grant_consent("vasya", "recognize", "convey")
-    if grant_masha:
-        dev.grant_consent("masha", "recognize", "convey", recipient="vasya")
+    # Consent creation and send() must use the same explicit test clock.
+    # The device default remains wall-clock time; only this fixture is patched.
+    with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
+        dev = HumanCommunicatorDevice("vasya")
+        dev.add_person("vasya")
+        dev.add_person("masha")
+        dev.grant_capability("microphone", "распознавание речи", "vasya")
+        dev.install(manifest_asr(), LossyASRAdapter)
+        dev.install(manifest_text(), PlainTextAdapter)
+        if grant_self:
+            dev.grant_consent("vasya", "recognize", "convey")
+        if grant_masha:
+            dev.grant_consent("masha", "recognize", "convey", recipient="vasya")
     return dev
 
 
