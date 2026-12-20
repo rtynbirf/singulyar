@@ -1,8 +1,10 @@
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from genesis_runtime import JobError, Runtime, topo_waves
 
 
@@ -36,7 +38,7 @@ class RuntimeTests(unittest.TestCase):
                 "intent": "produce deterministic test artifact", "max_workers": 2,
                 "tasks": [
                     {"id": "script", "kind": "write_text", "outputs": {"file": "script.txt"},
-                     "content": "story\n"},
+                     "content": "story\\n"},
                     {"id": "render", "kind": "copy", "needs": ["script"],
                      "inputs": {"source": "script.txt"}, "outputs": {"video": "render.mp4"}}
                 ],
