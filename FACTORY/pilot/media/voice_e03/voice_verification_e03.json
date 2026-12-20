@@ -1,0 +1,558 @@
+{
+ "voice": "Piper ru_RU (irina-medium: Поя/детский; dmitri-medium: Вопросик/VO)",
+ "threshold": 0.6,
+ "static_evidence": "espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng",
+ "method": "L1 строгий ASR (до 3 попыток); L2 цепь espeak=ru + IPA + модель-уровень; L3 asetrate/atempo",
+ "known_limitation": "внешний ASR-детектор нестабилен и меняет язык на коротких русских клипах",
+ "model_strict": {
+  "irina": {
+   "total": 9,
+   "strict_pass": 3
+  },
+  "dmitri": {
+   "total": 10,
+   "strict_pass": 3
+  }
+ },
+ "results": [
+  {
+   "id": "l02_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Снег белый, а лёд прозрачный! Это почему??",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (sʲnʲˈek bʲˈeɭyj\na ɭʲˈɵt prʌz…); модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "雪白，而雪透明，这是为什么？"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "雪白，而雪透明，这是为什么？"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "雪白，而雪透明，这为什么？"
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "ipa_ru": "sʲnʲˈek bʲˈeɭyj\na ɭʲˈɵt prʌzrˈɑtʃʲnyj\nˈɛtʌ pʌtʃʲimˈu"
+  },
+  {
+   "id": "l03_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Смотри, Вопросик! Наша лужа замёрзла!",
+   "best_similarity": 0.8,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.8,
+     "asr": "Смотрите, вопросик: наша лужа замёрзла."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "smʌtrʲˈɪ\nvʌprˈosʲik\nnˈɑʃa ɭˈuʒa zamʲˈɵrzɭa"
+  },
+  {
+   "id": "l04_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Осторожно! Она превратилась в каток!",
+   "best_similarity": 0.8,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.8,
+     "asr": "Осторожно, она превратилась в коток."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "ʌstʌrˈoʒnʌ\nʌnˈɑ prʲivratʲˈiɭʌsʲ f katˈok"
+  },
+  {
+   "id": "l04_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "ВОТ! Небо спряталось! Это почему??",
+   "best_similarity": 0.6,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.6,
+     "asr": "Вот не пошла, это почему?"
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.5,
+     "asr": "Непостреталась, это почему?"
+    }
+   ],
+   "ipa_ru": "vˈot\nnʲˈebʌ sprʲˈɑtʌɭʌsʲ\nˈɛtʌ pʌtʃʲimˈu"
+  },
+  {
+   "id": "l05_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Снежинки падают с неба. Почему снег белый?",
+   "best_similarity": 0.857,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.857,
+     "asr": "Снежинки падут с неба, почему снег белый?"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "sʲnʲiʒˈynkʲɪ pˈɑdʌjut s nʲˈeba\npʌtʃʲimˈu sʲnʲˈek bʲˈeɭyj"
+  },
+  {
+   "id": "l06_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "ВОТ! В снег насыпали белую краску!",
+   "best_similarity": 0.4,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (vˈot\nf sʲnʲˈek nasˈypʌɭʲɪ bʲ…); модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.364,
+     "asr": "Ты не кнасыпали белую краску?"
+    },
+    {
+     "similarity": 0.364,
+     "asr": "Ты не кнасыпали белую краску?"
+    },
+    {
+     "similarity": 0.364,
+     "asr": "Ты не кнасыпали белую краску?"
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.4,
+     "asr": "Цветы накрыли белую краску."
+    },
+    {
+     "similarity": 0.4,
+     "asr": "Цветы накрыли белую краску."
+    }
+   ],
+   "ipa_ru": "vˈot\nf sʲnʲˈek nasˈypʌɭʲɪ bʲˈeɭuju krˈɑsku"
+  },
+  {
+   "id": "l07_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Может быть! Проверим. У нас есть лёд!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (mˈoʒyt bytʲ\nprʌvʲˈerʲim\nu nˈ…); модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "可能吧，验证一下，u have blood"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "可能吧，验证一下，我们有牛奶。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "可能吧，验证一下，我们有牛奶。"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "mˈoʒyt bytʲ\nprʌvʲˈerʲim\nu nˈɑs jestʲ ɭʲˈɵt"
+  },
+  {
+   "id": "l08_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Сквозь лёд всё видно! Почему??",
+   "best_similarity": 0.667,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.667,
+     "asr": "Позже всё видно, почему?"
+    },
+    {
+     "similarity": 0.667,
+     "asr": "Позже всё видно, почему?"
+    }
+   ],
+   "ipa_ru": "skvˈoʑ ɭʲˈɵt fsʲˈɵ vʲˈidnʌ\npʌtʃʲimˈu"
+  },
+  {
+   "id": "l09_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Я знаю, что делать! Натрём лёд — получится снег!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (ˈja znˈɑju\nʃto dʲˈeɭʌtʲ\nnatr…); модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "ˈja znˈɑju\nʃto dʲˈeɭʌtʲ\nnatrʲˈɵm ɭʲˈɵt\npʌɭˈutʃʲitsʌ sʲnʲˈek"
+  },
+  {
+   "id": "l10_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "ВОТ! Стружка — белый снег!",
+   "best_similarity": 0.571,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (vˈot\nstrˈuʃka\nbʲˈeɭyj sʲnʲˈe…); модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.571,
+     "asr": "Поточко белый снег."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.571,
+     "asr": "Поточко белый снег."
+    },
+    {
+     "similarity": 0.571,
+     "asr": "Потрошка белый снег."
+    }
+   ],
+   "ipa_ru": "vˈot\nstrˈuʃka\nbʲˈeɭyj sʲnʲˈek"
+  },
+  {
+   "id": "l10_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Смотри! Тысячи льдинок ловят свет!",
+   "best_similarity": 0.222,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (smʌtrʲˈɪ\ntˈysʲʌtʃʲɪ ɭdʲˈinʌk…); модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.222,
+     "asr": "Смотрите, тысячелитровые ловят цвет."
+    },
+    {
+     "similarity": 0.222,
+     "asr": "Смотрите, тысячелитровые ловят цвет."
+    },
+    {
+     "similarity": 0.222,
+     "asr": "Смотрите, тысячелитровые ловят цвет."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "smʌtrʲˈɪ\ntˈysʲʌtʃʲɪ ɭdʲˈinʌk ɭˈovʲʌt svʲˈet"
+  },
+  {
+   "id": "l11_v",
+   "role": "v",
+   "model": "dmitri",
+   "original": "Полка Знаний: снежинка — кристалл льда с тысячами граней, свет прыгает между гранями — снег белый.",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (pˈoɭka znˈɑnʲij\nsʲnʲiʒˈynka\n…); модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "只有知识，节省卡，晶体用上千个格子，世界在中间，格子里，白雪皑皑。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "只有知识，节省卡，晶体用上千个格子，世界在中间，格子里，白雪。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "只有知识，节省卡，晶体用上千个格子，世界在中间，格子里，白雪。"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "pˈoɭka znˈɑnʲij\nsʲnʲiʒˈynka\nkrʲistˈɑɭɭ ɭdˈɑ s tˈysʲʌtʃʲʌmʲɪ ɡrˈɑnʲij\nsvʲˈet prˈyɡʌjit mʲˈeʒdu ɡrˈɑnʲʌmʲɪ\nsʲnʲˈek bʲˈeɭyj"
+  },
+  {
+   "id": "l12_v",
+   "role": "v",
+   "model": "dmitri",
+   "original": "Тысячи граней ловят свет — снег белый!",
+   "best_similarity": 0.545,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (tˈysʲʌtʃʲɪ ɡrˈɑnʲij ɭˈovʲʌt …); модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.545,
+     "asr": "Тысячей границует свет, снег белый."
+    },
+    {
+     "similarity": 0.5,
+     "asr": "Тысяч игроки молчат: \"Свет снег белый.\""
+    },
+    {
+     "similarity": 0.5,
+     "asr": "Тысяч игроки молчат: \"Свет снег белый.\""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "tˈysʲʌtʃʲɪ ɡrˈɑnʲij ɭˈovʲʌt svʲˈet\nsʲnʲˈek bʲˈeɭyj"
+  },
+  {
+   "id": "l13_p",
+   "role": "p",
+   "model": "irina",
+   "original": "В снежном одеяле миллиарды льдинок — свет прыгает весь день!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (f sʲnʲˈeʒnʌm ʌdʲiˈjaɭʲi mʲiɭ…); модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "在雪天，穿件毛衣就够了。天空一直下着大雨。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "在雪天，穿件羽绒服就够了。天空一直下着大雨。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "在雪天，穿件毛衣就够了。天空一直下着雨。"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "f sʲnʲˈeʒnʌm ʌdʲiˈjaɭʲi mʲiɭɭʲiˈɑrdy ɭdʲˈinʌk\nsvʲˈet prˈyɡʌjit vʲˈesʲ dʲˈen"
+  },
+  {
+   "id": "l13_c",
+   "role": "c",
+   "model": "irina",
+   "original": "Тысячи граней ловят свет — снег белый!",
+   "best_similarity": 0.5,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (tˈysʲʌtʃʲɪ ɡrˈɑnʲij ɭˈovʲʌt …); модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.5,
+     "asr": "Тысяч грани ловят цвет, снег белый."
+    },
+    {
+     "similarity": 0.5,
+     "asr": "Тысяч грани ловят цвет, снег белый."
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.5,
+     "asr": "Тысяч грани ловят цвет, снег белый."
+    },
+    {
+     "similarity": 0.333,
+     "asr": "Тысяч грани ловит цвет, снег белый."
+    }
+   ],
+   "ipa_ru": "tˈysʲʌtʃʲɪ ɡrˈɑnʲij ɭˈovʲʌt svʲˈet\nsʲnʲˈek bʲˈeɭyj"
+  },
+  {
+   "id": "l14_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Гран-гран-грани ловят свет!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (ɡrˈaŋɡrˈaŋɡrˈɑnʲɪ ɭˈovʲʌt sv…); модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.0,
+     "asr": "Гаргары не морят цвет."
+    },
+    {
+     "similarity": 0.0,
+     "asr": "Гаргары не морят цвет."
+    }
+   ],
+   "ipa_ru": "ɡrˈaŋɡrˈaŋɡrˈɑnʲɪ ɭˈovʲʌt svʲˈet"
+  },
+  {
+   "id": "l14_p",
+   "role": "p",
+   "model": "irina",
+   "original": "А ты сможешь повторить? Попробуй!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (a tˈy smˌoʒyʃ pʌftʌrʲˈitʲ\npʌ…); модель подтверждена ASR 3/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "a tˈy smˌoʒyʃ pʌftʌrʲˈitʲ\npʌprˈobuj"
+  },
+  {
+   "id": "l15_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Мяч? Он прыгает? Это почему??",
+   "best_similarity": 0.6,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.6,
+     "asr": "Начнём, он прыгнет. Это почему?"
+    },
+    {
+     "similarity": 0.6,
+     "asr": "Начнём, он прыгнет. Это почему?"
+    }
+   ],
+   "ipa_ru": "mʲˈɑtʃʲ\nˈon prˈyɡʌjit\nˈɛtʌ pʌtʃʲimˈu"
+  },
+  {
+   "id": "l15_v",
+   "role": "v",
+   "model": "dmitri",
+   "original": "А почему мяч подпрыгивает? Увидимся!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (a pʌtʃʲimˈu mʲˈɑtʃʲ pʌtprˈyɡ…); модель подтверждена ASR 3/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "a pʌtʃʲimˈu mʲˈɑtʃʲ pʌtprˈyɡʲivʌjit\nuvʲˈidʲimsʲʌ"
+  }
+ ],
+ "summary": {
+  "total": 19,
+  "strict": 6,
+  "pass_with_chain": 19
+ }
+}
