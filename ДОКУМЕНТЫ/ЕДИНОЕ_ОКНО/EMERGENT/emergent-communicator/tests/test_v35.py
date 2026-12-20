@@ -23,6 +23,8 @@ sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "planner"))
 from runtime.device import HumanCommunicatorDevice, DeviceRefusal
 from runtime.broker import PermissionBroker, PermissionDenied
 from adapters.reference import PlainTextAdapter, LossyASRAdapter, ASR_LOSSES
+from route_planner import Preferences
+from core.consent import authorize_v2
 
 UTC = timezone.utc
 NOW = datetime(2026, 12, 13, 10, 0, 0, tzinfo=UTC)
@@ -100,6 +102,13 @@ fails(lambda: dev0.install(manifest_asr(), LossyASRAdapter), PermissionDenied, "
 dev = build_device()
 print("DEBUG consent records:", dev.consent.records)
 print("DEBUG counterparty grant:", dev.consent.is_granted("masha", "recognize", "convey", "vasya", NOW))
+routes_debug = dev.graph.routes("audio", "user", Preferences())
+print("DEBUG routes:", [(r.consent_scopes, r.consent_needed, r.available, r.status) for r in routes_debug])
+for route_debug in routes_debug:
+    try:
+        print("DEBUG authorize route:", authorize_v2(route_debug, dev.consent, dev.name, "masha", "convey", NOW, chosen_by_person=True))
+    except Exception as exc:
+        print("DEBUG authorize error:", repr(exc), route_debug.consent_scopes, route_debug.consent_needed)
 assert {e.adapter_id for e in dev.graph.edges} == {"asr-reference-lossy", "text-reference-text"}
 assert dev0.graph.edges == [], "отказ установки не должен мутировать граф (fail closed)"
 assert dev.broker.audit_ok() and dev.consent.audit_ok()
