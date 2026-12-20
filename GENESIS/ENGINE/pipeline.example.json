@@ -1,0 +1,28 @@
+{
+  "name": "GENESIS media pipeline example",
+  "tasks": [
+    {
+      "id": "prepare",
+      "command": ["python", "-c", "from pathlib import Path; Path('brief.txt').write_text('Intent: create an animated short\\n', encoding='utf-8')"],
+      "outputs": {"brief": "brief.txt"}
+    },
+    {
+      "id": "storyboard",
+      "depends_on": ["prepare"],
+      "command": ["python", "-c", "from pathlib import Path; p=Path('brief.txt').read_text(encoding='utf-8'); Path('storyboard.txt').write_text(p + 'Storyboard adapter placeholder\\n', encoding='utf-8')"],
+      "outputs": {"storyboard": "storyboard.txt"}
+    },
+    {
+      "id": "animatic",
+      "depends_on": ["storyboard"],
+      "command": ["python", "-c", "from pathlib import Path; p=Path('storyboard.txt').read_text(encoding='utf-8'); Path('animatic.txt').write_text(p + 'Replace this node with the selected video/animation renderer.\\n', encoding='utf-8')"],
+      "outputs": {"animatic": "animatic.txt"}
+    },
+    {
+      "id": "quality_gate",
+      "depends_on": ["animatic"],
+      "command": ["python", "-c", "from pathlib import Path; p=Path('animatic.txt'); assert p.is_file() and p.stat().st_size > 0"],
+      "outputs": {}
+    }
+  ]
+}
