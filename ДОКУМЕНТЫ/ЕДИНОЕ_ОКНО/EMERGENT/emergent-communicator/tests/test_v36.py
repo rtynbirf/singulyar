@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "planner"))
@@ -82,13 +83,15 @@ def manifest_text(from_node="text", to_node="user"):
 
 
 def build_device():
-    dev = HumanCommunicatorDevice("vasya")
-    dev.add_person("vasya"); dev.add_person("masha")
-    dev.grant_capability("microphone", "распознавание речи", "vasya")
-    dev.install(manifest_asr(), LossyASRAdapter)
-    dev.install(manifest_text(), PlainTextAdapter)
-    dev.grant_consent("vasya", "recognize", "convey")
-    dev.grant_consent("masha", "recognize", "convey", recipient="vasya")
+    # Keep ConsentRecord.granted_at aligned with the explicit test clock.
+    with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
+        dev = HumanCommunicatorDevice("vasya")
+        dev.add_person("vasya"); dev.add_person("masha")
+        dev.grant_capability("microphone", "распознавание речи", "vasya")
+        dev.install(manifest_asr(), LossyASRAdapter)
+        dev.install(manifest_text(), PlainTextAdapter)
+        dev.grant_consent("vasya", "recognize", "convey")
+        dev.grant_consent("masha", "recognize", "convey", recipient="vasya")
     return dev
 
 
