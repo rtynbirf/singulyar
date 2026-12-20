@@ -98,6 +98,8 @@ dev0 = HumanCommunicatorDevice("vasya")
 dev0.add_person("vasya")
 fails(lambda: dev0.install(manifest_asr(), LossyASRAdapter), PermissionDenied, "microphone")
 dev = build_device()
+print("DEBUG consent records:", dev.consent.records)
+print("DEBUG counterparty grant:", dev.consent.is_granted("masha", "recognize", "convey", "vasya", NOW))
 assert {e.adapter_id for e in dev.graph.edges} == {"asr-reference-lossy", "text-reference-text"}
 assert dev0.graph.edges == [], "отказ установки не должен мутировать граф (fail closed)"
 assert dev.broker.audit_ok() and dev.consent.audit_ok()
