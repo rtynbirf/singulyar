@@ -30,11 +30,11 @@
   }catch(e){}
 })();
 </script>
-<title>СИНГУЛЯР — суверенный караоке-дом · поёт без сети</title>
-<meta name="description" content="СИНГУЛЯР — офлайн-дом караоке RUVSON: автономные двери, фонд песен, мультиязычный корпус. Ядро поёт без сети, AI живёт на устройстве, хозяин проекта — человек. Скачал — открыл — поёшь.">
+<title>СИНГУЛЯР — пространство человеческих возможностей</title>
+<meta name="description" content="СИНГУЛЯР — пространство человеческих возможностей: общение, связь, творчество и автономные инструменты. Человек выбирает способ взаимодействия.">
 <meta name="theme-color" content="#000000">
 <!--СНГ:ПРАВДА-НАЧАЛО-->
-<meta name="sng-build" content="v1.60.0 · согласовано с ГОТОВНОСТЬ.manifest.json · такт v11.77 «ПРОСТРАНСТВО» · кэш v260 · 2026-12-06 · SHA деплоя: meta sng-deploy-sha (ставит pages.yml)">
+<meta name="sng-build" content="v1.60.0 · согласовано с ГОТОВНОСТЬ.manifest.json · такт v11.82 «КОММУНИКАТОР ЧЕЛОВЕКА» · кэш v273 · 2026-12-09 · SHA деплоя: meta sng-deploy-sha (ставит pages.yml)">
 <!--СНГ:ПРАВДА-КОНЕЦ-->
 <!--СНГ:SHA-ДЕПЛОЯ-МЕСТО--> <!-- pages.yml заменяет комментарий на <meta name="sng-deploy-sha" content="SHA"> при выкладке (F-019) -->
 <meta name="color-scheme" content="dark">
@@ -107,6 +107,9 @@ main{min-height:100svh;display:flex;flex-direction:column;max-width:1060px;margi
 .obj-chip:hover{border-color:rgba(176,141,87,.60);color:#E8C89C;box-shadow:0 6px 20px rgba(0,0,0,.45),0 0 14px rgba(176,141,87,.12)}
 /* бирка хозяина (слово владельца v1.49.3): золото — единственный акцент, бирка одна, носит её Человек */
 .obj-chip-хозяин{border-color:rgba(176,141,87,.62);color:#E8C89C;background:rgba(176,141,87,.07)}
+/* дверь детей ·777 «А ПОЧЕМУ?» (приказ хозяина 2026-12-16): тёплое золото, окно=дверь=кнопка — заметнее соседей, но в каноне дома */
+.obj-chip-777{border-color:rgba(242,196,100,.62);color:#F2C464;background:rgba(176,141,62,.12);font-size:1rem;box-shadow:0 6px 18px rgba(0,0,0,.35),0 0 18px rgba(176,141,62,.18),inset 0 1px 0 rgba(240,240,248,.10)}
+.obj-chip-777:hover{border-color:rgba(242,196,100,.85);color:#F2C464;box-shadow:0 6px 20px rgba(0,0,0,.45),0 0 22px rgba(176,141,62,.24),inset 0 1px 0 rgba(240,240,248,.10)}
 .obj-row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:22px}
 /* ── НИТЬ АРИАДНЫ: под капотом. Открывает движок (меню дома / N / #модули) ── */
 .нить[hidden]{display:none}
@@ -251,12 +254,23 @@ html.уд-тихо{scroll-behavior:auto}
 </style>
 <link rel="preload" href="./fonts/unbounded-cyrillic.woff2" as="font" type="font/woff2" crossorigin/>
 <link rel="preload" href="./fonts/manrope-cyrillic.woff2" as="font" type="font/woff2" crossorigin/>
+<link rel="stylesheet" href="singulyar-home-redesign-v1.css">
 </head>
 <body>
 <!-- ЛАТКА С176 (H-4, FIXED_VERIFIED): дубль sr-only h1 у тела снят — полное русское имя лица вшито sr-only внутрь титула кристалла ниже, один h1 на лицо (слово владельца «дизайн-решение за тобой», исполнено ПИД1 2026-11-14; поверка: проба хаба h1=1, имя «СИНГУЛЯР — ДОМ дверей · SINGULYAR») -->
 <div class="singulyar-canvas-bg" aria-hidden="true"></div>
 <div class="sng-beam" aria-hidden="true"></div>
 <main>
+  <nav class="home-topbar" aria-label="Быстрый доступ">
+    <div class="home-wordmark"><span class="home-wordmark-copy"><span class="home-wordmark-title">СИНГУЛЯР</span><span class="home-wordmark-sub"> / ПРОСТРАНСТВО ВОЗМОЖНОСТЕЙ</span></span></div>
+    <div class="home-toplinks">
+      <a href="СИНГУЛЯР_19_ЧЕЛОВЕК.html">Человек</a>
+      <a href="СИНГУЛЯР_21_ОБЩЕНИЕ.html">Общение</a>
+      <a href="СИНГУЛЯР_22_СВЯЗЬ.html">Связь</a>
+      <a href="genesis.html">GENESIS · А ПОЧЕМУ?</a>
+    </div>
+    <a class="home-access" href="#двериНаверх">Все направления <span aria-hidden="true">↓</span></a>
+  </nav>
   <!-- Такт v1.53.0 «ДОМ ПОЛОН» (вопрос владельца: «ТАМ СКОЛЬКО ПО ФАКТУ ДВЕРЕЙ? ГДЕ
        КВАРТИРНИК? ГДЕ ДРУГИЕ ДВЕРИ?»): 7 живых страниц вошли дверями ·57–·63 — КВАРТИРНИК,
        ЛАКОРНИЯ, МЕТА-МЕГА, КАРТА КАНАЛОВ, ЛАДОМ v0.1, ЛАДОМ v0.2, ПРОГОН ЯДРА; дом —
@@ -283,8 +297,10 @@ html.уд-тихо{scroll-behavior:auto}
     <div class="подчерк" aria-hidden="true"><i></i></div>
     <p class="motto">Смысл один. Представление — твоё.</p>
     <p class="тихо-подсказка" style="margin-top:6px">Закон ткани: MEANING ≠ TRANSPORT · REPRESENTATION ≠ OBJECT · ПРЕДСТАВЛЕНИЕ ≠ ПРЯМОЙ ДОСТУП · PERSON ≠ DEVICE — представление не есть прямой доступ: смысл приходит через посредников (осязание, язык, пересказ) — Хелена Келлер, патрон дома.</p>
-    <p class="тихо-подсказка" style="margin-top:2px"><b data-реестр="дверей">52</b> двери · <b data-реестр="песен">68</b> песни · <b data-реестр="языков">197</b> языков</p>
+    <p class="тихо-подсказка" style="margin-top:2px"><b data-реестр="дверей">52</b> двери · <b data-реестр="песен">71</b> песни · <b data-реестр="языков">197</b> языков</p>
     <div class="obj-row">
+      <!-- ДВЕРЬ ·777 «А ПОЧЕМУ?» — мир детей: окно=дверь=кнопка на лице дома (приказ хозяина 2026-12-16); ГАЛЕРЕЯ МУЗ остаётся ·64, номера уникальны -->
+      <a class="obj-chip obj-chip-777" href="skazka.html" title="Дверь ·777: сказка-мир детей «А ПОЧЕМУ?» — Страна Почему: пузыри, углы и звёздный фонтан вопросов">◇ ДВЕРЬ ·777 — А ПОЧЕМУ? · мир детей</a>
       <a class="obj-chip" href="https://github.com/rtynbirf/singulyar/releases/download/v1.12/SINGULYAR_OS_v18_20_MODULES.html">Один файл.</a>
       <a class="obj-chip" href="ИНСТРУКЦИЯ_УСТАНОВКИ.html">◇ Установить дом — 2 минуты</a>
       <a class="obj-chip" href="СИНГУЛЯР_27_ФУНДАМЕНТ.html">Поёт без сети.</a>
@@ -311,8 +327,21 @@ html.уд-тихо{scroll-behavior:auto}
 
 
   <section id="двериНаверх" style="padding-top:20px" aria-label="Двери дома СИНГУЛЯР: все двери после титула">
-    <p class="дом-тихо" style="text-align:center">Дом 52 двери · каждая автономна</p>
-    <nav class="двери" aria-label="Двери дома СИНГУЛЯР — корректированный реестр">
+    <div class="home-directory-head">
+      <div>
+        <p class="home-eyebrow">КАРТА ПРОСТРАНСТВА</p>
+        <h2>Найди то, что поможет</h2>
+        <p class="home-directory-copy">Инструменты и комнаты собраны вокруг человеческих задач. Начни с направления или найди нужное по названию.</p>
+      </div>
+      <label class="home-search">
+        <span class="sr-only">Поиск по направлениям</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>
+        <input id="homeDoorSearch" type="search" placeholder="Поиск по 52+ направлениям" autocomplete="off" aria-controls="homeDoorList">
+        <kbd>/</kbd>
+      </label>
+    </div>
+    <p class="home-search-status" id="homeSearchStatus" role="status" aria-live="polite">Все направления открыты для просмотра.</p>
+    <nav class="двери" id="homeDoorList" aria-label="Направления СИНГУЛЯР — каталог">
       <a class="дверь" href="СИНГУЛЯР_01_Когда_теряем_157_голосов.html" data-справка="Дверь ·01 КОГДА ТЕРЯЕМ: флагман ×157 голосов: караоке платформы ·01. Открыть комнату." title="Дверь ·01 КОГДА ТЕРЯЕМ: флагман ×157 голосов: караоке платформы ·01. Открыть комнату."><i>·01</i><span>КОГДА ТЕРЯЕМ</span></a>
       <a class="дверь" href="СИНГУЛЯР_02_РЕЗОНАНС_Когда_теряем_157_голосов.html" data-справка="Дверь ·02 РЕЗОНАНС: колесо 157 узлов, ДНК 9/9, караоке стирает слова. Открыть комнату." title="Дверь ·02 РЕЗОНАНС: колесо 157 узлов, ДНК 9/9, караоке стирает слова. Открыть комнату."><i>·02</i><span>РЕЗОНАНС</span></a>
       <a class="дверь" href="СИНГУЛЯР_02_ФАБРИКА_эмерджентная_архитектура.html" data-справка="Дверь ·02 ФАБРИКА: генерация песен, конвейер, галактика эмерджентности. Открыть комнату." title="Дверь ·02 ФАБРИКА: генерация песен, конвейер, галактика эмерджентности. Открыть комнату."><i>·02</i><span>ФАБРИКА</span></a>
@@ -352,7 +381,7 @@ html.уд-тихо{scroll-behavior:auto}
       <a class="дверь" href="ДОКУМЕНТЫ/ПОДДЕРЖАТЬ.html" data-справка="Дверь ·49 ПОДДЕРЖАТЬ: как поддержать дом: фонд, реквизиты, честный отчёт. Открыть комнату." title="Дверь ·49 ПОДДЕРЖАТЬ: как поддержать дом: фонд, реквизиты, честный отчёт. Открыть комнату."><i>·49</i><span>ПОДДЕРЖАТЬ</span></a>
       <a class="дверь" href="БИБЛИОТЕКИ/adapter-os/prototype/index.html" data-справка="Дверь ·51 ADAPTER-OS: мост-прототип adapter-os: дом как приложение поверх чужой ОС. Открыть комнату." title="Дверь ·51 ADAPTER-OS: мост-прототип adapter-os: дом как приложение поверх чужой ОС. Открыть комнату."><i>·51</i><span>ADAPTER-OS</span></a>
       <a class="дверь" href="КОЛОНКА/prototype/index.html" data-справка="Дверь ·52 ПРОТОТИП КОЛОНКИ: прототип умной колонки OMNISPEAKER-1: автономный разум в комнате. Открыть комнату." title="Дверь ·52 ПРОТОТИП КОЛОНКИ: прототип умной колонки OMNISPEAKER-1: автономный разум в комнате. Открыть комнату."><i>·52</i><span>ПРОТОТИП КОЛОНКИ</span></a>
-      <a class="дверь" href="СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html" data-справка="Дверь ·53 СВЯЗЬ ЧЕЛОВЕКА: контур человеческой связи: P2P без серверов, E2EE, честные квитанции доставки. Открыть комнату." title="Дверь ·53 СВЯЗЬ ЧЕЛОВЕКА: контур человеческой связи: P2P без серверов, E2EE, честные квитанции доставки. Открыть комнату."><i>·53</i><span>СВЯЗЬ ЧЕЛОВЕКА</span></a>
+      <a class="дверь" href="СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html" data-справка="Дверь ·53 СВЯЗЬ ЧЕЛОВЕКА: единый вход в адаптивный коммуникатор; устройство проверяет доступные каналы, прямой P2P и честный статус доставки. Открыть связь." title="Дверь ·53 СВЯЗЬ ЧЕЛОВЕКА: единый вход в адаптивный коммуникатор; устройство проверяет доступные каналы, прямой P2P и честный статус доставки. Открыть связь."><i>·53</i><span>СВЯЗЬ ЧЕЛОВЕКА</span></a>
       <a class="дверь" href="СИНГУЛЯР_54_ПИР.html" data-справка="Дверь ·54 ПИР: живая связь без посредников: видео, звук, текст и экран напрямую между устройствами (WebRTC P2P); релеи — только рукопожатие; глухой режим — коды без сети. Открыть комнату." title="Дверь ·54 ПИР: живая связь без посредников: видео, звук, текст и экран напрямую между устройствами (WebRTC P2P); релеи — только рукопожатие; глухой режим — коды без сети. Открыть комнату."><i>·54</i><span>ПИР</span></a>
       <a class="дверь" href="СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html" data-справка="Дверь ·55 ЕДИНОЕ ОКНО: единое окно коммуникации: карта средств и маршрутизатор намерений поверх дверей ·18–·26; смысл один — представления разные; внешние каналы честно помечены; доставку не заменяет. Открыть комнату." title="Дверь ·55 ЕДИНОЕ ОКНО: единое окно коммуникации: карта средств и маршрутизатор намерений поверх дверей ·18–·26; смысл один — представления разные; внешние каналы честно помечены; доставку не заменяет. Открыть комнату."><i>·55</i><span>ЕДИНОЕ ОКНО</span></a>
       <a class="дверь" href="https://rtynbirf.github.io/" data-справка="Дверь ·56 МЕГА-ПЛЕЕР: отдельная дверь наружу: соседняя комната — автопилот просмотра МЕГА-ПЛЕЕР; каталог, плеер, живой RU-слой; открывается в новый лист, дом не рвёт просмотр. Открыть комнату." title="Дверь ·56 МЕГА-ПЛЕЕР: отдельная дверь наружу: соседняя комната — автопилот просмотра МЕГА-ПЛЕЕР; каталог, плеер, живой RU-слой; открывается в новый лист, дом не рвёт просмотр. Открыть комнату."><i>·56</i><span>МЕГА-ПЛЕЕР</span></a>
@@ -366,7 +395,8 @@ html.уд-тихо{scroll-behavior:auto}
       <a class="дверь" href="ladom-prototype/index.html" data-справка="Дверь ·61 ЛАДОМ v0.1: первый прототип вечера «Просто люби» — предок ·31 ЛАДОМ. Открыть комнату." title="Дверь ·61 ЛАДОМ v0.1: первый прототип вечера «Просто люби» — предок ·31 ЛАДОМ. Открыть комнату."><i>·61</i><span>ЛАДОМ v0.1</span></a>
       <a class="дверь" href="ladom-v2/index.html" data-справка="Дверь ·62 ЛАДОМ v0.2: прототип вечера v0.2.0 «Просто люби» — предок ·31 ЛАДОМ. Открыть комнату." title="Дверь ·62 ЛАДОМ v0.2: прототип вечера v0.2.0 «Просто люби» — предок ·31 ЛАДОМ. Открыть комнату."><i>·62</i><span>ЛАДОМ v0.2</span></a>
       <a class="дверь" href="БИБЛИОТЕКИ/рантайм-намерений/prototype/index.html" data-справка="Дверь ·63 ПРОГОН ЯДРА: рантайм намерений: воспроизведение реальных прогонов ядра. Открыть комнату." title="Дверь ·63 ПРОГОН ЯДРА: рантайм намерений: воспроизведение реальных прогонов ядра. Открыть комнату."><i>·63</i><span>ПРОГОН ЯДРА</span></a>
-    <a class="дверь" href="GALEREYA_MUZ.html" data-справка="Дверь ·64 ГАЛЕРЕЯ МУЗ: все 64 картины кузни ПОЛИМАТ — живые комнаты и свод архива. Открыть комнату." title="Дверь ·64 ГАЛЕРЕЯ МУЗ: 64 полотна дома. Открыть комнату."><i>·64</i><span>ГАЛЕРЕЯ МУЗ</span></a> </nav>
+    <a class="дверь" href="GALEREYA_MUZ.html" data-справка="Дверь ·64 ГАЛЕРЕЯ МУЗ: все 64 картины кузни ПОЛИМАТ — живые комнаты и свод архива. Открыть комнату." title="Дверь ·64 ГАЛЕРЕЯ МУЗ: 64 полотна дома. Открыть комнату."><i>·64</i><span>ГАЛЕРЕЯ МУЗ</span></a>
+    <a class="дверь" href="genesis.html" data-справка="GENESIS: истории о том, как из наблюдений, отношений и проверок возникает знание. Открыть первую историю." title="GENESIS — познавательная история: куча камней ещё не дом."><i>·777</i><span>А ПОЧЕМУ?</span></a> </nav>
   </section>
   
   
@@ -1073,7 +1103,7 @@ if(location.hash==='#sg65doors'){ setTimeout(sg65раскрыть, 700); window.
 </script>
 
 <div id="sg-организм" role="note" aria-label="Живой реестр дома" style="text-align:center;color:#8A9099; /* С136: серебро дома — контраст ≥4.5 (было #5A6470) */font:.72rem/1.6 ui-monospace,Consolas,monospace;margin:18px 0 10px;letter-spacing:.02em"><!--СНГ:ПРАВДА-НАЧАЛО-->
-ДОМ СИНГУЛЯР · <span data-реестр="дверей">52</span> двери · <span data-реестр="песен">68</span> песен · <span data-реестр="языков">197</span> языков · такт v<span data-реестр="версия">11.76</span> «<span data-реестр="такт">ПОВЕРКА</span>» · кэш <span data-реестр="кэш">v258</span> · сборка <span data-реестр="деплой">SHA при выкладке</span>
+ДОМ СИНГУЛЯР · <span data-реестр="дверей">52</span> двери · <span data-реестр="песен">71</span> песня · <span data-реестр="языков">197</span> языков · такт v<span data-реестр="версия">11.82</span> «<span data-реестр="такт">КОММУНИКАТОР ЧЕЛОВЕКА</span>» · кэш <span data-реестр="кэш">v275</span> · сборка <span data-реестр="деплой">SHA при выкладке</span>
 <!--СНГ:ПРАВДА-КОНЕЦ-->
 <!--СНГ:ПРЕДСТАВЛЕНИЕ:НАЧАЛО-->
 <div role="note" aria-label="Канон дома: представление не есть прямой доступ" style="margin:14px 0;padding:10px 14px;border:1px solid #2A2C30;border-left:3px solid #B08D57;border-radius:10px;color:#9A9CA2;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.5">REPRESENTATION &#8800; DIRECT ACCESS — представление не есть прямой доступ: страницы, ссылки и зеркала показывают дом, но дверь открывает только владелец.</div>
@@ -1120,6 +1150,7 @@ if(location.hash==='#sg65doors'){ setTimeout(sg65раскрыть, 700); window.
 <a href="./СИНГУЛЯР_43_ЕДИНОЕ_ОКНО_КОММУНИКАЦИИ.html" title="единое окно коммуникации" style="display:block;padding:5px 8px;border:1px solid rgba(217,164,65,.16);border-radius:8px;color:#c9c2b4;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">43 ЕДИНОЕ ОКНО</a>
 <a href="./СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html" title="связь человека" style="display:block;padding:5px 8px;border:1px solid rgba(217,164,65,.16);border-radius:8px;color:#c9c2b4;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">53 СВЯЗЬ ЧЕЛОВЕКА</a>
 <a href="./СИНГУЛЯР_54_ПИР.html" title="связь без посредников" style="display:block;padding:5px 8px;border:1px solid rgba(217,164,65,.16);border-radius:8px;color:#c9c2b4;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">54 ПИР</a>
+<a href="./skazka.html" title="дверь детей · Страна Почему — сказка-мир «А ПОЧЕМУ?»" style="display:block;padding:5px 8px;border:1px solid rgba(217,164,65,.16);border-radius:8px;color:#c9c2b4;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">777 А ПОЧЕМУ?</a>
 <a href="./НООСЕТКА.html" title="живая карта миров сетки" style="display:block;padding:5px 8px;border:1px solid rgba(217,164,65,.16);border-radius:8px;color:#c9c2b4;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">карта НООСЕТКА · карта миров</a>
 <a href="./ДОКУМЕНТАЦИЯ.html" title="открытый код · открытые знания" style="display:block;padding:5px 8px;border:1px solid rgba(217,164,65,.16);border-radius:8px;color:#c9c2b4;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">док ДОКУМЕНТАЦИЯ</a>
 <a href="./ИНСТРУКЦИЯ_ДОМА.html" title="как жить в доме" style="display:block;padding:5px 8px;border:1px solid rgba(217,164,65,.16);border-radius:8px;color:#c9c2b4;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">дом-инс ИНСТРУКЦИЯ ДОМА</a>
@@ -1138,6 +1169,34 @@ if(location.hash==='#sg65doors'){ setTimeout(sg65раскрыть, 700); window.
     </div>
   </details>
 </section>
+<script>
+/* Главная: быстрый поиск по каталогу. Без сети, без сторонних библиотек. */
+(function(){
+  var input=document.getElementById('homeDoorSearch');
+  var list=document.getElementById('homeDoorList');
+  var status=document.getElementById('homeSearchStatus');
+  if(!input||!list||!status)return;
+  var links=Array.prototype.slice.call(list.querySelectorAll('a.дверь'));
+  function filter(){
+    var q=input.value.trim().toLocaleLowerCase('ru');
+    var visible=0;
+    links.forEach(function(link){
+      var hay=(link.textContent+' '+(link.getAttribute('title')||'')+' '+(link.getAttribute('data-справка')||'')).toLocaleLowerCase('ru');
+      var match=!q||hay.indexOf(q)!==-1;
+      link.hidden=!match;
+      if(match)visible++;
+    });
+    status.textContent=q?'Найдено направлений: '+visible+' из '+links.length+'.': 'Все направления открыты для просмотра.';
+  }
+  input.addEventListener('input',filter);
+  document.addEventListener('keydown',function(e){
+    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){
+      e.preventDefault();input.focus();
+    }
+    if(e.key==='Escape'&&document.activeElement===input){input.value='';filter();input.blur();}
+  });
+})();
+</script>
 <script defer src="noo-kernel.js"></script>
 </body>
 </html>
