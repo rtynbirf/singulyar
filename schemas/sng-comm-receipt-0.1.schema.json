@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rtynbirf.github.io/singulyar/schemas/sng-comm-receipt-0.1.schema.json",
+  "title": "SNG-COMM-RECEIPT/0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "messageId",
+    "recipientId",
+    "state",
+    "events"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "SNG-COMM-RECEIPT/0.1"
+    },
+    "messageId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "recipientId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "enum": [
+        "created",
+        "transport_accepted",
+        "delivered",
+        "perceived",
+        "understood",
+        "rejected",
+        "expired"
+      ]
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "at",
+          "actorId",
+          "evidence"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "transport_accepted",
+              "delivered",
+              "perceived",
+              "understood",
+              "rejected",
+              "expired"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "ref"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ref": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

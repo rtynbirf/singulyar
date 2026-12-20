@@ -10,6 +10,7 @@
 <div class="card"><h2>4. Речь → текст</h2><button id="listen">Начать распознавание</button><p id="speechStatus" class="status"></p><textarea id="speechText" class="meaning" aria-label="Результат распознавания"></textarea></div></section>
 <section class="card"><h2>5. Реестр адаптеров</h2><div id="adapters" class="status"></div></section>
 <section class="card"><h2>6. Принцип маршрутизации</h2><div id="route" class="status"></div></section>
+<section class="card"><h2>8. EHC ↔ ТКАНЬ · планировщик коммуникации</h2><p>Маршруты строятся из текущего AdapterRegistry и повторно проверяются перед локальным действием. Планирование не отправляет сообщение.</p><div class="row"><label for="commTarget">Представление</label><select id="commTarget"><option value="speech">Голос устройства</option><option value="tactile">Вибрация</option><option value="braille">Unicode-Брайль</option></select><button id="commRefresh" type="button">Проверить маршруты</button></div><div id="commRoutes" aria-live="polite" aria-label="Маршруты коммуникации"></div></section>
 <section class="card"><h2>7. Диагностика</h2><div id="log" class="log" aria-live="polite"></div></section>
 </main><script type="module" src="app.mjs"></script><style>
 #sg65nav{position:fixed;right:10px;bottom:10px;z-index:2147483000;display:flex;gap:6px;align-items:center;font:600 12.5px/1.1 system-ui,-apple-system,'Segoe UI',sans-serif}
