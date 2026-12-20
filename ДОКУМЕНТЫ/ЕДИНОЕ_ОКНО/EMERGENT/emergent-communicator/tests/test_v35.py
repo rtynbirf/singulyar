@@ -23,8 +23,6 @@ sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "planner"))
 from runtime.device import HumanCommunicatorDevice, DeviceRefusal
 from runtime.broker import PermissionBroker, PermissionDenied
 from adapters.reference import PlainTextAdapter, LossyASRAdapter, ASR_LOSSES
-from route_planner import Preferences
-from core.consent import authorize_v2
 
 UTC = timezone.utc
 NOW = datetime(2026, 12, 13, 10, 0, 0, tzinfo=UTC)
@@ -66,11 +64,11 @@ def manifest_text(from_node="text", to_node="user"):
                                  "malformed": [{"text": 5}]}}}
 
 
-def build_device(grant_masha=True, grant_self=True):
+def build_device(grant_masha=True, grant_self=True, device_name="vasya"):
     # Consent creation and send() must use the same explicit test clock.
     # The device default remains wall-clock time; only this fixture is patched.
     with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
-        dev = HumanCommunicatorDevice("vasya")
+        dev = HumanCommunicatorDevice(device_name)
         dev.add_person("vasya")
         dev.add_person("masha")
         dev.grant_capability("microphone", "распознавание речи", "vasya")
@@ -99,16 +97,7 @@ assert not b.audit_ok()
 dev0 = HumanCommunicatorDevice("vasya")
 dev0.add_person("vasya")
 fails(lambda: dev0.install(manifest_asr(), LossyASRAdapter), PermissionDenied, "microphone")
-dev = build_device()
-print("DEBUG consent records:", dev.consent.records)
-print("DEBUG counterparty grant:", dev.consent.is_granted("masha", "recognize", "convey", "vasya", NOW))
-routes_debug = dev.graph.routes("audio", "user", Preferences())
-print("DEBUG routes:", [(r.consent_scopes, r.consent_needed, r.available, r.status) for r in routes_debug])
-for route_debug in routes_debug:
-    try:
-        print("DEBUG authorize route:", authorize_v2(route_debug, dev.consent, dev.name, "masha", "convey", NOW, chosen_by_person=True))
-    except Exception as exc:
-        print("DEBUG authorize error:", repr(exc), route_debug.consent_scopes, route_debug.consent_needed)
+dev = build_device(device_name="device-1")
 assert {e.adapter_id for e in dev.graph.edges} == {"asr-reference-lossy", "text-reference-text"}
 assert dev0.graph.edges == [], "отказ установки не должен мутировать граф (fail closed)"
 assert dev.broker.audit_ok() and dev.consent.audit_ok()
