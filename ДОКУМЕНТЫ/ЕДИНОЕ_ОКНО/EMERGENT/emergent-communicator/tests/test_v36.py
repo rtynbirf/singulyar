@@ -82,10 +82,10 @@ def manifest_text(from_node="text", to_node="user"):
                                  "malformed": [{"text": 5}]}}}
 
 
-def build_device():
+def build_device(device_name="vasya"):
     # Keep ConsentRecord.granted_at aligned with the explicit test clock.
     with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
-        dev = HumanCommunicatorDevice("vasya")
+        dev = HumanCommunicatorDevice(device_name)
         dev.add_person("vasya"); dev.add_person("masha")
         dev.grant_capability("microphone", "распознавание речи", "vasya")
         dev.install(manifest_asr(), LossyASRAdapter)
@@ -186,7 +186,7 @@ assert r["state"] == DEAD and ob.stats()[DEAD] == 1 and ob.stats()[EXPIRED] == 1
 assert ob.chain_ok()
 
 # ---------- 4. Устройство + очередь: явный выбор, HOL, отзыв согласия ----------
-dev = build_device()
+dev = build_device(device_name="device-1")
 set_asr_available(dev, False)                    # ASR «ушёл офлайн»
 q1 = dev.send("vasya", {"audio_tokens": ["w_greet", "w_time18"]}, counterparty="masha",
               chosen_by_person=True, now=NOW, queue_if_unavailable=True)
@@ -219,7 +219,7 @@ assert dev.outbox.stats()[DELIVERED] == 2
 assert dev.journal_ok()
 
 # отзыв согласия: при КАЖДОЙ попытке перепроверяется; лимит попыток → dead_letter
-dev_c = build_device()
+dev_c = build_device(device_name="device-1")
 set_asr_available(dev_c, False)
 qc = dev_c.send("vasya", {"audio_tokens": ["w_greet"]}, counterparty="masha",
                 chosen_by_person=True, now=NOW, queue_if_unavailable=True)
@@ -233,7 +233,7 @@ assert st[DEAD] == 1 and st[DELIVERED] == 0, st
 assert dev_c.consent.audit_ok() and dev_c.journal_ok()
 
 # очередь + верность: неоднозначное из очереди останавливается человеком, не тихой доставкой
-dev_q = build_device()
+dev_q = build_device(device_name="device-1")
 set_asr_available(dev_q, False)
 qq = dev_q.send("vasya", {"audio_tokens": ["w_ya", "w_ne", "w_15", "w_come"]},
                 counterparty="masha", chosen_by_person=True, now=NOW, queue_if_unavailable=True)
