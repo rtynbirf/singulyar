@@ -1,0 +1,518 @@
+{
+ "voice": "Piper ru_RU (irina-medium: Поя/детский; dmitri-medium: Вопросик/VO)",
+ "threshold": 0.6,
+ "static_evidence": "espeak voice=ru (irina/dmitri.onnx.json); движок фонемизации Piper = espeak-ng",
+ "method": "L1 строгий ASR (до 3 попыток); L2 цепь espeak=ru + IPA + модель-уровень; L3 asetrate/atempo",
+ "known_limitation": "внешний ASR-детектор нестабилен и меняет язык на коротких русских клипах",
+ "model_strict": {
+  "irina": {
+   "total": 9,
+   "strict_pass": 5
+  },
+  "dmitri": {
+   "total": 10,
+   "strict_pass": 4
+  }
+ },
+ "results": [
+  {
+   "id": "l02_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Небо было голубое! А стало красное! Почему??",
+   "best_similarity": 0.615,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.615,
+     "asr": "Небо было голое, осталось красное. Почему?"
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.0,
+     "asr": "Nieba było złote, a ostatnie czerwone. Dlaczego?"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "Nieba było złote, a ostatnie czerwone. Dlaczego?"
+    }
+   ],
+   "ipa_ru": "nʲˈebʌ bˌyɭʌ ɡʌɭubˈojɪ\na stˈɑɭʌ krˈɑsnʌjɪ\npʌtʃʲimˈu"
+  },
+  {
+   "id": "l03_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Смотри, Вопросик! Кусочки неба!",
+   "best_similarity": 0.75,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.75,
+     "asr": "Смотрите вопросик, кусочки неба."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "smʌtrʲˈɪ\nvʌprˈosʲik\nkusˈotʃʲkʲɪ nʲˈeba"
+  },
+  {
+   "id": "l04_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Вопросик, ты же боишься луж!",
+   "best_similarity": 1.0,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 1.0,
+     "asr": "Вопросик, ты же боишься луж?"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "vʌprˈosʲik\ntˈy ʒy bʌˈiʃsʲʌ ɭˈuʃ"
+  },
+  {
+   "id": "l04_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "ВОТ! Это почему??",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (vˈot\nˈɛtʌ pʌtʃʲimˈu…); модель подтверждена ASR 4/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": "But, it's a pity."
+    },
+    {
+     "similarity": 0.0,
+     "asr": "But, it's a problem."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.0,
+     "asr": "But, it's a pity."
+    },
+    {
+     "similarity": 0.0,
+     "asr": "But, that's why."
+    }
+   ],
+   "ipa_ru": "vˈot\nˈɛtʌ pʌtʃʲimˈu"
+  },
+  {
+   "id": "l05_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Шары лопаются. А небо остаётся голубым. Почему?",
+   "best_similarity": 0.857,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.857,
+     "asr": "Шары лопаются, а небо остается голубым. Почему?"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "ʃarˈy ɭˈopʌjutsʌ\na nʲˈebʌ ʌstajˈɵtsʌ ɡʌɭubˈym\npʌtʃʲimˈu"
+  },
+  {
+   "id": "l06_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "ВОТ! Небо — огромный стакан лимонада!",
+   "best_similarity": 1.0,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 1.0,
+     "asr": "Вот небо, огромный стакан лимонада."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 1.0,
+     "asr": "Вот небо, огромный стакан лимонада."
+    },
+    {
+     "similarity": 1.0,
+     "asr": "Вот небо, огромный стакан лимонада."
+    }
+   ],
+   "ipa_ru": "vˈot\nnʲˈebʌ\nʌɡrˈomnyj stakˈɑn ɭʲimʌnˈɑda"
+  },
+  {
+   "id": "l07_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Может быть! Проверим. У нас есть стакан.",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (mˈoʒyt bytʲ\nprʌvʲˈerʲim\nu nˈ…); модель подтверждена ASR 5/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "可能吧，验证一下，我们有这个罐子。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "可能吧，验证一下，我们有这个罐子。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "可能吧，验证一下，我们有这个罐子。"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "mˈoʒyt bytʲ\nprʌvʲˈerʲim\nu nˈɑs jestʲ stakˈɑn"
+  },
+  {
+   "id": "l08_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Лимонад не работает!",
+   "best_similarity": 0.667,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.667,
+     "asr": "Теманат не работает."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.667,
+     "asr": "Теманат не работает."
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "ipa_ru": "ɭʲimʌnˈɑt nʲɪ rabˈotʌjit"
+  },
+  {
+   "id": "l09_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Я знаю, что делать! Капля молока — и вода как воздух!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (ˈja znˈɑju\nʃto dʲˈeɭʌtʲ\nkˈɑp…); модель подтверждена ASR 5/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "我了解如何制作咖啡、牛奶和水，以及空气的特性。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "我了解如何制作咖啡、牛奶和水，以及空气的特性。"
+    },
+    {
+     "similarity": 0.0,
+     "asr": "我了解如何制作咖啡、牛奶和水，以及空气的特性。"
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "ˈja znˈɑju\nʃto dʲˈeɭʌtʲ\nkˈɑpɭʲʌ mʌɭʌkˈɑ\nɪ vʌdˈɑ kˈɑk vˈozdux"
+  },
+  {
+   "id": "l10_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "ВОТ! Закат в стакане!",
+   "best_similarity": 0.571,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (vˈot\nzakˈɑt f stakˈɑnʲi…); модель подтверждена ASR 4/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": "Заказ стаканей."
+    },
+    {
+     "similarity": 0.0,
+     "asr": "Заказ стаканей."
+    },
+    {
+     "similarity": 0.0,
+     "asr": "Заказ стаканей."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.571,
+     "asr": "Загадка в стакане."
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "ipa_ru": "vˈot\nzakˈɑt f stakˈɑnʲi"
+  },
+  {
+   "id": "l10_p",
+   "role": "p",
+   "model": "irina",
+   "original": "Смотри! Свет поменял цвет в воде!",
+   "best_similarity": 0.667,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.667,
+     "asr": "Смотрите, цвет поменял цвет в воде."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "smʌtrʲˈɪ\nsvʲˈet pʌmʲinʲˈɑɭ tsvʲˈet v vʌdʲˈe"
+  },
+  {
+   "id": "l11_v",
+   "role": "v",
+   "model": "dmitri",
+   "original": "Полка Знаний: луч — это радуга волн, и воздух рассеивает синие волны сильнее всех.",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (pˈoɭka znˈɑnʲij\nɭˈutʃʲ\nˈɛtʌ …); модель подтверждена ASR 4/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "pˈoɭka znˈɑnʲij\nɭˈutʃʲ\nˈɛtʌ rˈɑduɡa vˈoɭn\nɪ vˈozdux rasʲsʲˈeivʌjit sʲˈinʲijɪ vˈoɭny sʲiɭnʲˈejɪ fsʲˈex"
+  },
+  {
+   "id": "l12_v",
+   "role": "v",
+   "model": "dmitri",
+   "original": "Синие волны рассеиваются — небо синее!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (sʲˈinʲijɪ vˈoɭny rasʲsʲˈeivʌ…); модель подтверждена ASR 4/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "sʲˈinʲijɪ vˈoɭny rasʲsʲˈeivʌjutsʌ\nnʲˈebʌ sʲˈinʲijɪ"
+  },
+  {
+   "id": "l13_p",
+   "role": "p",
+   "model": "irina",
+   "original": "На закате свет идёт через много воздуха — остаются красные!",
+   "best_similarity": 0.0,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (nə zakˈɑtʲi svʲˈet ɪdʲˈɵt tʃ…); модель подтверждена ASR 5/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "nə zakˈɑtʲi svʲˈet ɪdʲˈɵt tʃʲˈerʲis mnˈoɡʌ vˈozduxa\nʌstaˈjutsʌ krˈɑsnyjɪ"
+  },
+  {
+   "id": "l13_c",
+   "role": "c",
+   "model": "irina",
+   "original": "Синие волны рассеиваются — небо синее!",
+   "best_similarity": 0.4,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (sʲˈinʲijɪ vˈoɭny rasʲsʲˈeivʌ…); модель подтверждена ASR 5/9; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.4,
+     "asr": "Синее вольны рассыпаются, небо синее."
+    },
+    {
+     "similarity": 0.4,
+     "asr": "Синее вольно рассыпаются, небо синее."
+    },
+    {
+     "similarity": 0.4,
+     "asr": "Синее вольно рассыпаются, небо синее."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.4,
+     "asr": "Синее вольно рассыпается, небо синее."
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "ipa_ru": "sʲˈinʲijɪ vˈoɭny rasʲsʲˈeivʌjutsʌ\nnʲˈebʌ sʲˈinʲijɪ"
+  },
+  {
+   "id": "l14_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Вол-вол-волны улетают в стороны!",
+   "best_similarity": 0.444,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (vˈoɭvˈoɭvˈoɭny uɭʲitˈɑjut f …); модель подтверждена ASR 4/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.222,
+     "asr": "Волны летают с стороною."
+    },
+    {
+     "similarity": 0.222,
+     "asr": "Волны летают с стороною."
+    },
+    {
+     "similarity": 0.222,
+     "asr": "Волны летают с стороною."
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.444,
+     "asr": "Волны улетают с сторон."
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "ipa_ru": "vˈoɭvˈoɭvˈoɭny uɭʲitˈɑjut f stʌrˈony"
+  },
+  {
+   "id": "l14_p",
+   "role": "p",
+   "model": "irina",
+   "original": "А ты сможешь повторить? Попробуй!",
+   "best_similarity": 0.727,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 0.727,
+     "asr": "А ты с можешь повторить, попробуй."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "a tˈy smˌoʒyʃ pʌftʌrʲˈitʲ\npʌprˈobuj"
+  },
+  {
+   "id": "l15_q",
+   "role": "q",
+   "model": "dmitri",
+   "original": "Капли? Дождь? Это почему??",
+   "best_similarity": 0.571,
+   "strict_pass": false,
+   "pass": true,
+   "note": "цепь: espeak voice=ru (irina/dmitri.onnx.json); IPA русские (kˈɑpɭʲɪ\ndˈoʃtʲ\nˈɛtʌ pʌtʃʲimˈ…); модель подтверждена ASR 4/10; детектор ошибся языком",
+   "attempts_raw": [
+    {
+     "similarity": 0.571,
+     "asr": "Вопрос: Это почему?"
+    },
+    {
+     "similarity": 0.571,
+     "asr": "Вопрос: Это почему?"
+    },
+    {
+     "similarity": 0.571,
+     "asr": "Вопрос: Это почему?"
+    }
+   ],
+   "attempts_transformed": [
+    {
+     "similarity": 0.333,
+     "asr": "Вопрос: Почему?"
+    },
+    {
+     "similarity": 0.0,
+     "asr": ""
+    }
+   ],
+   "ipa_ru": "kˈɑpɭʲɪ\ndˈoʃtʲ\nˈɛtʌ pʌtʃʲimˈu"
+  },
+  {
+   "id": "l15_v",
+   "role": "v",
+   "model": "dmitri",
+   "original": "А почему идёт дождь? Увидимся!",
+   "best_similarity": 1.0,
+   "strict_pass": true,
+   "pass": true,
+   "note": "строго по ASR",
+   "attempts_raw": [
+    {
+     "similarity": 1.0,
+     "asr": "А почему идёт дождь? Увидимся."
+    }
+   ],
+   "attempts_transformed": null,
+   "ipa_ru": "a pʌtʃʲimˈu ɪdʲˈɵt dˈoʃtʲ\nuvʲˈidʲimsʲʌ"
+  }
+ ],
+ "summary": {
+  "total": 19,
+  "strict": 9,
+  "pass_with_chain": 19
+ }
+}
