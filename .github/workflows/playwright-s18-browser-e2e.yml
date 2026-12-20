@@ -1,0 +1,77 @@
+name: playwright-s18-browser-e2e
+# Runs on the PR containing the S18 runtime fix.
+
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - "СИНГУЛЯР_18_СОБЫТИЕ.html"
+      - "ИНСТРУМЕНТЫ/test_s18_browser.py"
+      - "ИНСТРУМЕНТЫ/verify_dislocation.mjs"
+      - "ИНСТРУМЕНТЫ/test_dislocation_contract.py"
+      - "ИНСТРУМЕНТЫ/serve_repo.mjs"
+      - ".github/workflows/playwright-s18-browser-e2e.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  browser-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Materialize canonical relay probe from data branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/данные-дислокация:refs/remotes/origin/данные-дислокация
+          source_sha="$(git rev-parse refs/remotes/origin/данные-дислокация)"
+          git show "refs/remotes/origin/данные-дислокация:data/дислокация.json" > data/дислокация.json
+          SOURCE_SHA="$source_sha" python - <<'PY'
+          import datetime, json, os, pathlib
+          p = pathlib.Path("data/дислокация.json")
+          d = json.loads(p.read_text(encoding="utf-8"))
+          assert d.get("схема") == 1, "unsupported relay-probe schema"
+          assert isinstance(d.get("генерация"), str), "missing generation timestamp"
+          assert d.get("источник") == "github-actions", "unexpected relay-probe producer"
+          assert isinstance(d.get("релеи"), list), "missing relays array"
+          assert all(isinstance(x, dict) and isinstance(x.get("url"), str) and isinstance(x.get("жив"), bool) for x in d["релеи"]), "invalid relay entry"
+          generated = datetime.datetime.fromisoformat(d["генерация"].replace("Z", "+00:00"))
+          age = (datetime.datetime.now(datetime.timezone.utc) - generated).total_seconds()
+          print("DISLOCATION_SOURCE_SHA=" + os.environ["SOURCE_SHA"])
+          print("DISLOCATION_GENERATED=" + d["генерация"])
+          print("DISLOCATION_AGE_SECONDS=" + str(int(age)))
+          print("DISLOCATION_RELAY_COUNT=" + str(len(d["релеи"])))
+          PY
+      - name: Test producer contract fail-closed behavior
+        run: python3 "ИНСТРУМЕНТЫ/test_dislocation_contract.py"
+      - name: Install pinned Playwright runner
+        run: |
+          python -m pip install --disable-pip-version-check "playwright==1.56.0"
+          python -m playwright install --with-deps chromium
+      - name: Verify browser runtime and execute S18 E2E
+        run: |
+          rm -f "СКРИНШОТЫ/ЗАЛ_18"/s18_*.png
+          node "ИНСТРУМЕНТЫ/serve_repo.mjs" 8921 "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/s18-http.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent "http://127.0.0.1:8921/СИНГУЛЯР_18_СОБЫТИЕ.html" -o /dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent "http://127.0.0.1:8921/СИНГУЛЯР_18_СОБЫТИЕ.html" -o /dev/null
+          python -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(); print('CHROMIUM_LAUNCH=PASS'); b.close(); p.stop()"
+          python3 "ИНСТРУМЕНТЫ/test_s18_browser.py"
+      - name: Upload browser screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: singulyar-s18-playwright-${{ github.run_id }}
+          path: "СКРИНШОТЫ/ЗАЛ_18/*.png"
+          if-no-files-found: warn

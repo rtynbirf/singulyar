@@ -53,9 +53,11 @@ function проба(url, таймаутМс = 8000) {
       ws = new WebSocket(url);
     } catch (е) { clearTimeout(т); return разреш({ url, жив: false, мс: null }); }
     ws.onopen = () => {
+      let получилОтвет = false;
+      ws.addEventListener('message', () => { получилОтвет = true; }, { once: true });
       try { ws.send(JSON.stringify(['REQ', 'дислокация', { kinds: [1], limit: 1 }])); } catch {}
-      // факт «ответил рукопожатием» уже достаточен; короткая пауза — на случай мгновенного close
-      setTimeout(() => итог(ws.readyState === 1 || true), 800);
+      // «жив» только после фактического ответа релея (EVENT или EOSE).
+      setTimeout(() => итог(получилОтвет), 1500);
     };
     ws.onerror = () => { clearTimeout(т); итог(false); };
     ws.onclose = () => { /* обработан итогом выше */ };
@@ -83,6 +85,9 @@ function проба(url, таймаутМс = 8000) {
     схема: 1,
     генерация: new Date().toISOString(),
     источник: process.env.GITHUB_ACTIONS ? 'github-actions' : 'локальная проба',
+    источник_sha: process.env.GITHUB_SHA || null,
+    run_id: process.env.GITHUB_RUN_ID || null,
+    run_attempt: process.env.GITHUB_RUN_ATTEMPT || null,
     релеи: замеры,
     счётчики: реестр ? {
       дверей: реестр.счётчики.дверей,
