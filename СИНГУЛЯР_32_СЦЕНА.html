@@ -172,6 +172,15 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
 .song-row.active svg{fill:#fff}
 .song-row.active .song-t{color:#fff;font-weight:700}
 .song-row.active .song-d{color:rgba(255,246,225,.92)}
+/* играющая песня дышит золотом — выделение видно даже боковым зрением */
+.song-row.playing{animation:rowPulse 1.8s ease-in-out infinite}
+.song-row.playing svg{animation:noteDance 1s ease-in-out infinite}
+@keyframes rowPulse{
+  0%,100%{box-shadow:0 0 22px rgba(240,180,60,.5)}
+  50%{box-shadow:0 0 30px rgba(255,205,95,.85),0 0 44px rgba(240,180,60,.4)}
+}
+@keyframes noteDance{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+@media (prefers-reduced-motion: reduce){.song-row.playing,.song-row.playing svg{animation:none}}
 .empty{padding:18px 6px;font-size:13.5px;color:var(--ink-faint);text-align:center}
 .song-list::-webkit-scrollbar{width:6px}
 .song-list::-webkit-scrollbar-thumb{background:rgba(140,180,255,.28);border-radius:99px}
@@ -287,7 +296,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
 <body>
 <div class="viewport">
   <div class="viewport-bg" id="vbg"></div>
-  <div class="canvas" id="canvas" data-lyrstyle="gold" data-fx="normal" data-bg="jungle" data-mode="karaoke">
+  <div class="canvas" id="canvas" data-lyrstyle="gold" data-fx="normal" data-bg="jungle" data-mode="original">
     <div class="bg" id="bg"></div>
     <div class="stars" id="stars"></div>
     <div class="vig"></div>
@@ -366,7 +375,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
         <button class="ctl" id="btnRepeat" aria-pressed="false">
           <svg viewBox="0 0 24 24"><path d="M17 4l3 3-3 3M7 20l-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 7H9a5 5 0 0 0-5 5v1h2.2v-1A2.8 2.8 0 0 1 9 9.2h11M4 17h11a5 5 0 0 0 5-5v-1h-2.2v1a2.8 2.8 0 0 1-2.8 2.8H4" /></svg>
           Повтор</button>
-        <button class="ctl" id="btnShuffle" aria-pressed="false">
+        <button class="ctl" id="btnShuffle" aria-pressed="true">
           <svg viewBox="0 0 24 24"><path d="M17 4l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M17 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M4 7h3.5c5 0 5 10 10 10H17M4 17h3.5c1.7 0 2.8-1.4 3.6-3M17 7h.5c-2.6 0-3.9 1.6-4.8 3.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
           Перемешать</button>
       </div>
@@ -415,10 +424,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
     <aside class="panel panel-modes" id="panelModes">
       <h3>Режимы</h3>
       <div class="tiles" role="group" aria-label="Режимы пения">
-        <button class="tile active" data-mode="karaoke" aria-pressed="true">
+        <button class="tile" data-mode="karaoke" aria-pressed="false">
           <svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-4.3 4.95V15h-1.4v.95A5 5 0 0 1 7 11H5.4a6.6 6.6 0 0 0 5.8 6.5V20H8v1.8h8V20h-3.2v-2.5A6.6 6.6 0 0 0 18.6 11H17z"/></svg>
           <b>Караоке</b></button>
-        <button class="tile" data-mode="original" aria-pressed="false">
+        <button class="tile active" data-mode="original" aria-pressed="true">
           <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
           <b>Оригинал</b></button>
         <button class="tile" data-mode="duet" aria-pressed="false">
@@ -520,13 +529,13 @@ function имяПесни(п) { return п.title + (п.дубль ? ' ·' + п.д
 
 /* ── состояние ────────────────────────────────────────────────────── */
 var индекс = 0, играет = false, тихийРежим = false, симТ = 0, длит = 0;
-var повтор = false, случайно = false, громкость = 0.7, безЗвука = false, громБыла = 0.7;
+var повтор = false, случайно = true, громкость = 0.7, безЗвука = false, громБыла = 0.7; /* перемешать — по умолчанию вкл */
 var двери = [], дверьИндекс = -1, аудиоГотово = false;
 var контекст = null, анализатор = null, частоты = null;
 
 var аудио = new Audio();
 аудио.preload = 'auto'; аудио.crossOrigin = 'anonymous'; аудио.volume = громкость;
-var ждётЖеста = false, режим = 'karaoke';
+var ждётЖеста = false, режим = 'original'; /* Оригинал — режим пения по умолчанию */
 var предзагрузка = null, предзагруженId = null, сохранённаяПоследняя = null;
 function подгрузитьСледующую() {
   var след = ФОНД[(индекс + 1) % ФОНД.length];
@@ -541,21 +550,37 @@ function уснутьКонтекст() { try { if (контекст && конт
 function разбудитьКонтекст() { try { if (контекст && контекст.state === 'suspended') контекст.resume(); } catch (e) {} }
 function сохранитьНастройки() {
   try {
-    localStorage.setItem('s32настройки', JSON.stringify({
+    localStorage.setItem('s32настройки_v2', JSON.stringify({
       громкость: громкость, безЗвука: безЗвука, шагТекста: шагТекста, шагСтиля: шагСтиля,
       шагФх: шагФх, шагФона: шагФона, повтор: повтор, случайно: случайно,
+      режим: режим, экран: canvas.dataset.mode || 'original',
       последняя: ФОНД[индекс] && ФОНД[индекс].id
     }));
   } catch (e) {}
 }
+function плиткиРежимовСинхрон() {
+  var плитки = document.querySelectorAll('button[data-mode]');
+  for (var i = 0; i < плитки.length; i++) {
+    var актив = плитки[i].dataset.mode === canvas.dataset.mode;
+    плитки[i].classList.toggle('active', актив);
+    плитки[i].setAttribute('aria-pressed', актив ? 'true' : 'false');
+  }
+}
 function вспомнитьНастройки() {
   try {
-    var с = JSON.parse(localStorage.getItem('s32настройки') || 'null');
-    if (!с) return;
+    var с = JSON.parse(localStorage.getItem('s32настройки_v2') || 'null');
+    if (!с) {
+      /* миграция со старой версии: громкость/фон/последняя песня переезжают,
+         а дефолты нового такта встают честно: Оригинал + Перемешать */
+      var старая = JSON.parse(localStorage.getItem('s32настройки') || 'null');
+      if (!старая) return;
+      с = старая; с.случайно = true; с.режим = 'original'; с.экран = 'original';
+    }
     if (typeof с.громкость === 'number') { громкость = Math.min(1, Math.max(0, с.громкость)); громБыла = громкость; }
     безЗвука = !!с.безЗвука;
     шагТекста = с.шагТекста | 0; шагСтиля = с.шагСтиля | 0; шагФх = с.шагФх | 0; шагФона = с.шагФона | 0;
     повтор = !!с.повтор; случайно = !!с.случайно;
+    if (с.режим === 'karaoke' || с.режим === 'original') режим = с.режим;
     сохранённаяПоследняя = с.последняя || null;
     аудио.volume = безЗвука ? 0 : громкость;
     canvas.style.setProperty('--lyrbase', размеры[шагТекста % 3] + 'px');
@@ -563,6 +588,10 @@ function вспомнитьНастройки() {
     canvas.dataset.fx = ['dim', 'normal', 'bright'][шагФх % 3];
     canvas.style.setProperty('--fx', фх[шагФх % 3]);
     canvas.dataset.bg = фоны[шагФона % 3];
+    var экран = с.экран;
+    if (экран !== 'karaoke' && экран !== 'original' && экран !== 'duet' && экран !== 'concert') экран = режим;
+    canvas.dataset.mode = экран;
+    плиткиРежимовСинхрон();
     $('btnRepeat').setAttribute('aria-pressed', String(повтор));
     $('btnShuffle').setAttribute('aria-pressed', String(случайно));
     полосаГромкости();
@@ -856,6 +885,10 @@ function обновитьАктивныйРяд() {
     ряд.innerHTML = (активен ? ИКОН_ПЛЕЙ : ИКОН_НОТА) + '<span class="song-t"></span><span class="song-d"></span>';
     ряд.querySelector('.song-t').textContent = имяПесни(ФОНД[i]);
     ряд.querySelector('.song-d').textContent = время(активен && длит ? длит : ФОНД[i].est);
+    if (активен && играет) {
+      /* играющая песня всегда видима в окне фонда — прокатываем к ней */
+      try { ряд.scrollIntoView({ behavior: ПОКОЙ ? 'auto' : 'smooth', block: 'nearest' }); } catch (е) {}
+    }
   }
 }
 $('search').addEventListener('input', function () {
@@ -881,6 +914,11 @@ function кнопкаПлей() {
   $('icoPlay').style.display = играетЛи ? 'none' : '';
   $('icoPause').style.display = играетЛи ? '' : 'none';
   $('lblPlay').textContent = играетЛи ? 'Пауза' : 'Плей';
+  /* играющий ряд подсвечен и дышит — выделение видно при проигрывании */
+  for (var i = 0; i < ряды.length; i++) {
+    var ряд = ряды[i], поёт = играетЛи && i === индекс;
+    if (ряд.classList.contains('playing') !== поёт) ряд.classList.toggle('playing', поёт);
+  }
 }
 $('btnPlay').addEventListener('click', function () { играет ? пауза() : продолжить(); });
 $('btnStop').addEventListener('click', стоп);
@@ -890,11 +928,13 @@ $('btnPrev').addEventListener('click', назад);
 $('btnRepeat').addEventListener('click', function () {
   повтор = !повтор;
   this.setAttribute('aria-pressed', повтор);
+  сохранитьНастройки();
   тост(повтор ? 'Повтор песни: вкл' : 'Повтор песни: выкл');
 });
 $('btnShuffle').addEventListener('click', function () {
   случайно = !случайно;
   this.setAttribute('aria-pressed', случайно);
+  сохранитьНастройки();
   тост(случайно ? 'Перемешать: вкл' : 'Перемешать: выкл');
 });
 $('btnMic').addEventListener('click', function () {
@@ -915,12 +955,14 @@ function полосаГромкости() {
   if (громкость > 0) { безЗвука = false; громБыла = громкость; }
   аудио.volume = безЗвука ? 0 : громкость;
   полосаГромкости();
+  сохранитьНастройки();
 });
 $('btnMute').addEventListener('click', function () {
   безЗвука = !безЗвука;
   if (!безЗвука) громкость = громБыла || 0.7;
   аудио.volume = безЗвука ? 0 : громкость;
   полосаГромкости();
+  сохранитьНастройки();
   тост(безЗвука ? 'Без звука' : 'Звук: ' + Math.round(громкость * 100) + '%');
 });
 полосаГромкости();
@@ -967,6 +1009,7 @@ var полосаТащим = false;
         var имена = { duet: 'Дуэт: сцена в двух цветах — фонограмма та же', concert: 'Концерт: сцена на полную мощность' };
         тост(имены[м]);
       }
+      сохранитьНастройки(); /* режим и экран уже обновлены — сохраняем правду */
     });
   }
 })();
@@ -979,22 +1022,26 @@ var шагФона = 0, фоны = ['jungle', 'deep', 'aurora'], именаФо�
 $('tText').addEventListener('click', function () {
   шагТекста = (шагТекста + 1) % 3;
   canvas.style.setProperty('--lyrbase', размеры[шагТекста] + 'px');
+  сохранитьНастройки();
   тост('Текст: ' + именаТекста[шагТекста]);
 });
 $('tStyle').addEventListener('click', function () {
   шагСтиля = (шагСтиля + 1) % 3;
   canvas.dataset.lyrstyle = стили[шагСтиля];
+  сохранитьНастройки();
   тост('Стиль подсветки: ' + именаСтиля[шагСтиля]);
 });
 $('tFx').addEventListener('click', function () {
   шагФх = (шагФх + 1) % 3;
   canvas.dataset.fx = ['dim', 'normal', 'bright'][шагФх];
   canvas.style.setProperty('--fx', фх[шагФх]);
+  сохранитьНастройки();
   тост('Эффекты: ' + именаФх[шагФх]);
 });
 $('tBg').addEventListener('click', function () {
   шагФона = (шагФона + 1) % 3;
   canvas.dataset.bg = фоны[шагФона];
+  сохранитьНастройки();
   тост('Фон: ' + именаФона[шагФона]);
 });
 
@@ -1015,7 +1062,11 @@ $('tBg').addEventListener('click', function () {
     });
   }
 })();
-$('avatarBtn').addEventListener('click', function () { тост('Зал дома: 33 модуля · ты на Сцене ·32'); });
+$('avatarBtn').addEventListener('click', function () {
+  /* функционал восстановлен: люди на бирке — это Зал дома ·17, ведём к людям */
+  тост('Зал дома — открываю ·17 ЗАЛ');
+  setTimeout(function () { location.href = 'СИНГУЛЯР_17_ЗАЛ.html'; }, 350);
+});
 function пульс(id) {
   var эл = $(id);
   эл.classList.remove('pulse'); void эл.offsetWidth; эл.classList.add('pulse');
@@ -1046,8 +1097,8 @@ document.addEventListener('keydown', function (e) {
   }
   else if (к === 'ArrowRight') { e.preventDefault(); перемотать(сейчас() + 10); }
   else if (к === 'ArrowLeft') { e.preventDefault(); перемотать(сейчас() - 10); }
-  else if (к === 'ArrowUp') { e.preventDefault(); громкость = Math.min(1, громкость + 0.08); безЗвука = false; аудио.volume = громкость; громБыла = громкость; полосаГромкости(); }
-  else if (к === 'ArrowDown') { e.preventDefault(); громкость = Math.max(0, громкость - 0.08); аудио.volume = громкость; полосаГромкости(); }
+  else if (к === 'ArrowUp') { e.preventDefault(); громкость = Math.min(1, громкость + 0.08); безЗвука = false; аудио.volume = громкость; громБыла = громкость; полосаГромкости(); сохранитьНастройки(); }
+  else if (к === 'ArrowDown') { e.preventDefault(); громкость = Math.max(0, громкость - 0.08); аудио.volume = громкость; полосаГромкости(); сохранитьНастройки(); }
   else if (к === 'n' || к === 'N' || к === 'т' || к === 'Т') дальше(false);
   else if (к === 'p' || к === 'P' || к === 'з' || к === 'З') назад();
   else if (к === 'm' || к === 'M' || к === 'ь' || к === 'Ь') $('btnMute').click();
