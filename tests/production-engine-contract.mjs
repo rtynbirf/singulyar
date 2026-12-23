@@ -84,7 +84,7 @@ for (const [key, value] of Object.entries(profile.direction)) {
       'scenic object catalogue must not introduce performers or animals');
   }
 }
-assert.match(source, /prefers-reduced-motion:\\s*reduce/,
+assert.ok(source.includes('@media(prefers-reduced-motion:reduce)'),
   'production scene respects the reduced-motion preference');
 assert.equal(head.children.filter(node => node.id === 's32ProductionEngineStyle').length, 1,
   'runtime injects its stylesheet once');
