@@ -30,7 +30,7 @@ vm.runInNewContext(source, { window, document, Math });
 const engine = window.S32_PRODUCTION_ENGINE;
 
 assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
-assert.equal(engine.version, '1.5.0');
+assert.equal(engine.version, '1.7.1');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
 
@@ -43,6 +43,10 @@ assert.ok(profile.direction.palette.length > 0, 'profile has a palette');
 assert.ok(profile.direction.architecture, 'profile has architectural direction');
 assert.ok(profile.direction.objects.length > 0, 'profile has decorative objects');
 assert.ok(profile.direction.cues.length > 0, 'profile has visual cues');
+assert.ok(profile.direction.world.space, 'profile defines the conceptual stage space');
+assert.ok(profile.direction.world.transformation, 'profile defines how the world transforms');
+assert.ok(profile.direction.world.spatialLayers.length > 0, 'profile defines spatial depth layers');
+assert.ok(profile.direction.world.symbolicMotifs.length > 0, 'profile defines meaning-bearing visual motifs');
 assert.equal(typeof engine.listSkins, 'function');
 assert.equal(typeof engine.getSkin, 'function');
 assert.equal(typeof engine.registerSkin, 'function');
@@ -70,6 +74,10 @@ const alternateSkin = {
 };
 assert.equal(engine.registerSkin(alternateSkin).ok, true, 'valid compatible skin can join the registry');
 assert.equal(engine.registerSkin(alternateSkin).reason, 'duplicate-skin', 'registry rejects duplicate stable IDs');
+assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-world', direction: { ...profile.direction, world: null } }).reason,
+  'incomplete-world-model', 'registry rejects a skin without a semantic spatial model');
+assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-interior', direction: { ...profile.direction, objects: [['chair', 'chair']] } }).reason,
+  'domestic-interior-object-not-stage-space', 'registry rejects generic domestic furnishing as a substitute for scenography');
 assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-order', direction: { cues: [{ at: 5 }, { at: 1 }] } }).reason, 'unsorted-cues');
 assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-start', direction: { ...profile.direction, cues: [{ ...profile.direction.cues[0], at: 1 }] } }).reason, 'missing-zero-cue');
 assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-objects', direction: { ...profile.direction, objects: [] } }).reason, 'missing-decoration-catalogue');
@@ -79,7 +87,7 @@ assert.equal(engine.selectSkin(profile.id, 'test-alternate-skin').ok, true);
 assert.equal(engine.update({ songId: profile.id, time: 0, energy: 0 }).visualSkin, 'test-alternate-skin',
   'manual override selects a separately registered compatible skin');
 assert.equal(elements.get('s32Decor').dataset.skinId, 'test-alternate-skin');
-assert.equal(elements.get('s32Decor').children.length, 11, 'switching skins replaces, rather than stacks, decorative nodes');
+assert.equal(elements.get('s32Decor').children.length, 12, 'switching skins replaces, rather than stacks, decorative nodes');
 const skinSelect = elements.get('s32SkinSelect');
 assert.ok(skinSelect, 'manual skin selector is mounted in the existing control panel');
 assert.equal(skinSelect.children.length, 3, 'selector lists automatic mode and every compatible registered skin');
@@ -138,6 +146,7 @@ assert.ok(elements.has('s32Decor'), 'runtime mounts the scenic layer when the st
 
 const first = engine.update({ songId: profile.id, time: 0, energy: 0 });
 assert.equal(first.visualSkin, profile.direction.skin);
+assert.equal(first.world.space, profile.direction.world.space);
 assert.equal(first.scriptBeat, 'threshold');
 assert.equal(elements.get('s32Decor').dataset.phase, 'threshold');
 assert.equal(elements.get('s32Decor').hidden, false);
