@@ -151,7 +151,8 @@ function ensure(){
  const house=d.getElementById('s32House');
  if(house&&!d.getElementById('s32Decor')){
   const root=d.createElement('div');root.id='s32Decor';root.className='s32-decor';root.setAttribute('aria-hidden','true');
-
+  house.appendChild(root);
+ }
 }
 function renderDecor(direction,skinId){
  const root=d.getElementById('s32Decor');if(!root)return;
