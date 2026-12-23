@@ -127,6 +127,7 @@ function registerSkin(definition){
   direction:definition.direction
  };
  skinRegistry[id]=skin;
+ const control=d.getElementById('s32SkinSelect');if(control)control.dataset.songId='';
  return {ok:true,id};
 }
 
