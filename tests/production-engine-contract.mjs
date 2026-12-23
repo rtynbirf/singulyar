@@ -30,6 +30,16 @@ assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
 assert.equal(engine.version, '1.1.0');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
+
+const profile = engine.profiles.VfnGUIhaK2Y;
+assert.ok(profile, 'known song profile is registered');
+assert.equal(profile.id, 'VfnGUIhaK2Y');
+assert.ok(profile.script.beats.length > 0, 'profile contains script beats');
+assert.ok(profile.direction.skin, 'profile has a stable visual skin id');
+assert.ok(profile.direction.palette.length > 0, 'profile has a palette');
+assert.ok(profile.direction.architecture, 'profile has architectural direction');
+assert.ok(profile.direction.objects.length > 0, 'profile has decorative objects');
+assert.ok(profile.direction.cues.length > 0, 'profile has visual cues');
 assert.equal(typeof engine.listSkins, 'function');
 assert.equal(typeof engine.getSkin, 'function');
 assert.equal(typeof engine.selectSkin, 'function');
@@ -48,16 +58,6 @@ assert.equal(engine.resolveSkin(profile.id).selectedBy, 'automatic');
 assert.equal(engine.selectSkin('unknown-song', profile.direction.skin).reason, 'unknown-song');
 assert.equal(engine.selectSkin(profile.id, 'missing-skin').reason, 'unknown-skin');
 
-
-const profile = engine.profiles.VfnGUIhaK2Y;
-assert.ok(profile, 'known song profile is registered');
-assert.equal(profile.id, 'VfnGUIhaK2Y');
-assert.ok(profile.script.beats.length > 0, 'profile contains script beats');
-assert.ok(profile.direction.skin, 'profile has a stable visual skin id');
-assert.ok(profile.direction.palette.length > 0, 'profile has a palette');
-assert.ok(profile.direction.architecture, 'profile has architectural direction');
-assert.ok(profile.direction.objects.length > 0, 'profile has decorative objects');
-assert.ok(profile.direction.cues.length > 0, 'profile has visual cues');
 
 for (const [label, rows] of [
   ['script beats', profile.script.beats],
