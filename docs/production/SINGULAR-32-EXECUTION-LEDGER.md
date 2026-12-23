@@ -30,7 +30,7 @@ World-class practices are a quality benchmark and source of tested patterns, not
 
 ## Next engineering tasks (ordered)
 1. ~~Add deterministic unit tests for profile schema, cue ordering, cue selection boundaries, unknown-song behavior and reduced-motion behavior.~~ Implemented in `tests/production-engine-contract.mjs`; CI executes it in the Pages build.
-2. ~~Add a scene/skin registry contract: stable skin ID, song associations, assets, required capabilities, version, provenance and manual override.~~ Implemented in runtime `1.4.0`; registry validates stable IDs, known song associations and cue ordering; manual override is reversible, seek-safe and available in the existing UI.
+2. ~~Add a scene/skin registry contract: stable skin ID, song associations, assets, required capabilities, version, provenance and manual override.~~ Implemented in runtime `1.5.0`; registry validates stable IDs, known song associations and cue ordering; manual override is reversible, seek-safe and available in the existing UI. `registerProfile()` admits new authored song dramaturgy and direction profiles without editing the engine's internal profile table.
 3. Move remaining stage activation and visual rendering from the legacy song-specific conditionals into registry-driven skin activation, preserving existing IDs and backwards compatibility.
 4. Add a production brief artifact per song: whole-work interpretation, lyric segments, musical evidence, dramatic progression, visual thesis, anti-literalization checks and director's rationale.
 5. Build a decoration grammar and asset catalogue with authored compositions (architecture, drapery, furniture, objects, ornament, materials, light, spatial depth); do not fill empty space with generic crowds or urban scenery.
@@ -54,4 +54,6 @@ World-class practices are a quality benchmark and source of tested patterns, not
 - 2026-12-23: existing stage now publishes the resolved skin ID and selection source as data attributes.
 - 2026-12-23: removed duplicate song-phase and stage-motion writes from the legacy page controller; the production engine is now authoritative when a profile exists, with legacy behavior retained only as a fallback if the engine is absent.
 - 2026-12-23: hardened stage mounting so a late-created stage DOM still receives the scenic layer; contract test added.
-- Pending: obtain successful CI for the latest engine/controller changes, then add browser regression and Pages smoke evidence.
+- 2026-12-23: added `registerProfile()` so additional authored song profiles can join the live runtime through a validated public API; contract tests cover valid and invalid registration.
+- 2026-12-23: bumped runtime to `1.5.0`; added a contract test for live profile registration.
+- Pending: obtain successful CI for the latest engine/controller/profile-registry changes, then add browser regression and Pages smoke evidence.
