@@ -151,7 +151,7 @@ assert.equal(first.scriptBeat, 'threshold');
 assert.equal(elements.get('s32Decor').dataset.phase, 'threshold');
 assert.equal(elements.get('s32Decor').hidden, false);
 assert.equal(elements.get('s32Decor').dataset.skinId, profile.direction.skin);
-assert.equal(elements.get('s32Decor').children.length, 11, 'decoration nodes are generated from the registered object catalogue');
+assert.equal(elements.get('s32Decor').children.length, 12, 'decoration nodes are generated from the registered object catalogue');
 assert.ok(elements.get('s32Decor').children.every(node => node.dataset.object),
   'each generated scenic element retains its catalogue identity');
 
