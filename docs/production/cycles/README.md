@@ -42,3 +42,19 @@ Version: 1.0-draft | Branch: rumu
 
 ## Статус
 Спецификации циклов созданы и сохранены в GitHub. Это производственные спецификации v1.0-draft, а не утверждение, что три программных движка уже интегрированы или исполнены в продукте. Следующий инженерный шаг — связать эти контракты с реестром существующих циклов/артефактов и реализовать маршрутизацию задач и review в текущем pipeline.
+
+
+## First runtime integration — 2026-12-23
+A first song-specific implementation is connected to the existing СИНГУЛЯР-32 stage (no replacement player or parallel scene):
+- Runtime module: [`js/s32-production-engine.js`](../../../js/s32-production-engine.js)
+- Existing stage integration: [`СИНГУЛЯР_32_СЦЕНА.html`](../../../СИНГУЛЯР_32_СЦЕНА.html)
+- Initial authored production: RUVSON «А что если да» (`VfnGUIhaK2Y`).
+
+The runtime stores three coordinated layers for this production:
+1. Script beats: seven time-anchored changes in the musical meaning score.
+2. Dramaturgy: thesis, progression and tension curve.
+3. Direction: a distinct decorative interior skin with architecture, velvet drapery, stained glass, chandelier, carved consoles, bronze branch sculpture, patterned carpet and lanterns. No people or animals are auto-added; the listener remains the point of perception.
+
+Measured live audio energy modulates intensity only; it is not misrepresented as semantic understanding. Timeline cues drive scene-state transitions. The existing karaoke player, lyrics and song selection remain the source of playback state.
+
+**Verification boundary:** files and integration hook were fetched back from GitHub after commit. No browser E2E or GitHub Pages deployment run is claimed yet; this is the first integrated runtime slice, not proof of generalized automatic semantic interpretation for the full music catalogue.
