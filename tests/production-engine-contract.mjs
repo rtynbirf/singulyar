@@ -27,9 +27,27 @@ vm.runInNewContext(source, { window, document, Math });
 const engine = window.S32_PRODUCTION_ENGINE;
 
 assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
-assert.equal(engine.version, '1.0.0');
+assert.equal(engine.version, '1.1.0');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
+assert.equal(typeof engine.listSkins, 'function');
+assert.equal(typeof engine.getSkin, 'function');
+assert.equal(typeof engine.selectSkin, 'function');
+assert.equal(typeof engine.resolveSkin, 'function');
+
+const registeredSkins = engine.listSkins();
+assert.equal(registeredSkins.length, 1, 'authored profiles are projected into the shared skin registry');
+const registeredSkin = engine.getSkin(profile.direction.skin);
+assert.equal(registeredSkin.id, profile.direction.skin);
+assert.equal(registeredSkin.version, '1.0.0');
+assert.deepEqual(Array.from(registeredSkin.songIds), [profile.id]);
+assert.ok(registeredSkin.capabilities.includes('architecture'));
+assert.ok(registeredSkin.capabilities.includes('decoration'));
+assert.equal(registeredSkin.provenance.kind, 'authored-production-profile');
+assert.equal(engine.resolveSkin(profile.id).selectedBy, 'automatic');
+assert.equal(engine.selectSkin('unknown-song', profile.direction.skin).reason, 'unknown-song');
+assert.equal(engine.selectSkin(profile.id, 'missing-skin').reason, 'unknown-skin');
+
 
 const profile = engine.profiles.VfnGUIhaK2Y;
 assert.ok(profile, 'known song profile is registered');
@@ -58,6 +76,15 @@ assert.equal(first.visualSkin, profile.direction.skin);
 assert.equal(first.scriptBeat, 'threshold');
 assert.equal(elements.get('s32Decor').dataset.phase, 'threshold');
 assert.equal(elements.get('s32Decor').hidden, false);
+const manual = engine.selectSkin(profile.id, profile.direction.skin);
+assert.equal(manual.ok, true);
+assert.equal(manual.manual, true);
+const manualUpdate = engine.update({ songId: profile.id, time: 0, energy: 0 });
+assert.equal(manualUpdate.selectedBy, 'manual', 'manual skin choice takes precedence over automatic selection');
+assert.equal(manualUpdate.visualSkin, profile.direction.skin);
+assert.equal(engine.selectSkin(profile.id, null).manual, false, 'clearing selection restores automatic skin choice');
+assert.equal(engine.update({ songId: profile.id, time: 0, energy: 0 }).selectedBy, 'automatic');
+
 assert.equal(house.style.values['--open'], '0.08');
 
 assert.equal(engine.update({ songId: profile.id, time: 7.299, energy: 0.5 }).scriptBeat, 'threshold',
