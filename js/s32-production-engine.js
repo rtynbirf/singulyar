@@ -116,9 +116,14 @@ function registerSkin(definition){
  const songIds=Array.from(new Set(definition.songIds));
  if(songIds.some(songId=>!profiles[songId]))return {ok:false,reason:'unknown-song-association'};
  if(!definition.direction||!Array.isArray(definition.direction.cues)||!definition.direction.cues.length)return {ok:false,reason:'missing-direction-cues'};
- for(let i=1;i<definition.direction.cues.length;i++){
-  if(definition.direction.cues[i].at<definition.direction.cues[i-1].at)return {ok:false,reason:'unsorted-cues'};
+ for(let i=0;i<definition.direction.cues.length;i++){
+  const at=Number(definition.direction.cues[i].at);
+  if(!Number.isFinite(at)||at<0)return {ok:false,reason:'invalid-cue-time'};
+  if(i>0&&at<Number(definition.direction.cues[i-1].at))return {ok:false,reason:'unsorted-cues'};
  }
+ if(Number(definition.direction.cues[0].at)!==0)return {ok:false,reason:'missing-zero-cue'};
+ if(!Array.isArray(definition.direction.objects)||!definition.direction.objects.length)return {ok:false,reason:'missing-decoration-catalogue'};
+ if(definition.direction.objects.some(item=>!Array.isArray(item)||!String(item[0]||'').trim()))return {ok:false,reason:'invalid-decoration-item'};
  const skin={
   id,version:String(definition.version||'1.0.0'),songIds,
   assets:definition.assets&&typeof definition.assets==='object'?definition.assets:{},
