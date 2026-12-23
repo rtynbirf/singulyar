@@ -69,7 +69,7 @@ const btn=document.createElement('button');btn.type='button';btn.className='w1-w
 let manual=false;
 function setActive(on){root.classList.toggle('w1-active',on);world.style.display=on?'block':'none';art.style.display=on?'block':'none';btn.setAttribute('aria-pressed',String(on))}
 function sync(){if(!manual)setActive(title.textContent.trim()===SONG)}
-btn.addEventListener('click',()=>{manual=!manual;setActive(manual)});
+btn.addEventListener('click',()=>{manual=!manual;if(manual)setActive(true);else sync()});
 new MutationObserver(sync).observe(title,{childList:true,subtree:true,characterData:true});sync();
 function phase(){if(title.textContent.trim()!==SONG)return;const m=(clock?.textContent||'0:00').match(/(\d+):(\d+)/);const t=m?+m[1]*60 + +m[2]:0;world.dataset.phase=String(t<44?0:t<70?1:t<90?2:t<130?3:4)}
 if(clock)new MutationObserver(phase).observe(clock,{childList:true,characterData:true,subtree:true});phase();
