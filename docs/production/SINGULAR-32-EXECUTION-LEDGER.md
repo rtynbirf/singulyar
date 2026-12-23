@@ -19,12 +19,11 @@ World-class practices are a quality benchmark and source of tested patterns, not
 - Runtime module: `js/s32-production-engine.js`.
 - First authored production profile: RUVSON — «А что если да» (`VfnGUIhaK2Y`).
 - Current profile contains timed script beats, dramaturgical movement/tension and a decorative scenic treatment.
-- Runtime `1.4.0` projects authored profiles into a versioned skin registry, validates compatible registrations, renders the decorative object catalogue into the existing stage, and exposes a manual skin selector inside the existing control panel.
-- Manual selection is reversible through `selectSkin(songId, skinId)` or the stage control-panel selector; choose automatic mode to restore automatic selection. The override persists across timeline updates and registry additions refresh the selector.
-- Existing stage integration exposes the resolved skin ID and selection source as `data-s32-skin` and `data-s32-skin-source`.
-- Runtime `1.2.0` projects authored profiles into a versioned skin registry and accepts validated compatible skin registrations.
+- Runtime `1.5.0` projects authored profiles into a versioned skin registry, validates compatible registrations, renders the decorative object catalogue into the existing stage, exposes a manual selector in the existing control panel, and accepts additional authored song profiles at runtime through `registerProfile()`.
 - Manual selection is reversible through `selectSkin(songId, skinId)` or the in-panel selector; choose automatic mode to restore automatic selection. The override persists across timeline updates; newly registered compatible skins refresh the selector.
 - Existing stage integration exposes the resolved skin ID and selection source as `data-s32-skin` and `data-s32-skin-source`.
+- The legacy page controller now defers to the production engine's script phase and scene motion whenever a matching profile exists; legacy behavior remains only as an engine-absent fallback.
+- The runtime can mount its scenic layer when the stage DOM appears after the engine's first initialization.
 - The first implementation is a manually authored profile, not generalized AI semantic comprehension.
 - No E2E/browser test or Pages deployment is claimed until run evidence exists.
 
