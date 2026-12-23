@@ -70,6 +70,10 @@ const alternateSkin = {
 assert.equal(engine.registerSkin(alternateSkin).ok, true, 'valid compatible skin can join the registry');
 assert.equal(engine.registerSkin(alternateSkin).reason, 'duplicate-skin', 'registry rejects duplicate stable IDs');
 assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-order', direction: { cues: [{ at: 5 }, { at: 1 }] } }).reason, 'unsorted-cues');
+assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-start', direction: { ...profile.direction, cues: [{ ...profile.direction.cues[0], at: 1 }] } }).reason, 'missing-zero-cue');
+assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-objects', direction: { ...profile.direction, objects: [] } }).reason, 'missing-decoration-catalogue');
+assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-time', direction: { ...profile.direction, cues: [{ ...profile.direction.cues[0], at: -1 }] } }).reason, 'invalid-cue-time');
+
 assert.equal(engine.selectSkin(profile.id, 'test-alternate-skin').ok, true);
 assert.equal(engine.update({ songId: profile.id, time: 0, energy: 0 }).visualSkin, 'test-alternate-skin',
   'manual override selects a separately registered compatible skin');
