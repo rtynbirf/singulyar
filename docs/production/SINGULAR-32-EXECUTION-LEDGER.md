@@ -24,6 +24,7 @@ World-class practices are a quality benchmark and source of tested patterns, not
 - Existing stage integration exposes the resolved skin ID and selection source as `data-s32-skin` and `data-s32-skin-source`.
 - The legacy page controller now defers to the production engine's script phase and scene motion whenever a matching profile exists; legacy behavior remains only as an engine-absent fallback.
 - The runtime can mount its scenic layer when the stage DOM appears after the engine's first initialization.
+- Scenic visibility is keyed to the resolved `data-s32-skin`, not the original RUVSON-only skin selector; newly registered song skins therefore reveal the shared scenic layer. Contract coverage guards this.
 - The first implementation is a manually authored profile, not generalized AI semantic comprehension.
 - No E2E/browser test or Pages deployment is claimed until run evidence exists.
 
@@ -55,4 +56,4 @@ World-class practices are a quality benchmark and source of tested patterns, not
 - 2026-12-23: hardened stage mounting so a late-created stage DOM still receives the scenic layer; contract test added.
 - 2026-12-23: added `registerProfile()` so additional authored song profiles can join the live runtime through a validated public API; contract tests cover valid and invalid registration.
 - 2026-12-23: bumped runtime to `1.5.0`; added a contract test for live profile registration.
-- Pending: obtain successful CI for the latest engine/controller/profile-registry changes, then add browser regression and Pages smoke evidence.
+- Pending: obtain successful CI for the latest engine/controller/profile-registry/visibility changes, then add browser regression and Pages smoke evidence.
