@@ -18,8 +18,8 @@ World-class practices are a quality benchmark and source of tested patterns, not
 - Existing stage HTML is extended in-place.
 - Runtime module: `js/s32-production-engine.js`.
 - First authored production profile: RUVSON — «А что если да» (`VfnGUIhaK2Y`).
-- Current profile contains timed script beats, dramaturgical movement/tension and a decorative scenic treatment.
-- Runtime `1.5.0` projects authored profiles into a versioned skin registry, validates compatible registrations, renders the decorative object catalogue into the existing stage, exposes a manual selector in the existing control panel, and accepts additional authored song profiles at runtime through `registerProfile()`.
+- Current profile contains timed script beats, dramaturgical movement/tension and a semantic stage-world model (space, transformation, spatial layers, symbolic motifs).
+- Runtime `1.7.1` projects authored profiles into a versioned skin registry, validates compatible registrations, renders the authored spatial/scenic grammar into the existing stage, exposes a manual selector in the existing control panel, and accepts additional authored song profiles at runtime through `registerProfile()`.
 - Manual selection is reversible through `selectSkin(songId, skinId)` or the in-panel selector; choose automatic mode to restore automatic selection. The override persists across timeline updates; newly registered compatible skins refresh the selector.
 - Existing stage integration exposes the resolved skin ID and selection source as `data-s32-skin` and `data-s32-skin-source`.
 - The legacy page controller now defers to the production engine's script phase and scene motion whenever a matching profile exists; legacy behavior remains only as an engine-absent fallback.
@@ -33,7 +33,7 @@ World-class practices are a quality benchmark and source of tested patterns, not
 2. ~~Add a scene/skin registry contract: stable skin ID, song associations, assets, required capabilities, version, provenance and manual override.~~ Implemented in runtime `1.5.0`; registry validates stable IDs, known song associations and cue ordering; manual override is reversible, seek-safe and available in the existing UI. `registerProfile()` admits new authored song dramaturgy and direction profiles without editing the engine's internal profile table.
 3. Move remaining stage activation and visual rendering from the legacy song-specific conditionals into registry-driven skin activation, preserving existing IDs and backwards compatibility.
 4. Add a production brief artifact per song: whole-work interpretation, lyric segments, musical evidence, dramatic progression, visual thesis, anti-literalization checks and director's rationale.
-5. Build a decoration grammar and asset catalogue with authored compositions (architecture, drapery, furniture, objects, ornament, materials, light, spatial depth); do not fill empty space with generic crowds or urban scenery.
+5. Expand the semantic world grammar: spatial architecture, depth, symbolic motifs, materials, light, movement and transitions. Do not substitute generic interiors, furniture catalogues or random props for a song-specific scenic world.
 6. Implement review gates and feedback loops between script, dramaturgy, direction and QC; revisions invalidate only affected downstream artifacts.
 7. Run browser regression and Pages smoke test; attach evidence to this ledger.
 
@@ -56,6 +56,8 @@ World-class practices are a quality benchmark and source of tested patterns, not
 - 2026-12-23: hardened stage mounting so a late-created stage DOM still receives the scenic layer; contract test added.
 - 2026-12-23: added `registerProfile()` so additional authored song profiles can join the live runtime through a validated public API; contract tests cover valid and invalid registration.
 - 2026-12-23: bumped runtime to `1.5.0`; added a contract test for live profile registration.
+- 2026-12-23: runtime `1.6.0–1.7.1` replaces generic interior dressing with a semantic stage-world model; adds world-schema and domestic-furnishing rejection; the world model is returned by runtime updates.
+- 2026-12-23: added `docs/S32_WORLD_PRODUCTION_CONTRACT.md`, defining 12 production phases, world-profile schema, gates, QC and integration invariants.
 - Pending: obtain successful CI for the latest engine/controller/profile-registry/visibility changes, then add browser regression and Pages smoke evidence.
 
 
