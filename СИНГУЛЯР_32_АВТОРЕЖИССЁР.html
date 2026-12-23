@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>СИНГУЛЯР-32 · авторежиссура</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030714;color:#eaf3ff}
+#stage{position:fixed;inset:0;width:100%;height:100%;border:0;background:#030714}
+#director{position:fixed;z-index:10;left:18px;top:18px;width:min(350px,calc(100vw - 36px));max-height:calc(100vh - 36px);overflow:auto;padding:17px;border:1px solid #6c8fb766;border-radius:18px;background:linear-gradient(155deg,#101b32ed,#070d20ed);box-shadow:0 18px 55px #0009;backdrop-filter:blur(16px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:16px;letter-spacing:.08em;margin:0;color:#ffe0a0}
+.sub{font-size:11px;color:#91a9c8;margin-top:4px}
+button{border:1px solid #6c8fb766;border-radius:10px;padding:9px 11px;background:#1a2a46;color:#eaf3ff;font-weight:650;cursor:pointer}
+button:hover{border-color:#8ecfff;background:#233b5f}
+button.active{background:#654a19;border-color:#e9bb58;color:#ffe4a8}
+.actions{display:flex;gap:8px;margin:14px 0}
+.actions button{flex:1}
+.readout{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0}
+.metric{padding:8px 5px;text-align:center;border-radius:9px;background:#ffffff0b;border:1px solid #ffffff12}
+.metric b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.metric small{font-size:10px;color:#91a9c8}
+.state{padding:11px;border-radius:10px;background:#ffffff0a;border-left:3px solid #e6b84d;margin:10px 0}
+.state strong{font-size:13px}
+.state p{font-size:11px;line-height:1.45;color:#afc2dc;margin:5px 0 0}
+label{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#b8c9df;margin:13px 0 6px}
+output{color:#ffe0a0;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:#e6b84d}
+textarea{width:100%;min-height:62px;resize:vertical;border:1px solid #6c8fb766;border-radius:9px;background:#071022;color:#eaf3ff;padding:9px;font:12px/1.45 inherit}
+.note{font-size:10px;line-height:1.5;color:#8098b8;margin-top:12px}
+#status{font-size:11px;color:#9fdcff;min-height:16px}
+#hide{padding:5px 9px}
+@media(max-width:650px){#director{left:8px;top:8px;width:calc(100vw - 16px);max-height:45vh;padding:12px}.readout{margin:7px 0}.note{display:none}}
+</style>
+</head>
+<body>
+<iframe id="stage" src="./СИНГУЛЯР_32_СЦЕНА.html" title="Существующая сцена СИНГУЛЯР-32"></iframe>
+<section id="director" aria-label="Пульт авторежиссуры">
+<header><div><h1>СИНГУЛЯР ·32 / РЕЖИССУРА</h1><div class="sub">надстройка над существующей сценой · не второй плеер</div></div><button id="hide" title="Свернуть пульт">—</button></header>
+<div class="actions"><button id="auto" class="active">Авто · вкл</button><button id="reset">Сброс образа</button></div>
+<div class="readout">
+ <div class="metric"><b id="mEnergy">—</b><small>энергия</small></div>
+ <div class="metric"><b id="mLow">—</b><small>низ</small></div>
+ <div class="metric"><b id="mMid">—</b><small>середина</small></div>
+ <div class="metric"><b id="mHigh">—</b><small>верх</small></div>
+</div>
+<div class="state"><strong id="stateName">Ожидание сигнала</strong><p id="stateWhy">Запусти воспроизведение в основной сцене. Авторежиссура будет менять пространственный рисунок, свет и масштаб по измеряемой динамике музыки.</p></div>
+<label for="depth">Глубина пространства <output id="depthV">50%</output></label><input id="depth" type="range" min="0" max="100" value="50">
+<label for="light">Световая выразительность <output id="lightV">50%</output></label><input id="light" type="range" min="0" max="100" value="50">
+<label for="scale">Масштаб центральной композиции <output id="scaleV">50%</output></label><input id="scale" type="range" min="0" max="100" value="50">
+<label for="intent">Смысловой замысел постановки</label>
+<textarea id="intent" placeholder="Не пересказ текста. Что должно измениться в переживании слушателя? Какое внутреннее движение раскрывает именно это произведение?"></textarea>
+<div class="actions"><button id="save">Зафиксировать замысел</button><button id="manual">Ручной режим</button></div>
+<div id="status">Ожидание подключения к аудиосигналу…</div>
+<p class="note">Важно: спектр и энергия — измерения сигнала, а не распознанные эмоции или смысл. Пульт не подставляет персонажей, символы или готовый сюжет. Смысловой замысел задаётся отдельно; музыкальные изменения влияют на постановочные параметры.</p>
+</section>
+<script>
+(function(){
+'use strict';
+const frame=document.getElementById('stage');
+const $=id=>document.getElementById(id);
+let doc=null,canvas=null,style=null,auto=true,connected=false,last={energy:0,low:0,mid:0,high:0},smooth={energy:0,low:0,mid:0,high:0},lastState='',manual=false;
+const controls=['depth','light','scale'];
+const savedIntent=localStorage.getItem('s32_director_intent')||'';
+$('intent').value=savedIntent;
+function connect(){
+ try{
+  doc=frame.contentDocument; canvas=doc&&doc.querySelector('.canvas');
+  if(!canvas) throw new Error('Сцена ещё загружается');
+  if(!doc.getElementById('s32DirectorStyle')){
+   style=doc.createElement('style');style.id='s32DirectorStyle';
+   style.textContent=`
+    .canvas.s32-directed .bg{transform:scale(var(--s32-depth-scale,1.02));filter:brightness(var(--s32-light,1)) saturate(var(--s32-saturation,1.08));transition:filter .55s ease,transform .8s ease}
+    .canvas.s32-directed .screen{filter:brightness(var(--s32-screen-light,1)) contrast(var(--s32-screen-contrast,1));transition:filter .45s ease}
+    .canvas.s32-directed .platform{transform:translateX(-50%) scale(var(--s32-stage-scale,1));transition:transform .65s ease}
+    .canvas.s32-directed .vig{opacity:var(--s32-vignette,.85);transition:opacity .5s ease}
+    .canvas.s32-directed .ring{opacity:var(--s32-ring,.8);transition:opacity .5s ease}
+   `;
+   doc.head.appendChild(style);
+  }
+  connected=true;$('status').textContent='Подключено к существующей сцене и её аудиосигналу.';
+ }catch(e){connected=false;$('status').textContent='Подключение: '+e.message;}
+}
+frame.addEventListener('load',connect);
+setInterval(()=>{if(!connected)connect();tick()},120);
+function readFeatures(){
+ try{return frame.contentWindow.S32_AUDIO_FEATURES||null}catch(e){return null}
+}
+function setVisual(depth,light,scale,energy,high){
+ if(!canvas)return;
+ canvas.classList.add('s32-directed');
+ const d=depth/100,l=light/100,s=scale/100;
+ canvas.style.setProperty('--s32-depth-scale',(1+d*.075).toFixed(3));
+ canvas.style.setProperty('--s32-light',(0.78+l*.5).toFixed(3));
+ canvas.style.setProperty('--s32-screen-light',(0.88+l*.3).toFixed(3));
+ canvas.style.setProperty('--s32-screen-contrast',(0.94+energy*.22).toFixed(3));
+ canvas.style.setProperty('--s32-stage-scale',(0.94+s*.12).toFixed(3));
+ canvas.style.setProperty('--s32-vignette',(0.62+(1-d)*.28).toFixed(3));
+ canvas.style.setProperty('--s32-ring',(0.35+energy*.65).toFixed(3));
+ canvas.style.setProperty('--s32-saturation',(0.86+high*.32).toFixed(3));
+}
+function updateSliders(v){
+ controls.forEach(k=>{ $(k).value=Math.round(v[k]); $(k+'V').textContent=Math.round(v[k])+'%'; });
+}
+controls.forEach(k=>$(k).addEventListener('input',()=>{
+ $(k+'V').textContent=$ (k).value+'%';manual=true;auto=false;$('auto').classList.remove('active');$('manual').classList.add('active');
+ if(connected)setVisual(+ $('depth').value,+ $('light').value,+ $('scale').value,smooth.energy,smooth.high);
+}));
+function tick(){
+ const f=readFeatures();
+ if(!f||f.source!=='live-analyser'){if(connected)$('status').textContent='Сцена подключена. Запусти музыку — ожидаю живой спектр.';return}
+ ['energy','low','mid','high'].forEach(k=>smooth[k]=smooth[k]*.78+(Number(f[k])||0)*.22);
+ $('mEnergy').textContent=smooth.energy.toFixed(2);$('mLow').textContent=smooth.low.toFixed(2);$('mMid').textContent=smooth.mid.toFixed(2);$('mHigh').textContent=smooth.high.toFixed(2);
+ if(auto&&!manual){
+  const e=smooth.energy,l=smooth.low,m=smooth.mid,h=smooth.high;
+  const target={depth:38+Math.min(1,m*1.7+h*.8)*48,light:28+Math.min(1,e*1.6+h*.65)*62,scale:35+Math.min(1,l*1.4+e*.7)*42};
+  const current={depth:+$('depth').value,light:+$('light').value,scale:+$('scale').value};
+  const next={};controls.forEach(k=>next[k]=current[k]*.82+target[k]*.18);
+  updateSliders(next);setVisual(next.depth,next.light,next.scale,e,h);
+  let name,why;
+  if(e<.12){name='Пространство тишины';why='Низкая измеренная энергия: сцена раскрывает глубину и удерживает свет, не добавляя декоративного движения.'}
+  else if(l>m*1.18&&l>h*1.25){name='Опора и масса';why='Преобладает низкочастотная энергия: усиливается масштаб и ощущение опоры, без буквальной иллюстрации баса.'}
+  else if(h>l*1.35){name='Воздух и детализация';why='Относительно выражен верхний спектр: повышается световая ясность и открытость пространства.'}
+  else if(e>.34){name='Плотность и напряжение';why='Энергия спектра выросла: композиция становится плотнее и контрастнее.'}
+  else{name='Равновесие';why='Спектр распределён относительно ровно: сохраняется устойчивый композиционный баланс.'}
+  if(name!==lastState){lastState=name;$('stateName').textContent=name;$('stateWhy').textContent=why}
+ }
+ $('status').textContent='Живой сигнал · '+new Date().toLocaleTimeString('ru-RU');
+ last={...smooth};
+}
+$('auto').addEventListener('click',()=>{auto=true;manual=false;$('auto').classList.add('active');$('manual').classList.remove('active');$('status').textContent='Автоматическая режиссура активна.'});
+$('manual').addEventListener('click',()=>{auto=false;manual=true;$('manual').classList.add('active');$('auto').classList.remove('active');$('status').textContent='Ручная режиссура: параметры управляются ползунками.'});
+$('reset').addEventListener('click',()=>{manual=false;auto=true;$('auto').classList.add('active');$('manual').classList.remove('active');updateSliders({depth:50,light:50,scale:50});if(connected){canvas.classList.remove('s32-directed');setVisual(50,50,50,0,0)}$('stateName').textContent='Образ сброшен';$('stateWhy').textContent='Авторежиссура снова анализирует текущий музыкальный сигнал.'});
+$('save').addEventListener('click',()=>{localStorage.setItem('s32_director_intent',$('intent').value.trim());$('status').textContent='Смысловой замысел сохранён в этом браузере.'});
+$('hide').addEventListener('click',()=>{const p=$('director');p.style.display='none';const b=document.createElement('button');b.textContent='РЕЖИССУРА';b.style.cssText='position:fixed;z-index:20;left:14px;top:14px';b.onclick=()=>{p.style.display='block';b.remove()};document.body.appendChild(b)});
+updateSliders({depth:50,light:50,scale:50});
+})();
+</script>
+</body>
+</html>
