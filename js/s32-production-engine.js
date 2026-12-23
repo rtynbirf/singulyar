@@ -1,0 +1,121 @@
+/* СИНГУЛЯР-32 · integrated script / dramaturgy / direction runtime
+ * Existing scene extension. No second player, no performers/animals generated.
+ * Semantic decisions are authored/traceable; live audio features modulate only motion/light.
+ */
+(function(w,d){
+'use strict';
+const profiles={
+  VfnGUIhaK2Y:{
+    id:'VfnGUIhaK2Y',title:'А что если да',
+    script:{
+      form:'музыкальная смысловая партитура',notion:'переход от тревожного вопроса к разрешению жить и действовать',
+      beats:[
+        {at:0.0,key:'threshold',purpose:'вопрос ещё не имеет ответа'},
+        {at:7.3,key:'permission',purpose:'появляется возможность'},
+        {at:22.36,key:'reframing',purpose:'угроза переосмысляется; запертость перестаёт быть нормой'},
+        {at:34.98,key:'breath',purpose:'внутреннее напряжение отпускает'},
+        {at:55.42,key:'affirmation',purpose:'припев утверждает возможность выбора'},
+        {at:63.7,key:'spring',purpose:'контраст войны и начала новой жизни'},
+        {at:73.44,key:'flight',purpose:'расширение горизонта и свободы'}
+      ]
+    },
+    dramaturgy:{
+      thesis:'не отрицание пережитой угрозы, а постепенное возвращение способности видеть возможность',
+      movement:['настороженность','проверка привычных страхов','смена перспективы','выдох','утверждение','расширение'],
+      tension:[{at:0,v:.82},{at:22.36,v:.9},{at:34.98,v:.55},{at:55.42,v:.42},{at:73.44,v:.22}],
+      rule:'смысл рождается из целого текста и музыкального движения; отдельные слова не превращаются в буквальные предметы'
+    },
+    direction:{
+      skin:'conservatory-of-possibility',
+      palette:['полуночный сине-зелёный','старое золото','тёплый янтарь','молочное стекло','приглушённый гранат'],
+      architecture:'богатая художественная оранжерея-дворец: резные арки, купольный витраж, многослойный текстиль, предметные группы и декоративная пластика',
+      objects:[
+        ['arch','резная золочёная арка', 'пространственная доминанта'],
+        ['drape','тяжёлые бархатные кулисы', 'рамка и глубина'],
+        ['chandelier','многоярусная хрустальная люстра', 'вертикальный световой акцент'],
+        ['glass','составной витражный купол', 'переход от тревожной тьмы к ясности'],
+        ['console','парные резные консоли с керамикой', 'предметный масштаб и симметрия'],
+        ['botanical','абстрактная бронзовая ветвь', 'рост и раскрытие без буквальной иллюстрации'],
+        ['carpet','узорный ковёр с медальоном', 'собирает композицию и удерживает центр'],
+        ['lanterns','группы стеклянных фонарей', 'тёплые локальные острова света']
+      ],
+      cues:[
+        {at:0,key:'threshold',light:.18,open:.08,scale:.94},
+        {at:7.3,key:'permission',light:.28,open:.2,scale:.96},
+        {at:22.36,key:'reframing',light:.38,open:.36,scale:.98},
+        {at:34.98,key:'breath',light:.58,open:.58,scale:1},
+        {at:55.42,key:'affirmation',light:.72,open:.76,scale:1.02},
+        {at:63.7,key:'spring',light:.86,open:.88,scale:1.035},
+        {at:73.44,key:'flight',light:1,open:1,scale:1.05}
+      ]
+    }
+  }
+};
+const css=`
+.s32-decor{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;opacity:0;transition:opacity 1.2s}
+.canvas[data-skin="ruvson-yes"] .s32-decor{opacity:1}
+.s32-decor .orn{position:absolute;box-sizing:border-box;transition:filter 1s,opacity 1s,transform 1.2s}
+.s32-decor .arch{left:18%;right:18%;top:5%;height:76%;border:13px double rgba(220,178,105,.48);border-bottom:0;border-radius:48% 48% 0 0/24% 24% 0 0;box-shadow:inset 0 0 0 7px rgba(80,48,31,.38),0 0 34px rgba(234,184,100,.12)}
+.s32-decor .arch:before{content:"";position:absolute;inset:5% 5% 0;border:2px solid rgba(255,224,166,.38);border-bottom:0;border-radius:inherit}
+.s32-decor .arch:after{content:"";position:absolute;left:50%;top:-2%;height:100%;width:1px;background:linear-gradient(transparent,rgba(255,231,184,.35),transparent)}
+.s32-decor .drape{top:0;width:25%;height:70%;background:repeating-linear-gradient(90deg,rgba(91,25,48,.84) 0 8%,rgba(145,57,69,.65) 9%,rgba(44,17,39,.88) 17%);clip-path:polygon(0 0,100% 0,84% 100%,15% 100%);filter:drop-shadow(0 12px 22px #0009)}
+.s32-decor .drape.left{left:0;border-right:2px solid rgba(231,188,119,.4)}
+.s32-decor .drape.right{right:0;transform:scaleX(-1);border-right:2px solid rgba(231,188,119,.4)}
+.s32-decor .drape:after{content:"";position:absolute;left:12%;right:12%;top:0;height:100%;border-left:2px solid #e6c27b55;border-right:2px solid #e6c27b44}
+.s32-decor .chandelier{left:50%;top:1%;width:24%;height:30%;transform:translateX(-50%);background:radial-gradient(ellipse at 50% 12%,#fff5cf 0 1%,#d6b36d 2%,transparent 3%),radial-gradient(ellipse at 25% 60%,#ffe8ae 0 2%,#c18a48 3%,transparent 5%),radial-gradient(ellipse at 75% 60%,#ffe8ae 0 2%,#c18a48 3%,transparent 5%);filter:drop-shadow(0 0 20px #f4cf8a88)}
+.s32-decor .chandelier:before{content:"";position:absolute;left:50%;top:0;height:82%;border-left:2px solid #c8a05e}
+.s32-decor .chandelier:after{content:"";position:absolute;left:14%;right:14%;top:46%;height:32%;border:3px solid #c69a5d;border-radius:50%;box-shadow:0 12px 0 -7px #f7d99a,0 0 24px #f7d99a66}
+.s32-decor .glass{left:31%;right:31%;top:3%;height:25%;border:5px solid #b68b53;border-radius:50% 50% 8px 8px;background:repeating-conic-gradient(from 0deg at 50% 100%,#7a9c8b55 0 10deg,#d9b66d66 10deg 12deg,#6e718d66 12deg 22deg);clip-path:polygon(0 0,100% 0,100% 80%,50% 100%,0 80%);box-shadow:inset 0 0 26px #fff3,0 0 28px #eacb8b33}
+.s32-decor .console{bottom:18%;width:15%;height:23%;background:linear-gradient(90deg,#3b211d,#9c7145 20%,#3b211d 38%,#b48a52 50%,#3b211d 72%);border:3px solid #c29a61;box-shadow:inset 0 0 0 5px #4c2b24,0 18px 22px #0008}
+.s32-decor .console.left{left:8%;transform:perspective(300px) rotateY(12deg)}
+.s32-decor .console.right{right:8%;transform:perspective(300px) rotateY(-12deg)}
+.s32-decor .console:before{content:"";position:absolute;left:12%;right:12%;top:-20%;height:20%;background:linear-gradient(90deg,#75442e,#d5b078,#75442e);border:2px solid #d5b078}
+.s32-decor .console:after{content:"";position:absolute;left:16%;right:16%;top:18%;bottom:18%;border:1px solid #d9b77a88;background:radial-gradient(ellipse,#d8b87844,transparent 65%)}
+.s32-decor .branch{left:38%;right:38%;bottom:18%;height:42%;opacity:.8}
+.s32-decor .branch:before,.s32-decor .branch:after{content:"";position:absolute;bottom:0;left:50%;width:3px;height:100%;background:linear-gradient(#c9a36c,#5e4937);transform:rotate(22deg);transform-origin:bottom;box-shadow:12px -45px 0 -1px #c5a36d,-13px -78px 0 -1px #c5a36d}
+.s32-decor .branch:after{transform:rotate(-25deg);height:83%}
+.s32-decor .carpet{left:24%;right:24%;bottom:-6%;height:27%;border-radius:50%;border:7px double #b28a52;background:repeating-radial-gradient(ellipse at center,#5a2937 0 8%,#b08a55 8.5% 9.5%,#33283b 10% 18%);box-shadow:0 0 0 8px #3e2535,0 0 0 11px #c4a06a66}
+.s32-decor .lantern{bottom:27%;width:4%;height:10%;border:2px solid #d5b273;border-radius:45% 45% 12% 12%;background:radial-gradient(ellipse,#fff1bf 0 12%,#d6a85b88 40%,#5a3444 75%);box-shadow:0 0 28px #f6d28a88}
+.s32-decor .lantern.l1{left:26%}.s32-decor .lantern.l2{right:26%;transform:scale(.8);bottom:33%}
+.s32-decor .lantern:before{content:"";position:absolute;left:50%;bottom:100%;height:90px;border-left:1px solid #d5b27388}
+.s32-decor[data-phase="threshold"]{--reveal:.12}
+.s32-decor[data-phase="permission"]{--reveal:.24}
+.s32-decor[data-phase="reframing"]{--reveal:.42}
+.s32-decor[data-phase="breath"]{--reveal:.62}
+.s32-decor[data-phase="affirmation"]{--reveal:.78}
+.s32-decor[data-phase="spring"]{--reveal:.9}
+.s32-decor[data-phase="flight"]{--reveal:1}
+.s32-decor .orn{filter:brightness(calc(.55 + var(--reveal,.12)*.55));}
+.s32-decor .glass{opacity:calc(.35 + var(--reveal,.12)*.65)}
+.s32-decor .branch{transform:scale(calc(.86 + var(--reveal,.12)*.14));transform-origin:bottom}
+@media(prefers-reduced-motion:reduce){.s32-decor,.s32-decor .orn{transition:none!important}}
+`;
+let styleReady=false;
+function ensure(){
+ if(styleReady)return;
+ const st=d.createElement('style');st.id='s32ProductionEngineStyle';st.textContent=css;d.head.appendChild(st);styleReady=true;
+ const house=d.getElementById('s32House');
+ if(house&&!d.getElementById('s32Decor')){
+  const root=d.createElement('div');root.id='s32Decor';root.className='s32-decor';root.setAttribute('aria-hidden','true');
+  const items=[['arch',''],['drape','left'],['drape','right'],['glass',''],['chandelier',''],['console','left'],['console','right'],['branch',''],['carpet',''],['lantern','l1'],['lantern','l2']];
+  items.forEach(([kind,side])=>{const el=d.createElement('div');el.className='orn '+kind+(side?' '+side:'');root.appendChild(el);});
+  house.appendChild(root);
+ }
+}
+function cueAt(cues,t){let cue=cues[0];for(let i=1;i<cues.length&&cues[i].at<=t;i++)cue=cues[i];return cue;}
+function update(input){
+ const p=profiles[input.songId];const root=d.getElementById('s32Decor');
+ if(!p){if(root)root.hidden=true;return null;}
+ ensure();
+ const node=d.getElementById('s32Decor');if(!node)return null;
+ node.hidden=false;
+ const cue=cueAt(p.direction.cues,Math.max(0,input.time||0));
+ node.dataset.phase=cue.key;
+ const house=d.getElementById('s32House');
+ if(house){house.style.setProperty('--open',cue.open);house.style.setProperty('--warm',cue.light);house.style.setProperty('--breath',(.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));}
+ const canvas=d.getElementById('canvas');
+ if(canvas){canvas.style.setProperty('--s32-pulse',(0.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));canvas.style.setProperty('--s32-production-scale',cue.scale);}
+ return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,visualSkin:p.direction.skin,manualAvailable:true};
+}
+w.S32_PRODUCTION_ENGINE={version:'1.0.0',profiles,update,ensure};
+})(window,document);
