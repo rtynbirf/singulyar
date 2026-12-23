@@ -933,9 +933,11 @@ function кожаПесни() {
   var энергия = признаки.source === 'live-analyser' ? Math.max(0,Math.min(1,признаки.energy || 0)) : 0;
   var t = симТ || 0;
   var активна = песня && песня.id === 'VfnGUIhaK2Y';
-  if (window.S32_PRODUCTION_ENGINE) {
-    window.S32_PRODUCTION_ENGINE.update({songId: песня && песня.id, time: t, energy: энергия});
-  }
+  var результатС32 = window.S32_PRODUCTION_ENGINE
+    ? window.S32_PRODUCTION_ENGINE.update({songId: песня && песня.id, time: t, energy: энергия})
+    : null;
+  canvas.dataset.s32Skin = результатС32 ? результатС32.visualSkin : '';
+  canvas.dataset.s32SkinSource = результатС32 ? результатС32.selectedBy : '';
   canvas.dataset.skin = активна ? 'ruvson-yes' : (canvas.dataset.skin === 'ruvson-yes' ? '' : canvas.dataset.skin);
   if (!активна) { canvas.removeAttribute('data-s32-phase'); return; }
   var фаза = t < 7.3 ? 'closed'
