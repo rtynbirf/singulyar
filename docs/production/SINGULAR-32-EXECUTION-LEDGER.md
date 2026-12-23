@@ -57,3 +57,16 @@ World-class practices are a quality benchmark and source of tested patterns, not
 - 2026-12-23: added `registerProfile()` so additional authored song profiles can join the live runtime through a validated public API; contract tests cover valid and invalid registration.
 - 2026-12-23: bumped runtime to `1.5.0`; added a contract test for live profile registration.
 - Pending: obtain successful CI for the latest engine/controller/profile-registry/visibility changes, then add browser regression and Pages smoke evidence.
+
+
+## AAPS creative-specialty production cycles — 2026-12-23
+
+Added four versioned specifications under `docs/production/specialties/`:
+- `SCW-01-SCREENWRITER-PRODUCTION-CYCLE.md` — full screenwriter cycle.
+- `DRAM-01-DRAMATURGY-PRODUCTION-CYCLE.md` — full dramaturgy cycle.
+- `DIR-01-DIRECTING-PRODUCTION-CYCLE.md` — full directing cycle.
+- `THREE-SPECIALTY-PRODUCTION-PIPELINE.md` — cross-cycle contracts, gates, orchestration, handoffs and integration tests.
+
+The production model follows the completeness principle of `ПРОИЗВОДСТВО(4).txt`: intake/research/concept, specialized production operations, QC, approval, handoff, change control, archive/postmortem and continuous improvement. The three roles have distinct responsibilities; the director's scene/scenography model explicitly does not equate scene with room/interior or require props, furniture, textiles, crowds, people or animals.
+
+Existing AAPS cycles (including C12/C14) are to be reused as specialized downstream capabilities, not duplicated. These are design specifications committed to the repository; runtime orchestration, UI wiring and CI verification remain implementation work and are not claimed complete.
