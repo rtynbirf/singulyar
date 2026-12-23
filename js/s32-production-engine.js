@@ -90,6 +90,36 @@ const css=`
 .s32-decor .branch{transform:scale(calc(.86 + var(--reveal,.12)*.14));transform-origin:bottom}
 @media(prefers-reduced-motion:reduce){.s32-decor,.s32-decor .orn{transition:none!important}}
 `;
+// Registry is the stable contract between song interpretation and stage skins.
+const skinRegistry=Object.create(null);
+const manualSelections=Object.create(null);
+Object.keys(profiles).forEach(songId=>{
+ const profile=profiles[songId],direction=profile.direction;
+ skinRegistry[direction.skin]={
+  id:direction.skin,version:'1.0.0',songIds:[songId],
+  assets:{mode:'inline-css',external:[]},
+  capabilities:['architecture','decoration','materials','lighting','palette','composition','motion','timeline-cues'],
+  provenance:{kind:'authored-production-profile',profileId:profile.id,source:'js/s32-production-engine.js'},
+  direction
+ };
+});
+function getSkin(skinId){return skinRegistry[skinId]||null;}
+function listSkins(){return Object.keys(skinRegistry).map(id=>({id,version:skinRegistry[id].version,songIds:skinRegistry[id].songIds.slice(),capabilities:skinRegistry[id].capabilities.slice(),provenance:skinRegistry[id].provenance}));}
+function selectSkin(songId,skinId){
+ if(!profiles[songId])return {ok:false,reason:'unknown-song'};
+ if(skinId===null||skinId===''){delete manualSelections[songId];return {ok:true,manual:false,skinId:profiles[songId].direction.skin};}
+ const skin=getSkin(skinId);
+ if(!skin)return {ok:false,reason:'unknown-skin'};
+ if(!skin.songIds.includes(songId))return {ok:false,reason:'skin-not-associated'};
+ manualSelections[songId]=skinId;
+ return {ok:true,manual:true,skinId};
+}
+function resolveSkin(songId){
+ const profile=profiles[songId];if(!profile)return null;
+ const manualId=manualSelections[songId];
+ const selected=manualId&&getSkin(manualId);
+ return {skin:selected||getSkin(profile.direction.skin),manual:!!selected,selectedBy:selected?'manual':'automatic'};
+}
 let styleReady=false;
 function ensure(){
  if(styleReady)return;
@@ -106,16 +136,17 @@ function cueAt(cues,t){let cue=cues[0];for(let i=1;i<cues.length&&cues[i].at<=t;
 function update(input){
  const p=profiles[input.songId];const root=d.getElementById('s32Decor');
  if(!p){if(root)root.hidden=true;return null;}
+ const selection=resolveSkin(input.songId);if(!selection){if(root)root.hidden=true;return null;}
  ensure();
  const node=d.getElementById('s32Decor');if(!node)return null;
  node.hidden=false;
- const cue=cueAt(p.direction.cues,Math.max(0,input.time||0));
+ const cue=cueAt(selection.skin.direction.cues,Math.max(0,input.time||0));
  node.dataset.phase=cue.key;
  const house=d.getElementById('s32House');
  if(house){house.style.setProperty('--open',cue.open);house.style.setProperty('--warm',cue.light);house.style.setProperty('--breath',(.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));}
  const canvas=d.getElementById('canvas');
  if(canvas){canvas.style.setProperty('--s32-pulse',(0.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));canvas.style.setProperty('--s32-production-scale',cue.scale);}
- return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,visualSkin:p.direction.skin,manualAvailable:true};
+ return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.0.0',profiles,update,ensure};
+w.S32_PRODUCTION_ENGINE={version:'1.1.0',profiles,skinRegistry,listSkins,getSkin,selectSkin,resolveSkin,update,ensure};
 })(window,document);
