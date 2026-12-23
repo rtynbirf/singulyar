@@ -61,17 +61,6 @@ const css=`
 .s32-decor{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;opacity:0;transition:opacity 1.2s}
 .canvas[data-s32-skin]:not([data-s32-skin=""]) .s32-decor{opacity:1}
 .s32-decor .orn{position:absolute;box-sizing:border-box;transition:filter 1s,opacity 1s,transform 1.2s}
-.s32-decor .arch{left:18%;right:18%;top:5%;height:76%;border:13px double rgba(220,178,105,.48);border-bottom:0;border-radius:48% 48% 0 0/24% 24% 0 0;box-shadow:inset 0 0 0 7px rgba(80,48,31,.38),0 0 34px rgba(234,184,100,.12)}
-.s32-decor .arch:before{content:"";position:absolute;inset:5% 5% 0;border:2px solid rgba(255,224,166,.38);border-bottom:0;border-radius:inherit}
-.s32-decor .arch:after{content:"";position:absolute;left:50%;top:-2%;height:100%;width:1px;background:linear-gradient(transparent,rgba(255,231,184,.35),transparent)}
-.s32-decor .drape{top:0;width:25%;height:70%;background:repeating-linear-gradient(90deg,rgba(91,25,48,.84) 0 8%,rgba(145,57,69,.65) 9%,rgba(44,17,39,.88) 17%);clip-path:polygon(0 0,100% 0,84% 100%,15% 100%);filter:drop-shadow(0 12px 22px #0009)}
-.s32-decor .drape.left{left:0;border-right:2px solid rgba(231,188,119,.4)}
-.s32-decor .drape.right{right:0;transform:scaleX(-1);border-right:2px solid rgba(231,188,119,.4)}
-.s32-decor .drape:after{content:"";position:absolute;left:12%;right:12%;top:0;height:100%;border-left:2px solid #e6c27b55;border-right:2px solid #e6c27b44}
-.s32-decor .chandelier{left:50%;top:1%;width:24%;height:30%;transform:translateX(-50%);background:radial-gradient(ellipse at 50% 12%,#fff5cf 0 1%,#d6b36d 2%,transparent 3%),radial-gradient(ellipse at 25% 60%,#ffe8ae 0 2%,#c18a48 3%,transparent 5%),radial-gradient(ellipse at 75% 60%,#ffe8ae 0 2%,#c18a48 3%,transparent 5%);filter:drop-shadow(0 0 20px #f4cf8a88)}
-.s32-decor .chandelier:before{content:"";position:absolute;left:50%;top:0;height:82%;border-left:2px solid #c8a05e}
-.s32-decor .chandelier:after{content:"";position:absolute;left:14%;right:14%;top:46%;height:32%;border:3px solid #c69a5d;border-radius:50%;box-shadow:0 12px 0 -7px #f7d99a,0 0 24px #f7d99a66}
-.s32-decor .glass{left:31%;right:31%;top:3%;height:25%;border:5px solid #b68b53;border-radius:50% 50% 8px 8px;background:repeating-conic-gradient(from 0deg at 50% 100%,#7a9c8b55 0 10deg,#d9b66d66 10deg 12deg,#6e718d66 12deg 22deg);clip-path:polygon(0 0,100% 0,100% 80%,50% 100%,0 80%);box-shadow:inset 0 0 26px #fff3,0 0 28px #eacb8b33}
 .s32-decor .portal{left:29%;right:29%;top:9%;height:72%;border:2px solid rgba(232,205,151,.62);border-bottom:0;border-radius:50% 50% 4% 4%/48% 48% 0 0;box-shadow:0 0 34px rgba(232,205,151,.18),inset 0 0 28px rgba(164,210,198,.08)}
 .s32-decor .portal:before,.s32-decor .portal:after{content:"";position:absolute;inset:5% 7% 0;border:1px solid rgba(164,210,198,.42);border-bottom:0;border-radius:inherit}
 .s32-decor .portal:after{inset:13% 17% 0;border-color:rgba(232,205,151,.32)}
@@ -95,7 +84,11 @@ const css=`
 .s32-decor[data-phase="spring"]{--reveal:.9}
 .s32-decor[data-phase="flight"]{--reveal:1}
 .s32-decor .orn{filter:brightness(calc(.55 + var(--reveal,.12)*.55));}
-.s32-decor .glass{opacity:calc(.35 + var(--reveal,.12)*.65)}
+.s32-decor .portal{opacity:calc(.35 + var(--reveal,.12)*.65)}
+.s32-decor .orbit{opacity:calc(.25 + var(--reveal,.12)*.75)}
+.s32-decor .horizon{opacity:calc(.2 + var(--reveal,.12)*.8)}
+.s32-decor .crystal{opacity:calc(.2 + var(--reveal,.12)*.8)}
+.s32-decor .beam{opacity:calc(.15 + var(--reveal,.12)*.85)}
 .s32-decor .branch{transform:scale(calc(.86 + var(--reveal,.12)*.14));transform-origin:bottom}
 .s32-skin-control{margin-top:12px;padding:10px 11px;border:1px solid rgba(220,178,105,.28);border-radius:10px;background:linear-gradient(135deg,rgba(18,25,34,.82),rgba(67,39,48,.58));}
 .s32-skin-control label{display:block;margin-bottom:6px;color:#d9bd8b;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
@@ -125,6 +118,10 @@ function registerSkin(definition){
  const songIds=Array.from(new Set(definition.songIds));
  if(songIds.some(songId=>!profiles[songId]))return {ok:false,reason:'unknown-song-association'};
  if(!definition.direction||!Array.isArray(definition.direction.cues)||!definition.direction.cues.length)return {ok:false,reason:'missing-direction-cues'};
+ const world=definition.direction.world;
+ if(!world||!String(world.space||'').trim()||!String(world.transformation||'').trim()||!Array.isArray(world.spatialLayers)||!world.spatialLayers.length||!Array.isArray(world.symbolicMotifs)||!world.symbolicMotifs.length)return {ok:false,reason:'incomplete-world-model'};
+ const domestic=/\b(chair|sofa|table|bed|desk|wardrobe|cabinet|furniture|стул|диван|стол|кровать|шкаф|мебель)\b/i;
+ if((definition.direction.objects||[]).some(item=>domestic.test(item.join(' '))))return {ok:false,reason:'domestic-interior-object-not-stage-space'};
  for(let i=0;i<definition.direction.cues.length;i++){
   const at=Number(definition.direction.cues[i].at);
   if(!Number.isFinite(at)||at<0)return {ok:false,reason:'invalid-cue-time'};
@@ -260,7 +257,7 @@ function update(input){
  if(house){house.style.setProperty('--open',cue.open);house.style.setProperty('--warm',cue.light);house.style.setProperty('--breath',(.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));}
  const canvas=d.getElementById('canvas');
  if(canvas){canvas.style.setProperty('--s32-pulse',(0.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));canvas.style.setProperty('--s32-production-scale',cue.scale);}
- return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version};
+ return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,world:selection.skin.direction.world,visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.6.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.7.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
 })(window,document);
