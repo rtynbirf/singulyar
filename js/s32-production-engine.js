@@ -26,7 +26,7 @@ const profiles={
       rule:'смысл рождается из целого текста и музыкального движения; отдельные слова не превращаются в буквальные предметы'
     },
     direction:{
-      skin:'conservatory-of-possibility',
+      skin:'threshold-of-possibility',
       palette:['полуночный сине-зелёный','старое золото','тёплый янтарь','молочное стекло','приглушённый гранат'],
       architecture:'концептуальная сценическая среда «Порог возможностей»: глубокое перспективное пространство, концентрические порталы, стеклянные пространственные рёбра, световые орбиты, парящие фрагменты и раскрывающийся горизонт; никакого бытового интерьера и мебели',
       world:{
@@ -259,5 +259,5 @@ function update(input){
  if(canvas){canvas.style.setProperty('--s32-pulse',(0.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));canvas.style.setProperty('--s32-production-scale',cue.scale);}
  return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,world:selection.skin.direction.world,visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.7.1',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.7.2',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
 })(window,document);
