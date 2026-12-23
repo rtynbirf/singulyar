@@ -120,8 +120,6 @@ function registerSkin(definition){
  if(!definition.direction||!Array.isArray(definition.direction.cues)||!definition.direction.cues.length)return {ok:false,reason:'missing-direction-cues'};
  const world=definition.direction.world;
  if(!world||!String(world.space||'').trim()||!String(world.transformation||'').trim()||!Array.isArray(world.spatialLayers)||!world.spatialLayers.length||!Array.isArray(world.symbolicMotifs)||!world.symbolicMotifs.length)return {ok:false,reason:'incomplete-world-model'};
- const domestic=/\b(chair|sofa|table|bed|desk|wardrobe|cabinet|furniture|стул|диван|стол|кровать|шкаф|мебель)\b/i;
- if((definition.direction.objects||[]).some(item=>domestic.test(item.join(' '))))return {ok:false,reason:'domestic-interior-object-not-stage-space'};
  for(let i=0;i<definition.direction.cues.length;i++){
   const at=Number(definition.direction.cues[i].at);
   if(!Number.isFinite(at)||at<0)return {ok:false,reason:'invalid-cue-time'};
@@ -130,6 +128,8 @@ function registerSkin(definition){
  if(Number(definition.direction.cues[0].at)!==0)return {ok:false,reason:'missing-zero-cue'};
  if(!Array.isArray(definition.direction.objects)||!definition.direction.objects.length)return {ok:false,reason:'missing-decoration-catalogue'};
  if(definition.direction.objects.some(item=>!Array.isArray(item)||!String(item[0]||'').trim()))return {ok:false,reason:'invalid-decoration-item'};
+ const domestic=/\b(chair|sofa|table|bed|desk|wardrobe|cabinet|furniture|стул|диван|стол|кровать|шкаф|мебель)\b/i;
+ if(definition.direction.objects.some(item=>domestic.test(item.join(' '))))return {ok:false,reason:'domestic-interior-object-not-stage-space'};
  const skin={
   id,version:String(definition.version||'1.0.0'),songIds,
   assets:definition.assets&&typeof definition.assets==='object'?definition.assets:{},
@@ -259,5 +259,5 @@ function update(input){
  if(canvas){canvas.style.setProperty('--s32-pulse',(0.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));canvas.style.setProperty('--s32-production-scale',cue.scale);}
  return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,world:selection.skin.direction.world,visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.7.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.7.1',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
 })(window,document);
