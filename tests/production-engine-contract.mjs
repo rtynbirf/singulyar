@@ -18,6 +18,7 @@ function makeElement(tagName = 'div') {
 const elements = new Map();
 const house = makeElement(); house.id = 's32House'; elements.set(house.id, house);
 const canvas = makeElement(); canvas.id = 'canvas'; elements.set(canvas.id, canvas);
+const panel = makeElement(); panel.id = 'panelCtl'; elements.set(panel.id, panel);
 const head = makeElement('head');
 const document = {
   head,
@@ -29,7 +30,7 @@ vm.runInNewContext(source, { window, document, Math });
 const engine = window.S32_PRODUCTION_ENGINE;
 
 assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
-assert.equal(engine.version, '1.3.0');
+assert.equal(engine.version, '1.4.0');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
 
@@ -47,6 +48,7 @@ assert.equal(typeof engine.getSkin, 'function');
 assert.equal(typeof engine.registerSkin, 'function');
 assert.equal(typeof engine.selectSkin, 'function');
 assert.equal(typeof engine.resolveSkin, 'function');
+assert.equal(typeof engine.syncSkinControl, 'function');
 
 const registeredSkins = engine.listSkins();
 assert.equal(registeredSkins.length, 1, 'authored profiles are projected into the shared skin registry');
@@ -73,6 +75,15 @@ assert.equal(engine.update({ songId: profile.id, time: 0, energy: 0 }).visualSki
   'manual override selects a separately registered compatible skin');
 assert.equal(elements.get('s32Decor').dataset.skinId, 'test-alternate-skin');
 assert.equal(elements.get('s32Decor').children.length, 11, 'switching skins replaces, rather than stacks, decorative nodes');
+const skinSelect = elements.get('s32SkinSelect');
+assert.ok(skinSelect, 'manual skin selector is mounted in the existing control panel');
+assert.equal(skinSelect.children.length, 3, 'selector lists automatic mode and every compatible registered skin');
+assert.equal(skinSelect.value, 'test-alternate-skin');
+skinSelect.value = '';
+skinSelect.onchange();
+assert.equal(engine.resolveSkin(profile.id).selectedBy, 'automatic',
+  'manual selector restores automatic selection without a page reload');
+
 assert.equal(engine.update({ songId: profile.id, time: 7.3, energy: 0 }).selectedBy, 'manual',
   'manual override persists across automatic timeline updates');
 assert.equal(engine.selectSkin(profile.id, null).manual, false);
