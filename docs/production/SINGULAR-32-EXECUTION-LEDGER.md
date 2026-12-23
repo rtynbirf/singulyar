@@ -1,0 +1,46 @@
+# SINGULAR-32 — execution ledger / next implementation slice
+Updated: 2026-12-23
+Branch: `rumu`
+
+## Operating rule
+World-class practices are a quality benchmark and source of tested patterns, not a template, authority, or limit. Emerge a system-native solution. Improve the existing SINGULAR-32 organism; do not fork its player, stage, song model, or runtime.
+
+## Product invariants
+- The audience member/listener is the perceptual protagonist. Do not populate the stage with animals or substitute performers.
+- A song skin is the stage's complete artistic treatment: architecture, scenic decoration, materials, lighting, palette, composition, motion and transitions — not merely a background image.
+- A new song may require a new skin, but reuse compatible stage infrastructure and controls.
+- Script, dramaturgy and direction are distinct, collaborating production functions.
+- Audio measurements may modulate dynamics; never claim that amplitude analysis understands lyrics or semantics.
+- Every semantic or visual choice must be traceable to a song-level brief, lyric/music evidence, dramaturgical decision and director's cue.
+- Manual skin selection remains possible; automatic selection must be explainable and reversible.
+
+## Current implementation slice
+- Existing stage HTML is extended in-place.
+- Runtime module: `js/s32-production-engine.js`.
+- First authored production profile: RUVSON — «А что если да» (`VfnGUIhaK2Y`).
+- Current profile contains timed script beats, dramaturgical movement/tension and a decorative scenic treatment.
+- The first implementation is a manually authored profile, not generalized AI semantic comprehension.
+- No E2E/browser test or Pages deployment is claimed until run evidence exists.
+
+## Next engineering tasks (ordered)
+1. Add deterministic unit tests for profile schema, cue ordering, cue selection boundaries, unknown-song behavior and reduced-motion behavior.
+2. Add a scene/skin registry contract: stable skin ID, song associations, assets, required capabilities, version, provenance and manual override.
+3. Move scene styling from hard-coded song conditionals into registry-driven skin activation, preserving existing IDs and backwards compatibility.
+4. Add a production brief artifact per song: whole-work interpretation, lyric segments, musical evidence, dramatic progression, visual thesis, anti-literalization checks and director's rationale.
+5. Build a decoration grammar and asset catalogue with authored compositions (architecture, drapery, furniture, objects, ornament, materials, light, spatial depth); do not fill empty space with generic crowds or urban scenery.
+6. Implement review gates and feedback loops between script, dramaturgy, direction and QC; revisions invalidate only affected downstream artifacts.
+7. Run browser regression and Pages smoke test; attach evidence to this ledger.
+
+## Acceptance criteria
+- Existing player, lyrics, controls and song catalogue continue working.
+- Each skin changes the full scenic composition, not just color/background.
+- No automatically generated human/animal stage performers.
+- Song-specific objects and gestures are justified by whole-work context.
+- Manual override survives automatic updates.
+- Cue timelines are deterministic and seek-safe.
+- Tests cover boundary times, missing profile, unknown song and switching songs.
+- Claims of deployed/working status are backed by browser or CI evidence.
+
+## Work log
+- 2026-12-23: first integrated production runtime and authored skin committed on `rumu`; files fetched back for source verification.
+- Pending: automated tests, browser validation, Pages deployment confirmation.
