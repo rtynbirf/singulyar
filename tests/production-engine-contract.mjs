@@ -30,7 +30,7 @@ vm.runInNewContext(source, { window, document, Math });
 const engine = window.S32_PRODUCTION_ENGINE;
 
 assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
-assert.equal(engine.version, '1.7.1');
+assert.equal(engine.version, '1.7.2');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
 
