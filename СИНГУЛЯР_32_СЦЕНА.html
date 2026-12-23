@@ -936,10 +936,19 @@ function кожаПесни() {
   var результатС32 = window.S32_PRODUCTION_ENGINE
     ? window.S32_PRODUCTION_ENGINE.update({songId: песня && песня.id, time: t, energy: энергия})
     : null;
+
   canvas.dataset.s32Skin = результатС32 ? результатС32.visualSkin : '';
   canvas.dataset.s32SkinSource = результатС32 ? результатС32.selectedBy : '';
   canvas.dataset.skin = активна ? 'ruvson-yes' : (canvas.dataset.skin === 'ruvson-yes' ? '' : canvas.dataset.skin);
-  if (!активна) { canvas.removeAttribute('data-s32-phase'); return; }
+
+  if (результатС32) {
+    canvas.dataset.s32Phase = результатС32.scriptBeat;
+    return;
+  }
+  canvas.removeAttribute('data-s32-phase');
+  if (!активна) return;
+
+  /* Backward-compatible fallback only when the production engine is unavailable. */
   var фаза = t < 7.3 ? 'closed'
     : t < 22.36 ? 'question'
     : t < 34.98 ? 'crack'
