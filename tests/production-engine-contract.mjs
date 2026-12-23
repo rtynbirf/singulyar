@@ -30,7 +30,7 @@ vm.runInNewContext(source, { window, document, Math });
 const engine = window.S32_PRODUCTION_ENGINE;
 
 assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
-assert.equal(engine.version, '1.4.0');
+assert.equal(engine.version, '1.5.0');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
 
@@ -49,6 +49,7 @@ assert.equal(typeof engine.registerSkin, 'function');
 assert.equal(typeof engine.selectSkin, 'function');
 assert.equal(typeof engine.resolveSkin, 'function');
 assert.equal(typeof engine.syncSkinControl, 'function');
+assert.equal(typeof engine.registerProfile, 'function');
 
 const registeredSkins = engine.listSkins();
 assert.equal(registeredSkins.length, 1, 'authored profiles are projected into the shared skin registry');
@@ -86,6 +87,21 @@ assert.equal(skinSelect.value, 'test-alternate-skin');
 assert.equal(engine.registerSkin({ ...alternateSkin, id: 'late-registered-skin' }).ok, true);
 engine.update({ songId: profile.id, time: 7.3, energy: 0 });
 assert.equal(skinSelect.children.length, 4, 'selector refreshes when a new compatible skin is registered at runtime');
+const addedProfile = {
+  id: 'contract-song-002', title: 'A new song profile',
+  script: { beats: [{ at: 0, key: 'opening', purpose: 'start' }] },
+  dramaturgy: { thesis: 'A coherent authored thesis', tension: [{ at: 0, v: 0.4 }] },
+  direction: {
+    ...profile.direction, skin: 'contract-skin-002',
+    cues: [{ ...profile.direction.cues[0], at: 0, key: 'opening' }]
+  }
+};
+assert.equal(engine.registerProfile(addedProfile).ok, true, 'new authored song profile joins the live engine');
+assert.ok(engine.profiles['contract-song-002']);
+assert.equal(engine.update({ songId: 'contract-song-002', time: 0, energy: 0 }).visualSkin, 'contract-skin-002');
+assert.equal(engine.registerProfile(addedProfile).reason, 'duplicate-profile');
+assert.equal(engine.registerProfile({ ...addedProfile, id: 'bad-profile', script: { beats: [{ at: 2 }] } }).reason, 'invalid-script-timeline');
+
 
 skinSelect.value = '';
 skinSelect.onchange();
