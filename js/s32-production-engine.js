@@ -88,6 +88,9 @@ const css=`
 .s32-decor .orn{filter:brightness(calc(.55 + var(--reveal,.12)*.55));}
 .s32-decor .glass{opacity:calc(.35 + var(--reveal,.12)*.65)}
 .s32-decor .branch{transform:scale(calc(.86 + var(--reveal,.12)*.14));transform-origin:bottom}
+.s32-skin-control{margin-top:12px;padding:10px 11px;border:1px solid rgba(220,178,105,.28);border-radius:10px;background:linear-gradient(135deg,rgba(18,25,34,.82),rgba(67,39,48,.58));}
+.s32-skin-control label{display:block;margin-bottom:6px;color:#d9bd8b;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.s32-skin-control select{width:100%;padding:8px 9px;border:1px solid rgba(220,178,105,.38);border-radius:7px;background:#171c25;color:#f4e7cc;font:inherit;font-size:12px}
 @media(prefers-reduced-motion:reduce){.s32-decor,.s32-decor .orn{transition:none!important}}
 `;
 // Registry is the stable contract between song interpretation and stage skins.
@@ -144,6 +147,30 @@ function resolveSkin(songId){
  const selected=manualId&&getSkin(manualId);
  return {skin:selected||getSkin(profile.direction.skin),manual:!!selected,selectedBy:selected?'manual':'automatic'};
 }
+let lastInput=null;
+function syncSkinControl(songId){
+ const panel=d.getElementById('panelCtl');if(!panel||!profiles[songId])return;
+ let select=d.getElementById('s32SkinSelect');
+ if(!select){
+  const wrap=d.createElement('div');wrap.className='s32-skin-control';
+  const label=d.createElement('label');label.textContent='Оформление сцены';
+  select=d.createElement('select');select.id='s32SkinSelect';select.setAttribute('aria-label','Оформление сцены');
+  wrap.appendChild(label);wrap.appendChild(select);panel.appendChild(wrap);
+ }
+ if(select.dataset.songId!==songId){
+  while(select.firstChild)select.removeChild(select.firstChild);
+  const automatic=d.createElement('option');automatic.value='';automatic.textContent='Автоматический выбор';select.appendChild(automatic);
+  listSkins().filter(skin=>skin.songIds.includes(songId)).forEach(skin=>{
+   const option=d.createElement('option');option.value=skin.id;option.textContent=skin.id+' · '+skin.version;select.appendChild(option);
+  });
+  select.dataset.songId=songId;
+ }
+ select.value=manualSelections[songId]||'';
+ select.onchange=function(){
+  const result=selectSkin(songId,select.value||null);
+  if(result.ok&&lastInput)update({songId:lastInput.songId,time:lastInput.time,energy:lastInput.energy});
+ };
+}
 let styleReady=false;
 function ensure(){
  if(styleReady)return;
@@ -178,10 +205,11 @@ function renderDecor(direction,skinId){
 }
 function cueAt(cues,t){let cue=cues[0];for(let i=1;i<cues.length&&cues[i].at<=t;i++)cue=cues[i];return cue;}
 function update(input){
+ lastInput={songId:input.songId,time:input.time||0,energy:input.energy||0};
  const p=profiles[input.songId];const root=d.getElementById('s32Decor');
  if(!p){if(root)root.hidden=true;return null;}
  const selection=resolveSkin(input.songId);if(!selection){if(root)root.hidden=true;return null;}
- ensure();
+ ensure();syncSkinControl(input.songId);
  const node=d.getElementById('s32Decor');if(!node)return null;
  renderDecor(selection.skin.direction,selection.skin.id);
  node.hidden=false;
@@ -193,5 +221,5 @@ function update(input){
  if(canvas){canvas.style.setProperty('--s32-pulse',(0.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));canvas.style.setProperty('--s32-production-scale',cue.scale);}
  return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.3.0',profiles,skinRegistry,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.4.0',profiles,skinRegistry,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
 })(window,document);
