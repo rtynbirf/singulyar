@@ -181,6 +181,8 @@ for (const [key, value] of Object.entries(profile.direction)) {
       'scenic object catalogue must not introduce performers or animals');
   }
 }
+assert.ok(source.includes('.canvas[data-s32-skin]:not([data-s32-skin=""]) .s32-decor{opacity:1}'),
+  'every registered skin, not only the first song, reveals the scenic layer');
 assert.ok(source.includes('@media(prefers-reduced-motion:reduce)'),
   'production scene respects the reduced-motion preference');
 assert.equal(head.children.filter(node => node.id === 's32ProductionEngineStyle').length, 1,
