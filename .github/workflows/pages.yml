@@ -32,6 +32,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false   # zizmor: токен не живёт в git-конфиге (сборка никуда не пушит)
+      - name: "СИНГУЛЯР-32 — deterministic production engine contract"
+        run: node tests/production-engine-contract.mjs
       - name: "Дверь-0 (TH-AUDIO-45, усиление Н-4 ×30): голосовой фонд same-origin — релиз GOLOS-FOND-2026-11-15 + премьеры RUVSON из ветки minus-fond (релизы GitHub иммутабельны)"
         run: |
           mkdir -p minus/голос
