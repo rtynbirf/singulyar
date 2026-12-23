@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+
+const source = fs.readFileSync(path.join(process.cwd(), 'js/s32-production-engine.js'), 'utf8');
+
+function makeElement(tagName = 'div') {
+  return {
+    tagName, children: [], dataset: {}, style: { values: {}, setProperty(k, v) { this.values[k] = String(v); } },
+    className: '', id: '', hidden: false, textContent: '',
+    appendChild(child) { this.children.push(child); if (child.id) elements.set(child.id, child); return child; },
+    setAttribute() {}
+  };
+}
+const elements = new Map();
+const house = makeElement(); house.id = 's32House'; elements.set(house.id, house);
+const canvas = makeElement(); canvas.id = 'canvas'; elements.set(canvas.id, canvas);
+const head = makeElement('head');
+const document = {
+  head,
+  createElement: makeElement,
+  getElementById(id) { return elements.get(id) || null; }
+};
+const window = {};
+vm.runInNewContext(source, { window, document, Math });
+const engine = window.S32_PRODUCTION_ENGINE;
+
+assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
+assert.equal(engine.version, '1.0.0');
+assert.equal(typeof engine.update, 'function');
+assert.equal(typeof engine.ensure, 'function');
+
+const profile = engine.profiles.VfnGUIhaK2Y;
+assert.ok(profile, 'known song profile is registered');
+assert.equal(profile.id, 'VfnGUIhaK2Y');
+assert.ok(profile.script.beats.length > 0, 'profile contains script beats');
+assert.ok(profile.direction.skin, 'profile has a stable visual skin id');
+assert.ok(profile.direction.palette.length > 0, 'profile has a palette');
+assert.ok(profile.direction.architecture, 'profile has architectural direction');
+assert.ok(profile.direction.objects.length > 0, 'profile has decorative objects');
+assert.ok(profile.direction.cues.length > 0, 'profile has visual cues');
+
+for (const [label, rows] of [
+  ['script beats', profile.script.beats],
+  ['dramaturgy tension', profile.dramaturgy.tension],
+  ['direction cues', profile.direction.cues]
+]) {
+  for (let i = 1; i < rows.length; i++) {
+    assert.ok(rows[i].at >= rows[i - 1].at, label + ' must be sorted by time');
+  }
+}
+assert.equal(profile.script.beats[0].at, 0, 'script starts at time zero');
+assert.equal(profile.direction.cues[0].at, 0, 'cue timeline starts at time zero');
+
+const first = engine.update({ songId: profile.id, time: 0, energy: 0 });
+assert.equal(first.visualSkin, profile.direction.skin);
+assert.equal(first.scriptBeat, 'threshold');
+assert.equal(elements.get('s32Decor').dataset.phase, 'threshold');
+assert.equal(elements.get('s32Decor').hidden, false);
+assert.equal(house.style.values['--open'], '0.08');
+
+assert.equal(engine.update({ songId: profile.id, time: 7.299, energy: 0.5 }).scriptBeat, 'threshold',
+  'cue boundary is exclusive before its timestamp');
+assert.equal(engine.update({ songId: profile.id, time: 7.3, energy: 0.5 }).scriptBeat, 'permission',
+  'cue becomes active exactly at its timestamp');
+assert.equal(engine.update({ songId: profile.id, time: 22.36, energy: 1 }).scriptBeat, 'reframing');
+assert.equal(engine.update({ songId: profile.id, time: 80, energy: 1 }).scriptBeat, 'flight',
+  'times after the final cue retain the final phase');
+
+engine.update({ songId: profile.id, time: 73.44, energy: 0.2 });
+assert.equal(engine.update({ songId: profile.id, time: 7.3, energy: 0.2 }).scriptBeat, 'permission',
+  'backward seeking recomputes phase deterministically');
+assert.equal(elements.get('s32Decor').dataset.phase, 'permission');
+
+assert.equal(engine.update({ songId: 'unknown-song', time: 10, energy: 0 }), null,
+  'unknown song returns null');
+assert.equal(elements.get('s32Decor').hidden, true, 'unknown song hides the scenic layer');
+
+for (const [key, value] of Object.entries(profile.direction)) {
+  if (key === 'objects') {
+    const catalogue = value.map(item => item.join(' ')).join(' ').toLowerCase();
+    assert.doesNotMatch(catalogue, /человек|люди|животн|птиц|кот|собак|исполнител/,
+      'scenic object catalogue must not introduce performers or animals');
+  }
+}
+assert.match(source, /prefers-reduced-motion:\\s*reduce/,
+  'production scene respects the reduced-motion preference');
+assert.equal(head.children.filter(node => node.id === 's32ProductionEngineStyle').length, 1,
+  'runtime injects its stylesheet once');
+
+console.log('production engine contract: OK');
