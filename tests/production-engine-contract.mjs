@@ -39,6 +39,7 @@ assert.ok(profile, 'known song profile is registered');
 assert.equal(profile.id, 'VfnGUIhaK2Y');
 assert.ok(profile.script.beats.length > 0, 'profile contains script beats');
 assert.ok(profile.direction.skin, 'profile has a stable visual skin id');
+assert.equal(profile.direction.skin, 'threshold-of-possibility', 'world identity names the semantic stage concept');
 assert.ok(profile.direction.palette.length > 0, 'profile has a palette');
 assert.ok(profile.direction.architecture, 'profile has architectural direction');
 assert.ok(profile.direction.objects.length > 0, 'profile has decorative objects');
