@@ -28,16 +28,22 @@ const profiles={
     direction:{
       skin:'conservatory-of-possibility',
       palette:['полуночный сине-зелёный','старое золото','тёплый янтарь','молочное стекло','приглушённый гранат'],
-      architecture:'богатая художественная оранжерея-дворец: резные арки, купольный витраж, многослойный текстиль, предметные группы и декоративная пластика',
+      architecture:'концептуальная сценическая среда «Порог возможностей»: глубокое перспективное пространство, концентрические порталы, стеклянные пространственные рёбра, световые орбиты, парящие фрагменты и раскрывающийся горизонт; никакого бытового интерьера и мебели',
+      world:{
+        space:'от сжатого сумрачного порога к открытому многослойному горизонту',
+        spatialLayers:['передний план — тонкие световые траектории','средний план — система порталов и стеклянных рёбер','дальний план — раскрывающийся горизонт и атмосферная глубина'],
+        symbolicMotifs:['порог','орбита','рост','расширение','свет'],
+        transformation:'пространство раскрывается вместе с драматургическим движением песни'
+      },
       objects:[
-        ['arch','резная золочёная арка', 'пространственная доминанта'],
-        ['drape','тяжёлые бархатные кулисы', 'рамка и глубина'],
-        ['chandelier','многоярусная хрустальная люстра', 'вертикальный световой акцент'],
-        ['glass','составной витражный купол', 'переход от тревожной тьмы к ясности'],
-        ['console','парные резные консоли с керамикой', 'предметный масштаб и симметрия'],
-        ['botanical','абстрактная бронзовая ветвь', 'рост и раскрытие без буквальной иллюстрации'],
-        ['carpet','узорный ковёр с медальоном', 'собирает композицию и удерживает центр'],
-        ['lanterns','группы стеклянных фонарей', 'тёплые локальные острова света']
+        ['portal','концентрические световые порталы','порог и переход между состояниями'],
+        ['ribs','веерные стеклянные пространственные рёбра','рост, масштаб и глубина'],
+        ['orbit','пересекающиеся световые орбиты','личная траектория и свобода выбора'],
+        ['horizon','многослойный раскрывающийся горизонт','расширение возможного'],
+        ['crystals','парящие фрагменты молочного стекла','смена перспективы и преломление света'],
+        ['beams','объёмные направленные световые потоки','свет как драматургическое действие'],
+        ['botanical','абстрактная световая ветвь','органический рост без буквальной иллюстрации'],
+        ['mist','тонкие слои атмосферной дымки','воздух, глубина и переход']
       ],
       cues:[
         {at:0,key:'threshold',light:.18,open:.08,scale:.94},
@@ -66,18 +72,21 @@ const css=`
 .s32-decor .chandelier:before{content:"";position:absolute;left:50%;top:0;height:82%;border-left:2px solid #c8a05e}
 .s32-decor .chandelier:after{content:"";position:absolute;left:14%;right:14%;top:46%;height:32%;border:3px solid #c69a5d;border-radius:50%;box-shadow:0 12px 0 -7px #f7d99a,0 0 24px #f7d99a66}
 .s32-decor .glass{left:31%;right:31%;top:3%;height:25%;border:5px solid #b68b53;border-radius:50% 50% 8px 8px;background:repeating-conic-gradient(from 0deg at 50% 100%,#7a9c8b55 0 10deg,#d9b66d66 10deg 12deg,#6e718d66 12deg 22deg);clip-path:polygon(0 0,100% 0,100% 80%,50% 100%,0 80%);box-shadow:inset 0 0 26px #fff3,0 0 28px #eacb8b33}
-.s32-decor .console{bottom:18%;width:15%;height:23%;background:linear-gradient(90deg,#3b211d,#9c7145 20%,#3b211d 38%,#b48a52 50%,#3b211d 72%);border:3px solid #c29a61;box-shadow:inset 0 0 0 5px #4c2b24,0 18px 22px #0008}
-.s32-decor .console.left{left:8%;transform:perspective(300px) rotateY(12deg)}
-.s32-decor .console.right{right:8%;transform:perspective(300px) rotateY(-12deg)}
-.s32-decor .console:before{content:"";position:absolute;left:12%;right:12%;top:-20%;height:20%;background:linear-gradient(90deg,#75442e,#d5b078,#75442e);border:2px solid #d5b078}
-.s32-decor .console:after{content:"";position:absolute;left:16%;right:16%;top:18%;bottom:18%;border:1px solid #d9b77a88;background:radial-gradient(ellipse,#d8b87844,transparent 65%)}
-.s32-decor .branch{left:38%;right:38%;bottom:18%;height:42%;opacity:.8}
-.s32-decor .branch:before,.s32-decor .branch:after{content:"";position:absolute;bottom:0;left:50%;width:3px;height:100%;background:linear-gradient(#c9a36c,#5e4937);transform:rotate(22deg);transform-origin:bottom;box-shadow:12px -45px 0 -1px #c5a36d,-13px -78px 0 -1px #c5a36d}
+.s32-decor .portal{left:29%;right:29%;top:9%;height:72%;border:2px solid rgba(232,205,151,.62);border-bottom:0;border-radius:50% 50% 4% 4%/48% 48% 0 0;box-shadow:0 0 34px rgba(232,205,151,.18),inset 0 0 28px rgba(164,210,198,.08)}
+.s32-decor .portal:before,.s32-decor .portal:after{content:"";position:absolute;inset:5% 7% 0;border:1px solid rgba(164,210,198,.42);border-bottom:0;border-radius:inherit}
+.s32-decor .portal:after{inset:13% 17% 0;border-color:rgba(232,205,151,.32)}
+.s32-decor .rib{top:12%;height:67%;width:2px;background:linear-gradient(transparent,rgba(165,211,198,.65),rgba(232,205,151,.55),transparent);transform-origin:top;box-shadow:0 0 14px rgba(165,211,198,.2)}
+.s32-decor .rib.left{left:27%;transform:rotate(-19deg)}.s32-decor .rib.right{right:27%;transform:rotate(19deg)}
+.s32-decor .orbit{left:12%;right:12%;top:22%;height:48%;border:1px solid rgba(232,205,151,.42);border-radius:50%;transform:rotate(-13deg);box-shadow:0 0 22px rgba(165,211,198,.12)}
+.s32-decor .horizon{left:0;right:0;bottom:12%;height:36%;background:linear-gradient(180deg,rgba(165,211,198,.02),rgba(165,211,198,.18) 48%,rgba(15,27,39,.08));clip-path:polygon(0 42%,18% 25%,34% 39%,50% 10%,66% 38%,82% 22%,100% 44%,100% 100%,0 100%)}
+.s32-decor .crystal{width:7%;height:15%;background:linear-gradient(135deg,rgba(255,244,211,.78),rgba(126,176,168,.22) 55%,rgba(215,176,119,.48));clip-path:polygon(50% 0,100% 38%,72% 100%,22% 82%,0 30%);filter:drop-shadow(0 0 15px rgba(255,230,180,.4))}
+.s32-decor .crystal.c1{left:19%;top:38%}.s32-decor .crystal.c2{right:18%;top:47%;transform:scale(.72) rotate(22deg)}.s32-decor .crystal.c3{left:43%;top:18%;transform:scale(.48) rotate(-17deg)}
+.s32-decor .beam{top:12%;height:78%;width:9%;background:linear-gradient(180deg,rgba(255,231,184,.14),rgba(165,211,198,.03),transparent);clip-path:polygon(43% 0,57% 0,100% 100%,0 100%);filter:blur(8px)}
+.s32-decor .beam.left{left:34%;transform:rotate(9deg)}.s32-decor .beam.right{right:34%;transform:rotate(-9deg)}
+.s32-decor .branch{left:43%;right:43%;bottom:17%;height:38%;opacity:.68}
+.s32-decor .branch:before,.s32-decor .branch:after{content:"";position:absolute;bottom:0;left:50%;width:2px;height:100%;background:linear-gradient(#e4c78e,#6e9a8f);transform:rotate(22deg);transform-origin:bottom;box-shadow:12px -45px 0 -1px #b7c8a2,-13px -78px 0 -1px #b7c8a2}
 .s32-decor .branch:after{transform:rotate(-25deg);height:83%}
-.s32-decor .carpet{left:24%;right:24%;bottom:-6%;height:27%;border-radius:50%;border:7px double #b28a52;background:repeating-radial-gradient(ellipse at center,#5a2937 0 8%,#b08a55 8.5% 9.5%,#33283b 10% 18%);box-shadow:0 0 0 8px #3e2535,0 0 0 11px #c4a06a66}
-.s32-decor .lantern{bottom:27%;width:4%;height:10%;border:2px solid #d5b273;border-radius:45% 45% 12% 12%;background:radial-gradient(ellipse,#fff1bf 0 12%,#d6a85b88 40%,#5a3444 75%);box-shadow:0 0 28px #f6d28a88}
-.s32-decor .lantern.l1{left:26%}.s32-decor .lantern.l2{right:26%;transform:scale(.8);bottom:33%}
-.s32-decor .lantern:before{content:"";position:absolute;left:50%;bottom:100%;height:90px;border-left:1px solid #d5b27388}
+.s32-decor .mist{left:0;right:0;bottom:8%;height:44%;background:radial-gradient(ellipse at 50% 70%,rgba(172,208,194,.16),transparent 68%);filter:blur(18px)}
 .s32-decor[data-phase="threshold"]{--reveal:.12}
 .s32-decor[data-phase="permission"]{--reveal:.24}
 .s32-decor[data-phase="reframing"]{--reveal:.42}
@@ -218,11 +227,11 @@ function renderDecor(direction,skinId){
  if(root.dataset.skinId===skinId)return;
  while(root.firstChild)root.removeChild(root.firstChild);
  const parts={
-  arch:[['arch','']],drape:[['drape','left'],['drape','right']],
-  chandelier:[['chandelier','']],glass:[['glass','']],
-  console:[['console','left'],['console','right']],
-  botanical:[['branch','']],carpet:[['carpet','']],
-  lanterns:[['lantern','l1'],['lantern','l2']]
+  portal:[['portal','']],ribs:[['rib','left'],['rib','right']],
+  orbit:[['orbit','']],horizon:[['horizon','']],
+  crystals:[['crystal','c1'],['crystal','c2'],['crystal','c3']],
+  beams:[['beam','left'],['beam','right']],
+  botanical:[['branch','']],mist:[['mist','']]
  };
  (direction.objects||[]).forEach(item=>{
   const key=String(item[0]||'');const label=String(item[1]||key);
@@ -253,5 +262,5 @@ function update(input){
  if(canvas){canvas.style.setProperty('--s32-pulse',(0.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));canvas.style.setProperty('--s32-production-scale',cue.scale);}
  return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.5.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.6.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
 })(window,document);
