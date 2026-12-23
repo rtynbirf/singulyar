@@ -136,6 +136,31 @@ function registerSkin(definition){
  return {ok:true,id};
 }
 
+function registerProfile(definition){
+ if(!definition||typeof definition!=='object')return {ok:false,reason:'invalid-profile'};
+ const id=String(definition.id||'').trim();
+ if(!id)return {ok:false,reason:'missing-profile-id'};
+ if(profiles[id])return {ok:false,reason:'duplicate-profile'};
+ if(!String(definition.title||'').trim())return {ok:false,reason:'missing-title'};
+ const script=definition.script,dramaturgy=definition.dramaturgy,direction=definition.direction;
+ if(!script||!Array.isArray(script.beats)||!script.beats.length)return {ok:false,reason:'missing-script-beats'};
+ if(!dramaturgy||!String(dramaturgy.thesis||'').trim())return {ok:false,reason:'missing-dramaturgical-thesis'};
+ if(!Array.isArray(dramaturgy.tension)||!dramaturgy.tension.length)return {ok:false,reason:'missing-dramaturgical-tension'};
+ if(!direction||!String(direction.skin||'').trim())return {ok:false,reason:'missing-direction-skin'};
+ const ordered=rows=>rows.every((row,i)=>Number.isFinite(Number(row.at))&&Number(row.at)>=0&&(i===0?Number(row.at)===0:Number(row.at)>=Number(rows[i-1].at)));
+ if(!ordered(script.beats))return {ok:false,reason:'invalid-script-timeline'};
+ if(!ordered(dramaturgy.tension))return {ok:false,reason:'invalid-dramaturgy-timeline'};
+ const profile={id,title:String(definition.title),script,dramaturgy,direction};
+ profiles[id]=profile;
+ const registered=registerSkin({
+  id:direction.skin,version:definition.skinVersion||'1.0.0',songIds:[id],
+  assets:definition.assets||{},capabilities:definition.capabilities||['architecture','decoration','lighting','materials','composition'],
+  provenance:definition.provenance||{kind:'authored-production-profile',profileId:id},
+  direction
+ });
+ if(!registered.ok){delete profiles[id];return registered;}
+ return {ok:true,id,skinId:direction.skin};
+}
 function getSkin(skinId){return skinRegistry[skinId]||null;}
 function listSkins(){return Object.keys(skinRegistry).map(id=>({id,version:skinRegistry[id].version,songIds:skinRegistry[id].songIds.slice(),capabilities:skinRegistry[id].capabilities.slice(),provenance:skinRegistry[id].provenance}));}
 function selectSkin(songId,skinId){
@@ -228,5 +253,5 @@ function update(input){
  if(canvas){canvas.style.setProperty('--s32-pulse',(0.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));canvas.style.setProperty('--s32-production-scale',cue.scale);}
  return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.4.0',profiles,skinRegistry,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.5.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,update,ensure,renderDecor};
 })(window,document);
