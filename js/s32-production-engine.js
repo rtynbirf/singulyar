@@ -179,8 +179,9 @@ function syncSkinControl(songId){
 }
 let styleReady=false;
 function ensure(){
- if(styleReady)return;
- const st=d.createElement('style');st.id='s32ProductionEngineStyle';st.textContent=css;d.head.appendChild(st);styleReady=true;
+ if(!styleReady){
+  const st=d.createElement('style');st.id='s32ProductionEngineStyle';st.textContent=css;d.head.appendChild(st);styleReady=true;
+ }
  const house=d.getElementById('s32House');
  if(house&&!d.getElementById('s32Decor')){
   const root=d.createElement('div');root.id='s32Decor';root.className='s32-decor';root.setAttribute('aria-hidden','true');
