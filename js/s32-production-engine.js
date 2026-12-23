@@ -151,10 +151,29 @@ function ensure(){
  const house=d.getElementById('s32House');
  if(house&&!d.getElementById('s32Decor')){
   const root=d.createElement('div');root.id='s32Decor';root.className='s32-decor';root.setAttribute('aria-hidden','true');
-  const items=[['arch',''],['drape','left'],['drape','right'],['glass',''],['chandelier',''],['console','left'],['console','right'],['branch',''],['carpet',''],['lantern','l1'],['lantern','l2']];
-  items.forEach(([kind,side])=>{const el=d.createElement('div');el.className='orn '+kind+(side?' '+side:'');root.appendChild(el);});
-  house.appendChild(root);
- }
+
+}
+function renderDecor(direction,skinId){
+ const root=d.getElementById('s32Decor');if(!root)return;
+ if(root.dataset.skinId===skinId)return;
+ while(root.firstChild)root.removeChild(root.firstChild);
+ const parts={
+  arch:[['arch','']],drape:[['drape','left'],['drape','right']],
+  chandelier:[['chandelier','']],glass:[['glass','']],
+  console:[['console','left'],['console','right']],
+  botanical:[['branch','']],carpet:[['carpet','']],
+  lanterns:[['lantern','l1'],['lantern','l2']]
+ };
+ (direction.objects||[]).forEach(item=>{
+  const key=String(item[0]||'');const label=String(item[1]||key);
+  const variants=parts[key]||[['custom','']];
+  variants.forEach(([kind,side])=>{
+   const el=d.createElement('div');el.className='orn '+kind+(side?' '+side:'');
+   el.setAttribute('aria-label',label);el.dataset.object=key;
+   root.appendChild(el);
+  });
+ });
+ root.dataset.skinId=skinId;
 }
 function cueAt(cues,t){let cue=cues[0];for(let i=1;i<cues.length&&cues[i].at<=t;i++)cue=cues[i];return cue;}
 function update(input){
@@ -163,6 +182,7 @@ function update(input){
  const selection=resolveSkin(input.songId);if(!selection){if(root)root.hidden=true;return null;}
  ensure();
  const node=d.getElementById('s32Decor');if(!node)return null;
+ renderDecor(selection.skin.direction,selection.skin.id);
  node.hidden=false;
  const cue=cueAt(selection.skin.direction.cues,Math.max(0,input.time||0));
  node.dataset.phase=cue.key;
@@ -172,5 +192,5 @@ function update(input){
  if(canvas){canvas.style.setProperty('--s32-pulse',(0.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));canvas.style.setProperty('--s32-production-scale',cue.scale);}
  return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.2.0',profiles,skinRegistry,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,update,ensure};
+w.S32_PRODUCTION_ENGINE={version:'1.3.0',profiles,skinRegistry,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,update,ensure,renderDecor};
 })(window,document);
