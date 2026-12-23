@@ -358,6 +358,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
 .canvas.портрет .panel-right{left:16px;right:16px;top:1280px;width:auto;height:280px}
 .canvas.портрет .eq{display:none}
 </style>
+<script src="./js/s32-production-engine.js"></script>
 </head>
 <body>
 <div class="viewport">
@@ -928,18 +929,21 @@ function кадрЭквалайзера(тс) {
 /* ── индивидуальная режиссура песни RUVSON «А что если да» ───────── */
 function кожаПесни() {
   var песня = ФОНД[индекс];
+  var признаки = window.S32_AUDIO_FEATURES || {};
+  var энергия = признаки.source === 'live-analyser' ? Math.max(0,Math.min(1,признаки.energy || 0)) : 0;
+  var t = симТ || 0;
   var активна = песня && песня.id === 'VfnGUIhaK2Y';
+  if (window.S32_PRODUCTION_ENGINE) {
+    window.S32_PRODUCTION_ENGINE.update({songId: песня && песня.id, time: t, energy: энергия});
+  }
   canvas.dataset.skin = активна ? 'ruvson-yes' : (canvas.dataset.skin === 'ruvson-yes' ? '' : canvas.dataset.skin);
   if (!активна) { canvas.removeAttribute('data-s32-phase'); return; }
-  var t = симТ || 0;
   var фаза = t < 7.3 ? 'closed'
     : t < 22.36 ? 'question'
     : t < 34.98 ? 'crack'
     : t < 75 ? 'release'
     : 'yes';
   canvas.dataset.s32Phase = фаза;
-  var признаки = window.S32_AUDIO_FEATURES || {};
-  var энергия = признаки.source === 'live-analyser' ? Math.max(0,Math.min(1,признаки.energy || 0)) : 0;
   var дыхание = .5 + .5*Math.sin(t*1.35);
   var дом = document.getElementById('s32House');
   if (дом) {
