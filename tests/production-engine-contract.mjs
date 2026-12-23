@@ -27,7 +27,7 @@ vm.runInNewContext(source, { window, document, Math });
 const engine = window.S32_PRODUCTION_ENGINE;
 
 assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
-assert.equal(engine.version, '1.1.0');
+assert.equal(engine.version, '1.2.0');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
 
@@ -42,6 +42,7 @@ assert.ok(profile.direction.objects.length > 0, 'profile has decorative objects'
 assert.ok(profile.direction.cues.length > 0, 'profile has visual cues');
 assert.equal(typeof engine.listSkins, 'function');
 assert.equal(typeof engine.getSkin, 'function');
+assert.equal(typeof engine.registerSkin, 'function');
 assert.equal(typeof engine.selectSkin, 'function');
 assert.equal(typeof engine.resolveSkin, 'function');
 
@@ -55,6 +56,24 @@ assert.ok(registeredSkin.capabilities.includes('architecture'));
 assert.ok(registeredSkin.capabilities.includes('decoration'));
 assert.equal(registeredSkin.provenance.kind, 'authored-production-profile');
 assert.equal(engine.resolveSkin(profile.id).selectedBy, 'automatic');
+const alternateSkin = {
+  id: 'test-alternate-skin', version: '0.1.0', songIds: [profile.id],
+  assets: { mode: 'test-fixture', external: [] },
+  capabilities: ['architecture', 'decoration'],
+  provenance: { kind: 'contract-test-fixture' },
+  direction: { ...profile.direction, skin: 'test-alternate-skin' }
+};
+assert.equal(engine.registerSkin(alternateSkin).ok, true, 'valid compatible skin can join the registry');
+assert.equal(engine.registerSkin(alternateSkin).reason, 'duplicate-skin', 'registry rejects duplicate stable IDs');
+assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-order', direction: { cues: [{ at: 5 }, { at: 1 }] } }).reason, 'unsorted-cues');
+assert.equal(engine.selectSkin(profile.id, 'test-alternate-skin').ok, true);
+assert.equal(engine.update({ songId: profile.id, time: 0, energy: 0 }).visualSkin, 'test-alternate-skin',
+  'manual override selects a separately registered compatible skin');
+assert.equal(engine.update({ songId: profile.id, time: 7.3, energy: 0 }).selectedBy, 'manual',
+  'manual override persists across automatic timeline updates');
+assert.equal(engine.selectSkin(profile.id, null).manual, false);
+assert.equal(engine.update({ songId: profile.id, time: 0, energy: 0 }).visualSkin, profile.direction.skin);
+
 assert.equal(engine.selectSkin('unknown-song', profile.direction.skin).reason, 'unknown-song');
 assert.equal(engine.selectSkin(profile.id, 'missing-skin').reason, 'unknown-skin');
 
