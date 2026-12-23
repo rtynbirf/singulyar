@@ -103,6 +103,30 @@ Object.keys(profiles).forEach(songId=>{
   direction
  };
 });
+
+function registerSkin(definition){
+ if(!definition||typeof definition!=='object')return {ok:false,reason:'invalid-definition'};
+ const id=String(definition.id||'').trim();
+ if(!id)return {ok:false,reason:'missing-id'};
+ if(skinRegistry[id])return {ok:false,reason:'duplicate-skin'};
+ if(!Array.isArray(definition.songIds)||!definition.songIds.length)return {ok:false,reason:'missing-song-associations'};
+ const songIds=Array.from(new Set(definition.songIds));
+ if(songIds.some(songId=>!profiles[songId]))return {ok:false,reason:'unknown-song-association'};
+ if(!definition.direction||!Array.isArray(definition.direction.cues)||!definition.direction.cues.length)return {ok:false,reason:'missing-direction-cues'};
+ for(let i=1;i<definition.direction.cues.length;i++){
+  if(definition.direction.cues[i].at<definition.direction.cues[i-1].at)return {ok:false,reason:'unsorted-cues'};
+ }
+ const skin={
+  id,version:String(definition.version||'1.0.0'),songIds,
+  assets:definition.assets&&typeof definition.assets==='object'?definition.assets:{},
+  capabilities:Array.isArray(definition.capabilities)?definition.capabilities.slice():[],
+  provenance:definition.provenance&&typeof definition.provenance==='object'?definition.provenance:{kind:'unspecified'},
+  direction:definition.direction
+ };
+ skinRegistry[id]=skin;
+ return {ok:true,id};
+}
+
 function getSkin(skinId){return skinRegistry[skinId]||null;}
 function listSkins(){return Object.keys(skinRegistry).map(id=>({id,version:skinRegistry[id].version,songIds:skinRegistry[id].songIds.slice(),capabilities:skinRegistry[id].capabilities.slice(),provenance:skinRegistry[id].provenance}));}
 function selectSkin(songId,skinId){
@@ -148,5 +172,5 @@ function update(input){
  if(canvas){canvas.style.setProperty('--s32-pulse',(0.35+.65*Math.max(0,Math.min(1,input.energy||0))).toFixed(3));canvas.style.setProperty('--s32-production-scale',cue.scale);}
  return {scriptBeat:cue.key,dramaturgicalThesis:p.dramaturgy.thesis,visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.1.0',profiles,skinRegistry,listSkins,getSkin,selectSkin,resolveSkin,update,ensure};
+w.S32_PRODUCTION_ENGINE={version:'1.2.0',profiles,skinRegistry,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,update,ensure};
 })(window,document);
