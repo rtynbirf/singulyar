@@ -4,6 +4,10 @@ GENESIS — дверь в живой мир познания: детские н�
 
 ## Рабочие документы
 
+- [Исполняемый GENESIS Engine: DAG / Intent → Artifact](ENGINE/README.md)
+- [Пример манифеста конвейера](ENGINE/pipeline.example.json)
+- [Тесты движка](ENGINE/test_genesis_engine.py)
+
 - [Проектный фундамент v1.0](01_BIBLE/PROJECT_FOUNDATION_V1.md)
 - [Пилот AP-MATH-001: формула Эйлера на кубе](03_EPISODES/AP-MATH-001_EULER_CUBE_PILOT.md)
 - [Визуальный стандарт и asset manifest](04_VISUALS/VISUAL_STANDARD_AND_ASSET_MANIFEST.md)
