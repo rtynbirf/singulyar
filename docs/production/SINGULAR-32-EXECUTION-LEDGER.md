@@ -19,6 +19,9 @@ World-class practices are a quality benchmark and source of tested patterns, not
 - Runtime module: `js/s32-production-engine.js`.
 - First authored production profile: RUVSON — «А что если да» (`VfnGUIhaK2Y`).
 - Current profile contains timed script beats, dramaturgical movement/tension and a decorative scenic treatment.
+- Runtime `1.3.0` projects authored profiles into a versioned skin registry, validates compatible registrations, and renders the decorative object catalogue into the existing stage.
+- Manual selection is reversible through `selectSkin(songId, skinId)`; pass `null` to restore automatic selection. The override persists across timeline updates.
+- Existing stage integration exposes the resolved skin ID and selection source as `data-s32-skin` and `data-s32-skin-source`.
 - Runtime `1.2.0` projects authored profiles into a versioned skin registry and accepts validated compatible skin registrations.
 - Manual selection is reversible through `selectSkin(songId, skinId)`; pass `null` to restore automatic selection. The override persists across timeline updates.
 - Existing stage integration exposes the resolved skin ID and selection source as `data-s32-skin` and `data-s32-skin-source`.
