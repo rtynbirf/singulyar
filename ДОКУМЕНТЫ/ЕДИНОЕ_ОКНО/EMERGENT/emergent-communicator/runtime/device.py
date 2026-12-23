@@ -273,7 +273,7 @@ class HumanCommunicatorDevice:
 
         # --- 3. согласия непосредственно перед исполнением ---
         try:
-            authorize_v2(route, self.consent, self.name, counterparty, purpose, at,
+            authorize_v2(route, self.consent, sender, counterparty, purpose, at,
                          chosen_by_person=chosen_by_person)
         except ConsentDenied as e:
             self.journal.append("refused", {"message_id": message_id,
@@ -281,7 +281,7 @@ class HumanCommunicatorDevice:
             return DeviceResult("refused", message_id, refusal=f"CONSENT: {e}")
 
         # --- 4. многозвенная цепочка адаптеров (v3.6) ---
-        ctx = _device_ctx(message_id, route.consent_needed, purpose, at, counterparty)
+        ctx = _device_ctx(message_id, route.consent_needed, purpose, at, sender, counterparty)
         try:
             core, hops, final_payload, prov_ok, cores = self._run_ops(
                 ops, payload=payload, ctx=ctx, message_id=message_id, now_iso=now_iso)
@@ -408,14 +408,14 @@ class HumanCommunicatorDevice:
         route, ops = usable[0]
 
         try:
-            authorize_v2(route, self.consent, self.name, counterparty, purpose, at,
+            authorize_v2(route, self.consent, sender, counterparty, purpose, at,
                          chosen_by_person=meta.get("chosen_by_person", True))
         except ConsentDenied as e:
             self.journal.append("queued_consent_denied", {"message_id": mid,
                                                           "reason": str(e)}, now_iso)
             return DeviceResult("refused", mid, refusal=f"CONSENT: {e}")
 
-        ctx = _device_ctx(mid, route.consent_needed, purpose, at, counterparty)
+        ctx = _device_ctx(mid, route.consent_needed, purpose, at, sender, counterparty)
         try:
             core, hops, final_payload, prov_ok, cores = self._run_ops(
                 ops, payload=payload, ctx=ctx, message_id=mid, now_iso=now_iso)
@@ -471,7 +471,7 @@ class HumanCommunicatorDevice:
                                 questions=qs["questions"],
                                 safe_form=build_safe_form(core, assessment))
         ctx = _device_ctx(message_id, p.route.consent_needed, p.purpose, _now_dt(),
-                          p.counterparty)
+                          p.ctx_owner, p.counterparty)
         try:
             core2, hops, final_payload, prov_ok, cores2 = self._run_ops(
                 p.ops, core=core, ctx=ctx, message_id=message_id, now_iso=at)
@@ -889,9 +889,9 @@ def _now_iso() -> str:
     return _now_dt().isoformat().replace("+00:00", "Z")
 
 
-def _device_ctx(message_id, grants, purpose, at, counterparty) -> AdapterContext:
+def _device_ctx(message_id, grants, purpose, at, owner, counterparty) -> AdapterContext:
     return AdapterContext(message_id=message_id, purpose=purpose, at=at,
-                          grants=frozenset(grants), owner=None, counterparty=counterparty)
+                          grants=frozenset(grants), owner=owner, counterparty=counterparty)
 
 
 def _route_info(route) -> dict:

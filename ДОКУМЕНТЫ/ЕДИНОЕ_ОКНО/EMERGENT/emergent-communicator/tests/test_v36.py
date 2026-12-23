@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "planner"))
@@ -81,14 +82,16 @@ def manifest_text(from_node="text", to_node="user"):
                                  "malformed": [{"text": 5}]}}}
 
 
-def build_device():
-    dev = HumanCommunicatorDevice("vasya")
-    dev.add_person("vasya"); dev.add_person("masha")
-    dev.grant_capability("microphone", "распознавание речи", "vasya")
-    dev.install(manifest_asr(), LossyASRAdapter)
-    dev.install(manifest_text(), PlainTextAdapter)
-    dev.grant_consent("vasya", "recognize", "convey")
-    dev.grant_consent("masha", "recognize", "convey", recipient="vasya")
+def build_device(device_name="vasya"):
+    # Keep ConsentRecord.granted_at aligned with the explicit test clock.
+    with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
+        dev = HumanCommunicatorDevice(device_name)
+        dev.add_person("vasya"); dev.add_person("masha")
+        dev.grant_capability("microphone", "распознавание речи", "vasya")
+        dev.install(manifest_asr(), LossyASRAdapter)
+        dev.install(manifest_text(), PlainTextAdapter)
+        dev.grant_consent("vasya", "recognize", "convey")
+        dev.grant_consent("masha", "recognize", "convey", recipient="vasya")
     return dev
 
 
@@ -183,7 +186,7 @@ assert r["state"] == DEAD and ob.stats()[DEAD] == 1 and ob.stats()[EXPIRED] == 1
 assert ob.chain_ok()
 
 # ---------- 4. Устройство + очередь: явный выбор, HOL, отзыв согласия ----------
-dev = build_device()
+dev = build_device(device_name="device-1")
 set_asr_available(dev, False)                    # ASR «ушёл офлайн»
 q1 = dev.send("vasya", {"audio_tokens": ["w_greet", "w_time18"]}, counterparty="masha",
               chosen_by_person=True, now=NOW, queue_if_unavailable=True)
@@ -216,7 +219,7 @@ assert dev.outbox.stats()[DELIVERED] == 2
 assert dev.journal_ok()
 
 # отзыв согласия: при КАЖДОЙ попытке перепроверяется; лимит попыток → dead_letter
-dev_c = build_device()
+dev_c = build_device(device_name="device-1")
 set_asr_available(dev_c, False)
 qc = dev_c.send("vasya", {"audio_tokens": ["w_greet"]}, counterparty="masha",
                 chosen_by_person=True, now=NOW, queue_if_unavailable=True)
@@ -230,7 +233,7 @@ assert st[DEAD] == 1 and st[DELIVERED] == 0, st
 assert dev_c.consent.audit_ok() and dev_c.journal_ok()
 
 # очередь + верность: неоднозначное из очереди останавливается человеком, не тихой доставкой
-dev_q = build_device()
+dev_q = build_device(device_name="device-1")
 set_asr_available(dev_q, False)
 qq = dev_q.send("vasya", {"audio_tokens": ["w_ya", "w_ne", "w_15", "w_come"]},
                 counterparty="masha", chosen_by_person=True, now=NOW, queue_if_unavailable=True)
@@ -246,14 +249,15 @@ assert rd.delivery["payload"]["text"].startswith("я не пятнадцать")
 assert dev_q.outbox.stats()[NEEDS_CLARIFICATION] == 1
 
 # ---------- 5. Многозвенный маршрут: верность по ВСЕЙ цепочке ----------
-dev3 = HumanCommunicatorDevice("vasya")
-dev3.add_person("vasya"); dev3.add_person("masha")
-dev3.grant_capability("microphone", "распознавание речи", "vasya")
-dev3.install(manifest_asr(), LossyASRAdapter)
-dev3.install(manifest_text("text", "text2"), PlainTextAdapter)  # text → text2
-dev3.install(manifest_text("text2", "user"), PlainTextAdapter)  # text2 → user
-dev3.grant_consent("vasya", "recognize", "convey")
-dev3.grant_consent("masha", "recognize", "convey", recipient="vasya")
+with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
+    dev3 = HumanCommunicatorDevice("vasya")
+    dev3.add_person("vasya"); dev3.add_person("masha")
+    dev3.grant_capability("microphone", "распознавание речи", "vasya")
+    dev3.install(manifest_asr(), LossyASRAdapter)
+    dev3.install(manifest_text("text", "text2"), PlainTextAdapter)  # text → text2
+    dev3.install(manifest_text("text2", "user"), PlainTextAdapter)  # text2 → user
+    dev3.grant_consent("vasya", "recognize", "convey")
+    dev3.grant_consent("masha", "recognize", "convey", recipient="vasya")
 r3 = dev3.send("vasya", {"audio_tokens": ["w_ya", "w_ne", "w_15", "w_come"]},
                counterparty="masha", chosen_by_person=True, now=NOW)
 # промежуточное звено перемаркирует «не»→other, но гейт по КАЖДОМУ ядру видит
