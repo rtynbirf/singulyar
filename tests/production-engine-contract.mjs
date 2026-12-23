@@ -10,6 +10,8 @@ function makeElement(tagName = 'div') {
     tagName, children: [], dataset: {}, style: { values: {}, setProperty(k, v) { this.values[k] = String(v); } },
     className: '', id: '', hidden: false, textContent: '',
     appendChild(child) { this.children.push(child); if (child.id) elements.set(child.id, child); return child; },
+    removeChild(child) { const i = this.children.indexOf(child); if (i >= 0) this.children.splice(i, 1); return child; },
+    get firstChild() { return this.children[0] || null; },
     setAttribute() {}
   };
 }
@@ -27,7 +29,7 @@ vm.runInNewContext(source, { window, document, Math });
 const engine = window.S32_PRODUCTION_ENGINE;
 
 assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
-assert.equal(engine.version, '1.2.0');
+assert.equal(engine.version, '1.3.0');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
 
@@ -69,6 +71,8 @@ assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-order', direction:
 assert.equal(engine.selectSkin(profile.id, 'test-alternate-skin').ok, true);
 assert.equal(engine.update({ songId: profile.id, time: 0, energy: 0 }).visualSkin, 'test-alternate-skin',
   'manual override selects a separately registered compatible skin');
+assert.equal(elements.get('s32Decor').dataset.skinId, 'test-alternate-skin');
+assert.equal(elements.get('s32Decor').children.length, 11, 'switching skins replaces, rather than stacks, decorative nodes');
 assert.equal(engine.update({ songId: profile.id, time: 7.3, energy: 0 }).selectedBy, 'manual',
   'manual override persists across automatic timeline updates');
 assert.equal(engine.selectSkin(profile.id, null).manual, false);
@@ -95,6 +99,11 @@ assert.equal(first.visualSkin, profile.direction.skin);
 assert.equal(first.scriptBeat, 'threshold');
 assert.equal(elements.get('s32Decor').dataset.phase, 'threshold');
 assert.equal(elements.get('s32Decor').hidden, false);
+assert.equal(elements.get('s32Decor').dataset.skinId, profile.direction.skin);
+assert.equal(elements.get('s32Decor').children.length, 11, 'decoration nodes are generated from the registered object catalogue');
+assert.ok(elements.get('s32Decor').children.every(node => node.dataset.object),
+  'each generated scenic element retains its catalogue identity');
+
 const manual = engine.selectSkin(profile.id, profile.direction.skin);
 assert.equal(manual.ok, true);
 assert.equal(manual.manual, true);
