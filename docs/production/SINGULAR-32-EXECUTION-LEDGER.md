@@ -19,13 +19,16 @@ World-class practices are a quality benchmark and source of tested patterns, not
 - Runtime module: `js/s32-production-engine.js`.
 - First authored production profile: RUVSON — «А что если да» (`VfnGUIhaK2Y`).
 - Current profile contains timed script beats, dramaturgical movement/tension and a decorative scenic treatment.
+- Runtime `1.2.0` projects authored profiles into a versioned skin registry and accepts validated compatible skin registrations.
+- Manual selection is reversible through `selectSkin(songId, skinId)`; pass `null` to restore automatic selection. The override persists across timeline updates.
+- Existing stage integration exposes the resolved skin ID and selection source as `data-s32-skin` and `data-s32-skin-source`.
 - The first implementation is a manually authored profile, not generalized AI semantic comprehension.
 - No E2E/browser test or Pages deployment is claimed until run evidence exists.
 
 ## Next engineering tasks (ordered)
-1. Add deterministic unit tests for profile schema, cue ordering, cue selection boundaries, unknown-song behavior and reduced-motion behavior.
-2. Add a scene/skin registry contract: stable skin ID, song associations, assets, required capabilities, version, provenance and manual override.
-3. Move scene styling from hard-coded song conditionals into registry-driven skin activation, preserving existing IDs and backwards compatibility.
+1. ~~Add deterministic unit tests for profile schema, cue ordering, cue selection boundaries, unknown-song behavior and reduced-motion behavior.~~ Implemented in `tests/production-engine-contract.mjs`; CI executes it in the Pages build.
+2. ~~Add a scene/skin registry contract: stable skin ID, song associations, assets, required capabilities, version, provenance and manual override.~~ Implemented in runtime `1.2.0`; registry validates stable IDs, known song associations and cue ordering; manual override is reversible and seek-safe.
+3. Move remaining stage activation and visual rendering from the legacy song-specific conditionals into registry-driven skin activation, preserving existing IDs and backwards compatibility.
 4. Add a production brief artifact per song: whole-work interpretation, lyric segments, musical evidence, dramatic progression, visual thesis, anti-literalization checks and director's rationale.
 5. Build a decoration grammar and asset catalogue with authored compositions (architecture, drapery, furniture, objects, ornament, materials, light, spatial depth); do not fill empty space with generic crowds or urban scenery.
 6. Implement review gates and feedback loops between script, dramaturgy, direction and QC; revisions invalidate only affected downstream artifacts.
@@ -43,4 +46,7 @@ World-class practices are a quality benchmark and source of tested patterns, not
 
 ## Work log
 - 2026-12-23: first integrated production runtime and authored skin committed on `rumu`; files fetched back for source verification.
-- Pending: automated tests, browser validation, Pages deployment confirmation.
+- 2026-12-23: Pages run `51410873081` completed successfully for commit `f40f65c`; its named deterministic production-engine contract step passed.
+- 2026-12-23: runtime expanded to versioned, extensible skin registry (`1.2.0`) with validated registrations and reversible manual override; contract tests expanded accordingly.
+- 2026-12-23: existing stage now publishes the resolved skin ID and selection source as data attributes.
+- Pending: obtain a non-cancelled CI run for the latest registry changes, then add browser regression and Pages smoke evidence.
