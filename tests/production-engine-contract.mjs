@@ -79,6 +79,10 @@ const skinSelect = elements.get('s32SkinSelect');
 assert.ok(skinSelect, 'manual skin selector is mounted in the existing control panel');
 assert.equal(skinSelect.children.length, 3, 'selector lists automatic mode and every compatible registered skin');
 assert.equal(skinSelect.value, 'test-alternate-skin');
+assert.equal(engine.registerSkin({ ...alternateSkin, id: 'late-registered-skin' }).ok, true);
+engine.update({ songId: profile.id, time: 7.3, energy: 0 });
+assert.equal(skinSelect.children.length, 4, 'selector refreshes when a new compatible skin is registered at runtime');
+
 skinSelect.value = '';
 skinSelect.onchange();
 assert.equal(engine.resolveSkin(profile.id).selectedBy, 'automatic',
