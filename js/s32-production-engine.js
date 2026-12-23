@@ -53,7 +53,7 @@ const profiles={
 };
 const css=`
 .s32-decor{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;opacity:0;transition:opacity 1.2s}
-.canvas[data-skin="ruvson-yes"] .s32-decor{opacity:1}
+.canvas[data-s32-skin]:not([data-s32-skin=""]) .s32-decor{opacity:1}
 .s32-decor .orn{position:absolute;box-sizing:border-box;transition:filter 1s,opacity 1s,transform 1.2s}
 .s32-decor .arch{left:18%;right:18%;top:5%;height:76%;border:13px double rgba(220,178,105,.48);border-bottom:0;border-radius:48% 48% 0 0/24% 24% 0 0;box-shadow:inset 0 0 0 7px rgba(80,48,31,.38),0 0 34px rgba(234,184,100,.12)}
 .s32-decor .arch:before{content:"";position:absolute;inset:5% 5% 0;border:2px solid rgba(255,224,166,.38);border-bottom:0;border-radius:inherit}
