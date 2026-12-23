@@ -113,6 +113,13 @@ for (const [label, rows] of [
 assert.equal(profile.script.beats[0].at, 0, 'script starts at time zero');
 assert.equal(profile.direction.cues[0].at, 0, 'cue timeline starts at time zero');
 
+elements.delete('s32House');
+engine.ensure();
+assert.equal(elements.has('s32Decor'), false, 'runtime tolerates stage DOM that is not mounted yet');
+elements.set('s32House', house);
+engine.ensure();
+assert.ok(elements.has('s32Decor'), 'runtime mounts the scenic layer when the stage appears later');
+
 const first = engine.update({ songId: profile.id, time: 0, energy: 0 });
 assert.equal(first.visualSkin, profile.direction.skin);
 assert.equal(first.scriptBeat, 'threshold');
