@@ -17,7 +17,7 @@ jobs:
       contents: write   # тик автомата пишет dm/ и пушит в дом (zizmor: пермишены уровня job, не workflow)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # был v4 — канон М-28
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # был v4 — канон М-28
         with:
           persist-credentials: false   # zizmor: токен не живёт в git-конфиге; пуш по явному URL
       - name: испытание автомата (selftest)
