@@ -1,0 +1,69 @@
+name: GENESIS integrity
+
+# Art-pack manifest regression is part of the production-readiness evidence; this workflow must run on the exact branch HEAD.
+
+# Пять контролей качества карты GENESIS + единый источник данных
+# (ревизия РУМУ 2026-12-16, ТЗ «Дорожная карта стабилизации» раздел 4):
+#   C1 связность — недостижимых тем нет;
+#   C2 достоверность — типы связей в словаре, границы аналогии непусты,
+#      биомиметрия требует источника;
+#   C3 природа → человек — review_status у случаев, подтверждённые — с источниками;
+#   C4 педагогика — вопрос/наблюдение/действие у каждого узла;
+#   C5 безопасность — рискованные опыты только со взрослым, лабы с воротами;
+#   C6 единый источник — schema_version зафиксирована, atlas_nodes каталогов
+#      разрешаются, routes.json покрыт сетью, офлайн-копия в atlas.html
+#      совпадает с каноном (ручные независимые копии запрещены).
+# Изменения разрешены, деградация качества — нет.
+
+on:
+  pull_request:
+    branches: [rumu]
+    paths:
+      - 'GENESIS/**'
+      - '.github/workflows/genesis-integrity.yml'
+      - 'noo/РУМУ-КАДРЫ/**'
+      - 'noo/РУМУ-ПИЛОТ-01-ПУЗЫРЬ.md'
+      - 'noo/РУМУ-ВИЗУАЛЬНАЯ-БИБЛИЯ.md'
+      - 'noo/tests/rumu-pilot-scenes.test.mjs'
+      - 'СИНГУЛЯР_64_РУМУ.html'
+  push:
+    branches: [rumu, feat/s64-rumu-world-of-discovery]
+    paths:
+      - 'GENESIS/**'
+      - '.github/workflows/genesis-integrity.yml'
+      - 'noo/РУМУ-КАДРЫ/**'
+      - 'noo/РУМУ-ПИЛОТ-01-ПУЗЫРЬ.md'
+      - 'noo/РУМУ-ВИЗУАЛЬНАЯ-БИБЛИЯ.md'
+      - 'noo/tests/rumu-pilot-scenes.test.mjs'
+      - 'СИНГУЛЯР_64_РУМУ.html'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: genesis-integrity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-atlas:
+    name: Атлас · сеть · каталоги · офлайн-копия
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Регрессия пилота РУМУ · порядок сцен и визуальные соответствия
+        run: node --test noo/tests/rumu-pilot-scenes.test.mjs
+      - name: Проверка реестра арт-пакета, исходных fingerprint и статусов рендера
+        run: node --test noo/tests/rumu-art-pack-integrity.test.mjs
+      - name: Валидатор атласа (PASS или FAIL с причиной)
+        run: python3 GENESIS/tools/validate_atlas.py
+      - name: Пломба атласа (sha256 канона — для журнала изменений)
+        run: |
+          echo "atlas.json sha256: $(sha256sum GENESIS/atlas.json | cut -d' ' -f1)"
+          echo "atlas.html sha256: $(sha256sum GENESIS/atlas.html | cut -d' ' -f1)"

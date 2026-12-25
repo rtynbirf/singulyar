@@ -1,0 +1,243 @@
+{
+  "schema": "rumu.art-pack-manifest",
+  "schema_version": "1.0.0",
+  "project": "РУМУ ·64",
+  "branch": "feat/s64-rumu-world-of-discovery",
+  "created_at": "2026-12-18",
+  "status": "INTEGRATED_PENDING_RENDER",
+  "approval_status": "NOT_APPROVED",
+  "source_assets": [
+    {
+      "id": "REF-TIM",
+      "path": "noo/РУМУ-КАДРЫ/character-boy.png",
+      "git_blob_sha1": "bbd25dad96cca4f5ed0d003a7be5a4ee95bb5322",
+      "role": "character_identity_reference",
+      "used_by": [
+        "CS-01",
+        "KF-01"
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
+    },
+    {
+      "id": "REF-MIRA",
+      "path": "noo/РУМУ-КАДРЫ/character-girl.png",
+      "git_blob_sha1": "a8739124c63d9fa4887fd7922699415585f0ec66",
+      "role": "character_identity_reference",
+      "used_by": [
+        "CS-02",
+        "KF-02"
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
+    },
+    {
+      "id": "REF-TODDLER",
+      "path": "noo/РУМУ-КАДРЫ/character-toddler.png",
+      "git_blob_sha1": "fd95d045c0692fd55dfc96dab5bfa5bec8a1a15b",
+      "role": "character_identity_reference",
+      "used_by": [
+        "CS-03",
+        "KF-02"
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
+    },
+    {
+      "id": "REF-PIXEL",
+      "path": "noo/РУМУ-КАДРЫ/character-kitten.png",
+      "git_blob_sha1": "4016f4feaed2e3ab1725ccfa384c547ea5bca4d6",
+      "role": "character_identity_reference",
+      "used_by": [
+        "CS-04",
+        "KF-01"
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
+    },
+    {
+      "id": "REF-BUBLIK",
+      "path": "noo/РУМУ-КАДРЫ/character-puppy.png",
+      "git_blob_sha1": "d36bdff2763b731c2315ce22cecd52419d62ba80",
+      "role": "character_identity_reference",
+      "used_by": [
+        "CS-05",
+        "KF-02"
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
+    },
+    {
+      "id": "REF-THIN-FILM",
+      "path": "noo/РУМУ-КАДРЫ/nature-thin-film.png",
+      "git_blob_sha1": "0cc84b2a2a373c6721c98a41dff3b91402b82723",
+      "role": "scientific_visual_reference",
+      "used_by": [
+        "KF-03"
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
+    },
+    {
+      "id": "REF-GENESIS-001",
+      "path": "noo/РУМУ-КАДРЫ/genesis-001-reference.png",
+      "git_blob_sha1": "53e8137b1e3d13c8f2f73ffe43fdeeac0e96a152",
+      "role": "pilot_visual_reference",
+      "used_by": [
+        "KF-01",
+        "KF-02",
+        "KF-03"
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
+    },
+    {
+      "id": "REF-LENS-COATING",
+      "path": "noo/РУМУ-КАДРЫ/human-lens-coating.png",
+      "git_blob_sha1": "370962e2090b65425fb006dead16ee6b3949af11",
+      "role": "human_application_reference",
+      "used_by": [
+        "KF-03"
+      ],
+      "detected_media_type": "image/jpeg",
+      "file_extension": "png",
+      "extension_matches_content": false
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "CS-01",
+      "kind": "character_model_sheet",
+      "character": "Тим",
+      "output_path": "noo/РУМУ-КАДРЫ/renders/character-sheets/tim-model-sheet-v1.png",
+      "input_refs": [
+        "REF-TIM"
+      ],
+      "prompt_section": "art-package §10 / CS-01",
+      "status": "PENDING_RENDER",
+      "render_sha256": null,
+      "approval_status": "PENDING",
+      "qc_status": "NOT_RUN"
+    },
+    {
+      "id": "CS-02",
+      "kind": "character_model_sheet",
+      "character": "Мира",
+      "output_path": "noo/РУМУ-КАДРЫ/renders/character-sheets/mira-model-sheet-v1.png",
+      "input_refs": [
+        "REF-MIRA"
+      ],
+      "prompt_section": "art-package §10 / CS-02",
+      "status": "PENDING_RENDER",
+      "render_sha256": null,
+      "approval_status": "PENDING",
+      "qc_status": "NOT_RUN"
+    },
+    {
+      "id": "CS-03",
+      "kind": "character_model_sheet",
+      "character": "Малыш",
+      "output_path": "noo/РУМУ-КАДРЫ/renders/character-sheets/toddler-model-sheet-v1.png",
+      "input_refs": [
+        "REF-TODDLER"
+      ],
+      "prompt_section": "art-package §10 / CS-03",
+      "status": "PENDING_RENDER",
+      "render_sha256": null,
+      "approval_status": "PENDING",
+      "qc_status": "NOT_RUN"
+    },
+    {
+      "id": "CS-04",
+      "kind": "character_model_sheet",
+      "character": "Пиксель",
+      "output_path": "noo/РУМУ-КАДРЫ/renders/character-sheets/pixel-model-sheet-v1.png",
+      "input_refs": [
+        "REF-PIXEL"
+      ],
+      "prompt_section": "art-package §10 / CS-04",
+      "status": "PENDING_RENDER",
+      "render_sha256": null,
+      "approval_status": "PENDING",
+      "qc_status": "NOT_RUN"
+    },
+    {
+      "id": "CS-05",
+      "kind": "character_model_sheet",
+      "character": "Бублик",
+      "output_path": "noo/РУМУ-КАДРЫ/renders/character-sheets/bublik-model-sheet-v1.png",
+      "input_refs": [
+        "REF-BUBLIK"
+      ],
+      "prompt_section": "art-package §10 / CS-05",
+      "status": "PENDING_RENDER",
+      "render_sha256": null,
+      "approval_status": "PENDING",
+      "qc_status": "NOT_RUN"
+    },
+    {
+      "id": "KF-01",
+      "kind": "pilot_keyframe",
+      "title": "Зацепка",
+      "output_path": "noo/РУМУ-КАДРЫ/renders/keyframes/rumu-p01-kf01-hook-v1.png",
+      "input_refs": [
+        "REF-TIM",
+        "REF-PIXEL",
+        "REF-GENESIS-001"
+      ],
+      "prompt_section": "art-package §11 / KF-01",
+      "status": "PENDING_RENDER",
+      "render_sha256": null,
+      "approval_status": "PENDING",
+      "qc_status": "NOT_RUN"
+    },
+    {
+      "id": "KF-02",
+      "kind": "pilot_keyframe",
+      "title": "Вопрос",
+      "output_path": "noo/РУМУ-КАДРЫ/renders/keyframes/rumu-p01-kf02-question-v1.png",
+      "input_refs": [
+        "REF-MIRA",
+        "REF-TODDLER",
+        "REF-BUBLIK",
+        "REF-GENESIS-001"
+      ],
+      "prompt_section": "art-package §11 / KF-02",
+      "status": "PENDING_RENDER",
+      "render_sha256": null,
+      "approval_status": "PENDING",
+      "qc_status": "NOT_RUN"
+    },
+    {
+      "id": "KF-03",
+      "kind": "pilot_keyframe",
+      "title": "Открытие",
+      "output_path": "noo/РУМУ-КАДРЫ/renders/keyframes/rumu-p01-kf03-discovery-v1.png",
+      "input_refs": [
+        "REF-THIN-FILM",
+        "REF-GENESIS-001",
+        "REF-LENS-COATING"
+      ],
+      "prompt_section": "art-package §11 / KF-03",
+      "status": "PENDING_RENDER",
+      "render_sha256": null,
+      "approval_status": "PENDING",
+      "qc_status": "NOT_RUN"
+    }
+  ],
+  "invariants": [
+    "An existing source PNG is not a completed model sheet or final keyframe.",
+    "PENDING_RENDER must never be reported as RENDERED or APPROVED.",
+    "Every rendered output must be SHA-256 fingerprinted and linked to its exact input refs and prompt version.",
+    "Human visual approval is separate from file presence and automated technical checks.",
+    "The manifest is an inventory/gate contract, not an image generator or production approval.",
+    "All current source reference assets are JPEG-encoded despite .png filenames; do not infer media type from extension. Normalize only in a separately reviewed migration."
+  ]
+}
