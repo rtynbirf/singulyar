@@ -118,8 +118,6 @@ function registerSkin(definition){
  const songIds=Array.from(new Set(definition.songIds));
  if(songIds.some(songId=>!profiles[songId]))return {ok:false,reason:'unknown-song-association'};
  if(!definition.direction||!Array.isArray(definition.direction.cues)||!definition.direction.cues.length)return {ok:false,reason:'missing-direction-cues'};
- const world=definition.direction.world;
- if(!world||!String(world.space||'').trim()||!String(world.transformation||'').trim()||!Array.isArray(world.spatialLayers)||!world.spatialLayers.length||!Array.isArray(world.symbolicMotifs)||!world.symbolicMotifs.length)return {ok:false,reason:'incomplete-world-model'};
  for(let i=0;i<definition.direction.cues.length;i++){
   const at=Number(definition.direction.cues[i].at);
   if(!Number.isFinite(at)||at<0)return {ok:false,reason:'invalid-cue-time'};
@@ -130,6 +128,8 @@ function registerSkin(definition){
  if(definition.direction.objects.some(item=>!Array.isArray(item)||!String(item[0]||'').trim()))return {ok:false,reason:'invalid-decoration-item'};
  const domestic=/\b(chair|sofa|table|bed|desk|wardrobe|cabinet|furniture|стул|диван|стол|кровать|шкаф|мебель)\b/i;
  if(definition.direction.objects.some(item=>domestic.test(item.join(' '))))return {ok:false,reason:'domestic-interior-object-not-stage-space'};
+ const world=definition.direction.world;
+ if(!world||!String(world.space||'').trim()||!String(world.transformation||'').trim()||!Array.isArray(world.spatialLayers)||!world.spatialLayers.length||!Array.isArray(world.symbolicMotifs)||!world.symbolicMotifs.length)return {ok:false,reason:'incomplete-world-model'};
  const skin={
   id,version:String(definition.version||'1.0.0'),songIds,
   assets:definition.assets&&typeof definition.assets==='object'?definition.assets:{},

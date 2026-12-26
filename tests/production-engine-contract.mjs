@@ -112,11 +112,17 @@ assert.equal(engine.registerProfile(addedProfile).reason, 'duplicate-profile');
 assert.equal(engine.registerProfile({ ...addedProfile, id: 'bad-profile', script: { beats: [{ at: 2 }] } }).reason, 'invalid-script-timeline');
 
 
+/* сцена снова показывает песню-профиля — селектор перезвязывается к ней,
+   ручной выбор переживает смену песен */
+engine.update({ songId: profile.id, time: 7.3, energy: 0 });
+assert.equal(skinSelect.value, 'test-alternate-skin',
+  'dropdown keeps the manual choice across song updates');
 skinSelect.value = '';
 skinSelect.onchange();
 assert.equal(engine.resolveSkin(profile.id).selectedBy, 'automatic',
   'manual selector restores automatic selection without a page reload');
 
+engine.selectSkin(profile.id, 'test-alternate-skin'); /* выбор возвращают — дальше он держится */
 assert.equal(engine.update({ songId: profile.id, time: 7.3, energy: 0 }).selectedBy, 'manual',
   'manual override persists across automatic timeline updates');
 assert.equal(engine.selectSkin(profile.id, null).manual, false);
@@ -139,6 +145,7 @@ assert.equal(profile.script.beats[0].at, 0, 'script starts at time zero');
 assert.equal(profile.direction.cues[0].at, 0, 'cue timeline starts at time zero');
 
 elements.delete('s32House');
+elements.delete('s32Decor'); /* имитируем страницу, где сцены ещё нет вовсе */
 engine.ensure();
 assert.equal(elements.has('s32Decor'), false, 'runtime tolerates stage DOM that is not mounted yet');
 elements.set('s32House', house);
