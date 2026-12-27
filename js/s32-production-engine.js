@@ -233,6 +233,7 @@ function assessControlledDependencyEvidence(observations){
  for(const [pairId,rows] of pairs){
   const treatment=rows.find(row=>row.arm==='TREATMENT'),control=rows.find(row=>row.arm==='CONTROL');
   if(treatment.contextRef!==control.contextRef||treatment.confoundersRef!==control.confoundersRef||treatment.intervention.artifactId!==control.intervention.artifactId||treatment.outcome.artifactId!==control.outcome.artifactId)return unknown('matched-pair-context-or-measures-differ');
+  if(!sameValue(treatment.intervention.before,control.intervention.before)||!sameValue(treatment.outcome.before,control.outcome.before))return unknown('matched-pair-baselines-differ');
   const treatmentIntervened=!sameValue(treatment.intervention.before,treatment.intervention.after);
   const controlIntervened=!sameValue(control.intervention.before,control.intervention.after);
   if(!treatmentIntervened||controlIntervened)return unknown('invalid-treatment-control-contrast');
