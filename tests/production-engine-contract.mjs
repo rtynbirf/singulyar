@@ -73,6 +73,10 @@ assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W07', [
 ], ['world-blueprint']).status, 'READY', 'unrelated gate remains ready when its own parent is current');
 assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W06', [], ['unrecorded-parent']).status, 'HOLD',
   'missing lineage is held, never treated as ready');
+assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W06', [], ['meaning-brief']).status, 'HOLD',
+  'recorded but unavailable current parent is held for evidence, not treated as an invalid gate');
+assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W06', [], ['meaning-brief', 'meaning-brief']).status, 'UNKNOWN',
+  'duplicate dependency declarations remain an invalid contract');
 assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W13', [], ['meaning-brief']).status, 'UNKNOWN',
   'unknown gates are not silently accepted');
 
