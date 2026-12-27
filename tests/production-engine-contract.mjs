@@ -407,4 +407,24 @@ assert.equal(engine.assessEvidenceRecordIntegrity(requiredEvidence,validEvidence
 assert.equal(engine.assessEvidenceRecordIntegrity(requiredEvidence,validEvidence.map((row,i)=>i===0?({...row,content:JSON.stringify({...requiredEvidence[0].claims,extra:'unclaimed'})}):row)).status,'CONTRADICTED',
   'unexpected additions are surfaced rather than silently ignored');
 
+assert.equal(typeof engine.assessEvidenceProvenanceGraph,'function');
+const provenanceGraph = [
+ {ref:'evidence:a',sourceId:'archive:A',author:'declared-author-A',createdAt:'2026-12-01T10:00:00Z',parentRefs:[]},
+ {ref:'evidence:b',sourceId:'archive:B',author:'declared-author-B',createdAt:'2026-12-02T10:00:00Z',parentRefs:[]},
+ {ref:'evidence:c',sourceId:'derived:C',author:'declared-author-C',createdAt:'2026-12-03T10:00:00Z',parentRefs:['evidence:a']}
+];
+assert.equal(engine.assessEvidenceProvenanceGraph(provenanceGraph).status,'SHARED_PROVENANCE_ROOT',
+ 'a derived record sharing an ancestor is not counted as independent corroboration');
+assert.equal(engine.assessEvidenceProvenanceGraph(provenanceGraph.slice(0,2)).status,'DISTINCT_DECLARED_ROOTS',
+ 'separate declared roots are reported without claiming authenticated independence');
+assert.equal(engine.assessEvidenceProvenanceGraph([...provenanceGraph.slice(0,2),{...provenanceGraph[2],parentRefs:['missing:root']}]).status,'UNKNOWN',
+ 'unresolved lineage cannot be treated as an independent source');
+assert.equal(engine.assessEvidenceProvenanceGraph([...provenanceGraph.slice(0,2),{...provenanceGraph[2],parentRefs:['evidence:a'],ref:'evidence:a'}]).status,'UNKNOWN',
+ 'duplicate provenance references are rejected');
+assert.equal(engine.assessEvidenceProvenanceGraph([
+ {...provenanceGraph[0],parentRefs:['evidence:cycle']},
+ {...provenanceGraph[1],ref:'evidence:cycle',parentRefs:['evidence:a']}
+]).status,'CONTRADICTED','cyclic provenance is rejected');
+assert.equal(engine.assessEvidenceProvenanceGraph([{...provenanceGraph[0],author:'UNKNOWN'}]).status,'UNKNOWN',
+ 'unknown authorship is not upgraded by the provenance graph');
 console.log('production engine contract: OK');
