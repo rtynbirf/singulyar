@@ -427,4 +427,18 @@ assert.equal(engine.assessEvidenceProvenanceGraph([
 ]).status,'CONTRADICTED','cyclic provenance is rejected');
 assert.equal(engine.assessEvidenceProvenanceGraph([{...provenanceGraph[0],author:'UNKNOWN'}]).status,'UNKNOWN',
  'unknown authorship is not upgraded by the provenance graph');
+assert.equal(typeof engine.assessEvidenceIndependence,'function');
+const independenceRecords = [
+ {ref:'evidence:independent-a',controllerId:'org:alpha',informationRootIds:['dataset:one','protocol:shared']},
+ {ref:'evidence:independent-b',controllerId:'org:beta',informationRootIds:['dataset:two']}
+];
+const declaredIndependent = engine.assessEvidenceIndependence(independenceRecords);
+assert.equal(declaredIndependent.status,'NO_DECLARED_OVERLAP','distinct declared controllers and information roots are reported without claiming verified independence');
+assert.equal(declaredIndependent.assurance,'DECLARED_INDEPENDENCE_METADATA_ONLY');
+assert.equal(engine.assessEvidenceIndependence([{...independenceRecords[0],controllerId:'org:shared'},{...independenceRecords[1],controllerId:'org:shared'}]).status,'DECLARED_DEPENDENCE_SIGNAL','a shared declared controller is surfaced');
+assert.equal(engine.assessEvidenceIndependence([{...independenceRecords[0],informationRootIds:['dataset:common']},{...independenceRecords[1],informationRootIds:['dataset:common']}]).status,'DECLARED_DEPENDENCE_SIGNAL','a shared declared information basis is surfaced');
+assert.equal(engine.assessEvidenceIndependence([{...independenceRecords[0],controllerId:'org:shared',informationRootIds:['dataset:common']},{...independenceRecords[1],controllerId:'org:shared',informationRootIds:['dataset:common']}]).sharedInformationRoots.length,1,'shared controller and information lineage are both reported');
+assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...independenceRecords[1],controllerId:'UNKNOWN'}]).status,'UNKNOWN','missing controller identity cannot be treated as independence');
+assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...independenceRecords[1],informationRootIds:[]}]).status,'UNKNOWN','missing information lineage cannot be treated as independence');
+assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...independenceRecords[1],ref:'evidence:independent-a'}]).status,'UNKNOWN','duplicate evidence identifiers are rejected');
 console.log('production engine contract: OK');
