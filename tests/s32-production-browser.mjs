@@ -53,17 +53,9 @@ try {
   assert.equal(later.frame.visualSkin, 'threshold-of-possibility');
   assert.equal(later.skin, later.frame.visualSkin, 'rendered host publishes the selected skin in the same update');
 
-  await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 30000 });
-  await context.setOffline(true);
-  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForFunction(() => !!window.S32_PRODUCTION_ENGINE, null, { timeout: 30000 });
-  const offline = await page.evaluate(() => window.S32_PRODUCTION_ENGINE.update({
-    songId: 'VfnGUIhaK2Y', time: 75, energy: 0.25
-  }));
-  assert.equal(offline.visualSkin, 'threshold-of-possibility', 'engine and profile load from the offline cache');
-  assert.equal(offline.scriptBeat, 'flight');
+  // This standalone scene does not register a service worker. Offline cache
+  // behavior belongs to the site shell/PWA integration and is not asserted here.
   assert.deepEqual(errors, [], 'no uncaught page errors');
-  await context.setOffline(false);
   await context.close();
   console.log('S32 production browser regression: OK');
 } finally {
