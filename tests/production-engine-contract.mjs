@@ -97,6 +97,31 @@ assert.equal(engine.detectUndeclaredDependencySignals(['meaning-brief'], ['meani
 assert.equal(engine.detectUndeclaredDependencySignals(['meaning-brief', 'meaning-brief'], [])
   .status, 'UNKNOWN', 'duplicate declarations are rejected');
 
+assert.equal(typeof engine.assessControlledDependencyEvidence, 'function');
+const controlledTrials = [
+  { pairId:'pair-1', runId:'treatment-1', arm:'TREATMENT', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'B'}, outcome:{artifactId:'world-blueprint',before:'X',after:'Y'} },
+  { pairId:'pair-1', runId:'control-1', arm:'CONTROL', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'A'}, outcome:{artifactId:'world-blueprint',before:'X',after:'X'} },
+  { pairId:'pair-2', runId:'treatment-2', arm:'TREATMENT', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'C'}, outcome:{artifactId:'world-blueprint',before:'X',after:'Z'} },
+  { pairId:'pair-2', runId:'control-2', arm:'CONTROL', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'A'}, outcome:{artifactId:'world-blueprint',before:'X',after:'X'} }
+];
+const controlledEvidence = engine.assessControlledDependencyEvidence(controlledTrials);
+assert.equal(controlledEvidence.status, 'REPEATED_CONTROLLED_EFFECT_SIGNAL',
+  'repeated intervention effects against matched controls support a causal hypothesis');
+assert.equal(controlledEvidence.assurance, 'CAUSAL_EVIDENCE_NOT_PROOF',
+  'controlled observations are not represented as proof of causation');
+const noEffectTrials = controlledTrials.map(row => ({...row, outcome:{...row.outcome, after:row.outcome.before}}));
+assert.equal(engine.assessControlledDependencyEvidence(noEffectTrials).status, 'NO_EFFECT_OBSERVED');
+const confoundedTrials = controlledTrials.map(row => ({...row, confoundersRef:row.runId}));
+assert.equal(engine.assessControlledDependencyEvidence(confoundedTrials).status, 'UNKNOWN',
+  'unmatched confounder context cannot support causal inference');
+assert.equal(engine.assessControlledDependencyEvidence(controlledTrials.slice(0, 2)).status, 'UNKNOWN',
+  'one matched pair is insufficient for repeated evidence');
+const mixedTrials = controlledTrials.map((row,index) => index===2 ? {...row,outcome:{...row.outcome,after:row.outcome.before}} : row);
+assert.equal(engine.assessControlledDependencyEvidence(mixedTrials).status, 'INCONCLUSIVE',
+  'mixed treatment effects remain inconclusive');
+assert.equal(engine.assessControlledDependencyEvidence(controlledTrials.map(row=>({...row,runId:'duplicate'}))).status, 'UNKNOWN',
+  'reused run identifiers are not independent replications');
+
 const profile = engine.profiles.VfnGUIhaK2Y;
 assert.ok(profile, 'known song profile is registered');
 assert.equal(profile.id, 'VfnGUIhaK2Y');
