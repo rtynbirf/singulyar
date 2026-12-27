@@ -337,6 +337,39 @@ function auditEvidenceSetStructure(expectedInventory,suppliedRecords){
  return {status:signals.length?'STRUCTURE_MANIPULATION_SIGNAL':'NO_DECLARED_STRUCTURE_SIGNAL',reason:signals.length?'one-or-more-evidence-set-structure-signals-found':'no-signals-in-declared-inventory-and-supplied-records',signals,inventoryCount:expectedInventory.length,suppliedCount:suppliedRecords.length,reviewRequired:true,assurance:'DECLARED_EVIDENCE_SET_STRUCTURE_ONLY',limitations:['The inventory is supplied by the caller; this function cannot prove that the inventory itself is complete or unbiased.','Origin and controller-chain identifiers are declarations and are not authenticated.','Canonical JSON equality detects exact structured-content duplication despite key order/whitespace, not paraphrase, semantic copying, or transformed information.','A detected signal requires review and does not by itself prove manipulation, collusion, or false evidence.','A clean result does not establish independence, completeness, authenticity, or truth.']};
 }
 
+function auditEvidenceIntakeCoverage(scope,intakeLedger,expectedInventory,suppliedRecords){
+ const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'UNAUTHENTICATED_INTAKE_DECLARATION'});
+ const textValue=value=>typeof value==='string'&&value.trim().length>0;
+ if(!scope||!textValue(scope.scopeId)||!textValue(scope.authorityRef)||!textValue(scope.snapshotRef)||!textValue(scope.cutoff))return unknown('missing-audit-scope-or-external-authority-reference');
+ const cutoff=Date.parse(scope.cutoff);
+ if(!Number.isFinite(cutoff)||!Number.isInteger(scope.sequenceStart)||!Number.isInteger(scope.sequenceEnd)||scope.sequenceStart<0||scope.sequenceEnd<scope.sequenceStart)return unknown('invalid-cutoff-or-sequence-boundary');
+ if(!Array.isArray(intakeLedger)||!intakeLedger.length||!Array.isArray(expectedInventory)||!expectedInventory.length||!Array.isArray(suppliedRecords))return unknown('missing-ledger-inventory-or-supplied-set');
+ const validReceipt=row=>row&&textValue(row.receiptId)&&Number.isInteger(row.sequence)&&textValue(row.evidenceRef)&&textValue(row.receivedAt)&&textValue(row.sourceRef);
+ const validInventory=row=>row&&textValue(row.ref)&&textValue(row.intakeReceiptId);
+ const validSupplied=row=>row&&textValue(row.ref);
+ if(!intakeLedger.every(validReceipt)||!expectedInventory.every(validInventory)||!suppliedRecords.every(validSupplied))return unknown('invalid-intake-ledger-or-inventory-record');
+ const sequences=intakeLedger.map(row=>row.sequence).sort((a,b)=>a-b);
+ const expectedCount=scope.sequenceEnd-scope.sequenceStart+1;
+ if(intakeLedger.length!==expectedCount||sequences.some((value,index)=>value!==scope.sequenceStart+index))return unknown('intake-sequence-gap-or-boundary-mismatch');
+ const unique=values=>new Set(values).size===values.length;
+ if(!unique(intakeLedger.map(row=>row.receiptId))||!unique(intakeLedger.map(row=>row.sequence))||!unique(intakeLedger.map(row=>row.evidenceRef))||!unique(expectedInventory.map(row=>row.ref))||!unique(expectedInventory.map(row=>row.intakeReceiptId))||!unique(suppliedRecords.map(row=>row.ref)))return unknown('duplicate-receipt-sequence-or-evidence-reference');
+ if(suppliedRecords.some(row=>!expectedInventory.some(item=>item.ref===row.ref)))return unknown('supplied-evidence-outside-inventory');
+ const invalidTime=intakeLedger.some(row=>{const time=Date.parse(row.receivedAt);return !Number.isFinite(time)||time>cutoff;});
+ if(invalidTime)return unknown('receipt-time-invalid-or-after-audit-cutoff');
+ const receiptById=new Map(intakeLedger.map(row=>[row.receiptId,row]));
+ const inventoryByReceipt=new Map(expectedInventory.map(row=>[row.intakeReceiptId,row]));
+ const inventoryByRef=new Map(expectedInventory.map(row=>[row.ref,row]));
+ const signals=[];
+ const ledgerNotInventoried=intakeLedger.filter(row=>!inventoryByReceipt.has(row.receiptId)||inventoryByReceipt.get(row.receiptId).ref!==row.evidenceRef);
+ const inventoryWithoutReceipt=expectedInventory.filter(row=>!receiptById.has(row.intakeReceiptId)||receiptById.get(row.intakeReceiptId).evidenceRef!==row.ref);
+ const suppliedRefs=new Set(suppliedRecords.map(row=>row.ref));
+ const omittedFromSupplied=expectedInventory.filter(row=>!suppliedRefs.has(row.ref)).map(row=>row.ref);
+ if(ledgerNotInventoried.length)signals.push({type:'INTAKE_RECEIPT_OMITTED_FROM_INVENTORY',receiptIds:ledgerNotInventoried.map(row=>row.receiptId),evidenceRefs:ledgerNotInventoried.map(row=>row.evidenceRef)});
+ if(inventoryWithoutReceipt.length)signals.push({type:'INVENTORY_ITEM_WITHOUT_MATCHING_RECEIPT',refs:inventoryWithoutReceipt.map(row=>row.ref)});
+ if(omittedFromSupplied.length)signals.push({type:'RECEIVED_EVIDENCE_OMITTED_FROM_AUDIT_SET',refs:omittedFromSupplied});
+ return {status:signals.length?'INTAKE_COVERAGE_SIGNAL':'DECLARED_INTAKE_COVERAGE_MATCHED',reason:signals.length?'intake-ledger-inventory-or-audit-set-mismatch':'declared-sequence-and-evidence-coverage-match',scopeId:scope.scopeId,sequenceStart:scope.sequenceStart,sequenceEnd:scope.sequenceEnd,receiptCount:intakeLedger.length,inventoryCount:expectedInventory.length,suppliedCount:suppliedRecords.length,signals,reviewRequired:true,assurance:'UNAUTHENTICATED_INTAKE_DECLARATION',limitations:['Authority and snapshot references are declarations; this function does not authenticate signatures, trusted timestamps, append-only storage, or the authority itself.','A matching ledger proves only consistency within the supplied scope and sequence boundary; it cannot reveal evidence never registered by the declared authority.','The audit cutoff and scope must be established independently of the party whose evidence is being assessed.','A clean result does not establish evidence authenticity, independence, completeness beyond the declared intake boundary, or truth.']};
+}
+
 function assessControlledDependencyEvidence(observations){
  const validRow=row=>row&&typeof row==='object'&&typeof row.pairId==='string'&&row.pairId.trim()&&typeof row.runId==='string'&&row.runId.trim()&&typeof row.unitRef==='string'&&row.unitRef.trim()&&['TREATMENT','CONTROL'].includes(row.arm)&&typeof row.contextRef==='string'&&row.contextRef.trim()&&typeof row.confoundersRef==='string'&&row.confoundersRef.trim()&&typeof row.protocolRef==='string'&&row.protocolRef.trim()&&['RANDOMIZED','MATCHED','QUASI_EXPERIMENTAL','OTHER'].includes(row.assignmentMethod)&&typeof row.assignmentRef==='string'&&row.assignmentRef.trim()&&typeof row.measurementRef==='string'&&row.measurementRef.trim()&&typeof row.temporalRef==='string'&&row.temporalRef.trim()&&row.intervention&&typeof row.intervention.artifactId==='string'&&row.intervention.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.intervention,'before')&&Object.prototype.hasOwnProperty.call(row.intervention,'after')&&row.outcome&&typeof row.outcome.artifactId==='string'&&row.outcome.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.outcome,'before')&&Object.prototype.hasOwnProperty.call(row.outcome,'after');
  const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'CAUSAL_EVIDENCE_NOT_PROOF'});
