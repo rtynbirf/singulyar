@@ -479,8 +479,8 @@ assert.equal(engine.auditEvidenceSetStructure(evidenceInventory,[...evidenceSet.
 assert.equal(typeof engine.auditEvidenceIntakeCoverage,'function');
 const intakeScope={scopeId:'audit:pilot-01',authorityRef:'registry:external-01',snapshotRef:'snapshot:2026-12-27T12:00Z',cutoff:'2026-12-27T12:00:00Z',sequenceStart:10,sequenceEnd:11};
 const intakeLedger=[
- {receiptId:'receipt:10',sequence:10,evidenceRef:'evidence:intake-a',receivedAt:'2026-12-27T10:00:00Z',sourceRef:'channel:upload'},
- {receiptId:'receipt:11',sequence:11,evidenceRef:'evidence:intake-b',receivedAt:'2026-12-27T11:00:00Z',sourceRef:'channel:archive'}
+ {receiptId:'receipt:10',sequence:10,evidenceRef:'evidence:intake-a',receivedAt:'2026-12-27T10:00:00Z',sourceRef:'channel:upload',scopeId:'audit:pilot-01',snapshotRef:'snapshot:2026-12-27T12:00Z'},
+ {receiptId:'receipt:11',sequence:11,evidenceRef:'evidence:intake-b',receivedAt:'2026-12-27T11:00:00Z',sourceRef:'channel:archive',scopeId:'audit:pilot-01',snapshotRef:'snapshot:2026-12-27T12:00Z'}
 ];
 const intakeInventory=[
  {ref:'evidence:intake-a',intakeReceiptId:'receipt:10'},
@@ -495,6 +495,8 @@ assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger.slice(1
 assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger,intakeInventory,[...intakeSupplied,{ref:'evidence:unregistered'}]).status,'UNKNOWN','unregistered supplied evidence cannot be silently included');
 assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,[...intakeLedger,{...intakeLedger[1],receiptId:'receipt:12',sequence:12,evidenceRef:'evidence:intake-c'}],intakeInventory,intakeSupplied).status,'UNKNOWN','ledger entries outside the declared sequence boundary invalidate the audit');
 assert.equal(engine.auditEvidenceIntakeCoverage({...intakeScope,authorityRef:''},intakeLedger,intakeInventory,intakeSupplied).status,'UNKNOWN','missing external authority reference cannot support an intake audit');
+assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger.map((row,index)=>index?row:{...row,scopeId:'audit:other'}),intakeInventory,intakeSupplied).status,'UNKNOWN','receipts from another audit scope cannot be mixed into this ledger');
+assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger.map((row,index)=>index?row:{...row,snapshotRef:'snapshot:other'}),intakeInventory,intakeSupplied).status,'UNKNOWN','receipts from another ledger snapshot cannot be mixed into this audit');
 assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger.map((row,index)=>index?row:{...row,receivedAt:'2026-12-27T13:00:00Z'}),intakeInventory,intakeSupplied).status,'UNKNOWN','receipts after the fixed cutoff are rejected');
 assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger,[...intakeInventory,{ref:'evidence:unreceipted',intakeReceiptId:'receipt:missing'}],intakeSupplied).signals[0].type,'INVENTORY_ITEM_WITHOUT_MATCHING_RECEIPT');
 
