@@ -195,6 +195,14 @@ function assessProductionGateReadiness(profile,gateId,currentParentArtifacts,req
  if(freshness.status==='STALE')return {status:'BLOCKED',reason:'required-parent-artifact-changed',gateId:gate,stale:freshness.stale,reviewRequired:true};
  return {status:'HOLD',reason:freshness.reason,gateId:gate,missing:freshness.missing,reviewRequired:true};
 }
+function detectUndeclaredDependencySignals(declaredArtifactIds,observedChangedArtifactIds){
+ const validList=value=>Array.isArray(value)&&value.every(id=>typeof id==='string'&&id.trim())&&new Set(value).size===value.length;
+ if(!validList(declaredArtifactIds)||!validList(observedChangedArtifactIds))return {status:'UNKNOWN',reason:'invalid-dependency-observation',reviewRequired:true};
+ const declared=new Set(declaredArtifactIds),observed=observedChangedArtifactIds.slice();
+ const undeclared=observed.filter(id=>!declared.has(id));
+ if(undeclared.length)return {status:'UNDECLARED_DEPENDENCY_SIGNAL',reason:'observed-change-outside-declared-dependencies',undeclaredArtifactIds:undeclared,observedArtifactIds:observed,declaredArtifactIds:declaredArtifactIds.slice(),reviewRequired:true,assurance:'OBSERVATION_SIGNAL_ONLY'};
+ return {status:'NO_SIGNAL_IN_OBSERVED_CHANGES',reason:'no-observed-undeclared-change',observedArtifactIds:observed,declaredArtifactIds:declaredArtifactIds.slice(),reviewRequired:false,assurance:'OBSERVATION_SIGNAL_ONLY'};
+}
 function compareWorldProfileContinuity(previousProfile,nextProfile){
  const previousCheck=validateWorldIdentity(previousProfile),nextCheck=validateWorldIdentity(nextProfile);
  if(previousCheck.status!=='PASS'||nextCheck.status!=='PASS')return {status:'UNKNOWN',reason:'incomplete-world-identity',previousReason:previousCheck.reason,nextReason:nextCheck.reason,reviewRequired:true};
@@ -388,5 +396,5 @@ function update(input){
   visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version,
   worldIdentity:{unitId:p.identity.unitId,status:p.identity.status,assurance:'STRUCTURAL_CONTRACT_ONLY'},provenanceStatus:p.provenance.status};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,update,ensure,renderDecor};
 })(window,document);
