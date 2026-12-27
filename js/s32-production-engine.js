@@ -154,6 +154,7 @@ function validateWorldIdentity(profile){
  if(!validStringList(identity.evidenceRefs))return {status:'UNKNOWN',reason:'missing-identity-evidence'};
  if(!provenance||!['PARTIAL','VERIFIED'].includes(provenance.status))return {status:'UNKNOWN',reason:'missing-profile-provenance'};
  if(typeof provenance.author!=='string'||!provenance.author.trim()||typeof provenance.createdAt!=='string'||!provenance.createdAt.trim())return {status:'UNKNOWN',reason:'incomplete-provenance-fields'};
+ if(provenance.status==='VERIFIED'&&(provenance.author==='UNKNOWN'||provenance.createdAt==='UNKNOWN'||typeof provenance.verifiedBy!=='string'||!provenance.verifiedBy.trim()||typeof provenance.verificationRef!=='string'||!provenance.verificationRef.trim()))return {status:'UNKNOWN',reason:'verified-provenance-missing-attestation'};
  if(!validStringList(provenance.sourceRefs)||!sameValue(provenance.sourceRefs,identity.evidenceRefs))return {status:'UNKNOWN',reason:'provenance-evidence-reference-mismatch'};
  if(identity.status==='APPROVED'&&provenance.status!=='VERIFIED')return {status:'UNKNOWN',reason:'approval-requires-verified-provenance'};
  const unresolved=identity.essentialPaths.concat(identity.mutablePaths).filter(path=>!hasPathValue(getPathValue(profile,path)));
