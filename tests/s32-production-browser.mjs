@@ -40,11 +40,18 @@ try {
   assert.equal(initial.skin, 'threshold-of-possibility');
   assert.equal(initial.selectorCount, 1, 'existing control panel owns the skin selector');
 
-  const later = await page.evaluate(() => window.S32_PRODUCTION_ENGINE.update({
-    songId: 'VfnGUIhaK2Y', time: 75, energy: 0.25
-  }));
-  assert.equal(later.scriptBeat, 'flight', 'scene follows the song timeline');
-  assert.equal(await page.locator('#canvas').getAttribute('data-s32-skin'), 'threshold-of-possibility');
+  const later = await page.evaluate(() => {
+    const frame = window.S32_PRODUCTION_ENGINE.update({
+      songId: 'VfnGUIhaK2Y', time: 75, energy: 0.25
+    });
+    return {
+      frame,
+      skin: document.getElementById('canvas')?.dataset.s32Skin
+    };
+  });
+  assert.equal(later.frame.scriptBeat, 'flight', 'scene follows the song timeline');
+  assert.equal(later.frame.visualSkin, 'threshold-of-possibility');
+  assert.equal(later.skin, later.frame.visualSkin, 'rendered host publishes the selected skin in the same update');
 
   await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 30000 });
   await context.setOffline(true);
