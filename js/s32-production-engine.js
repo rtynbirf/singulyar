@@ -220,6 +220,30 @@ function compareWorldProfileContinuity(previousProfile,nextProfile){
  const changedMutablePaths=previous.mutablePaths.filter(path=>!sameValue(getPathValue(previousProfile,path),getPathValue(nextProfile,path)));
  return {status:'PASS',reason:'essential-properties-and-boundary-unchanged',unitId:previous.unitId,identityStatus:next.status,provenanceStatus:nextProfile.provenance.status,changedMutablePaths,assurance:'STRUCTURAL_CONTRACT_ONLY',reviewRequired:false};
 }
+function assessControlledDependencyEvidence(observations){
+ const validRow=row=>row&&typeof row==='object'&&typeof row.pairId==='string'&&row.pairId.trim()&&typeof row.runId==='string'&&row.runId.trim()&&['TREATMENT','CONTROL'].includes(row.arm)&&typeof row.contextRef==='string'&&row.contextRef.trim()&&typeof row.confoundersRef==='string'&&row.confoundersRef.trim()&&row.intervention&&typeof row.intervention.artifactId==='string'&&row.intervention.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.intervention,'before')&&Object.prototype.hasOwnProperty.call(row.intervention,'after')&&row.outcome&&typeof row.outcome.artifactId==='string'&&row.outcome.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.outcome,'before')&&Object.prototype.hasOwnProperty.call(row.outcome,'after');
+ const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'CAUSAL_EVIDENCE_NOT_PROOF'});
+ if(!Array.isArray(observations)||observations.length<4||!observations.every(validRow))return unknown('insufficient-or-invalid-controlled-observations');
+ const runIds=observations.map(row=>row.runId);
+ if(new Set(runIds).size!==runIds.length)return unknown('duplicate-independent-run-id');
+ const pairs=new Map();
+ observations.forEach(row=>{if(!pairs.has(row.pairId))pairs.set(row.pairId,[]);pairs.get(row.pairId).push(row);});
+ if(pairs.size<2||Array.from(pairs.values()).some(rows=>rows.length!==2||new Set(rows.map(row=>row.arm)).size!==2))return unknown('need-at-least-two-complete-matched-pairs');
+ const results=[];
+ for(const [pairId,rows] of pairs){
+  const treatment=rows.find(row=>row.arm==='TREATMENT'),control=rows.find(row=>row.arm==='CONTROL');
+  if(treatment.contextRef!==control.contextRef||treatment.confoundersRef!==control.confoundersRef||treatment.intervention.artifactId!==control.intervention.artifactId||treatment.outcome.artifactId!==control.outcome.artifactId)return unknown('matched-pair-context-or-measures-differ');
+  const treatmentIntervened=!sameValue(treatment.intervention.before,treatment.intervention.after);
+  const controlIntervened=!sameValue(control.intervention.before,control.intervention.after);
+  if(!treatmentIntervened||controlIntervened)return unknown('invalid-treatment-control-contrast');
+  const treatmentOutcomeChanged=!sameValue(treatment.outcome.before,treatment.outcome.after);
+  const controlOutcomeChanged=!sameValue(control.outcome.before,control.outcome.after);
+  results.push({pairId,treatmentOutcomeChanged,controlOutcomeChanged,effectSignal:treatmentOutcomeChanged&&!controlOutcomeChanged});
+ }
+ const supported=results.every(row=>row.effectSignal);
+ const absent=results.every(row=>!row.treatmentOutcomeChanged&&!row.controlOutcomeChanged);
+ return {status:supported?'REPEATED_CONTROLLED_EFFECT_SIGNAL':absent?'NO_EFFECT_OBSERVED':'INCONCLUSIVE',reason:supported?'treatment-outcome-change-repeated-with-matched-controls':absent?'no-outcome-change-observed-in-either-arm':'controlled-results-not-consistent',pairs:results,reviewRequired:!absent,assurance:'CAUSAL_EVIDENCE_NOT_PROOF',limitations:['Matched controls reduce but do not eliminate confounding.','The result supports a causal hypothesis; it does not prove causation or generalize beyond the tested context.']};
+}
 Object.keys(profiles).forEach(songId=>{
  const profile=profiles[songId],direction=profile.direction;
  const identityCheck=validateWorldIdentity(profile);
@@ -396,5 +420,5 @@ function update(input){
   visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version,
   worldIdentity:{unitId:p.identity.unitId,status:p.identity.status,assurance:'STRUCTURAL_CONTRACT_ONLY'},provenanceStatus:p.provenance.status};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,update,ensure,renderDecor};
 })(window,document);
