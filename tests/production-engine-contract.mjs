@@ -33,6 +33,29 @@ assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
 assert.equal(engine.version, '1.8.0');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
+assert.equal(typeof engine.assessParentArtifactFreshness, 'function');
+const lineageProfile = {
+  provenance: { parentArtifacts: [
+    { artifactId: 'meaning-brief', version: '2', ref: 'sha256:mb2' },
+    { artifactId: 'beat-map', version: '4', ref: 'sha256:bm4' }
+  ] }
+};
+assert.equal(engine.assessParentArtifactFreshness(lineageProfile, [
+  { artifactId: 'meaning-brief', version: '2', ref: 'sha256:mb2' },
+  { artifactId: 'beat-map', version: '4', ref: 'sha256:bm4' }
+]).status, 'CURRENT', 'unchanged parent artifacts preserve freshness');
+const changedParent = engine.assessParentArtifactFreshness(lineageProfile, [
+  { artifactId: 'meaning-brief', version: '3', ref: 'sha256:mb3' },
+  { artifactId: 'beat-map', version: '4', ref: 'sha256:bm4' }
+]);
+assert.equal(changedParent.status, 'STALE', 'changed Meaning Brief invalidates dependent review');
+assert.equal(changedParent.reviewRequired, true);
+assert.equal(engine.assessParentArtifactFreshness(lineageProfile, [
+  { artifactId: 'meaning-brief', version: '2', ref: 'sha256:mb2' }
+]).status, 'UNKNOWN', 'missing current parent is not silently treated as fresh');
+assert.equal(engine.assessParentArtifactFreshness({ provenance: {} }, []).status, 'UNKNOWN',
+  'profiles without recorded parent lineage remain explicitly unknown');
+
 
 const profile = engine.profiles.VfnGUIhaK2Y;
 assert.ok(profile, 'known song profile is registered');
