@@ -220,6 +220,29 @@ function compareWorldProfileContinuity(previousProfile,nextProfile){
  const changedMutablePaths=previous.mutablePaths.filter(path=>!sameValue(getPathValue(previousProfile,path),getPathValue(nextProfile,path)));
  return {status:'PASS',reason:'essential-properties-and-boundary-unchanged',unitId:previous.unitId,identityStatus:next.status,provenanceStatus:nextProfile.provenance.status,changedMutablePaths,assurance:'STRUCTURAL_CONTRACT_ONLY',reviewRequired:false};
 }
+
+function assessEvidenceRecordIntegrity(requiredRecords,suppliedRecords){
+ const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'CONTENT_CONSISTENCY_ONLY'});
+ const contradicted=reason=>({status:'CONTRADICTED',reason,reviewRequired:true,assurance:'CONTENT_CONSISTENCY_ONLY'});
+ const validRequired=row=>row&&typeof row.ref==='string'&&row.ref.trim()&&typeof row.kind==='string'&&row.kind.trim()&&row.claims&&typeof row.claims==='object'&&!Array.isArray(row.claims);
+ const validSupplied=row=>row&&typeof row.ref==='string'&&row.ref.trim()&&typeof row.kind==='string'&&row.kind.trim()&&typeof row.content==='string'&&row.content.trim();
+ if(!Array.isArray(requiredRecords)||!requiredRecords.length||!requiredRecords.every(validRequired)||!Array.isArray(suppliedRecords)||!suppliedRecords.every(validSupplied))return unknown('invalid-evidence-record-input');
+ const requiredRefs=requiredRecords.map(row=>row.ref), suppliedRefs=suppliedRecords.map(row=>row.ref);
+ if(new Set(requiredRefs).size!==requiredRefs.length||new Set(suppliedRefs).size!==suppliedRefs.length)return unknown('duplicate-evidence-reference');
+ const byRef=new Map(suppliedRecords.map(row=>[row.ref,row]));
+ const checked=[];
+ for(const requirement of requiredRecords){
+  const record=byRef.get(requirement.ref);
+  if(!record)return unknown('evidence-record-missing:'+requirement.ref);
+  if(record.kind!==requirement.kind)return contradicted('evidence-kind-mismatch:'+requirement.ref);
+  let parsed;
+  try{parsed=JSON.parse(record.content);}catch(_){return contradicted('evidence-content-not-valid-json:'+requirement.ref);}
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return contradicted('evidence-content-not-object:'+requirement.ref);
+  if(!sameValue(parsed,requirement.claims))return contradicted('evidence-content-claims-mismatch:'+requirement.ref);
+  checked.push({ref:requirement.ref,kind:requirement.kind,contentMatched:true});
+ }
+ return {status:'CONTENT_MATCHED',reason:'all-required-evidence-content-matches-declared-claims',checked,reviewRequired:true,assurance:'CONTENT_CONSISTENCY_ONLY',limitations:['This check compares supplied document content with declared claims; it does not authenticate the author, storage origin, timestamp, or chain of custody.','A matching document may still contain false claims.','Cryptographic integrity and independent corroboration require a trusted source and verification process.']};
+}
 function assessControlledDependencyEvidence(observations){
  const validRow=row=>row&&typeof row==='object'&&typeof row.pairId==='string'&&row.pairId.trim()&&typeof row.runId==='string'&&row.runId.trim()&&typeof row.unitRef==='string'&&row.unitRef.trim()&&['TREATMENT','CONTROL'].includes(row.arm)&&typeof row.contextRef==='string'&&row.contextRef.trim()&&typeof row.confoundersRef==='string'&&row.confoundersRef.trim()&&typeof row.protocolRef==='string'&&row.protocolRef.trim()&&['RANDOMIZED','MATCHED','QUASI_EXPERIMENTAL','OTHER'].includes(row.assignmentMethod)&&typeof row.assignmentRef==='string'&&row.assignmentRef.trim()&&typeof row.measurementRef==='string'&&row.measurementRef.trim()&&typeof row.temporalRef==='string'&&row.temporalRef.trim()&&row.intervention&&typeof row.intervention.artifactId==='string'&&row.intervention.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.intervention,'before')&&Object.prototype.hasOwnProperty.call(row.intervention,'after')&&row.outcome&&typeof row.outcome.artifactId==='string'&&row.outcome.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.outcome,'before')&&Object.prototype.hasOwnProperty.call(row.outcome,'after');
  const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'CAUSAL_EVIDENCE_NOT_PROOF'});
@@ -424,5 +447,5 @@ function update(input){
   visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version,
   worldIdentity:{unitId:p.identity.unitId,status:p.identity.status,assurance:'STRUCTURAL_CONTRACT_ONLY'},provenanceStatus:p.provenance.status};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,update,ensure,renderDecor};
 })(window,document);
