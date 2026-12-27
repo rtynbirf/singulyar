@@ -103,16 +103,24 @@ assert.equal(engine.detectUndeclaredDependencySignals(['meaning-brief', 'meaning
 
 assert.equal(typeof engine.assessControlledDependencyEvidence, 'function');
 const controlledTrials = [
-  { pairId:'pair-1', runId:'treatment-1', arm:'TREATMENT', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'B'}, outcome:{artifactId:'world-blueprint',before:'X',after:'Y'} },
-  { pairId:'pair-1', runId:'control-1', arm:'CONTROL', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'A'}, outcome:{artifactId:'world-blueprint',before:'X',after:'X'} },
-  { pairId:'pair-2', runId:'treatment-2', arm:'TREATMENT', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'C'}, outcome:{artifactId:'world-blueprint',before:'X',after:'Z'} },
-  { pairId:'pair-2', runId:'control-2', arm:'CONTROL', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'A'}, outcome:{artifactId:'world-blueprint',before:'X',after:'X'} }
+  { pairId:'pair-1', runId:'treatment-1', arm:'TREATMENT', unitRef:'unit:treatment-1', protocolRef:'protocol:fixture-v1', assignmentMethod:'RANDOMIZED', assignmentRef:'allocation:pair-1', measurementRef:'measurement:world-blueprint-v1', temporalRef:'timeline:pair-1', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'B'}, outcome:{artifactId:'world-blueprint',before:'X',after:'Y'} },
+  { pairId:'pair-1', runId:'control-1', arm:'CONTROL', unitRef:'unit:control-1', protocolRef:'protocol:fixture-v1', assignmentMethod:'RANDOMIZED', assignmentRef:'allocation:pair-1', measurementRef:'measurement:world-blueprint-v1', temporalRef:'timeline:pair-1', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'A'}, outcome:{artifactId:'world-blueprint',before:'X',after:'X'} },
+  { pairId:'pair-2', runId:'treatment-2', arm:'TREATMENT', unitRef:'unit:treatment-2', protocolRef:'protocol:fixture-v1', assignmentMethod:'RANDOMIZED', assignmentRef:'allocation:pair-2', measurementRef:'measurement:world-blueprint-v1', temporalRef:'timeline:pair-2', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'C'}, outcome:{artifactId:'world-blueprint',before:'X',after:'Z'} },
+  { pairId:'pair-2', runId:'control-2', arm:'CONTROL', unitRef:'unit:control-2', protocolRef:'protocol:fixture-v1', assignmentMethod:'RANDOMIZED', assignmentRef:'allocation:pair-2', measurementRef:'measurement:world-blueprint-v1', temporalRef:'timeline:pair-2', contextRef:'fixture-context-v1', confoundersRef:'fixture-controls-v1', intervention:{artifactId:'meaning-brief',before:'A',after:'A'}, outcome:{artifactId:'world-blueprint',before:'X',after:'X'} }
 ];
 const controlledEvidence = engine.assessControlledDependencyEvidence(controlledTrials);
 assert.equal(controlledEvidence.status, 'REPEATED_CONTROLLED_EFFECT_SIGNAL',
   'repeated intervention effects against matched controls support a causal hypothesis');
 assert.equal(controlledEvidence.assurance, 'CAUSAL_EVIDENCE_NOT_PROOF',
   'controlled observations are not represented as proof of causation');
+assert.equal(controlledEvidence.protocolStatus, 'DECLARATIONS_COMPLETE_NOT_VERIFIED',
+  'protocol references are checked for completeness but are not claimed as authenticated evidence');
+assert.equal(engine.assessControlledDependencyEvidence(controlledTrials.map((row,index)=>index===0?(({unitRef,...rest})=>rest)(row):row)).status, 'UNKNOWN',
+  'missing experimental-unit provenance blocks interpretation');
+assert.equal(engine.assessControlledDependencyEvidence(controlledTrials.map((row,index)=>index===1?({...row,unitRef:'unit:treatment-1'}):row)).reason, 'reused-experimental-unit',
+  'reusing one experimental unit cannot masquerade as an independent replication');
+assert.equal(engine.assessControlledDependencyEvidence(controlledTrials.map((row,index)=>index===1?({...row,assignmentRef:'allocation:other'}):row)).reason, 'matched-pair-protocol-context-or-measures-differ',
+  'treatment and control must share the same recorded assignment protocol');
 const mismatchedBaseline = controlledTrials.map((row,index) => index===1 ? {...row, outcome:{...row.outcome,before:'different-baseline'}} : row);
 assert.equal(engine.assessControlledDependencyEvidence(mismatchedBaseline).reason, 'matched-pair-baselines-differ',
   'treatment and control must begin from the same measured outcome state');
