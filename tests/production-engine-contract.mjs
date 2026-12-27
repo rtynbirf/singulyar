@@ -441,4 +441,5 @@ assert.equal(engine.assessEvidenceIndependence([{...independenceRecords[0],contr
 assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...independenceRecords[1],controllerId:'UNKNOWN'}]).status,'UNKNOWN','missing controller identity cannot be treated as independence');
 assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...independenceRecords[1],informationRootIds:[]}]).status,'UNKNOWN','missing information lineage cannot be treated as independence');
 assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...independenceRecords[1],ref:'evidence:independent-a'}]).status,'UNKNOWN','duplicate evidence identifiers are rejected');
+assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...independenceRecords[1],informationRootIds:['dataset:two','dataset:two']}]).status,'UNKNOWN','duplicate roots inside one record are rejected rather than mistaken for cross-record dependence');
 console.log('production engine contract: OK');
