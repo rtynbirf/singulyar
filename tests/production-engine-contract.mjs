@@ -109,6 +109,12 @@ assert.equal(controlledEvidence.status, 'REPEATED_CONTROLLED_EFFECT_SIGNAL',
   'repeated intervention effects against matched controls support a causal hypothesis');
 assert.equal(controlledEvidence.assurance, 'CAUSAL_EVIDENCE_NOT_PROOF',
   'controlled observations are not represented as proof of causation');
+const mismatchedBaseline = controlledTrials.map((row,index) => index===1 ? {...row, outcome:{...row.outcome,before:'different-baseline'}} : row);
+assert.equal(engine.assessControlledDependencyEvidence(mismatchedBaseline).reason, 'matched-pair-baselines-differ',
+  'treatment and control must begin from the same measured outcome state');
+const mismatchedInterventionBaseline = controlledTrials.map((row,index) => index===1 ? {...row, intervention:{...row.intervention,before:'different-input'}} : row);
+assert.equal(engine.assessControlledDependencyEvidence(mismatchedInterventionBaseline).reason, 'matched-pair-baselines-differ',
+  'treatment and control must begin from the same intervention state');
 const noEffectTrials = controlledTrials.map(row => ({...row, outcome:{...row.outcome, after:row.outcome.before}}));
 assert.equal(engine.assessControlledDependencyEvidence(noEffectTrials).status, 'NO_EFFECT_OBSERVED');
 const confoundedTrials = controlledTrials.map(row => ({...row, confoundersRef:row.runId}));
