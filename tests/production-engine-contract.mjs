@@ -76,6 +76,27 @@ assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W06', [], ['unre
 assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W13', [], ['meaning-brief']).status, 'UNKNOWN',
   'unknown gates are not silently accepted');
 
+assert.equal(typeof engine.detectUndeclaredDependencySignals, 'function');
+const undeclaredSignal = engine.detectUndeclaredDependencySignals(
+  ['meaning-brief', 'beat-map'],
+  ['meaning-brief', 'world-blueprint']
+);
+assert.equal(undeclaredSignal.status, 'UNDECLARED_DEPENDENCY_SIGNAL',
+  'observed downstream change outside declared lineage raises a hidden-dependency signal');
+assert.deepEqual(Array.from(undeclaredSignal.undeclaredArtifactIds), ['world-blueprint']);
+assert.equal(undeclaredSignal.assurance, 'OBSERVATION_SIGNAL_ONLY',
+  'an observed signal is not proof of a causal dependency');
+const noUndeclaredSignal = engine.detectUndeclaredDependencySignals(
+  ['meaning-brief', 'beat-map'],
+  ['meaning-brief']
+);
+assert.equal(noUndeclaredSignal.status, 'NO_SIGNAL_IN_OBSERVED_CHANGES',
+  'absence of a signal is limited to the supplied observation');
+assert.equal(engine.detectUndeclaredDependencySignals(['meaning-brief'], ['meaning-brief', ''])
+  .status, 'UNKNOWN', 'malformed observation is not accepted');
+assert.equal(engine.detectUndeclaredDependencySignals(['meaning-brief', 'meaning-brief'], [])
+  .status, 'UNKNOWN', 'duplicate declarations are rejected');
+
 const profile = engine.profiles.VfnGUIhaK2Y;
 assert.ok(profile, 'known song profile is registered');
 assert.equal(profile.id, 'VfnGUIhaK2Y');
