@@ -51,12 +51,25 @@ assert.equal((sw.match(/'\.\/singulyar-22-redesign-v1\.css'/g) || []).length, 2,
 assert.match(sw, /S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ[\s\S]*?'\.\/singulyar-22-redesign-v1\.css'/,
   'communication redesign stylesheet must be mandatory for a valid offline install');
 const communication = fs.readFileSync(path.join(root, 'СИНГУЛЯР_22_СВЯЗЬ.html'), 'utf8');
+const scene32 = fs.readFileSync(path.join(root, 'СИНГУЛЯР_32_СЦЕНА.html'), 'utf8');
 assert.ok(communication.includes('<link rel="stylesheet" href="singulyar-22-redesign-v1.css">'),
   'communication page must load its dedicated spatial stylesheet');
 assert.ok(communication.includes('class="s22-topbar"'), 'communication page exposes clear section navigation');
 const communicationHead = communication.slice(0, communication.indexOf('</head>'));
 assert.ok(communicationHead.lastIndexOf('singulyar-22-redesign-v1.css') > communicationHead.lastIndexOf('</style>'),
   'communication spatial stylesheet loads after legacy inline styles');
+
+const s32EngineToken = "'./js/s32-production-engine.js?v=1.8.0'";
+assert.equal(sw.split(s32EngineToken).length - 1, 1, 'S32 engine is an exact-version S15_CORE asset');
+const s15CoreStart = sw.indexOf('var S15_CORE = [');
+const s15MandatoryStart = sw.indexOf('var S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ = [');
+assert.ok(s15CoreStart >= 0 && s15MandatoryStart > s15CoreStart && sw.slice(s15CoreStart, s15MandatoryStart).includes(s32EngineToken),
+  'S32 engine is cached with the existing scene, not promoted to a new mandatory subsystem');
+assert.ok(scene32.includes('<script src="js/s32-production-engine.js?v=1.8.0" defer></script>'));
+assert.ok(!scene32.includes('assets/scene-world-01.js'));
+assert.ok(scene32.includes('window.S32_PRODUCTION_ENGINE.update'));
+assert.ok(scene32.includes('songId: трекС32.id') && scene32.includes('time: симТ'));
+
 /* П3+П6 (волна-5) + волна-6: рабочие поверхности открыты по умолчанию —
    выбор канала, журнал сообщений, субтитры/озвучка, звонок, профиль.
    Граница честности: закрытые спойлеры скрывали живое ядро общения
@@ -67,8 +80,8 @@ assert.equal((communication.match(/<details\b/g) || []).length, (communication.m
   'communication page has balanced details opening and closing tags');
 assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
   'section labels must be real details summaries, not orphan summary elements');
-assert.equal(versions.дом.версия, '11.82', 'registry release must match spatial increment');
-assert.equal(versions.дом.такт, 'КОММУНИКАТОР ЧЕЛОВЕКА');
+assert.equal(versions.дом.версия, '11.84', 'registry release must match spatial increment');
+assert.equal(versions.дом.такт, 'ПРЕЕМСТВЕННОСТЬ МИРА');
 assert.ok(communication.includes('data-реестр="версия">' + versions.дом.версия), 'communication page release label matches registry');
 assert.ok(communication.includes('data-реестр="такт">' + versions.дом.такт), 'communication page release name matches registry');
 assert.ok(communication.includes('data-реестр="кэш">' + versions.дом.поколение_кэша), 'communication page cache label matches registry');
@@ -377,6 +390,35 @@ try {
   assert.deepEqual(connectionOffline, { controller: true, stylesheet: true, nav: true, room: true },
     'communication door remains fully styled and navigable after a cold offline reload');
   await context.setOffline(false);
+
+
+  // Door 32: the authored world engine mounts into the existing stage and survives an offline reload.
+  const scenePage = await context.newPage();
+  scenePage.on('pageerror', error => errors.push(error.message));
+  const sceneResponse = await scenePage.goto('http://127.0.0.1:4173/СИНГУЛЯР_32_СЦЕНА.html', { waitUntil: 'domcontentloaded' });
+  assert.equal(sceneResponse?.status(), 200, 'S32 scene responds with HTTP 200');
+  await scenePage.waitForFunction(() => !!window.S32_PRODUCTION_ENGINE && !!document.getElementById('canvas'));
+  await scenePage.waitForFunction(() => !!navigator.serviceWorker?.controller);
+  const onlineWorld = await scenePage.evaluate(() => window.S32_PRODUCTION_ENGINE.update({
+    songId: 'VfnGUIhaK2Y', time: 0, energy: 0.5
+  }));
+  assert.equal(onlineWorld.visualSkin, 'threshold-of-possibility');
+  assert.equal(onlineWorld.worldIdentity.status, 'PROVISIONAL');
+  assert.equal(onlineWorld.provenanceStatus, 'PARTIAL');
+  assert.equal(await scenePage.locator('#canvas').getAttribute('data-s32-skin'), 'threshold-of-possibility');
+  assert.equal(await scenePage.locator('#canvas #s32House').count(), 1);
+  assert.ok(await scenePage.locator('#s32Decor > *').count() > 0, 'authored world decorations mount inside the existing stage');
+  assert.equal(await scenePage.locator('#s32SkinSelect').count(), 1, 'manual skin selection uses the existing control panel');
+  await context.setOffline(true);
+  await scenePage.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+  await scenePage.waitForFunction(() => !!window.S32_PRODUCTION_ENGINE);
+  const offlineWorld = await scenePage.evaluate(() => window.S32_PRODUCTION_ENGINE.update({
+    songId: 'VfnGUIhaK2Y', time: 0, energy: 0.25
+  }));
+  assert.equal(offlineWorld.visualSkin, 'threshold-of-possibility', 'S32 engine loads from the offline cache');
+  assert.equal(await scenePage.locator('#canvas').getAttribute('data-s32-skin'), 'threshold-of-possibility');
+  await context.setOffline(false);
+  await scenePage.close();
 
   await connectionPage.close();
 

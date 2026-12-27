@@ -6,6 +6,15 @@ on:
     paths:
       - "index.html"
       - "СИНГУЛЯР_53_СВЯЗЬ_ЧЕЛОВЕКА.html"
+      - "СИНГУЛЯР_32_СЦЕНА.html"
+      - "СИНГУЛЯР_22_СВЯЗЬ.html"
+      - "js/s32-production-engine.js"
+      - "tests/production-engine-contract.mjs"
+      - "docs/S32_WORLD_PRODUCTION_CONTRACT.md"
+      - "docs/production/SINGULAR-32-EXECUTION-LEDGER.md"
+      - "docs/ПРОИЗВОДСТВО/AAPS_SINGULAR32_INTEGRATION_MAP.md"
+      - "CHANGELOG.md"
+      - "docs/README.md"
       - "js/singulyar_crypto.js"
       - "tests/contour-e2ee-browser.mjs"
       - "singulyar-spatial-v1.css"
@@ -32,6 +41,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+      - name: S32 production engine contract
+        run: node tests/production-engine-contract.mjs
       - name: Install locked Playwright dependencies
         run: npm ci --prefix tests --ignore-scripts
       - name: Install Chromium

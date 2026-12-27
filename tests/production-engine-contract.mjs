@@ -9,14 +9,14 @@ function makeElement(tagName = 'div') {
   return {
     tagName, children: [], dataset: {}, style: { values: {}, setProperty(k, v) { this.values[k] = String(v); } },
     className: '', id: '', hidden: false, textContent: '',
-    appendChild(child) { this.children.push(child); if (child.id) elements.set(child.id, child); return child; },
+    appendChild(child) { this.children.push(child); child.parentNode=this; if (child.id) elements.set(child.id, child); return child; },
     removeChild(child) { const i = this.children.indexOf(child); if (i >= 0) this.children.splice(i, 1); return child; },
     get firstChild() { return this.children[0] || null; },
     setAttribute() {}
   };
 }
 const elements = new Map();
-const house = makeElement(); house.id = 's32House'; elements.set(house.id, house);
+let house = null;
 const canvas = makeElement(); canvas.id = 'canvas'; elements.set(canvas.id, canvas);
 const panel = makeElement(); panel.id = 'panelCtl'; elements.set(panel.id, panel);
 const head = makeElement('head');
@@ -30,7 +30,7 @@ vm.runInNewContext(source, { window, document, Math });
 const engine = window.S32_PRODUCTION_ENGINE;
 
 assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
-assert.equal(engine.version, '1.5.0');
+assert.equal(engine.version, '1.8.0');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
 
@@ -39,10 +39,15 @@ assert.ok(profile, 'known song profile is registered');
 assert.equal(profile.id, 'VfnGUIhaK2Y');
 assert.ok(profile.script.beats.length > 0, 'profile contains script beats');
 assert.ok(profile.direction.skin, 'profile has a stable visual skin id');
+assert.equal(profile.direction.skin, 'threshold-of-possibility', 'world identity names the semantic stage concept');
 assert.ok(profile.direction.palette.length > 0, 'profile has a palette');
 assert.ok(profile.direction.architecture, 'profile has architectural direction');
 assert.ok(profile.direction.objects.length > 0, 'profile has decorative objects');
 assert.ok(profile.direction.cues.length > 0, 'profile has visual cues');
+assert.ok(profile.direction.world.space, 'profile defines the conceptual stage space');
+assert.ok(profile.direction.world.transformation, 'profile defines how the world transforms');
+assert.ok(profile.direction.world.spatialLayers.length > 0, 'profile defines spatial depth layers');
+assert.ok(profile.direction.world.symbolicMotifs.length > 0, 'profile defines meaning-bearing visual motifs');
 assert.equal(typeof engine.listSkins, 'function');
 assert.equal(typeof engine.getSkin, 'function');
 assert.equal(typeof engine.registerSkin, 'function');
@@ -50,6 +55,11 @@ assert.equal(typeof engine.selectSkin, 'function');
 assert.equal(typeof engine.resolveSkin, 'function');
 assert.equal(typeof engine.syncSkinControl, 'function');
 assert.equal(typeof engine.registerProfile, 'function');
+assert.equal(typeof engine.validateWorldIdentity, 'function');
+assert.equal(typeof engine.compareWorldProfileContinuity, 'function');
+assert.equal(engine.validateWorldIdentity(profile).status, 'PASS');
+assert.equal(engine.validateWorldIdentity(profile).provenanceStatus, 'PARTIAL');
+assert.equal(profile.identity.status, 'PROVISIONAL');
 
 const registeredSkins = engine.listSkins();
 assert.equal(registeredSkins.length, 1, 'authored profiles are projected into the shared skin registry');
@@ -61,6 +71,48 @@ assert.ok(registeredSkin.capabilities.includes('architecture'));
 assert.ok(registeredSkin.capabilities.includes('decoration'));
 assert.equal(registeredSkin.provenance.kind, 'authored-production-profile');
 assert.equal(engine.resolveSkin(profile.id).selectedBy, 'automatic');
+
+const clone = value => JSON.parse(JSON.stringify(value));
+const mutableRevision = clone(profile);
+mutableRevision.direction.palette = mutableRevision.direction.palette.slice().reverse();
+const mutableContinuity = engine.compareWorldProfileContinuity(profile, mutableRevision);
+assert.equal(mutableContinuity.status, 'PASS', 'declared mutable visual changes preserve structural continuity');
+assert.ok(mutableContinuity.changedMutablePaths.includes('direction.palette'));
+const essentialRevision = clone(profile);
+essentialRevision.direction.world.space += ' / changed';
+const provisionalContinuity = engine.compareWorldProfileContinuity(profile, essentialRevision);
+assert.equal(provisionalContinuity.status, 'PARTIAL', 'essential change in a provisional profile requires review');
+assert.ok(provisionalContinuity.changedEssentialPaths.includes('direction.world.space'));
+const approvedBase = clone(profile);
+approvedBase.identity.status = 'APPROVED';
+approvedBase.identity.approvalRef = 'human-review:fixture-001';
+approvedBase.provenance.status = 'VERIFIED';
+approvedBase.provenance.author = 'test-fixture';
+approvedBase.provenance.createdAt = '2026-12-27T00:00:00Z';
+const approvedRevision = clone(approvedBase);
+approvedRevision.direction.world.space += ' / changed';
+assert.equal(engine.compareWorldProfileContinuity(approvedBase, approvedRevision).status, 'FAIL');
+const boundaryRevision = clone(profile);
+boundaryRevision.identity.boundary.excludes.push('new-external-system');
+assert.equal(engine.compareWorldProfileContinuity(profile, boundaryRevision).status, 'PARTIAL');
+const differentUnit = clone(profile);
+differentUnit.identity.unitId = 's32-world:another-unit';
+assert.equal(engine.compareWorldProfileContinuity(profile, differentUnit).reason, 'different-unit');
+const missingIdentity = clone(profile);
+delete missingIdentity.identity;
+assert.equal(engine.compareWorldProfileContinuity(profile, missingIdentity).status, 'UNKNOWN');
+const missingProvenance = clone(profile);
+delete missingProvenance.provenance;
+assert.equal(engine.validateWorldIdentity(missingProvenance).status, 'UNKNOWN');
+const unresolvedIdentity = clone(profile);
+unresolvedIdentity.identity.essentialPaths.push('direction.notDeclared');
+assert.equal(engine.validateWorldIdentity(unresolvedIdentity).status, 'UNKNOWN');
+const falselyApproved = clone(profile);
+falselyApproved.identity.status = 'APPROVED';
+falselyApproved.identity.approvalRef = 'human-review:missing-provenance';
+assert.equal(engine.validateWorldIdentity(falselyApproved).status, 'UNKNOWN',
+  'approval cannot pass while provenance remains partial');
+
 const alternateSkin = {
   id: 'test-alternate-skin', version: '0.1.0', songIds: [profile.id],
   assets: { mode: 'test-fixture', external: [] },
@@ -69,7 +121,13 @@ const alternateSkin = {
   direction: { ...profile.direction, skin: 'test-alternate-skin' }
 };
 assert.equal(engine.registerSkin(alternateSkin).ok, true, 'valid compatible skin can join the registry');
+const identityBreakingSkin = { ...alternateSkin, id: 'identity-breaking-skin', direction: { ...profile.direction, world: { ...profile.direction.world, space: 'a different authored world' } } };
+assert.equal(engine.registerSkin(identityBreakingSkin).reason, 'world-identity-review-required');
 assert.equal(engine.registerSkin(alternateSkin).reason, 'duplicate-skin', 'registry rejects duplicate stable IDs');
+assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-world', direction: { ...profile.direction, world: null } }).reason,
+  'incomplete-world-model', 'registry rejects a skin without a semantic spatial model');
+assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-interior', direction: { ...profile.direction, objects: [['chair', 'chair']] } }).reason,
+  'domestic-interior-object-not-stage-space', 'registry rejects generic domestic furnishing as a substitute for scenography');
 assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-order', direction: { cues: [{ at: 5 }, { at: 1 }] } }).reason, 'unsorted-cues');
 assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-start', direction: { ...profile.direction, cues: [{ ...profile.direction.cues[0], at: 1 }] } }).reason, 'missing-zero-cue');
 assert.equal(engine.registerSkin({ ...alternateSkin, id: 'bad-objects', direction: { ...profile.direction, objects: [] } }).reason, 'missing-decoration-catalogue');
@@ -79,7 +137,7 @@ assert.equal(engine.selectSkin(profile.id, 'test-alternate-skin').ok, true);
 assert.equal(engine.update({ songId: profile.id, time: 0, energy: 0 }).visualSkin, 'test-alternate-skin',
   'manual override selects a separately registered compatible skin');
 assert.equal(elements.get('s32Decor').dataset.skinId, 'test-alternate-skin');
-assert.equal(elements.get('s32Decor').children.length, 11, 'switching skins replaces, rather than stacks, decorative nodes');
+assert.equal(elements.get('s32Decor').children.length, 12, 'switching skins replaces, rather than stacks, decorative nodes');
 const skinSelect = elements.get('s32SkinSelect');
 assert.ok(skinSelect, 'manual skin selector is mounted in the existing control panel');
 assert.equal(skinSelect.children.length, 3, 'selector lists automatic mode and every compatible registered skin');
@@ -89,25 +147,35 @@ engine.update({ songId: profile.id, time: 7.3, energy: 0 });
 assert.equal(skinSelect.children.length, 4, 'selector refreshes when a new compatible skin is registered at runtime');
 const addedProfile = {
   id: 'contract-song-002', title: 'A new song profile',
-  script: { beats: [{ at: 0, key: 'opening', purpose: 'start' }] },
-  dramaturgy: { thesis: 'A coherent authored thesis', tension: [{ at: 0, v: 0.4 }] },
+  script: { notion: 'A coherent authored premise', beats: [{ at: 0, key: 'opening', purpose: 'start' }] },
+  dramaturgy: { thesis: 'A coherent authored thesis', movement: ['opening'], tension: [{ at: 0, v: 0.4 }] },
   direction: {
     ...profile.direction, skin: 'contract-skin-002',
     cues: [{ ...profile.direction.cues[0], at: 0, key: 'opening' }]
-  }
+  },
+  provenance: { status: 'PARTIAL', author: 'UNKNOWN', createdAt: 'UNKNOWN', sourceRefs: ['test:contract-song-002#profile'], note: 'test fixture' },
+  identity: { ...profile.identity, unitId: 's32-world:contract-song-002', evidenceRefs: ['test:contract-song-002#profile'] }
 };
 assert.equal(engine.registerProfile(addedProfile).ok, true, 'new authored song profile joins the live engine');
 assert.ok(engine.profiles['contract-song-002']);
 assert.equal(engine.update({ songId: 'contract-song-002', time: 0, energy: 0 }).visualSkin, 'contract-skin-002');
 assert.equal(engine.registerProfile(addedProfile).reason, 'duplicate-profile');
+assert.equal(engine.registerProfile({ ...addedProfile, id: 'missing-identity-profile', identity: undefined }).reason, 'incomplete-world-identity');
+assert.equal(engine.registerProfile({ ...addedProfile, id: 'missing-provenance-profile', provenance: undefined }).reason, 'incomplete-world-identity');
 assert.equal(engine.registerProfile({ ...addedProfile, id: 'bad-profile', script: { beats: [{ at: 2 }] } }).reason, 'invalid-script-timeline');
 
 
+/* сцена снова показывает песню-профиля — селектор перезвязывается к ней,
+   ручной выбор переживает смену песен */
+engine.update({ songId: profile.id, time: 7.3, energy: 0 });
+assert.equal(skinSelect.value, 'test-alternate-skin',
+  'dropdown keeps the manual choice across song updates');
 skinSelect.value = '';
 skinSelect.onchange();
 assert.equal(engine.resolveSkin(profile.id).selectedBy, 'automatic',
   'manual selector restores automatic selection without a page reload');
 
+engine.selectSkin(profile.id, 'test-alternate-skin'); /* выбор возвращают — дальше он держится */
 assert.equal(engine.update({ songId: profile.id, time: 7.3, energy: 0 }).selectedBy, 'manual',
   'manual override persists across automatic timeline updates');
 assert.equal(engine.selectSkin(profile.id, null).manual, false);
@@ -129,20 +197,23 @@ for (const [label, rows] of [
 assert.equal(profile.script.beats[0].at, 0, 'script starts at time zero');
 assert.equal(profile.direction.cues[0].at, 0, 'cue timeline starts at time zero');
 
-elements.delete('s32House');
 engine.ensure();
-assert.equal(elements.has('s32Decor'), false, 'runtime tolerates stage DOM that is not mounted yet');
-elements.set('s32House', house);
-engine.ensure();
-assert.ok(elements.has('s32Decor'), 'runtime mounts the scenic layer when the stage appears later');
+house = elements.get('s32House');
+assert.ok(house, 'runtime creates the scenic host when the live stage only provides #canvas');
+assert.equal(house.parentNode, canvas, 'scenic host is mounted inside the existing stage');
+assert.ok(elements.has('s32Decor'), 'runtime mounts the scenic layer inside its host');
 
 const first = engine.update({ songId: profile.id, time: 0, energy: 0 });
 assert.equal(first.visualSkin, profile.direction.skin);
+assert.equal(canvas.dataset.s32Skin, profile.direction.skin);
+assert.equal(first.worldIdentity.status, 'PROVISIONAL');
+assert.equal(first.provenanceStatus, 'PARTIAL');
+assert.equal(first.world.space, profile.direction.world.space);
 assert.equal(first.scriptBeat, 'threshold');
 assert.equal(elements.get('s32Decor').dataset.phase, 'threshold');
 assert.equal(elements.get('s32Decor').hidden, false);
 assert.equal(elements.get('s32Decor').dataset.skinId, profile.direction.skin);
-assert.equal(elements.get('s32Decor').children.length, 11, 'decoration nodes are generated from the registered object catalogue');
+assert.equal(elements.get('s32Decor').children.length, 12, 'decoration nodes are generated from the registered object catalogue');
 assert.ok(elements.get('s32Decor').children.every(node => node.dataset.object),
   'each generated scenic element retains its catalogue identity');
 
@@ -173,6 +244,7 @@ assert.equal(elements.get('s32Decor').dataset.phase, 'permission');
 assert.equal(engine.update({ songId: 'unknown-song', time: 10, energy: 0 }), null,
   'unknown song returns null');
 assert.equal(elements.get('s32Decor').hidden, true, 'unknown song hides the scenic layer');
+assert.equal(canvas.dataset.s32Skin, undefined, 'unknown song clears the active world skin marker');
 
 for (const [key, value] of Object.entries(profile.direction)) {
   if (key === 'objects') {
@@ -187,5 +259,11 @@ assert.ok(source.includes('@media(prefers-reduced-motion:reduce)'),
   'production scene respects the reduced-motion preference');
 assert.equal(head.children.filter(node => node.id === 's32ProductionEngineStyle').length, 1,
   'runtime injects its stylesheet once');
+const sceneSource = fs.readFileSync(path.join(process.cwd(), 'СИНГУЛЯР_32_СЦЕНА.html'), 'utf8');
+assert.ok(sceneSource.includes('<script src="js/s32-production-engine.js?v=1.8.0" defer></script>'));
+assert.ok(!sceneSource.includes('assets/scene-world-01.js'));
+assert.ok(sceneSource.includes('window.S32_PRODUCTION_ENGINE.update'));
+assert.ok(sceneSource.includes('songId: трекС32.id') && sceneSource.includes('time: симТ'));
+assert.ok(sceneSource.includes('function энергияС32'));
 
 console.log('production engine contract: OK');
