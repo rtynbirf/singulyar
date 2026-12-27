@@ -344,7 +344,7 @@ function auditEvidenceIntakeCoverage(scope,intakeLedger,expectedInventory,suppli
  const cutoff=Date.parse(scope.cutoff);
  if(!Number.isFinite(cutoff)||!Number.isInteger(scope.sequenceStart)||!Number.isInteger(scope.sequenceEnd)||scope.sequenceStart<0||scope.sequenceEnd<scope.sequenceStart)return unknown('invalid-cutoff-or-sequence-boundary');
  if(!Array.isArray(intakeLedger)||!intakeLedger.length||!Array.isArray(expectedInventory)||!expectedInventory.length||!Array.isArray(suppliedRecords))return unknown('missing-ledger-inventory-or-supplied-set');
- const validReceipt=row=>row&&textValue(row.receiptId)&&Number.isInteger(row.sequence)&&textValue(row.evidenceRef)&&textValue(row.receivedAt)&&textValue(row.sourceRef);
+ const validReceipt=row=>row&&textValue(row.receiptId)&&Number.isInteger(row.sequence)&&textValue(row.evidenceRef)&&textValue(row.receivedAt)&&textValue(row.sourceRef)&&row.scopeId===scope.scopeId&&row.snapshotRef===scope.snapshotRef;
  const validInventory=row=>row&&textValue(row.ref)&&textValue(row.intakeReceiptId);
  const validSupplied=row=>row&&textValue(row.ref);
  if(!intakeLedger.every(validReceipt)||!expectedInventory.every(validInventory)||!suppliedRecords.every(validSupplied))return unknown('invalid-intake-ledger-or-inventory-record');
