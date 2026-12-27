@@ -243,6 +243,38 @@ function assessEvidenceRecordIntegrity(requiredRecords,suppliedRecords){
  }
  return {status:'CONTENT_MATCHED',reason:'all-required-evidence-content-matches-declared-claims',checked,reviewRequired:true,assurance:'CONTENT_CONSISTENCY_ONLY',limitations:['This check compares supplied document content with declared claims; it does not authenticate the author, storage origin, timestamp, or chain of custody.','A matching document may still contain false claims.','Cryptographic integrity and independent corroboration require a trusted source and verification process.']};
 }
+function assessEvidenceProvenanceGraph(records){
+ const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'PROVENANCE_STRUCTURE_ONLY'});
+ const contradicted=reason=>({status:'CONTRADICTED',reason,reviewRequired:true,assurance:'PROVENANCE_STRUCTURE_ONLY'});
+ const valid=row=>row&&typeof row.ref==='string'&&row.ref.trim()&&typeof row.sourceId==='string'&&row.sourceId.trim()&&typeof row.author==='string'&&row.author.trim()&&row.author!=='UNKNOWN'&&typeof row.createdAt==='string'&&Number.isFinite(Date.parse(row.createdAt))&&Array.isArray(row.parentRefs)&&row.parentRefs.every(ref=>typeof ref==='string'&&ref.trim());
+ if(!Array.isArray(records)||!records.length||!records.every(valid))return unknown('incomplete-provenance-metadata');
+ const refs=records.map(row=>row.ref);
+ if(new Set(refs).size!==refs.length)return unknown('duplicate-provenance-reference');
+ const byRef=new Map(records.map(row=>[row.ref,row]));
+ for(const row of records)for(const parentRef of row.parentRefs)if(!byRef.has(parentRef))return unknown('unresolved-provenance-parent:'+parentRef);
+ const visiting=new Set(),visited=new Set();
+ function visit(ref){
+  if(visiting.has(ref))return false;
+  if(visited.has(ref))return true;
+  visiting.add(ref);
+  for(const parentRef of byRef.get(ref).parentRefs)if(!visit(parentRef))return false;
+  visiting.delete(ref);visited.add(ref);return true;
+ }
+ for(const ref of refs)if(!visit(ref))return contradicted('cyclic-provenance-chain:'+ref);
+ const rootsFor=ref=>{
+  const roots=new Set(),seen=new Set();
+  function walk(current){
+   if(seen.has(current))return;seen.add(current);
+   const row=byRef.get(current);
+   if(!row.parentRefs.length)roots.add(row.sourceId);
+   else row.parentRefs.forEach(walk);
+  }
+  walk(ref);return roots;
+ };
+ const rows=records.map(row=>({ref:row.ref,sourceId:row.sourceId,authorDeclared:row.author,createdAtDeclared:row.createdAt,rootSourceIds:Array.from(rootsFor(row.ref)).sort()}));
+ const sharedRoot=rows.some((row,i)=>rows.slice(i+1).some(other=>row.rootSourceIds.some(root=>other.rootSourceIds.includes(root))));
+ return {status:sharedRoot?'SHARED_PROVENANCE_ROOT':'DISTINCT_DECLARED_ROOTS',reason:sharedRoot?'records-share-at-least-one-declared-origin':'no-shared-origin-declared-in-supplied-graph',records:rows,reviewRequired:true,assurance:'PROVENANCE_STRUCTURE_ONLY',limitations:['Author and timestamp fields are declarations and are not authenticated.','Distinct declared roots do not prove source independence; undeclared common origins may exist.','Acyclic lineage does not prove document truth or chain-of-custody authenticity.']};
+}
 function assessControlledDependencyEvidence(observations){
  const validRow=row=>row&&typeof row==='object'&&typeof row.pairId==='string'&&row.pairId.trim()&&typeof row.runId==='string'&&row.runId.trim()&&typeof row.unitRef==='string'&&row.unitRef.trim()&&['TREATMENT','CONTROL'].includes(row.arm)&&typeof row.contextRef==='string'&&row.contextRef.trim()&&typeof row.confoundersRef==='string'&&row.confoundersRef.trim()&&typeof row.protocolRef==='string'&&row.protocolRef.trim()&&['RANDOMIZED','MATCHED','QUASI_EXPERIMENTAL','OTHER'].includes(row.assignmentMethod)&&typeof row.assignmentRef==='string'&&row.assignmentRef.trim()&&typeof row.measurementRef==='string'&&row.measurementRef.trim()&&typeof row.temporalRef==='string'&&row.temporalRef.trim()&&row.intervention&&typeof row.intervention.artifactId==='string'&&row.intervention.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.intervention,'before')&&Object.prototype.hasOwnProperty.call(row.intervention,'after')&&row.outcome&&typeof row.outcome.artifactId==='string'&&row.outcome.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.outcome,'before')&&Object.prototype.hasOwnProperty.call(row.outcome,'after');
  const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'CAUSAL_EVIDENCE_NOT_PROOF'});
@@ -447,5 +479,5 @@ function update(input){
   visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version,
   worldIdentity:{unitId:p.identity.unitId,status:p.identity.status,assurance:'STRUCTURAL_CONTRACT_ONLY'},provenanceStatus:p.provenance.status};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,assessEvidenceProvenanceGraph,update,ensure,renderDecor};
 })(window,document);
