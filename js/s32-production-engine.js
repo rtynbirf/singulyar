@@ -278,7 +278,7 @@ function assessEvidenceProvenanceGraph(records){
 function assessEvidenceIndependence(records){
  const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'DECLARED_INDEPENDENCE_METADATA_ONLY'});
  if(!Array.isArray(records)||records.length<2)return unknown('need-at-least-two-evidence-records');
- const valid=row=>row&&typeof row.ref==='string'&&row.ref.trim()&&typeof row.controllerId==='string'&&row.controllerId.trim()&&row.controllerId!=='UNKNOWN'&&Array.isArray(row.informationRootIds)&&row.informationRootIds.length>0&&row.informationRootIds.every(id=>typeof id==='string'&&id.trim());
+ const valid=row=>row&&typeof row.ref==='string'&&row.ref.trim()&&typeof row.controllerId==='string'&&row.controllerId.trim()&&row.controllerId!=='UNKNOWN'&&Array.isArray(row.informationRootIds)&&row.informationRootIds.length>0&&row.informationRootIds.every(id=>typeof id==='string'&&id.trim())&&new Set(row.informationRootIds).size===row.informationRootIds.length;
  if(!records.every(valid))return unknown('missing-controller-or-information-lineage-declaration');
  const refs=records.map(row=>row.ref);
  if(new Set(refs).size!==refs.length)return unknown('duplicate-evidence-reference');
