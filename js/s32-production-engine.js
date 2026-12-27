@@ -221,18 +221,21 @@ function compareWorldProfileContinuity(previousProfile,nextProfile){
  return {status:'PASS',reason:'essential-properties-and-boundary-unchanged',unitId:previous.unitId,identityStatus:next.status,provenanceStatus:nextProfile.provenance.status,changedMutablePaths,assurance:'STRUCTURAL_CONTRACT_ONLY',reviewRequired:false};
 }
 function assessControlledDependencyEvidence(observations){
- const validRow=row=>row&&typeof row==='object'&&typeof row.pairId==='string'&&row.pairId.trim()&&typeof row.runId==='string'&&row.runId.trim()&&['TREATMENT','CONTROL'].includes(row.arm)&&typeof row.contextRef==='string'&&row.contextRef.trim()&&typeof row.confoundersRef==='string'&&row.confoundersRef.trim()&&row.intervention&&typeof row.intervention.artifactId==='string'&&row.intervention.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.intervention,'before')&&Object.prototype.hasOwnProperty.call(row.intervention,'after')&&row.outcome&&typeof row.outcome.artifactId==='string'&&row.outcome.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.outcome,'before')&&Object.prototype.hasOwnProperty.call(row.outcome,'after');
+ const validRow=row=>row&&typeof row==='object'&&typeof row.pairId==='string'&&row.pairId.trim()&&typeof row.runId==='string'&&row.runId.trim()&&typeof row.unitRef==='string'&&row.unitRef.trim()&&['TREATMENT','CONTROL'].includes(row.arm)&&typeof row.contextRef==='string'&&row.contextRef.trim()&&typeof row.confoundersRef==='string'&&row.confoundersRef.trim()&&typeof row.protocolRef==='string'&&row.protocolRef.trim()&&['RANDOMIZED','MATCHED','QUASI_EXPERIMENTAL','OTHER'].includes(row.assignmentMethod)&&typeof row.assignmentRef==='string'&&row.assignmentRef.trim()&&typeof row.measurementRef==='string'&&row.measurementRef.trim()&&typeof row.temporalRef==='string'&&row.temporalRef.trim()&&row.intervention&&typeof row.intervention.artifactId==='string'&&row.intervention.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.intervention,'before')&&Object.prototype.hasOwnProperty.call(row.intervention,'after')&&row.outcome&&typeof row.outcome.artifactId==='string'&&row.outcome.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.outcome,'before')&&Object.prototype.hasOwnProperty.call(row.outcome,'after');
  const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'CAUSAL_EVIDENCE_NOT_PROOF'});
  if(!Array.isArray(observations)||observations.length<4||!observations.every(validRow))return unknown('insufficient-or-invalid-controlled-observations');
  const runIds=observations.map(row=>row.runId);
  if(new Set(runIds).size!==runIds.length)return unknown('duplicate-independent-run-id');
+ const unitRefs=observations.map(row=>row.unitRef);
+ if(new Set(unitRefs).size!==unitRefs.length)return unknown('reused-experimental-unit');
+ if(new Set(observations.map(row=>row.protocolRef)).size!==1||new Set(observations.map(row=>row.assignmentMethod)).size!==1||new Set(observations.map(row=>row.measurementRef)).size!==1)return unknown('experiment-protocol-not-consistent');
  const pairs=new Map();
  observations.forEach(row=>{if(!pairs.has(row.pairId))pairs.set(row.pairId,[]);pairs.get(row.pairId).push(row);});
  if(pairs.size<2||Array.from(pairs.values()).some(rows=>rows.length!==2||new Set(rows.map(row=>row.arm)).size!==2))return unknown('need-at-least-two-complete-matched-pairs');
  const results=[];
  for(const [pairId,rows] of pairs){
   const treatment=rows.find(row=>row.arm==='TREATMENT'),control=rows.find(row=>row.arm==='CONTROL');
-  if(treatment.contextRef!==control.contextRef||treatment.confoundersRef!==control.confoundersRef||treatment.intervention.artifactId!==control.intervention.artifactId||treatment.outcome.artifactId!==control.outcome.artifactId)return unknown('matched-pair-context-or-measures-differ');
+  if(treatment.contextRef!==control.contextRef||treatment.confoundersRef!==control.confoundersRef||treatment.protocolRef!==control.protocolRef||treatment.assignmentMethod!==control.assignmentMethod||treatment.assignmentRef!==control.assignmentRef||treatment.measurementRef!==control.measurementRef||treatment.temporalRef!==control.temporalRef||treatment.intervention.artifactId!==control.intervention.artifactId||treatment.outcome.artifactId!==control.outcome.artifactId)return unknown('matched-pair-protocol-context-or-measures-differ');
   if(!sameValue(treatment.intervention.before,control.intervention.before)||!sameValue(treatment.outcome.before,control.outcome.before))return unknown('matched-pair-baselines-differ');
   const treatmentIntervened=!sameValue(treatment.intervention.before,treatment.intervention.after);
   const controlIntervened=!sameValue(control.intervention.before,control.intervention.after);
@@ -243,7 +246,7 @@ function assessControlledDependencyEvidence(observations){
  }
  const supported=results.every(row=>row.effectSignal);
  const absent=results.every(row=>!row.treatmentOutcomeChanged&&!row.controlOutcomeChanged);
- return {status:supported?'REPEATED_CONTROLLED_EFFECT_SIGNAL':absent?'NO_EFFECT_OBSERVED':'INCONCLUSIVE',reason:supported?'treatment-outcome-change-repeated-with-matched-controls':absent?'no-outcome-change-observed-in-either-arm':'controlled-results-not-consistent',pairs:results,reviewRequired:!absent,assurance:'CAUSAL_EVIDENCE_NOT_PROOF',limitations:['Matched controls reduce but do not eliminate confounding.','The result supports a causal hypothesis; it does not prove causation or generalize beyond the tested context.']};
+ return {status:supported?'REPEATED_CONTROLLED_EFFECT_SIGNAL':absent?'NO_EFFECT_OBSERVED':'INCONCLUSIVE',reason:supported?'treatment-outcome-change-repeated-with-matched-controls':absent?'no-outcome-change-observed-in-either-arm':'controlled-results-not-consistent',pairs:results,reviewRequired:!absent,assurance:'CAUSAL_EVIDENCE_NOT_PROOF',protocolStatus:'DECLARATIONS_COMPLETE_NOT_VERIFIED',limitations:['Matched controls reduce but do not eliminate confounding.','Protocol references are declarations; this function does not dereference or authenticate their contents.','Unique run and experimental-unit references do not by themselves establish statistical independence.','The result supports a causal hypothesis; it does not prove causation or generalize beyond the tested context.']};
 }
 Object.keys(profiles).forEach(songId=>{
  const profile=profiles[songId],direction=profile.direction;
