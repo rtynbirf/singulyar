@@ -309,7 +309,7 @@ Cues отсортированы по времени, неотрицательн�
 
 Функция `auditEvidenceIntakeCoverage(scope, intakeLedger, expectedInventory, suppliedRecords)` сопоставляет четыре явно переданных набора: границы аудита, журнал квитанций о поступлении, инвентарь и фактически предъявленные записи.
 
-Обязательные границы `scope`: `scopeId`, `authorityRef`, `snapshotRef`, фиксированный `cutoff` и непрерывный диапазон `sequenceStart..sequenceEnd`. Каждая запись журнала содержит уникальные `receiptId` и `sequence`, `evidenceRef`, время поступления и `sourceRef`. Инвентарь связывает каждую запись с `intakeReceiptId`.
+Обязательные границы `scope`: `scopeId`, `authorityRef`, `snapshotRef`, фиксированный `cutoff` и непрерывный диапазон `sequenceStart..sequenceEnd`. Каждая запись журнала содержит уникальные `receiptId` и `sequence`, `evidenceRef`, время поступления и `sourceRef`, а также точные `scopeId` и `snapshotRef`, совпадающие с границами текущего аудита. Записи из другого scope или другого снимка дают `UNKNOWN`, даже если номера квитанций формально непрерывны. Инвентарь связывает каждую запись с `intakeReceiptId`.
 
 Результаты:
 
