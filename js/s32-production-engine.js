@@ -188,7 +188,7 @@ function assessProductionGateReadiness(profile,gateId,currentParentArtifacts,req
  if(!Array.isArray(parents))return {status:'UNKNOWN',reason:'parent-artifact-lineage-missing',gateId:gate,reviewRequired:true};
  const required=new Set(requiredParentArtifactIds);
  const expected=parents.filter(row=>row&&required.has(row.artifactId));
- if(expected.length!==required.size)return {status:'UNKNOWN',reason:'required-parent-not-recorded',gateId:gate,missing:requiredParentArtifactIds.filter(id=>!expected.some(row=>row&&row.artifactId===id)),reviewRequired:true};
+ if(expected.length!==required.size)return {status:'HOLD',reason:'required-parent-not-recorded',gateId:gate,missing:requiredParentArtifactIds.filter(id=>!expected.some(row=>row&&row.artifactId===id)),reviewRequired:true};
  const current=Array.isArray(currentParentArtifacts)?currentParentArtifacts.filter(row=>row&&required.has(row.artifactId)):currentParentArtifacts;
  const freshness=assessParentArtifactFreshness({provenance:{parentArtifacts:expected}},current);
  if(freshness.status==='CURRENT')return {status:'READY',reason:'required-parent-artifacts-current',gateId:gate,checked:freshness.checked,reviewRequired:false};
