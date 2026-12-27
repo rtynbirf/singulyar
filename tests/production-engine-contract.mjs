@@ -475,4 +475,27 @@ assert.equal(engine.auditEvidenceSetStructure(evidenceInventory,[...evidenceSet,
 assert.equal(engine.auditEvidenceSetStructure(evidenceInventory,[...evidenceSet.slice(0,2),evidenceSet[2],{...evidenceSet[2],ref:'evidence:two'}]).status,'UNKNOWN',
  'duplicate evidence identifiers invalidate the audit');
 
+
+assert.equal(typeof engine.auditEvidenceIntakeCoverage,'function');
+const intakeScope={scopeId:'audit:pilot-01',authorityRef:'registry:external-01',snapshotRef:'snapshot:2026-12-27T12:00Z',cutoff:'2026-12-27T12:00:00Z',sequenceStart:10,sequenceEnd:11};
+const intakeLedger=[
+ {receiptId:'receipt:10',sequence:10,evidenceRef:'evidence:intake-a',receivedAt:'2026-12-27T10:00:00Z',sourceRef:'channel:upload'},
+ {receiptId:'receipt:11',sequence:11,evidenceRef:'evidence:intake-b',receivedAt:'2026-12-27T11:00:00Z',sourceRef:'channel:archive'}
+];
+const intakeInventory=[
+ {ref:'evidence:intake-a',intakeReceiptId:'receipt:10'},
+ {ref:'evidence:intake-b',intakeReceiptId:'receipt:11'}
+];
+const intakeSupplied=[{ref:'evidence:intake-a'},{ref:'evidence:intake-b'}];
+const intakeMatch=engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger,intakeInventory,intakeSupplied);
+assert.equal(intakeMatch.status,'DECLARED_INTAKE_COVERAGE_MATCHED');
+assert.equal(intakeMatch.assurance,'UNAUTHENTICATED_INTAKE_DECLARATION');
+assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger,intakeInventory,[intakeSupplied[0]]).signals[0].type,'RECEIVED_EVIDENCE_OMITTED_FROM_AUDIT_SET');
+assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger.slice(1),intakeInventory,intakeSupplied).status,'UNKNOWN','sequence gaps invalidate completeness claims');
+assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger,intakeInventory,[...intakeSupplied,{ref:'evidence:unregistered'}]).status,'UNKNOWN','unregistered supplied evidence cannot be silently included');
+assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,[...intakeLedger,{...intakeLedger[1],receiptId:'receipt:12',sequence:12,evidenceRef:'evidence:intake-c'}],intakeInventory,intakeSupplied).status,'UNKNOWN','ledger entries outside the declared sequence boundary invalidate the audit');
+assert.equal(engine.auditEvidenceIntakeCoverage({...intakeScope,authorityRef:''},intakeLedger,intakeInventory,intakeSupplied).status,'UNKNOWN','missing external authority reference cannot support an intake audit');
+assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger.map((row,index)=>index?row:{...row,receivedAt:'2026-12-27T13:00:00Z'}),intakeInventory,intakeSupplied).status,'UNKNOWN','receipts after the fixed cutoff are rejected');
+assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger,[...intakeInventory,{ref:'evidence:unreceipted',intakeReceiptId:'receipt:missing'}],intakeSupplied).signals[0].type,'INVENTORY_ITEM_WITHOUT_MATCHING_RECEIPT');
+
 console.log('production engine contract: OK');
