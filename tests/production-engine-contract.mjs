@@ -500,4 +500,16 @@ assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger.map((ro
 assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger.map((row,index)=>index?row:{...row,receivedAt:'2026-12-27T13:00:00Z'}),intakeInventory,intakeSupplied).status,'UNKNOWN','receipts after the fixed cutoff are rejected');
 assert.equal(engine.auditEvidenceIntakeCoverage(intakeScope,intakeLedger,[...intakeInventory,{ref:'evidence:unreceipted',intakeReceiptId:'receipt:missing'}],intakeSupplied).signals[0].type,'INVENTORY_ITEM_WITHOUT_MATCHING_RECEIPT');
 
+
+const selfDeclaredRegistrar = engine.auditEvidenceIntakeCoverage(
+  {...intakeScope,authorityRef:'self-issued:registrar-passport'},
+  intakeLedger,intakeInventory,intakeSupplied
+);
+assert.equal(selfDeclaredRegistrar.status,'DECLARED_INTAKE_COVERAGE_MATCHED',
+  'the intake evaluator only compares declared scope and ledger data');
+assert.equal(selfDeclaredRegistrar.assurance,'UNAUTHENTICATED_INTAKE_DECLARATION',
+  'a caller-supplied authority reference must never upgrade itself into authenticated registrar authority');
+assert.ok(selfDeclaredRegistrar.limitations.some(item=>item.includes('does not authenticate signatures')),
+  'the result must retain its explicit authentication boundary');
+
 console.log('production engine contract: OK');
