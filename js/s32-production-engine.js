@@ -180,6 +180,21 @@ function assessParentArtifactFreshness(profile,currentParentArtifacts){
  if(stale.length)return {status:'STALE',reason:'parent-artifact-version-changed',stale,reviewRequired:true};
  return {status:'CURRENT',reason:'parent-artifact-lineage-matches',checked:expected.length,reviewRequired:false};
 }
+function assessProductionGateReadiness(profile,gateId,currentParentArtifacts,requiredParentArtifactIds){
+ const gate=String(gateId||'').trim();
+ if(!/^W(?:0[2-9]|1[0-2])$/.test(gate))return {status:'UNKNOWN',reason:'unsupported-production-gate',gateId:gate,reviewRequired:true};
+ if(!Array.isArray(requiredParentArtifactIds)||!requiredParentArtifactIds.length||requiredParentArtifactIds.some(id=>typeof id!=='string'||!id.trim())||new Set(requiredParentArtifactIds).size!==requiredParentArtifactIds.length)return {status:'UNKNOWN',reason:'invalid-gate-dependencies',gateId:gate,reviewRequired:true};
+ const parents=profile&&profile.provenance&&profile.provenance.parentArtifacts;
+ if(!Array.isArray(parents))return {status:'UNKNOWN',reason:'parent-artifact-lineage-missing',gateId:gate,reviewRequired:true};
+ const required=new Set(requiredParentArtifactIds);
+ const expected=parents.filter(row=>row&&required.has(row.artifactId));
+ if(expected.length!==required.size)return {status:'UNKNOWN',reason:'required-parent-not-recorded',gateId:gate,missing:requiredParentArtifactIds.filter(id=>!expected.some(row=>row&&row.artifactId===id)),reviewRequired:true};
+ const current=Array.isArray(currentParentArtifacts)?currentParentArtifacts.filter(row=>row&&required.has(row.artifactId)):currentParentArtifacts;
+ const freshness=assessParentArtifactFreshness({provenance:{parentArtifacts:expected}},current);
+ if(freshness.status==='CURRENT')return {status:'READY',reason:'required-parent-artifacts-current',gateId:gate,checked:freshness.checked,reviewRequired:false};
+ if(freshness.status==='STALE')return {status:'BLOCKED',reason:'required-parent-artifact-changed',gateId:gate,stale:freshness.stale,reviewRequired:true};
+ return {status:'HOLD',reason:freshness.reason,gateId:gate,missing:freshness.missing,reviewRequired:true};
+}
 function compareWorldProfileContinuity(previousProfile,nextProfile){
  const previousCheck=validateWorldIdentity(previousProfile),nextCheck=validateWorldIdentity(nextProfile);
  if(previousCheck.status!=='PASS'||nextCheck.status!=='PASS')return {status:'UNKNOWN',reason:'incomplete-world-identity',previousReason:previousCheck.reason,nextReason:nextCheck.reason,reviewRequired:true};
@@ -373,5 +388,5 @@ function update(input){
   visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version,
   worldIdentity:{unitId:p.identity.unitId,status:p.identity.status,assurance:'STRUCTURAL_CONTRACT_ONLY'},provenanceStatus:p.provenance.status};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,update,ensure,renderDecor};
 })(window,document);
