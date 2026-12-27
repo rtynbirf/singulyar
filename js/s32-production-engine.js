@@ -574,5 +574,5 @@ function update(input){
   visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version,
   worldIdentity:{unitId:p.identity.unitId,status:p.identity.status,assurance:'STRUCTURAL_CONTRACT_ONLY'},provenanceStatus:p.provenance.status};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,assessEvidenceProvenanceGraph,assessEvidenceIndependence,auditEvidenceSetStructure,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,assessEvidenceProvenanceGraph,assessEvidenceIndependence,auditEvidenceSetStructure,auditEvidenceIntakeCoverage,update,ensure,renderDecor};
 })(window,document);
