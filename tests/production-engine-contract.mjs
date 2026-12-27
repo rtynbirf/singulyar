@@ -89,6 +89,8 @@ approvedBase.identity.approvalRef = 'human-review:fixture-001';
 approvedBase.provenance.status = 'VERIFIED';
 approvedBase.provenance.author = 'test-fixture';
 approvedBase.provenance.createdAt = '2026-12-27T00:00:00Z';
+approvedBase.provenance.verifiedBy = 'reviewer-fixture';
+approvedBase.provenance.verificationRef = 'review:fixture-001';
 const approvedRevision = clone(approvedBase);
 approvedRevision.direction.world.space += ' / changed';
 assert.equal(engine.compareWorldProfileContinuity(approvedBase, approvedRevision).status, 'FAIL');
@@ -104,6 +106,19 @@ assert.equal(engine.compareWorldProfileContinuity(profile, missingIdentity).stat
 const missingProvenance = clone(profile);
 delete missingProvenance.provenance;
 assert.equal(engine.validateWorldIdentity(missingProvenance).status, 'UNKNOWN');
+
+const falselyVerified = clone(profile);
+falselyVerified.provenance.status = 'VERIFIED';
+falselyVerified.provenance.author = 'UNKNOWN';
+falselyVerified.provenance.createdAt = 'UNKNOWN';
+assert.equal(engine.validateWorldIdentity(falselyVerified).status, 'UNKNOWN',
+  'VERIFIED provenance cannot retain unknown author and creation time');
+const unattestedVerified = clone(profile);
+unattestedVerified.provenance.status = 'VERIFIED';
+unattestedVerified.provenance.author = 'reviewed-author';
+unattestedVerified.provenance.createdAt = '2026-12-27T00:00:00Z';
+assert.equal(engine.validateWorldIdentity(unattestedVerified).reason, 'verified-provenance-missing-attestation',
+  'VERIFIED provenance requires explicit verifier and verification reference');
 const unresolvedIdentity = clone(profile);
 unresolvedIdentity.identity.essentialPaths.push('direction.notDeclared');
 assert.equal(engine.validateWorldIdentity(unresolvedIdentity).status, 'UNKNOWN');
