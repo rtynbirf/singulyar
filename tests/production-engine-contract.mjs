@@ -387,4 +387,24 @@ assert.ok(sceneSource.includes('window.S32_PRODUCTION_ENGINE.update'));
 assert.ok(sceneSource.includes('songId: трекС32.id') && sceneSource.includes('time: симТ'));
 assert.ok(sceneSource.includes('function энергияС32'));
 
+
+assert.equal(typeof engine.assessEvidenceRecordIntegrity, 'function');
+const requiredEvidence = [
+  {ref:'protocol:1',kind:'PROTOCOL',claims:{version:1,method:'matched-pairs'}},
+  {ref:'assignment:1',kind:'ASSIGNMENT',claims:{pairId:'p1',arm:'TREATMENT',unit:'u1'}}
+];
+const validEvidence = requiredEvidence.map(row=>({ref:row.ref,kind:row.kind,content:JSON.stringify(row.claims)}));
+const evidenceMatch = engine.assessEvidenceRecordIntegrity(requiredEvidence,validEvidence);
+assert.equal(evidenceMatch.status,'CONTENT_MATCHED','document content is compared with the claims relied upon');
+assert.equal(evidenceMatch.assurance,'CONTENT_CONSISTENCY_ONLY','content agreement is not represented as authenticity or truth');
+assert.equal(engine.assessEvidenceRecordIntegrity(requiredEvidence,validEvidence.slice(0,1)).reason,'evidence-record-missing:assignment:1');
+assert.equal(engine.assessEvidenceRecordIntegrity(requiredEvidence,validEvidence.map((row,i)=>i===1?({...row,content:JSON.stringify({pairId:'p1',arm:'CONTROL',unit:'u1'})}):row)).status,'CONTRADICTED',
+  'tampered or contradictory document claims are not accepted');
+assert.equal(engine.assessEvidenceRecordIntegrity(requiredEvidence,validEvidence.map((row,i)=>i===0?({...row,kind:'ASSIGNMENT'}):row)).status,'CONTRADICTED',
+  'evidence kind must match its declared role');
+assert.equal(engine.assessEvidenceRecordIntegrity(requiredEvidence,[...validEvidence,validEvidence[0]]).reason,'duplicate-evidence-reference');
+assert.equal(engine.assessEvidenceRecordIntegrity(requiredEvidence,validEvidence.map((row,i)=>i===0?({...row,content:'not-json'}):row)).status,'CONTRADICTED');
+assert.equal(engine.assessEvidenceRecordIntegrity(requiredEvidence,validEvidence.map((row,i)=>i===0?({...row,content:JSON.stringify({...requiredEvidence[0].claims,extra:'unclaimed'})}):row)).status,'CONTRADICTED',
+  'unexpected additions are surfaced rather than silently ignored');
+
 console.log('production engine contract: OK');
