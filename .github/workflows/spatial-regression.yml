@@ -10,6 +10,7 @@ on:
       - "СИНГУЛЯР_22_СВЯЗЬ.html"
       - "js/s32-production-engine.js"
       - "tests/production-engine-contract.mjs"
+      - "tests/s32-production-browser.mjs"
       - "docs/S32_WORLD_PRODUCTION_CONTRACT.md"
       - "docs/production/SINGULAR-32-EXECUTION-LEDGER.md"
       - "docs/ПРОИЗВОДСТВО/AAPS_SINGULAR32_INTEGRATION_MAP.md"
@@ -57,6 +58,10 @@ jobs:
           done
           cat /tmp/sng-http.log
           exit 1
+      - name: S32 production browser regression
+        env:
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/tests/node_modules/playwright/index.mjs
+        run: node tests/s32-production-browser.mjs
       - name: Responsive, accessibility and offline regression
         env:
           PLAYWRIGHT_MODULE: ${{ github.workspace }}/tests/node_modules/playwright/index.mjs
