@@ -57,6 +57,25 @@ assert.equal(engine.assessParentArtifactFreshness({ provenance: {} }, []).status
   'profiles without recorded parent lineage remain explicitly unknown');
 
 
+const gateProfile = { provenance: { parentArtifacts: [
+  { artifactId: 'meaning-brief', version: '2', ref: 'sha256:mb2' },
+  { artifactId: 'beat-map', version: '4', ref: 'sha256:bm4' },
+  { artifactId: 'world-blueprint', version: '1', ref: 'sha256:wb1' }
+] } };
+assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W03', [
+  { artifactId: 'meaning-brief', version: '2', ref: 'sha256:mb2' }
+], ['meaning-brief']).status, 'READY', 'W03 is ready when its declared parent is current');
+assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W03', [
+  { artifactId: 'meaning-brief', version: '3', ref: 'sha256:mb3' }
+], ['meaning-brief']).status, 'BLOCKED', 'changed Meaning Brief blocks only gates that declare it');
+assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W07', [
+  { artifactId: 'world-blueprint', version: '1', ref: 'sha256:wb1' }
+], ['world-blueprint']).status, 'READY', 'unrelated gate remains ready when its own parent is current');
+assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W06', [], ['unrecorded-parent']).status, 'HOLD',
+  'missing lineage is held, never treated as ready');
+assert.equal(engine.assessProductionGateReadiness(gateProfile, 'W13', [], ['meaning-brief']).status, 'UNKNOWN',
+  'unknown gates are not silently accepted');
+
 const profile = engine.profiles.VfnGUIhaK2Y;
 assert.ok(profile, 'known song profile is registered');
 assert.equal(profile.id, 'VfnGUIhaK2Y');
