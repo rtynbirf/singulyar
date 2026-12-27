@@ -293,6 +293,50 @@ function assessEvidenceIndependence(records){
  const dependent=sharedControllers.length>0||sharedInformationRoots.length>0;
  return {status:dependent?'DECLARED_DEPENDENCE_SIGNAL':'NO_DECLARED_OVERLAP',reason:sharedControllers.length&&sharedInformationRoots.length?'shared-declared-controller-and-information-basis':sharedControllers.length?'shared-declared-controller':sharedInformationRoots.length?'shared-declared-information-basis':'no-overlap-declared-in-supplied-records',sharedControllers,sharedInformationRoots,records:records.map(row=>({ref:row.ref,controllerId:row.controllerId,informationRootIds:row.informationRootIds.slice().sort()})),reviewRequired:true,assurance:'DECLARED_INDEPENDENCE_METADATA_ONLY',limitations:['Controller and information-lineage fields are declarations, not authenticated facts.','No declared overlap does not prove independence; undeclared coordination or common inputs may exist.','Shared control or information ancestry is a dependence signal, not proof that the evidence is false.','This assessment does not establish document authenticity, measurement validity, or claim truth.']};
 }
+
+function auditEvidenceSetStructure(expectedInventory,suppliedRecords){
+ const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'DECLARED_EVIDENCE_SET_STRUCTURE_ONLY'});
+ const validInventory=row=>row&&typeof row.ref==='string'&&row.ref.trim()&&typeof row.originId==='string'&&row.originId.trim();
+ const validRecord=row=>row&&typeof row.ref==='string'&&row.ref.trim()&&typeof row.content==='string'&&Array.isArray(row.controllerChainIds)&&row.controllerChainIds.length>0&&row.controllerChainIds.every(id=>typeof id==='string'&&id.trim())&&new Set(row.controllerChainIds).size===row.controllerChainIds.length&&Array.isArray(row.informationRootIds)&&row.informationRootIds.length>0&&row.informationRootIds.every(id=>typeof id==='string'&&id.trim())&&new Set(row.informationRootIds).size===row.informationRootIds.length;
+ if(!Array.isArray(expectedInventory)||!expectedInventory.length||!expectedInventory.every(validInventory)||!Array.isArray(suppliedRecords)||!suppliedRecords.every(validRecord))return unknown('invalid-or-incomplete-evidence-set-input');
+ const expectedRefs=expectedInventory.map(row=>row.ref), suppliedRefs=suppliedRecords.map(row=>row.ref);
+ if(new Set(expectedRefs).size!==expectedRefs.length||new Set(suppliedRefs).size!==suppliedRefs.length)return unknown('duplicate-evidence-reference');
+ const expectedByRef=new Map(expectedInventory.map(row=>[row.ref,row]));
+ const suppliedByRef=new Map(suppliedRecords.map(row=>[row.ref,row]));
+ const unexpected=suppliedRefs.filter(ref=>!expectedByRef.has(ref));
+ if(unexpected.length)return unknown('evidence-not-in-declared-inventory:'+unexpected.join(','));
+ const omitted=expectedRefs.filter(ref=>!suppliedByRef.has(ref));
+ const originGroups=new Map(),controllerGroups=new Map(),informationGroups=new Map(),contentGroups=new Map();
+ const canonical=value=>Array.isArray(value)?'['+value.map(canonical).join(',')+']':value&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}':JSON.stringify(value);
+ const invalidContent=[];
+ suppliedRecords.forEach(record=>{
+  const origin=expectedByRef.get(record.ref).originId;
+  if(!originGroups.has(origin))originGroups.set(origin,[]);
+  originGroups.get(origin).push(record.ref);
+  record.controllerChainIds.forEach(id=>{if(!controllerGroups.has(id))controllerGroups.set(id,[]);controllerGroups.get(id).push(record.ref);});
+  record.informationRootIds.forEach(id=>{if(!informationGroups.has(id))informationGroups.set(id,[]);informationGroups.get(id).push(record.ref);});
+  try{
+   const parsed=JSON.parse(record.content);
+   if(!parsed||typeof parsed!=='object')throw new Error('not-object');
+   const fingerprint=canonical(parsed);
+   if(!contentGroups.has(fingerprint))contentGroups.set(fingerprint,[]);
+   contentGroups.get(fingerprint).push(record.ref);
+  }catch(_){invalidContent.push(record.ref);}
+ });
+ if(invalidContent.length)return unknown('invalid-evidence-content:'+invalidContent.join(','));
+ const splitSources=Array.from(originGroups.entries()).filter(([,refs])=>refs.length>1).map(([originId,refs])=>({originId,refs}));
+ const sharedControllers=Array.from(controllerGroups.entries()).filter(([,refs])=>new Set(refs).size>1).map(([controllerId,refs])=>({controllerId,refs:Array.from(new Set(refs))}));
+ const sharedInformationRoots=Array.from(informationGroups.entries()).filter(([,refs])=>new Set(refs).size>1).map(([informationRootId,refs])=>({informationRootId,refs:Array.from(new Set(refs))}));
+ const duplicateContent=Array.from(contentGroups.entries()).filter(([,refs])=>refs.length>1).map(([fingerprint,refs])=>({fingerprint,refs}));
+ const signals=[];
+ if(omitted.length)signals.push({type:'OMITTED_DECLARED_EVIDENCE',refs:omitted});
+ if(splitSources.length)signals.push({type:'SOURCE_FRAGMENTATION_SIGNAL',groups:splitSources});
+ if(sharedControllers.length)signals.push({type:'SHARED_CONTROLLER_CHAIN_SIGNAL',groups:sharedControllers});
+ if(sharedInformationRoots.length)signals.push({type:'SHARED_INFORMATION_BASIS_SIGNAL',groups:sharedInformationRoots});
+ if(duplicateContent.length)signals.push({type:'DUPLICATE_CONTENT_SIGNAL',groups:duplicateContent});
+ return {status:signals.length?'STRUCTURE_MANIPULATION_SIGNAL':'NO_DECLARED_STRUCTURE_SIGNAL',reason:signals.length?'one-or-more-evidence-set-structure-signals-found':'no-signals-in-declared-inventory-and-supplied-records',signals,inventoryCount:expectedInventory.length,suppliedCount:suppliedRecords.length,reviewRequired:true,assurance:'DECLARED_EVIDENCE_SET_STRUCTURE_ONLY',limitations:['The inventory is supplied by the caller; this function cannot prove that the inventory itself is complete or unbiased.','Origin and controller-chain identifiers are declarations and are not authenticated.','Canonical JSON equality detects exact structured-content duplication despite key order/whitespace, not paraphrase, semantic copying, or transformed information.','A detected signal requires review and does not by itself prove manipulation, collusion, or false evidence.','A clean result does not establish independence, completeness, authenticity, or truth.']};
+}
+
 function assessControlledDependencyEvidence(observations){
  const validRow=row=>row&&typeof row==='object'&&typeof row.pairId==='string'&&row.pairId.trim()&&typeof row.runId==='string'&&row.runId.trim()&&typeof row.unitRef==='string'&&row.unitRef.trim()&&['TREATMENT','CONTROL'].includes(row.arm)&&typeof row.contextRef==='string'&&row.contextRef.trim()&&typeof row.confoundersRef==='string'&&row.confoundersRef.trim()&&typeof row.protocolRef==='string'&&row.protocolRef.trim()&&['RANDOMIZED','MATCHED','QUASI_EXPERIMENTAL','OTHER'].includes(row.assignmentMethod)&&typeof row.assignmentRef==='string'&&row.assignmentRef.trim()&&typeof row.measurementRef==='string'&&row.measurementRef.trim()&&typeof row.temporalRef==='string'&&row.temporalRef.trim()&&row.intervention&&typeof row.intervention.artifactId==='string'&&row.intervention.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.intervention,'before')&&Object.prototype.hasOwnProperty.call(row.intervention,'after')&&row.outcome&&typeof row.outcome.artifactId==='string'&&row.outcome.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.outcome,'before')&&Object.prototype.hasOwnProperty.call(row.outcome,'after');
  const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'CAUSAL_EVIDENCE_NOT_PROOF'});
@@ -497,5 +541,5 @@ function update(input){
   visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version,
   worldIdentity:{unitId:p.identity.unitId,status:p.identity.status,assurance:'STRUCTURAL_CONTRACT_ONLY'},provenanceStatus:p.provenance.status};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,assessEvidenceProvenanceGraph,assessEvidenceIndependence,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,assessEvidenceProvenanceGraph,assessEvidenceIndependence,auditEvidenceSetStructure,update,ensure,renderDecor};
 })(window,document);
