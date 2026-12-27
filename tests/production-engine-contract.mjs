@@ -442,4 +442,37 @@ assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...indep
 assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...independenceRecords[1],informationRootIds:[]}]).status,'UNKNOWN','missing information lineage cannot be treated as independence');
 assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...independenceRecords[1],ref:'evidence:independent-a'}]).status,'UNKNOWN','duplicate evidence identifiers are rejected');
 assert.equal(engine.assessEvidenceIndependence([independenceRecords[0],{...independenceRecords[1],informationRootIds:['dataset:two','dataset:two']}]).status,'UNKNOWN','duplicate roots inside one record are rejected rather than mistaken for cross-record dependence');
+
+assert.equal(typeof engine.auditEvidenceSetStructure,'function');
+const evidenceInventory=[
+ {ref:'evidence:one-a',originId:'source:original-one'},
+ {ref:'evidence:one-b',originId:'source:original-one'},
+ {ref:'evidence:two',originId:'source:original-two'},
+ {ref:'evidence:omitted',originId:'source:original-three'}
+];
+const evidenceSet=[
+ {ref:'evidence:one-a',content:'{"claim":"alpha","count":1}',controllerChainIds:['publisher:local','agency:shared-parent'],informationRootIds:['dataset:alpha']},
+ {ref:'evidence:one-b',content:'{ "count": 1, "claim": "alpha" }',controllerChainIds:['publisher:other','agency:shared-parent'],informationRootIds:['dataset:alpha']},
+ {ref:'evidence:two',content:'{"claim":"beta"}',controllerChainIds:['publisher:third'],informationRootIds:['dataset:beta']}
+];
+const structureAudit=engine.auditEvidenceSetStructure(evidenceInventory,evidenceSet);
+assert.equal(structureAudit.status,'STRUCTURE_MANIPULATION_SIGNAL');
+assert.ok(structureAudit.signals.some(signal=>signal.type==='OMITTED_DECLARED_EVIDENCE'),'declared but unsubmitted evidence is surfaced');
+assert.ok(structureAudit.signals.some(signal=>signal.type==='SOURCE_FRAGMENTATION_SIGNAL'),'multiple records mapped to one declared origin are not counted as separate origins');
+assert.ok(structureAudit.signals.some(signal=>signal.type==='SHARED_CONTROLLER_CHAIN_SIGNAL'),'shared intermediary controller is detected through declared controller chains');
+assert.ok(structureAudit.signals.some(signal=>signal.type==='SHARED_INFORMATION_BASIS_SIGNAL'),'shared information basis is detected');
+assert.ok(structureAudit.signals.some(signal=>signal.type==='DUPLICATE_CONTENT_SIGNAL'),'identical structured content is detected despite JSON formatting and key-order changes');
+assert.equal(structureAudit.assurance,'DECLARED_EVIDENCE_SET_STRUCTURE_ONLY');
+const cleanStructureAudit=engine.auditEvidenceSetStructure(
+ [{ref:'evidence:clean-a',originId:'source:clean-a'},{ref:'evidence:clean-b',originId:'source:clean-b'}],
+ [
+  {ref:'evidence:clean-a',content:'{"claim":"a"}',controllerChainIds:['controller:a'],informationRootIds:['root:a']},
+  {ref:'evidence:clean-b',content:'{"claim":"b"}',controllerChainIds:['controller:b'],informationRootIds:['root:b']}
+ ]);
+assert.equal(cleanStructureAudit.status,'NO_DECLARED_STRUCTURE_SIGNAL','absence of declared overlap is not upgraded to verified independence');
+assert.equal(engine.auditEvidenceSetStructure(evidenceInventory,[...evidenceSet,{...evidenceSet[0],ref:'evidence:unexpected'}]).status,'UNKNOWN',
+ 'records outside the declared inventory are not silently incorporated');
+assert.equal(engine.auditEvidenceSetStructure(evidenceInventory,[...evidenceSet.slice(0,2),evidenceSet[2],{...evidenceSet[2],ref:'evidence:two'}]).status,'UNKNOWN',
+ 'duplicate evidence identifiers invalidate the audit');
+
 console.log('production engine contract: OK');
