@@ -30,9 +30,9 @@ assumptions. Configure their executable and arguments in `toolchain`; never use 
 
 ## Runtime outputs
 
-- `run.jsonl`: append-only execution events, command results and failure evidence.
+- `run.jsonl`: append-only execution events, command exit status and failure evidence; raw argv/stdout/stderr are omitted to avoid credential leakage.
 - `run-state.json`: machine-readable task states.
-- `delivery-report.json`: final PASS/FAIL, artifact hashes and required deliverables.
+- `delivery-report.json`: final PASS/FAIL, artifact hashes, required deliverables and a SHA-256 fingerprint of the intent (not the raw intent text).
 
 Exit codes: 0 = SUCCEEDED, 2 = completed but failed acceptance, 1 = invalid job/runtime error.
 
