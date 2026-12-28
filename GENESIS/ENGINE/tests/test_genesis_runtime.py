@@ -94,12 +94,14 @@ class RuntimeTests(unittest.TestCase):
             self.assertNotIn(sys.executable, audit)
             self.assertIn('"stdout_bytes"', audit)
 
-    def test_manifest_rejects_runtime_metadata_overwrite(self):
-        with self.assertRaisesRegex(JobError, "reserved"):
-            validate_manifest({"schema": "genesis.job.v1", "tasks": [
-                {"id": "overwrite", "kind": "write_text",
-                 "outputs": {"log": "run.jsonl"}, "content": "not a log"}
-            ]})
+    def test_manifest_rejects_runtime_metadata_overwrite_and_path_aliases(self):
+        for path in ("run.jsonl", "folder/../run.jsonl", ".\\run.jsonl"):
+            with self.subTest(path=path):
+                with self.assertRaises(JobError):
+                    validate_manifest({"schema": "genesis.job.v1", "tasks": [
+                        {"id": "overwrite", "kind": "write_text",
+                         "outputs": {"log": path}, "content": "not a log"}
+                    ]})
 
     def test_full_job_and_hash_manifest(self):
         with tempfile.TemporaryDirectory() as d:
