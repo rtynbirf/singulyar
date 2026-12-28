@@ -49,6 +49,28 @@ class RuntimeTests(unittest.TestCase):
             validate_manifest({"schema": "genesis.job.v1", "toolchain": {},
                 "tasks": [{"id": "cmd", "kind": "command", "tool": "missing"}]})
 
+    def test_command_audit_does_not_store_arguments_or_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            manifest = {
+                "schema": "genesis.job.v1",
+                "workspace": "work",
+                "toolchain": {"python": {"executable": sys.executable}},
+                "tasks": [{
+                    "id": "secret-output",
+                    "kind": "command",
+                    "tool": "python",
+                    "args": ["-c", "print('private-sentinel-123')"],
+                    "outputs": {}
+                }]
+            }
+            runtime = Runtime(manifest, Path(d) / "job.json")
+            result = runtime.execute_task(manifest["tasks"][0])
+            self.assertEqual(result.status, "SUCCEEDED")
+            audit = runtime.audit_path.read_text(encoding="utf-8")
+            self.assertNotIn("private-sentinel-123", audit)
+            self.assertNotIn(sys.executable, audit)
+            self.assertIn('"stdout_bytes"', audit)
+
     def test_manifest_rejects_runtime_metadata_overwrite(self):
         with self.assertRaisesRegex(JobError, "reserved"):
             validate_manifest({"schema": "genesis.job.v1", "tasks": [
