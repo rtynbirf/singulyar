@@ -49,6 +49,29 @@ class RuntimeTests(unittest.TestCase):
             validate_manifest({"schema": "genesis.job.v1", "toolchain": {},
                 "tasks": [{"id": "cmd", "kind": "command", "tool": "missing"}]})
 
+    def test_private_intent_is_hashed_not_copied_to_reports(self):
+        with tempfile.TemporaryDirectory() as d:
+            sentinel = "private-intent-sentinel-456"
+            manifest = {
+                "schema": "genesis.job.v1",
+                "workspace": "work",
+                "intent": sentinel,
+                "tasks": [{
+                    "id": "write",
+                    "kind": "write_text",
+                    "outputs": {"file": "result.txt"},
+                    "content": "ok"
+                }],
+                "deliverables": ["result.txt"]
+            }
+            runtime = Runtime(manifest, Path(d) / "job.json")
+            report = runtime.run()
+            audit = runtime.audit_path.read_text(encoding="utf-8")
+            report_text = (runtime.root / "delivery-report.json").read_text(encoding="utf-8")
+            self.assertNotIn(sentinel, audit)
+            self.assertNotIn(sentinel, report_text)
+            self.assertEqual(len(report["intent_sha256"]), 64)
+
     def test_command_audit_does_not_store_arguments_or_output(self):
         with tempfile.TemporaryDirectory() as d:
             manifest = {
