@@ -44,7 +44,8 @@ def safe_path(root: Path, raw: str) -> Path:
 
 
 def validate_relative_path(raw: str, owner: str) -> str:
-    posix = Path(raw)
+    normalized_raw = raw.replace("\\\\", "/")
+    posix = Path(normalized_raw)
     windows = PureWindowsPath(raw)
     if posix.is_absolute() or windows.is_absolute() or windows.drive:
         raise JobError(f"{owner}: paths must be workspace-relative: {raw}")
