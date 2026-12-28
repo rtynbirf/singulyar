@@ -220,23 +220,34 @@ test("SUCP: два независимых узла обмениваются то
   a.ws.close(); b.ws.close(); await app.close();
 });
 
-test("SUCP: двухсторонний сигналинг WebRTC проходит через LINK и ограничен комнатой", async () => {
+test("SUCP: двухсторонний сигналинг WebRTC проходит через LINK и ограничен комнатой", async t => {
   const app = createApp({ bridgesConfig: [] });
   const port = await app.listen(0, "127.0.0.1");
   const a = client(port), b = client(port);
+  let cleaned = false;
+  const cleanup = async () => {
+    if (cleaned) return;
+    cleaned = true;
+    for (const x of [a, b]) x.ws.close();
+    await app.close();
+  };
+  t.after(cleanup);
   await a.open(); await b.open();
   a.send({ type: "join", room: ROOM, name: "RTC-A" });
-  await a.until(m => m.type === "joined");
+  const ja = await a.until(m => m.type === "joined");
   b.send({ type: "join", room: ROOM, name: "RTC-B" });
   const jb = await b.until(m => m.type === "joined");
-  const ja = await a.until(m => m.type === "peer-joined");
+  const peerJoined = await a.until(m => m.type === "peer-joined");
+  assert.equal(peerJoined.peer.id, jb.id);
+
   a.send({ type: "signal", to: jb.id, payload: { sucpRtc: { kind: "offer", description: { type: "offer", sdp: "test-sdp" } } } });
   const offer = await b.until(m => m.type === "signal" && m.payload?.sucpRtc?.kind === "offer");
-  assert.equal(offer.from, ja.peer.id);
-  b.send({ type: "signal", to: ja.peer.id, payload: { sucpRtc: { kind: "answer", description: { type: "answer", sdp: "test-answer" } } } });
+  assert.equal(offer.from, ja.id, "offer sender must be the initiating peer");
+
+  b.send({ type: "signal", to: ja.id, payload: { sucpRtc: { kind: "answer", description: { type: "answer", sdp: "test-answer" } } } });
   const answer = await a.until(m => m.type === "signal" && m.payload?.sucpRtc?.kind === "answer");
-  assert.equal(answer.from, jb.id);
-  a.ws.close(); b.ws.close(); await app.close();
+  assert.equal(answer.from, jb.id, "answer sender must be the responding peer");
+  await cleanup();
 });
 
 test("SUCP: opaque envelope relay обеспечивает dedup между повторной доставкой P2P/Relay", async () => {
