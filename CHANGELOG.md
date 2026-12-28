@@ -1,3 +1,8 @@
+## 2026-12-28 — S32 production engine 1.8.2: built-in skin registry initialization
+
+- The authored built-in S32 profile is now registered into the validated skin registry at startup. The real scene page therefore resolves and renders its declared `threshold-of-possibility` skin instead of returning `null`.
+- Engine URL is pinned to `v1.8.2` in the page and S15_CORE; cache generation advances together to `v281`.
+
 ## 2026-12-28 — S32 production engine 1.8.1: parent-lineage continuity guard
 
 - `compareWorldProfileContinuity()` now detects changed or dropped `provenance.parentArtifacts` and returns `PARTIAL` with mandatory review instead of silently reporting structural continuity.
