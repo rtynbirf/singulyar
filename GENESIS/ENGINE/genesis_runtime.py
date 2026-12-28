@@ -17,7 +17,7 @@ import sys
 import time
 import uuid
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 
@@ -41,6 +41,19 @@ def safe_path(root: Path, raw: str) -> Path:
     if p != root and root not in p.parents:
         raise JobError(f"path escapes workspace: {raw}")
     return p
+
+
+def validate_relative_path(raw: str, owner: str) -> str:
+    posix = Path(raw)
+    windows = PureWindowsPath(raw)
+    if posix.is_absolute() or windows.is_absolute() or windows.drive:
+        raise JobError(f"{owner}: paths must be workspace-relative: {raw}")
+    if ".." in posix.parts or ".." in windows.parts:
+        raise JobError(f"{owner}: parent traversal is not allowed: {raw}")
+    normalized = posix.as_posix()
+    if normalized in {"", "."}:
+        raise JobError(f"{owner}: path must name a file: {raw}")
+    return normalized
 
 
 def validate_manifest(manifest: dict[str, Any]) -> None:
@@ -85,8 +98,10 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
                 for k, v in values.items()
             ):
                 raise JobError(f"{tid}: {field} must map names to non-empty relative paths")
+            for path in values.values():
+                validate_relative_path(path, f"{tid}.{field}")
         for path in task.get("outputs", {}).values():
-            normalized = Path(path).as_posix()
+            normalized = validate_relative_path(path, f"{tid}.outputs")
             if normalized in reserved:
                 raise JobError(f"{tid}: output path is reserved for runtime metadata: {path}")
             if normalized in output_paths:
@@ -114,6 +129,8 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
     deliverables = manifest.get("deliverables", [])
     if not isinstance(deliverables, list) or any(not isinstance(x, str) or not x for x in deliverables):
         raise JobError("deliverables must be an array of non-empty relative paths")
+    for path in deliverables:
+        validate_relative_path(path, "deliverables")
     topo_waves(tasks)
 
 
