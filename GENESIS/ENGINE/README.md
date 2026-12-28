@@ -22,6 +22,6 @@ python -m unittest discover -s GENESIS/ENGINE -p 'test_*.py' -v
 
 ## Контракт манифеста
 
-`tasks[]`: `id`, `depends_on[]`, `command[]`, `outputs{}`, optional `recovery_commands[][]`, `timeout_seconds`, `env{}`.
+`tasks[]`: `id`, `depends_on[]`, `command[]`, `outputs{}`, optional `recovery_commands[][]`, `retry_safe`, `idempotency_key`, `timeout_seconds`, `env{}`. Статусы узла: SUCCEEDED / FAILED / UNKNOWN / BLOCKED; итоговый JSON: `genesis-run-report.json`.
 
-Статусы узла: SUCCEEDED / FAILED / BLOCKED. Итоговый JSON: `genesis-run-report.json`.
+
