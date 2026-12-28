@@ -3,6 +3,7 @@
 - `compareWorldProfileContinuity()` now detects changed or dropped `provenance.parentArtifacts` and returns `PARTIAL` with mandatory review instead of silently reporting structural continuity.
 - Added negative contract tests for changed parent version/reference and removed lineage; unchanged lineage retains the existing result.
 - This is a review signal, not proof of lost identity or artistic invalidity.
+- Page and service-worker now pin the same S32 engine URL (`v1.8.1`); `S15_CACHE` and the registry advance together (`v279 → v280`) so offline reload cannot resolve a different engine version.
 
 ## 2026-12-27 — v11.84 «ПРЕЕМСТВЕННОСТЬ МИРА» (СЦЕНА ·32 v2.6.3 / production engine 1.8.0)
 
