@@ -382,6 +382,10 @@ try {
     songId: 'VfnGUIhaK2Y', time: 0, energy: 0.25
   }));
   assert.equal(offlineWorld.visualSkin, 'threshold-of-possibility', 'S32 engine loads from the offline cache');
+  await scenePage.waitForFunction(() =>
+    document.getElementById('canvas')?.getAttribute('data-s32-skin') === 'threshold-of-possibility',
+    { timeout: 5000 }
+  );
   assert.equal(await scenePage.locator('#canvas').getAttribute('data-s32-skin'), 'threshold-of-possibility');
   await context.setOffline(false);
   await scenePage.close();
