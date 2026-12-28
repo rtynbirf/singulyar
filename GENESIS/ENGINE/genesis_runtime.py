@@ -237,12 +237,17 @@ class Runtime:
             timeout = float(task.get("timeout_sec", spec.get("timeout_sec", 900)))
             proc = subprocess.run(argv, cwd=self.root, env=env, shell=False,
                                   capture_output=True, text=True, timeout=timeout)
-            self.record("command", {"task": tid, "tool": tool_name, "argv": argv,
+            # Keep credentials and private prompts out of the append-only audit log.
+            # Adapters may echo argv values or environment-derived secrets to either stream.
+            self.record("command", {"task": tid, "tool": tool_name,
                                     "returncode": proc.returncode,
-                                    "stdout_tail": proc.stdout[-2000:],
-                                    "stderr_tail": proc.stderr[-4000:]})
+                                    "stdout_bytes": len(proc.stdout.encode("utf-8")),
+                                    "stderr_bytes": len(proc.stderr.encode("utf-8"))})
             if proc.returncode != 0:
-                raise JobError(f"{tool_name} exited {proc.returncode}: {proc.stderr[-1500:]}")
+                raise JobError(
+                    f"{tool_name} exited {proc.returncode}; command output omitted from audit "
+                    "to prevent credential disclosure"
+                )
         else:
             raise JobError(f"unsupported task kind: {kind}")
 
