@@ -365,6 +365,17 @@ try {
   assert.equal(sceneResponse?.status(), 200, 'S32 scene responds with HTTP 200');
   await scenePage.waitForFunction(() => !!window.S32_PRODUCTION_ENGINE && !!document.getElementById('canvas'));
   await scenePage.waitForFunction(() => !!navigator.serviceWorker?.controller);
+  const engineState = await scenePage.evaluate(() => ({
+    version: window.S32_PRODUCTION_ENGINE.version,
+    profileKeys: Object.keys(window.S32_PRODUCTION_ENGINE.profiles),
+    profileSkin: window.S32_PRODUCTION_ENGINE.profiles['VfnGUIhaK2Y']?.direction?.skin || null,
+    skinIds: window.S32_PRODUCTION_ENGINE.listSkins().map(skin => skin.id),
+    resolvedSkin: window.S32_PRODUCTION_ENGINE.resolveSkin('VfnGUIhaK2Y')?.skin?.id || null
+  }));
+  assert.equal(engineState.version, '1.8.2', 'scene page loads the exact production engine version: ' + JSON.stringify(engineState));
+  assert.equal(engineState.profileSkin, 'threshold-of-possibility', 'built-in authored profile is present: ' + JSON.stringify(engineState));
+  assert.ok(engineState.skinIds.includes('threshold-of-possibility'), 'built-in skin is registered: ' + JSON.stringify(engineState));
+  assert.equal(engineState.resolvedSkin, 'threshold-of-possibility', 'automatic skin resolution uses the built-in profile: ' + JSON.stringify(engineState));
   const onlineWorld = await scenePage.evaluate(() => window.S32_PRODUCTION_ENGINE.update({
     songId: 'VfnGUIhaK2Y', time: 0, energy: 0.5
   }));
