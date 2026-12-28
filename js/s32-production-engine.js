@@ -380,9 +380,9 @@ function auditEvidenceIntakeCoverage(scope,intakeLedger,expectedInventory,suppli
  * существующих node-passport, OHCA и EIR. Без любого звена — только UNKNOWN.
  */
 async function assessEvidenceIntakeTrust(scope,intakeLedger,expectedInventory,suppliedRecords,adapters){
- const coverage=auditEvidenceIntakeCoverage(scope,intakeLedger,expectedInventory,suppliedRecords);
+ let coverage=null;
  const unknown=(reason,details)=>({
-  status:'UNKNOWN',reason,coverageStatus:coverage.status,reviewRequired:true,
+  status:'UNKNOWN',reason,coverageStatus:coverage?coverage.status:'UNKNOWN',reviewRequired:true,
   assurance:'UNAUTHENTICATED_INTAKE_DECLARATION',details:details||null,
   limitations:[
    'This gate does not implement a trust store, authority registry, ledger, or cryptographic primitive.',
@@ -390,12 +390,13 @@ async function assessEvidenceIntakeTrust(scope,intakeLedger,expectedInventory,su
    'A VERIFIED adapter response is meaningful only when the adapter is bound to an independently governed trust root.'
   ]
  });
+ const cutoff=scope&&typeof scope.cutoff==='string'?Date.parse(scope.cutoff):NaN;
+ if(!Number.isFinite(cutoff))return unknown('invalid-audit-cutoff');
+ coverage=auditEvidenceIntakeCoverage(scope,intakeLedger,expectedInventory,suppliedRecords);
  if(coverage.status!=='DECLARED_INTAKE_COVERAGE_MATCHED')return unknown('declared-intake-coverage-not-clean',coverage.signals||[]);
  if(!adapters||typeof adapters.verifyPassport!=='function'||typeof adapters.verifyAuthority!=='function'||typeof adapters.verifyLedgerCheckpoint!=='function'){
   return unknown('required-existing-trust-adapter-unavailable');
  }
- const cutoff=Date.parse(scope.cutoff);
- if(!Number.isFinite(cutoff))return unknown('invalid-audit-cutoff');
  try{
   const passport=await adapters.verifyPassport(scope,intakeLedger,expectedInventory);
   if(!passport||passport.status!=='VERIFIED')return unknown('node-passport-verification-not-verified',passport&&passport.reason);
