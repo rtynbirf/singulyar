@@ -558,6 +558,25 @@ function registerProfile(definition){
  if(!registered.ok){delete profiles[id];return registered;}
  return {ok:true,id,skinId:direction.skin};
 }
+
+// The authored built-in profile is declared in-place above; register its
+// matching skin explicitly so the production page and manual selector use the
+// same validated registry path as profiles added at runtime.
+Object.keys(profiles).forEach(function(songId){
+ const profile=profiles[songId];
+ if(!profile||!profile.direction||!profile.direction.skin)return;
+ if(skinRegistry[profile.direction.skin])return;
+ const result=registerSkin({
+  id:profile.direction.skin,
+  version:profile.identity&&profile.identity.version||'1.0.0',
+  songIds:[songId],
+  assets:profile.assets||{},
+  capabilities:['architecture','decoration','lighting','materials','composition'],
+  provenance:profile.provenance||{kind:'authored-production-profile',profileId:songId},
+  direction:profile.direction
+ });
+ if(!result.ok)throw new Error('Built-in S32 skin registration failed for '+songId+': '+result.reason);
+});
 function getSkin(skinId){return skinRegistry[skinId]||null;}
 function listSkins(){return Object.keys(skinRegistry).map(id=>({id,version:skinRegistry[id].version,songIds:skinRegistry[id].songIds.slice(),capabilities:skinRegistry[id].capabilities.slice(),provenance:skinRegistry[id].provenance}));}
 function selectSkin(songId,skinId){
@@ -656,5 +675,5 @@ function update(input){
   visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version,
   worldIdentity:{unitId:p.identity.unitId,status:p.identity.status,assurance:'STRUCTURAL_CONTRACT_ONLY'},provenanceStatus:p.provenance.status};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.8.1',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,assessEvidenceProvenanceGraph,assessEvidenceIndependence,auditEvidenceSetStructure,auditEvidenceIntakeCoverage,assessEvidenceIntakeTrust,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.8.2',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,assessEvidenceProvenanceGraph,assessEvidenceIndependence,auditEvidenceSetStructure,auditEvidenceIntakeCoverage,assessEvidenceIntakeTrust,update,ensure,renderDecor};
 })(window,document);
