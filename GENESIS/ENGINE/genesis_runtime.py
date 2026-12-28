@@ -44,7 +44,7 @@ def safe_path(root: Path, raw: str) -> Path:
 
 
 def validate_relative_path(raw: str, owner: str) -> str:
-    normalized_raw = raw.replace("\\\\", "/")
+    normalized_raw = raw.replace(chr(92), "/")
     posix = Path(normalized_raw)
     windows = PureWindowsPath(raw)
     if posix.is_absolute() or windows.is_absolute() or windows.drive:
