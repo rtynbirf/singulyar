@@ -370,6 +370,82 @@ function auditEvidenceIntakeCoverage(scope,intakeLedger,expectedInventory,suppli
  return {status:signals.length?'INTAKE_COVERAGE_SIGNAL':'DECLARED_INTAKE_COVERAGE_MATCHED',reason:signals.length?'intake-ledger-inventory-or-audit-set-mismatch':'declared-sequence-and-evidence-coverage-match',scopeId:scope.scopeId,sequenceStart:scope.sequenceStart,sequenceEnd:scope.sequenceEnd,receiptCount:intakeLedger.length,inventoryCount:expectedInventory.length,suppliedCount:suppliedRecords.length,signals,reviewRequired:true,assurance:'UNAUTHENTICATED_INTAKE_DECLARATION',limitations:['Authority and snapshot references are declarations; this function does not authenticate signatures, trusted timestamps, append-only storage, or the authority itself.','A matching ledger proves only consistency within the supplied scope and sequence boundary; it cannot reveal evidence never registered by the declared authority.','The audit cutoff and scope must be established independently of the party whose evidence is being assessed.','A clean result does not establish evidence authenticity, independence, completeness beyond the declared intake boundary, or truth.']};
 }
 
+
+/*
+ * Сквозная граница доверия для S32 Intake.
+ * Не реализует второй паспорт/журнал/реестр полномочий: вызывает адаптеры
+ * существующих node-passport, OHCA и EIR. Без любого звена — только UNKNOWN.
+ */
+async function assessEvidenceIntakeTrust(scope,intakeLedger,expectedInventory,suppliedRecords,adapters){
+ const coverage=auditEvidenceIntakeCoverage(scope,intakeLedger,expectedInventory,suppliedRecords);
+ const unknown=(reason,details)=>({
+  status:'UNKNOWN',reason,coverageStatus:coverage.status,reviewRequired:true,
+  assurance:'UNAUTHENTICATED_INTAKE_DECLARATION',details:details||null,
+  limitations:[
+   'This gate does not implement a trust store, authority registry, ledger, or cryptographic primitive.',
+   'Adapters must call the existing node-passport, OHCA authority verifier, and EIR ledger/checkpoint verifier.',
+   'A VERIFIED adapter response is meaningful only when the adapter is bound to an independently governed trust root.'
+  ]
+ });
+ if(coverage.status!=='DECLARED_INTAKE_COVERAGE_MATCHED')return unknown('declared-intake-coverage-not-clean',coverage.signals||[]);
+ if(!adapters||typeof adapters.verifyPassport!=='function'||typeof adapters.verifyAuthority!=='function'||typeof adapters.verifyLedgerCheckpoint!=='function'){
+  return unknown('required-existing-trust-adapter-unavailable');
+ }
+ const cutoff=Date.parse(scope.cutoff);
+ try{
+  const passport=await adapters.verifyPassport(scope,intakeLedger,expectedInventory);
+  if(!passport||passport.status!=='VERIFIED')return unknown('node-passport-verification-not-verified',passport&&passport.reason);
+  const authority=await adapters.verifyAuthority(scope,passport);
+  if(!authority||authority.status!=='VERIFIED')return unknown('ohca-authority-verification-not-verified',authority&&authority.reason);
+  const ledger=await adapters.verifyLedgerCheckpoint(scope,intakeLedger,expectedInventory);
+  if(!ledger||ledger.status!=='VERIFIED')return unknown('eir-checkpoint-verification-not-verified',ledger&&ledger.reason);
+  const requiredText=value=>typeof value==='string'&&value.trim().length>0;
+  if(!requiredText(passport.authorityRef)||!requiredText(passport.scopeId)||!requiredText(passport.snapshotRef)||!requiredText(passport.subjectRef)||!requiredText(passport.publicKeyFingerprint)||!requiredText(passport.passportRef)){
+   return unknown('passport-attestation-binding-incomplete');
+  }
+  if(passport.authorityRef!==scope.authorityRef||passport.scopeId!==scope.scopeId||passport.snapshotRef!==scope.snapshotRef){
+   return unknown('passport-attestation-scope-mismatch');
+  }
+  if(!requiredText(authority.authorityRef)||!requiredText(authority.scopeId)||!requiredText(authority.subjectRef)||!requiredText(authority.publicKeyFingerprint)||!requiredText(authority.validFrom)||!requiredText(authority.validUntil)||!Object.prototype.hasOwnProperty.call(authority,'revokedAt')){
+   return unknown('authority-attestation-binding-incomplete');
+  }
+  const validFrom=Date.parse(authority.validFrom),validUntil=Date.parse(authority.validUntil);
+  const revokedAt=authority.revokedAt===null?null:Date.parse(authority.revokedAt);
+  if(authority.authorityRef!==scope.authorityRef||authority.scopeId!==scope.scopeId||authority.subjectRef!==passport.subjectRef||authority.publicKeyFingerprint!==passport.publicKeyFingerprint){
+   return unknown('passport-and-authority-identity-do-not-match');
+  }
+  if(!Number.isFinite(validFrom)||!Number.isFinite(validUntil)||validFrom>cutoff||validUntil<cutoff||
+     (authority.revokedAt!==null&&(!Number.isFinite(revokedAt)||revokedAt<=cutoff))){
+   return unknown('registrar-authority-not-valid-at-audit-cutoff');
+  }
+  if(!requiredText(ledger.scopeId)||!requiredText(ledger.snapshotRef)||!requiredText(ledger.headHash)||!requiredText(ledger.checkpointRef)||!requiredText(ledger.witnessRef)||!requiredText(ledger.verifierRef)||
+     !Number.isInteger(ledger.sequenceStart)||!Number.isInteger(ledger.sequenceEnd)){
+   return unknown('eir-checkpoint-attestation-incomplete');
+  }
+  if(ledger.scopeId!==scope.scopeId||ledger.snapshotRef!==scope.snapshotRef||
+     ledger.sequenceStart!==scope.sequenceStart||ledger.sequenceEnd!==scope.sequenceEnd||
+     !/^[a-f0-9]{64}$/i.test(ledger.headHash)){
+   return unknown('eir-checkpoint-does-not-bind-declared-audit-snapshot');
+  }
+  return {
+   status:'AUTHENTICATED_INTAKE_COVERAGE_MATCHED',
+   reason:'passport-authority-and-independent-ledger-checkpoint-verified',
+   scopeId:scope.scopeId,snapshotRef:scope.snapshotRef,
+   receiptCount:coverage.receiptCount,inventoryCount:coverage.inventoryCount,suppliedCount:coverage.suppliedCount,
+   passportRef:passport.passportRef,subjectRef:passport.subjectRef,
+   checkpointRef:ledger.checkpointRef,witnessRef:ledger.witnessRef,verifierRef:ledger.verifierRef,headHash:ledger.headHash,
+   reviewRequired:false,assurance:'EXISTING_TRUST_ADAPTERS_VERIFIED_FOR_DECLARED_SCOPE',
+   limitations:[
+    'This result authenticates only the declared intake scope and the adapter attestations supplied for it.',
+    'It does not prove that evidence never submitted to the registrar exists or that evidence contents are true.',
+    'The trust root and checkpoint witness must be governed independently of the registrar being audited.'
+   ]
+  };
+ }catch(error){
+  return unknown('trust-adapter-error',error&&error.message?error.message:String(error));
+ }
+}
+
 function assessControlledDependencyEvidence(observations){
  const validRow=row=>row&&typeof row==='object'&&typeof row.pairId==='string'&&row.pairId.trim()&&typeof row.runId==='string'&&row.runId.trim()&&typeof row.unitRef==='string'&&row.unitRef.trim()&&['TREATMENT','CONTROL'].includes(row.arm)&&typeof row.contextRef==='string'&&row.contextRef.trim()&&typeof row.confoundersRef==='string'&&row.confoundersRef.trim()&&typeof row.protocolRef==='string'&&row.protocolRef.trim()&&['RANDOMIZED','MATCHED','QUASI_EXPERIMENTAL','OTHER'].includes(row.assignmentMethod)&&typeof row.assignmentRef==='string'&&row.assignmentRef.trim()&&typeof row.measurementRef==='string'&&row.measurementRef.trim()&&typeof row.temporalRef==='string'&&row.temporalRef.trim()&&row.intervention&&typeof row.intervention.artifactId==='string'&&row.intervention.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.intervention,'before')&&Object.prototype.hasOwnProperty.call(row.intervention,'after')&&row.outcome&&typeof row.outcome.artifactId==='string'&&row.outcome.artifactId.trim()&&Object.prototype.hasOwnProperty.call(row.outcome,'before')&&Object.prototype.hasOwnProperty.call(row.outcome,'after');
  const unknown=reason=>({status:'UNKNOWN',reason,reviewRequired:true,assurance:'CAUSAL_EVIDENCE_NOT_PROOF'});
@@ -574,5 +650,5 @@ function update(input){
   visualSkin:selection.skin.id,manualAvailable:true,selectedBy:selection.selectedBy,skinVersion:selection.skin.version,
   worldIdentity:{unitId:p.identity.unitId,status:p.identity.status,assurance:'STRUCTURAL_CONTRACT_ONLY'},provenanceStatus:p.provenance.status};
 }
-w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,assessEvidenceProvenanceGraph,assessEvidenceIndependence,auditEvidenceSetStructure,auditEvidenceIntakeCoverage,update,ensure,renderDecor};
+w.S32_PRODUCTION_ENGINE={version:'1.8.0',profiles,skinRegistry,registerProfile,registerSkin,listSkins,getSkin,selectSkin,resolveSkin,syncSkinControl,validateWorldIdentity,compareWorldProfileContinuity,assessParentArtifactFreshness,assessProductionGateReadiness,detectUndeclaredDependencySignals,assessControlledDependencyEvidence,assessEvidenceRecordIntegrity,assessEvidenceProvenanceGraph,assessEvidenceIndependence,auditEvidenceSetStructure,auditEvidenceIntakeCoverage,assessEvidenceIntakeTrust,update,ensure,renderDecor};
 })(window,document);
