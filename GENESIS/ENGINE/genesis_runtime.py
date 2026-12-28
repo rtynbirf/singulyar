@@ -280,7 +280,10 @@ class Runtime:
         return TaskResult(tid, "FAILED", {}, len(candidates), "\n".join(errors))
 
     def run(self) -> dict[str, Any]:
-        self.record("job_started", {"intent": self.manifest.get("intent", ""),
+        intent = str(self.manifest.get("intent", ""))
+        intent_sha256 = hashlib.sha256(intent.encode("utf-8")).hexdigest()
+        self.record("job_started", {"intent_sha256": intent_sha256,
+                                    "intent_chars": len(intent),
                                     "task_count": len(self.tasks)})
         self.save_state("RUNNING")
         with cf.ThreadPoolExecutor(max_workers=self.max_workers) as pool:
@@ -312,7 +315,7 @@ class Runtime:
                 failed.append("deliverable:" + item)
         status = "FAILED" if failed else "SUCCEEDED"
         report = {"schema": "genesis.delivery.v1", "job_id": self.job_id,
-                  "status": status, "intent": self.manifest.get("intent", ""),
+                  "status": status, "intent_sha256": intent_sha256,
                   "tasks": {k: {"status": v.status, "attempts": v.attempts,
                                 "artifacts": v.artifacts, "error": v.error}
                             for k, v in sorted(self.results.items())},
