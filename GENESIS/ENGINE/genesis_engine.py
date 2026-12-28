@@ -55,13 +55,23 @@ def _expand(value: str, root: Path, task: dict, artifacts: dict[str, dict]) -> s
 
 def run_task(task: dict, root: Path, artifacts: dict[str, dict]) -> dict:
     task_id = task["id"]
-    attempts = [task["command"]] + task.get("recovery_commands", [])
+    recovery = task.get("recovery_commands", [])
+    retry_safe = task.get("retry_safe") is True
+    idempotency_key = task.get("idempotency_key")
+    # Retry only with an explicit safety declaration and a stable key.
+    # The external worker must enforce this key; GENESIS cannot infer that.
+    retry_authorized = retry_safe and isinstance(idempotency_key, str) and bool(idempotency_key.strip())
+    attempts = [task["command"]]
+    if recovery and retry_authorized:
+        attempts.extend(recovery)
     last_error = None
     for attempt_no, argv in enumerate(attempts, 1):
         try:
             expanded = [_expand(str(x), root, task, artifacts) for x in argv]
             env = os.environ.copy()
             env.update({str(k): str(v) for k, v in task.get("env", {}).items()})
+            if retry_authorized:
+                env["GENESIS_IDEMPOTENCY_KEY"] = idempotency_key
             timeout = float(task.get("timeout_seconds", 1800))
             result = subprocess.run(expanded, cwd=root, env=env, text=True,
                                     capture_output=True, timeout=timeout, check=False)
@@ -77,9 +87,17 @@ def run_task(task: dict, root: Path, artifacts: dict[str, dict]) -> dict:
                 produced[name] = {"path": str(p), "sha256": sha256(p), "bytes": p.stat().st_size}
             return {"id": task_id, "status": "SUCCEEDED", "attempt": attempt_no,
                     "outputs": produced, "stdout": result.stdout[-3000:]}
+        except subprocess.TimeoutExpired as exc:
+            return {"id": task_id, "status": "UNKNOWN", "attempt": attempt_no,
+                    "error": f"timeout; external effect may have occurred: {exc}"}
         except Exception as exc:
             last_error = str(exc)
-    return {"id": task_id, "status": "FAILED", "attempt": len(attempts), "error": last_error}
+            if not retry_authorized or attempt_no == len(attempts):
+                break
+    return {"id": task_id, "status": "FAILED" if retry_authorized else "UNKNOWN",
+            "attempt": min(len(attempts), attempt_no), "error": last_error,
+            "reason": "all authorized attempts failed" if retry_authorized
+                      else "outcome is not safely repeatable; external effect may have occurred"}
 
 def execute(manifest_path: Path, workdir: Path, max_workers: int = 4) -> dict:
     manifest = load_manifest(manifest_path)
@@ -92,7 +110,7 @@ def execute(manifest_path: Path, workdir: Path, max_workers: int = 4) -> dict:
     started = time.time()
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
         while pending:
-            blocked = {i for i in pending if any(states.get(d, {}).get("status") in {"FAILED", "BLOCKED"} for d in tasks[i].get("depends_on", []))}
+            blocked = {i for i in pending if any(states.get(d, {}).get("status") in {"FAILED", "UNKNOWN", "BLOCKED"} for d in tasks[i].get("depends_on", []))}
             for i in blocked:
                 states[i] = {"id": i, "status": "BLOCKED", "error": "dependency failed"}
             pending -= blocked
@@ -108,7 +126,7 @@ def execute(manifest_path: Path, workdir: Path, max_workers: int = 4) -> dict:
                     artifacts.update(state["outputs"])
                 pending.remove(task_id)
     report = {"pipeline": manifest.get("name", manifest_path.stem),
-              "status": "SUCCEEDED" if all(s["status"] == "SUCCEEDED" for s in states.values()) else "FAILED",
+              "status": ("SUCCEEDED" if all(s["status"] == "SUCCEEDED" for s in states.values()) else "UNKNOWN" if any(s["status"] == "UNKNOWN" for s in states.values()) else "FAILED"),
               "started_unix": started, "duration_seconds": round(time.time()-started, 3),
               "tasks": [states[t["id"]] for t in manifest["tasks"]]}
     report_path = root / "genesis-run-report.json"
