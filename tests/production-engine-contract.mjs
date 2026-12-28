@@ -512,4 +512,29 @@ assert.equal(selfDeclaredRegistrar.assurance,'UNAUTHENTICATED_INTAKE_DECLARATION
 assert.ok(selfDeclaredRegistrar.limitations.some(item=>item.includes('does not authenticate signatures')),
   'the result must retain its explicit authentication boundary');
 
+
+assert.equal(typeof engine.assessEvidenceIntakeTrust,'function');
+const trustedAdapters={
+ verifyPassport:async scope=>({status:'VERIFIED',authorityRef:scope.authorityRef,scopeId:scope.scopeId,snapshotRef:scope.snapshotRef,subjectRef:'registrar:node-01',publicKeyFingerprint:'sha256:key-01',passportRef:'passport:registrar-01'}),
+ verifyAuthority:async scope=>({status:'VERIFIED',authorityRef:scope.authorityRef,scopeId:scope.scopeId,subjectRef:'registrar:node-01',publicKeyFingerprint:'sha256:key-01',validFrom:'2026-01-01T00:00:00Z',validUntil:'2027-01-01T00:00:00Z',revokedAt:null}),
+ verifyLedgerCheckpoint:async scope=>({status:'VERIFIED',scopeId:scope.scopeId,snapshotRef:scope.snapshotRef,sequenceStart:scope.sequenceStart,sequenceEnd:scope.sequenceEnd,headHash:'a'.repeat(64),checkpointRef:'eir-checkpoint:01',witnessRef:'external-witness:01',verifierRef:'ohca-independent-verifier:01'})
+};
+const trustedIntake=await engine.assessEvidenceIntakeTrust(intakeScope,intakeLedger,intakeInventory,intakeSupplied,trustedAdapters);
+assert.equal(trustedIntake.status,'AUTHENTICATED_INTAKE_COVERAGE_MATCHED','the trust gate accepts only a fully bound three-adapter attestation');
+assert.equal(trustedIntake.assurance,'EXISTING_TRUST_ADAPTERS_VERIFIED_FOR_DECLARED_SCOPE');
+assert.equal((await engine.assessEvidenceIntakeTrust(intakeScope,intakeLedger,intakeInventory,intakeSupplied,{})).status,'UNKNOWN',
+ 'missing node-passport/OHCA/EIR adapters must fail closed');
+const mismatchedAuthority={...trustedAdapters,verifyAuthority:async scope=>({...await trustedAdapters.verifyAuthority(scope),subjectRef:'registrar:other'})};
+assert.equal((await engine.assessEvidenceIntakeTrust(intakeScope,intakeLedger,intakeInventory,intakeSupplied,mismatchedAuthority)).status,'UNKNOWN',
+ 'passport identity and OHCA-authorized subject must match');
+const revokedAuthority={...trustedAdapters,verifyAuthority:async scope=>({...await trustedAdapters.verifyAuthority(scope),revokedAt:'2026-12-27T11:00:00Z'})};
+assert.equal((await engine.assessEvidenceIntakeTrust(intakeScope,intakeLedger,intakeInventory,intakeSupplied,revokedAuthority)).status,'UNKNOWN',
+ 'registrar authority revoked before the audit cutoff must not authenticate intake');
+const wrongCheckpoint={...trustedAdapters,verifyLedgerCheckpoint:async scope=>({...await trustedAdapters.verifyLedgerCheckpoint(scope),snapshotRef:'snapshot:other'})};
+assert.equal((await engine.assessEvidenceIntakeTrust(intakeScope,intakeLedger,intakeInventory,intakeSupplied,wrongCheckpoint)).status,'UNKNOWN',
+ 'an EIR checkpoint for another snapshot must not authenticate this intake');
+const failedPassport={...trustedAdapters,verifyPassport:async scope=>({...await trustedAdapters.verifyPassport(scope),status:'INVALID'})};
+assert.equal((await engine.assessEvidenceIntakeTrust(intakeScope,intakeLedger,intakeInventory,intakeSupplied,failedPassport)).status,'UNKNOWN',
+ 'invalid node-passport signature must not be upgraded to trusted intake');
+
 console.log('production engine contract: OK');
