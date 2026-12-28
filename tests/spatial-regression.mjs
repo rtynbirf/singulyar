@@ -59,13 +59,13 @@ assert.ok((communication.match(/<section data-view=/g) || []).length >= 7,
 assert.equal((communication.match(/<details\\b/g) || []).length, 0,
   'current communication workspaces are not hidden behind obsolete disclosure panels');
 
-const s32EngineToken = "'./js/s32-production-engine.js?v=1.8.1'";
+const s32EngineToken = "'./js/s32-production-engine.js?v=1.8.2'";
 assert.equal(sw.split(s32EngineToken).length - 1, 1, 'S32 engine is an exact-version S15_CORE asset');
 const s15CoreStart = sw.indexOf('var S15_CORE = [');
 const s15MandatoryStart = sw.indexOf('var S15_ЯДРО_ОБЯЗАТЕЛЬНОЕ = [');
 assert.ok(s15CoreStart >= 0 && s15MandatoryStart > s15CoreStart && sw.slice(s15CoreStart, s15MandatoryStart).includes(s32EngineToken),
   'S32 engine is cached with the existing scene, not promoted to a new mandatory subsystem');
-assert.ok(scene32.includes('<script src="js/s32-production-engine.js?v=1.8.1" defer></script>'));
+assert.ok(scene32.includes('<script src="js/s32-production-engine.js?v=1.8.2" defer></script>'));
 assert.ok(!scene32.includes('assets/scene-world-01.js'));
 assert.ok(scene32.includes('window.S32_PRODUCTION_ENGINE.update'));
 assert.ok(scene32.includes('songId: трекС32.id') && scene32.includes('time: симТ'));
