@@ -366,7 +366,7 @@ Cues отсортированы по времени, неотрицательн�
 - `verifyAuthority` — проверка полномочия и его срока/отзыва существующим OHCA verifier;
 - `verifyLedgerCheckpoint` — проверка EIR ledger и независимой контрольной точки.
 
-Адаптеры возвращают только структурированные результаты `VERIFIED` с явными связями. Движок дополнительно сопоставляет authorityRef, scopeId, snapshotRef, subjectRef, fingerprint, период действия полномочия, sequence range и head hash. Несовпадение, отсутствие адаптера, ошибка вызова, отзыв до cutoff или неполная привязка дают `UNKNOWN`.
+Адаптеры возвращают только структурированные результаты `VERIFIED` с явными связями. Движок дополнительно сопоставляет authorityRef, scopeId, snapshotRef, subjectRef, fingerprint, период действия полномочия, sequence range и head hash. Несовпадение, отсутствие адаптера, ошибка вызова, отзыв до cutoff или неполная привязка дают `UNKNOWN`. Некорректная или неразбираемая временная граница `scope.cutoff` также немедленно даёт `UNKNOWN`: без валидного cutoff нельзя оценить срок полномочия и момент отзыва.
 
 Результат при согласованных ответах трёх адаптеров: `ADAPTER_ATTESTATIONS_ACCEPTED`, assurance `ADAPTER_OUTPUTS_CONSISTENT_NOT_AUTHENTICATED_BY_ENGINE`, `reviewRequired=true`.
 
