@@ -72,7 +72,7 @@ def validate_manifest_entries(entries):
     for entry in entries:
         rel = entry.get("path")
         if (not isinstance(rel, str) or not rel or rel.startswith("/")
-                or "\" in rel or re.match(r"^[A-Za-z]:", rel)):
+                or "\\" in rel or re.match(r"^[A-Za-z]:", rel)):
             raise ValueError(f"недопустимый путь в manifest: {rel!r}")
         parts = rel.split("/")
         if any(part in ("", ".", "..") for part in parts) or rel == "manifest.json":
