@@ -520,8 +520,11 @@ const trustedAdapters={
  verifyLedgerCheckpoint:async scope=>({status:'VERIFIED',scopeId:scope.scopeId,snapshotRef:scope.snapshotRef,sequenceStart:scope.sequenceStart,sequenceEnd:scope.sequenceEnd,headHash:'a'.repeat(64),checkpointRef:'eir-checkpoint:01',witnessRef:'external-witness:01',verifierRef:'ohca-independent-verifier:01'})
 };
 const trustedIntake=await engine.assessEvidenceIntakeTrust(intakeScope,intakeLedger,intakeInventory,intakeSupplied,trustedAdapters);
-assert.equal(trustedIntake.status,'AUTHENTICATED_INTAKE_COVERAGE_MATCHED','the trust gate accepts only a fully bound three-adapter attestation');
-assert.equal(trustedIntake.assurance,'EXISTING_TRUST_ADAPTERS_VERIFIED_FOR_DECLARED_SCOPE');
+assert.equal(trustedIntake.status,'ADAPTER_ATTESTATIONS_ACCEPTED','the gate accepts structurally consistent adapter attestations without claiming to authenticate adapter identity');
+assert.equal(trustedIntake.assurance,'ADAPTER_OUTPUTS_CONSISTENT_NOT_AUTHENTICATED_BY_ENGINE');
+assert.equal(trustedIntake.reviewRequired,true,'adapter outputs alone cannot close the production trust decision');
+assert.ok(trustedIntake.limitations.some(item=>item.includes('canonical implementations')),
+  'the trust boundary must disclose that adapter identity and governance remain external prerequisites');
 assert.equal((await engine.assessEvidenceIntakeTrust(intakeScope,intakeLedger,intakeInventory,intakeSupplied,{})).status,'UNKNOWN',
  'missing node-passport/OHCA/EIR adapters must fail closed');
 const mismatchedAuthority={...trustedAdapters,verifyAuthority:async scope=>({...await trustedAdapters.verifyAuthority(scope),subjectRef:'registrar:other'})};
