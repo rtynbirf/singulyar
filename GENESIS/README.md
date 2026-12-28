@@ -24,3 +24,30 @@ GENESIS — дверь в живой мир познания: детские н�
 | Animatic / master video | NOT CREATED |
 
 Не считать этот документ подтверждением публикации или готовности выпуска.
+
+## Исполняемый механизм
+
+Production Runtime принимает manifest `genesis.job.v1`, строит DAG, запускает независимые задачи параллельно, проверяет выходные файлы, фиксирует SHA-256 и происхождение, блокирует зависимые задачи при сбоях и формирует delivery report. Внешние генераторы изображения, видео, речи и композитинга подключаются как зарегистрированные tool adapters.
+
+Запуск:
+
+```bash
+python3 GENESIS/ENGINE/genesis_runtime.py GENESIS/ENGINE/examples/minimal-job.json
+python3 -m unittest discover -s GENESIS/ENGINE/tests -v
+```
+
+MVP — исполняемый оркестратор, а не заявление о наличии генеративных моделей или готового мультфильма. Мастер считается выпущенным только при наличии всех объявленных deliverables и успешном завершении графа.
+
+## Текущая приёмка
+
+| Объект | Статус |
+|---|---|
+| Проектный фундамент | WRITTEN |
+| Сценарий AP-MATH-001 | DRAFT |
+| Концепт-арт куба | GENERATED IN CHAT; NOT APPROVED |
+| Геометрическая проверка кадра | PENDING |
+| Научная и педагогическая редактура | PENDING |
+| Production Runtime MVP | IMPLEMENTED ON BRANCH; CI EXECUTION PENDING |
+| Animatic / master video | NOT CREATED |
+
+Не считать этот документ подтверждением публикации или готовности выпуска.
