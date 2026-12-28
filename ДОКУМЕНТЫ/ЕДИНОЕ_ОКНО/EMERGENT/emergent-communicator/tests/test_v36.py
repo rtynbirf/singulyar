@@ -26,12 +26,14 @@ import re
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "planner"))
 
 from adapters.reference import PlainTextAdapter, LossyASRAdapter
 from runtime.device import HumanCommunicatorDevice, DeviceRefusal
+from runtime import device as device_runtime
 from runtime.outbox import (Outbox, OutboxError, QUEUED, NEEDS_CLARIFICATION,
                             DELIVERED, EXPIRED, DEAD)
 from route_planner import Edge
@@ -81,14 +83,16 @@ def manifest_text(from_node="text", to_node="user"):
                                  "malformed": [{"text": 5}]}}}
 
 
-def build_device():
-    dev = HumanCommunicatorDevice("vasya")
-    dev.add_person("vasya"); dev.add_person("masha")
-    dev.grant_capability("microphone", "распознавание речи", "vasya")
-    dev.install(manifest_asr(), LossyASRAdapter)
-    dev.install(manifest_text(), PlainTextAdapter)
-    dev.grant_consent("vasya", "recognize", "convey")
-    dev.grant_consent("masha", "recognize", "convey", recipient="vasya")
+def build_device(device_name="device-1"):
+    # Keep ConsentRecord.granted_at aligned with the explicit test clock.
+    with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
+        dev = HumanCommunicatorDevice(device_name)
+        dev.add_person("vasya"); dev.add_person("masha")
+        dev.grant_capability("microphone", "распознавание речи", "vasya")
+        dev.install(manifest_asr(), LossyASRAdapter)
+        dev.install(manifest_text(), PlainTextAdapter)
+        dev.grant_consent("vasya", "recognize", "convey")
+        dev.grant_consent("masha", "recognize", "convey", recipient="vasya")
     return dev
 
 
@@ -209,7 +213,15 @@ e2 = dev.outbox.find_by_message(q2.message_id)
 assert e2["attempts"] == 0 and e2["state"] == QUEUED, "головка блокирует адресата (HOL)"
 # ASR вернулся: обе доставляются в порядке очереди
 set_asr_available(dev, True)
-rs = dev.flush_outbox(NOW + timedelta(seconds=20))
+captured_contexts = []
+original_device_ctx = device_runtime._device_ctx
+def capture_device_ctx(*args, **kwargs):
+    context = original_device_ctx(*args, **kwargs)
+    captured_contexts.append(context)
+    return context
+with patch("runtime.device._device_ctx", side_effect=capture_device_ctx):
+    rs = dev.flush_outbox(NOW + timedelta(seconds=20))
+assert captured_contexts and all(ctx.owner == "vasya" for ctx in captured_contexts), captured_contexts
 assert [x.status for x in rs] == ["delivered", "delivered"], [(x.status, x.refusal) for x in rs]
 assert rs[0].message_id == q1.message_id
 assert dev.outbox.stats()[DELIVERED] == 2
@@ -239,21 +251,25 @@ set_asr_available(dev_q, True)
 rs = dev_q.flush_outbox(NOW + timedelta(seconds=1))
 assert len(rs) == 1 and rs[0].status == "needs_clarification"
 assert dev_q.outbox.find_by_message(qq.message_id)["state"] == NEEDS_CLARIFICATION
-rd = dev_q.answer_clarification(qq.message_id, {"negation": "не", "number": "пятнадцать"},
-                                answered_by="vasya")
+captured_contexts.clear()
+with patch("runtime.device._device_ctx", side_effect=capture_device_ctx):
+    rd = dev_q.answer_clarification(qq.message_id, {"negation": "не", "number": "пятнадцать"},
+                                    answered_by="vasya")
+assert captured_contexts[-1].owner == "vasya", captured_contexts[-1]
 assert rd.status == "delivered", (rd.status, rd.refusal)
 assert rd.delivery["payload"]["text"].startswith("я не пятнадцать")
 assert dev_q.outbox.stats()[NEEDS_CLARIFICATION] == 1
 
 # ---------- 5. Многозвенный маршрут: верность по ВСЕЙ цепочке ----------
-dev3 = HumanCommunicatorDevice("vasya")
-dev3.add_person("vasya"); dev3.add_person("masha")
-dev3.grant_capability("microphone", "распознавание речи", "vasya")
-dev3.install(manifest_asr(), LossyASRAdapter)
-dev3.install(manifest_text("text", "text2"), PlainTextAdapter)  # text → text2
-dev3.install(manifest_text("text2", "user"), PlainTextAdapter)  # text2 → user
-dev3.grant_consent("vasya", "recognize", "convey")
-dev3.grant_consent("masha", "recognize", "convey", recipient="vasya")
+with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
+    dev3 = HumanCommunicatorDevice("device-1")
+    dev3.add_person("vasya"); dev3.add_person("masha")
+    dev3.grant_capability("microphone", "распознавание речи", "vasya")
+    dev3.install(manifest_asr(), LossyASRAdapter)
+    dev3.install(manifest_text("text", "text2"), PlainTextAdapter)  # text → text2
+    dev3.install(manifest_text("text2", "user"), PlainTextAdapter)  # text2 → user
+    dev3.grant_consent("vasya", "recognize", "convey")
+    dev3.grant_consent("masha", "recognize", "convey", recipient="vasya")
 r3 = dev3.send("vasya", {"audio_tokens": ["w_ya", "w_ne", "w_15", "w_come"]},
                counterparty="masha", chosen_by_person=True, now=NOW)
 # промежуточное звено перемаркирует «не»→other, но гейт по КАЖДОМУ ядру видит

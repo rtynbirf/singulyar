@@ -15,11 +15,13 @@
 """
 import os, sys, subprocess
 from datetime import datetime, timezone
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "planner"))
 
 from runtime.device import HumanCommunicatorDevice, DeviceRefusal
+from runtime import device as device_runtime
 from runtime.broker import PermissionBroker, PermissionDenied
 from adapters.reference import PlainTextAdapter, LossyASRAdapter, ASR_LOSSES
 
@@ -63,17 +65,20 @@ def manifest_text(from_node="text", to_node="user"):
                                  "malformed": [{"text": 5}]}}}
 
 
-def build_device(grant_masha=True, grant_self=True):
-    dev = HumanCommunicatorDevice("vasya")
-    dev.add_person("vasya")
-    dev.add_person("masha")
-    dev.grant_capability("microphone", "распознавание речи", "vasya")
-    dev.install(manifest_asr(), LossyASRAdapter)
-    dev.install(manifest_text(), PlainTextAdapter)
-    if grant_self:
-        dev.grant_consent("vasya", "recognize", "convey")
-    if grant_masha:
-        dev.grant_consent("masha", "recognize", "convey", recipient="vasya")
+def build_device(grant_masha=True, grant_self=True, device_name="device-1"):
+    # Consent creation and send() must use the same explicit test clock.
+    # The device default remains wall-clock time; only this fixture is patched.
+    with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
+        dev = HumanCommunicatorDevice(device_name)
+        dev.add_person("vasya")
+        dev.add_person("masha")
+        dev.grant_capability("microphone", "распознавание речи", "vasya")
+        dev.install(manifest_asr(), LossyASRAdapter)
+        dev.install(manifest_text(), PlainTextAdapter)
+        if grant_self:
+            dev.grant_consent("vasya", "recognize", "convey")
+        if grant_masha:
+            dev.grant_consent("masha", "recognize", "convey", recipient="vasya")
     return dev
 
 
@@ -99,8 +104,16 @@ assert dev0.graph.edges == [], "отказ установки не должен 
 assert dev.broker.audit_ok() and dev.consent.audit_ok()
 
 # ---------- 3. Чистое сообщение: доставка с честным предупреждением ------------------------
-r1 = dev.send("vasya", {"audio_tokens": ["w_greet", "w_time18"]},
-              counterparty="masha", chosen_by_person=True, now=NOW)
+captured_contexts = []
+original_device_ctx = device_runtime._device_ctx
+def capture_device_ctx(*args, **kwargs):
+    context = original_device_ctx(*args, **kwargs)
+    captured_contexts.append(context)
+    return context
+with patch("runtime.device._device_ctx", side_effect=capture_device_ctx):
+    r1 = dev.send("vasya", {"audio_tokens": ["w_greet", "w_time18"]},
+                  counterparty="masha", chosen_by_person=True, now=NOW)
+assert captured_contexts[-1].owner == "vasya", captured_contexts[-1]
 assert r1.status == "delivered", (r1.status, r1.refusal)
 assert r1.warning and "порога предупреждения" in r1.warning
 assert r1.delivery["provenance_ok"] is True
@@ -164,14 +177,15 @@ assert "подпись" in r_bad.refusal.lower() or "idempotency_key" in r_bad.r
 # ---------- 9. v3.6: многозвенный маршрут (3 звена) — ведётся честно ------------------------
 # (честная граница v3.5 «≤ 2 звеньев» снята в v3.6: ADR-017 уточнён; потери переходов
 # между представлениями РЕАЛЬНЫ и измеряются движком верности)
-dev3 = HumanCommunicatorDevice("vasya")
-dev3.add_person("vasya"); dev3.add_person("masha")
-dev3.grant_capability("microphone", "распознавание речи", "vasya")
-dev3.install(manifest_asr(), LossyASRAdapter)                 # audio → text (decode)
-dev3.install(manifest_text("text", "text2"), PlainTextAdapter)  # text → text2 (decode+encode)
-dev3.install(manifest_text("text2", "user"), PlainTextAdapter)  # text2 → user (decode+encode)
-dev3.grant_consent("vasya", "recognize", "convey")
-dev3.grant_consent("masha", "recognize", "convey", recipient="vasya")
+with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
+    dev3 = HumanCommunicatorDevice("device-1")
+    dev3.add_person("vasya"); dev3.add_person("masha")
+    dev3.grant_capability("microphone", "распознавание речи", "vasya")
+    dev3.install(manifest_asr(), LossyASRAdapter)                 # audio → text (decode)
+    dev3.install(manifest_text("text", "text2"), PlainTextAdapter)  # text → text2 (decode+encode)
+    dev3.install(manifest_text("text2", "user"), PlainTextAdapter)  # text2 → user (decode+encode)
+    dev3.grant_consent("vasya", "recognize", "convey")
+    dev3.grant_consent("masha", "recognize", "convey", recipient="vasya")
 r = dev3.send("vasya", {"audio_tokens": ["w_greet"]}, counterparty="masha",
               chosen_by_person=True, now=NOW)
 # «привет» (0.9) → представление text2 → повторная интерпретация (0.6) →
@@ -183,16 +197,17 @@ assert [h["op"] for h in r.delivery["hops"]] == ["interpret", "render", "interpr
 
 # честный отказ остаётся для структурно невозможной цепочки: промежуточное звено
 # умеет только decode — ядро нечем отобразить, устройство отказывает до исполнения
-dev4 = HumanCommunicatorDevice("vasya")
-dev4.add_person("vasya"); dev4.add_person("masha")
-dev4.grant_capability("microphone", "распознавание речи", "vasya")
-dev4.install(manifest_asr(), LossyASRAdapter)                 # audio → text (decode)
-m_noenc = manifest_text("text", "text2")
-m_noenc["sdk_contract"]["directions"] = ["decode"]            # намеренно без encode
-dev4.install(m_noenc, PlainTextAdapter)                       # text → text2 (только decode)
-dev4.install(manifest_text("text2", "user"), PlainTextAdapter)
-dev4.grant_consent("vasya", "recognize", "convey")
-dev4.grant_consent("masha", "recognize", "convey", recipient="vasya")
+with patch("runtime.device._now_iso", return_value=NOW.isoformat()):
+    dev4 = HumanCommunicatorDevice("device-1")
+    dev4.add_person("vasya"); dev4.add_person("masha")
+    dev4.grant_capability("microphone", "распознавание речи", "vasya")
+    dev4.install(manifest_asr(), LossyASRAdapter)                 # audio → text (decode)
+    m_noenc = manifest_text("text", "text2")
+    m_noenc["sdk_contract"]["directions"] = ["decode"]            # намеренно без encode
+    dev4.install(m_noenc, PlainTextAdapter)                       # text → text2 (только decode)
+    dev4.install(manifest_text("text2", "user"), PlainTextAdapter)
+    dev4.grant_consent("vasya", "recognize", "convey")
+    dev4.grant_consent("masha", "recognize", "convey", recipient="vasya")
 r = dev4.send("vasya", {"audio_tokens": ["w_greet"]}, counterparty="masha",
               chosen_by_person=True, now=NOW)
 assert r.status == "refused" and "UNSUPPORTED_ROUTE" in r.refusal
