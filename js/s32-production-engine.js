@@ -428,15 +428,16 @@ async function assessEvidenceIntakeTrust(scope,intakeLedger,expectedInventory,su
    return unknown('eir-checkpoint-does-not-bind-declared-audit-snapshot');
   }
   return {
-   status:'AUTHENTICATED_INTAKE_COVERAGE_MATCHED',
-   reason:'passport-authority-and-independent-ledger-checkpoint-verified',
+   status:'ADAPTER_ATTESTATIONS_ACCEPTED',
+   reason:'adapter-attestations-consistent-for-declared-scope',
    scopeId:scope.scopeId,snapshotRef:scope.snapshotRef,
    receiptCount:coverage.receiptCount,inventoryCount:coverage.inventoryCount,suppliedCount:coverage.suppliedCount,
    passportRef:passport.passportRef,subjectRef:passport.subjectRef,
    checkpointRef:ledger.checkpointRef,witnessRef:ledger.witnessRef,verifierRef:ledger.verifierRef,headHash:ledger.headHash,
-   reviewRequired:false,assurance:'EXISTING_TRUST_ADAPTERS_VERIFIED_FOR_DECLARED_SCOPE',
+   reviewRequired:true,assurance:'ADAPTER_OUTPUTS_CONSISTENT_NOT_AUTHENTICATED_BY_ENGINE',
    limitations:[
-    'This result authenticates only the declared intake scope and the adapter attestations supplied for it.',
+    'The engine cannot establish that supplied adapter functions are canonical implementations or independently governed; this is not an authenticated trust decision.',
+    'The adapter outputs are structurally consistent with the declared intake scope, but their implementation identity and trust root remain external prerequisites.',
     'It does not prove that evidence never submitted to the registrar exists or that evidence contents are true.',
     'The trust root and checkpoint witness must be governed independently of the registrar being audited.'
    ]
