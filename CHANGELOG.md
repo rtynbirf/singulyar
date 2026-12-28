@@ -1,3 +1,9 @@
+## 2026-12-28 — S32 production engine 1.8.1: parent-lineage continuity guard
+
+- `compareWorldProfileContinuity()` now detects changed or dropped `provenance.parentArtifacts` and returns `PARTIAL` with mandatory review instead of silently reporting structural continuity.
+- Added negative contract tests for changed parent version/reference and removed lineage; unchanged lineage retains the existing result.
+- This is a review signal, not proof of lost identity or artistic invalidity.
+
 ## 2026-12-27 — v11.84 «ПРЕЕМСТВЕННОСТЬ МИРА» (СЦЕНА ·32 v2.6.3 / production engine 1.8.0)
 
 - Устранена висячая ссылка на отсутствующий `assets/scene-world-01.js`; живая СЦЕНА ·32 подключает существующий `js/s32-production-engine.js`.
