@@ -43,6 +43,80 @@ def safe_path(root: Path, raw: str) -> Path:
     return p
 
 
+def validate_manifest(manifest: dict[str, Any]) -> None:
+    if not isinstance(manifest, dict) or manifest.get("schema") != "genesis.job.v1":
+        raise JobError("manifest schema must be genesis.job.v1")
+    tasks = manifest.get("tasks")
+    if not isinstance(tasks, list) or not tasks:
+        raise JobError("manifest.tasks must be a non-empty array")
+    workers = manifest.get("max_workers", os.cpu_count() or 2)
+    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+        raise JobError("max_workers must be a positive integer")
+    toolchain = manifest.get("toolchain", {})
+    if not isinstance(toolchain, dict):
+        raise JobError("toolchain must be an object")
+    for name, spec in toolchain.items():
+        if not isinstance(name, str) or not name or not isinstance(spec, dict):
+            raise JobError("toolchain entries must be named objects")
+        if not isinstance(spec.get("executable"), str) or not spec["executable"]:
+            raise JobError(f"tool {name} requires a non-empty executable")
+        if not isinstance(spec.get("args_prefix", []), list) or not isinstance(spec.get("env", {}), dict):
+            raise JobError(f"tool {name} has invalid args_prefix or env")
+    ids = []
+    output_paths = set()
+    reserved = {"run.jsonl", "run-state.json", "delivery-report.json"}
+    for task in tasks:
+        if not isinstance(task, dict):
+            raise JobError("each task must be an object")
+        tid = task.get("id")
+        if not isinstance(tid, str) or not tid.strip():
+            raise JobError("each task requires a non-empty string id")
+        ids.append(tid)
+        kind = task.get("kind")
+        if kind not in {"write_text", "copy", "concat", "command"}:
+            raise JobError(f"{tid}: unsupported task kind: {kind}")
+        needs = task.get("needs", [])
+        if not isinstance(needs, list) or any(not isinstance(x, str) for x in needs):
+            raise JobError(f"{tid}: needs must be an array of task IDs")
+        for field in ("inputs", "outputs"):
+            values = task.get(field, {})
+            if not isinstance(values, dict) or any(
+                not isinstance(k, str) or not k or not isinstance(v, str) or not v
+                for k, v in values.items()
+            ):
+                raise JobError(f"{tid}: {field} must map names to non-empty relative paths")
+        for path in task.get("outputs", {}).values():
+            normalized = Path(path).as_posix()
+            if normalized in reserved:
+                raise JobError(f"{tid}: output path is reserved for runtime metadata: {path}")
+            if normalized in output_paths:
+                raise JobError(f"{tid}: duplicate output path: {path}")
+            output_paths.add(normalized)
+        fallbacks = task.get("fallback_tools", [])
+        if not isinstance(fallbacks, list) or any(not isinstance(x, str) or not x for x in fallbacks):
+            raise JobError(f"{tid}: fallback_tools must be an array of tool names")
+        if kind == "command":
+            tool = task.get("tool")
+            if not isinstance(tool, str) or tool not in toolchain:
+                raise JobError(f"{tid}: command tool is not registered: {tool}")
+            unknown = [x for x in fallbacks if x not in toolchain]
+            if unknown:
+                raise JobError(f"{tid}: fallback tools are not registered: {unknown}")
+            if not isinstance(task.get("args", []), list):
+                raise JobError(f"{tid}: command args must be an array")
+        elif fallbacks:
+            raise JobError(f"{tid}: fallback_tools are only valid for command tasks")
+        minimum = task.get("min_output_bytes", 1)
+        if isinstance(minimum, bool) or not isinstance(minimum, int) or minimum < 0:
+            raise JobError(f"{tid}: min_output_bytes must be a non-negative integer")
+    if len(ids) != len(set(ids)):
+        raise JobError("duplicate task id")
+    deliverables = manifest.get("deliverables", [])
+    if not isinstance(deliverables, list) or any(not isinstance(x, str) or not x for x in deliverables):
+        raise JobError("deliverables must be an array of non-empty relative paths")
+    topo_waves(tasks)
+
+
 def topo_waves(tasks: list[dict[str, Any]]) -> list[list[str]]:
     by_id = {t["id"]: t for t in tasks}
     if len(by_id) != len(tasks):
@@ -77,6 +151,7 @@ class TaskResult:
 
 class Runtime:
     def __init__(self, manifest: dict[str, Any], manifest_path: Path):
+        validate_manifest(manifest)
         self.manifest = manifest
         self.root = (manifest_path.parent / manifest.get("workspace", "workspace")).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
@@ -251,8 +326,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-        if manifest.get("schema") != "genesis.job.v1":
-            raise JobError("manifest schema must be genesis.job.v1")
+        validate_manifest(manifest)
         report = Runtime(manifest, args.manifest.resolve()).run()
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0 if report["status"] == "SUCCEEDED" else 2
