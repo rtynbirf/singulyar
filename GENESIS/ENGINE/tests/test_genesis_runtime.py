@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from genesis_runtime import JobError, Runtime, topo_waves
+from genesis_runtime import JobError, Runtime, topo_waves, validate_manifest
 
 
 class RuntimeTests(unittest.TestCase):
@@ -29,6 +29,26 @@ class RuntimeTests(unittest.TestCase):
             with self.assertRaises(JobError):
                 runtime._execute_once({"id": "x", "kind": "write_text",
                                        "outputs": {"x": "../escape"}, "content": "bad"})
+
+    def test_manifest_rejects_empty_graph_unknown_tools_and_duplicate_outputs(self):
+        base = {"schema": "genesis.job.v1", "tasks": [
+            {"id": "a", "kind": "write_text", "outputs": {"x": "same.txt"}, "content": "A"},
+            {"id": "b", "kind": "write_text", "outputs": {"x": "same.txt"}, "content": "B"}
+        ]}
+        with self.assertRaisesRegex(JobError, "duplicate output path"):
+            validate_manifest(base)
+        with self.assertRaisesRegex(JobError, "non-empty array"):
+            validate_manifest({"schema": "genesis.job.v1", "tasks": []})
+        with self.assertRaisesRegex(JobError, "not registered"):
+            validate_manifest({"schema": "genesis.job.v1", "toolchain": {},
+                "tasks": [{"id": "cmd", "kind": "command", "tool": "missing"}]})
+
+    def test_manifest_rejects_runtime_metadata_overwrite(self):
+        with self.assertRaisesRegex(JobError, "reserved"):
+            validate_manifest({"schema": "genesis.job.v1", "tasks": [
+                {"id": "overwrite", "kind": "write_text",
+                 "outputs": {"log": "run.jsonl"}, "content": "not a log"}
+            ]})
 
     def test_full_job_and_hash_manifest(self):
         with tempfile.TemporaryDirectory() as d:
