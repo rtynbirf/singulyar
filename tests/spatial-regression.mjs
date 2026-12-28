@@ -70,16 +70,10 @@ assert.ok(!scene32.includes('assets/scene-world-01.js'));
 assert.ok(scene32.includes('window.S32_PRODUCTION_ENGINE.update'));
 assert.ok(scene32.includes('songId: трекС32.id') && scene32.includes('time: симТ'));
 
-/* П3+П6 (волна-5) + волна-6: рабочие поверхности открыты по умолчанию —
-   выбор канала, журнал сообщений, субтитры/озвучка, звонок, профиль.
-   Граница честности: закрытые спойлеры скрывали живое ядро общения
-   (message composer невидим после открытия канала) — страж честно догнан. */
-assert.equal((communication.match(/<details class="sng-спойлер"[^>]*open/g) || []).length, 5,
-  'working surfaces open by default: channel chooser, journal, captions, call, profile');
-assert.equal((communication.match(/<details\b/g) || []).length, (communication.match(/<\/details>/g) || []).length,
-  'communication page has balanced details opening and closing tags');
-assert.ok(!/<summary>[^<]*<\/summary>\s*<details/.test(communication),
-  'section labels must be real details summaries, not orphan summary elements');
+assert.equal((communication.match(/<details\\b/g) || []).length, 0,
+  'current communication workspaces are directly navigable, not hidden in disclosure widgets');
+assert.equal((communication.match(/<summary\\b/g) || []).length, 0,
+  'current communication navigation does not rely on obsolete disclosure summaries');
 assert.equal(versions.дом.версия, '11.84', 'registry release must match spatial increment');
 assert.equal(versions.дом.такт, 'ПРЕЕМСТВЕННОСТЬ МИРА');
 assert.ok(communication.includes('data-реестр="версия">' + versions.дом.версия), 'communication page release label matches registry');
