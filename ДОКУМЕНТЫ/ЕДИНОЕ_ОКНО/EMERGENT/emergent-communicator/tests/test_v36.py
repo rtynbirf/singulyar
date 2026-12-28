@@ -33,6 +33,7 @@ sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "planner"))
 
 from adapters.reference import PlainTextAdapter, LossyASRAdapter
 from runtime.device import HumanCommunicatorDevice, DeviceRefusal
+from runtime import device as device_runtime
 from runtime.outbox import (Outbox, OutboxError, QUEUED, NEEDS_CLARIFICATION,
                             DELIVERED, EXPIRED, DEAD)
 from route_planner import Edge
@@ -212,7 +213,15 @@ e2 = dev.outbox.find_by_message(q2.message_id)
 assert e2["attempts"] == 0 and e2["state"] == QUEUED, "головка блокирует адресата (HOL)"
 # ASR вернулся: обе доставляются в порядке очереди
 set_asr_available(dev, True)
-rs = dev.flush_outbox(NOW + timedelta(seconds=20))
+captured_contexts = []
+original_device_ctx = device_runtime._device_ctx
+def capture_device_ctx(*args, **kwargs):
+    context = original_device_ctx(*args, **kwargs)
+    captured_contexts.append(context)
+    return context
+with patch("runtime.device._device_ctx", side_effect=capture_device_ctx):
+    rs = dev.flush_outbox(NOW + timedelta(seconds=20))
+assert captured_contexts and all(ctx.owner == "vasya" for ctx in captured_contexts), captured_contexts
 assert [x.status for x in rs] == ["delivered", "delivered"], [(x.status, x.refusal) for x in rs]
 assert rs[0].message_id == q1.message_id
 assert dev.outbox.stats()[DELIVERED] == 2
@@ -242,8 +251,11 @@ set_asr_available(dev_q, True)
 rs = dev_q.flush_outbox(NOW + timedelta(seconds=1))
 assert len(rs) == 1 and rs[0].status == "needs_clarification"
 assert dev_q.outbox.find_by_message(qq.message_id)["state"] == NEEDS_CLARIFICATION
-rd = dev_q.answer_clarification(qq.message_id, {"negation": "не", "number": "пятнадцать"},
-                                answered_by="vasya")
+captured_contexts.clear()
+with patch("runtime.device._device_ctx", side_effect=capture_device_ctx):
+    rd = dev_q.answer_clarification(qq.message_id, {"negation": "не", "number": "пятнадцать"},
+                                    answered_by="vasya")
+assert captured_contexts[-1].owner == "vasya", captured_contexts[-1]
 assert rd.status == "delivered", (rd.status, rd.refusal)
 assert rd.delivery["payload"]["text"].startswith("я не пятнадцать")
 assert dev_q.outbox.stats()[NEEDS_CLARIFICATION] == 1
