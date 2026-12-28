@@ -18,6 +18,30 @@ class RuntimeTests(unittest.TestCase):
         ]
         self.assertEqual(topo_waves(tasks), [["a", "b"], ["c"]])
 
+    def test_generated_inputs_require_dependency_order(self):
+        producer = {
+            "id": "producer", "kind": "write_text",
+            "outputs": {"file": "shared/result.txt"}, "content": "ready"
+        }
+        consumer = {
+            "id": "consumer", "kind": "copy",
+            "inputs": {"source": "shared/result.txt"},
+            "outputs": {"copy": "delivery/result.txt"}
+        }
+        with self.assertRaisesRegex(JobError, "declare that producer in needs"):
+            validate_manifest({"schema": "genesis.job.v1", "tasks": [producer, consumer]})
+        consumer["needs"] = ["producer"]
+        self.assertEqual(validate_manifest({"schema": "genesis.job.v1", "tasks": [producer, consumer]}), None)
+
+    def test_task_cannot_overwrite_its_own_input(self):
+        task = {
+            "id": "rewrite", "kind": "copy",
+            "inputs": {"source": "same.txt"},
+            "outputs": {"target": "same.txt"}
+        }
+        with self.assertRaisesRegex(JobError, "must not overwrite one of its own inputs"):
+            validate_manifest({"schema": "genesis.job.v1", "tasks": [task]})
+
     def test_cycle_rejected(self):
         with self.assertRaises(JobError):
             topo_waves([{"id": "a", "needs": ["b"]}, {"id": "b", "needs": ["a"]}])
