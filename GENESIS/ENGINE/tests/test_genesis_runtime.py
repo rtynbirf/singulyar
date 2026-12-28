@@ -24,7 +24,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_path_traversal_rejected(self):
         with tempfile.TemporaryDirectory() as d:
-            manifest = {"schema": "genesis.job.v1", "workspace": "work", "tasks": []}
+            manifest = {"schema": "genesis.job.v1", "workspace": "work", "tasks": [\n                {"id": "valid", "kind": "write_text", "outputs": {"x": "ok.txt"}, "content": "ok"}\n            ]}
             runtime = Runtime(manifest, Path(d) / "job.json")
             with self.assertRaises(JobError):
                 runtime._execute_once({"id": "x", "kind": "write_text",
