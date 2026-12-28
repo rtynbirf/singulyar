@@ -132,6 +132,40 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
         raise JobError("deliverables must be an array of non-empty relative paths")
     for path in deliverables:
         validate_relative_path(path, "deliverables")
+    # A generated input must be consumed only after its producer completes.
+    # Otherwise parallel tasks can race on the same workspace path.
+    producer_by_path = {
+        validate_relative_path(path, f"{task['id']}.outputs"): task["id"]
+        for task in tasks for path in task.get("outputs", {}).values()
+    }
+    dependencies = {task["id"]: set(task.get("needs", [])) for task in tasks}
+    ancestors = {}
+    for task in tasks:
+        tid = task["id"]
+        seen = set()
+        pending = list(dependencies[tid])
+        while pending:
+            dep = pending.pop()
+            if dep in seen:
+                continue
+            seen.add(dep)
+            pending.extend(dependencies.get(dep, ()))
+        ancestors[tid] = seen
+        for path in task.get("inputs", {}).values():
+            normalized = validate_relative_path(path, f"{tid}.inputs")
+            producer = producer_by_path.get(normalized)
+            if producer and producer != tid and producer not in seen:
+                raise JobError(
+                    f"{tid}: input {path} is produced by {producer}; "
+                    "declare that producer in needs (directly or transitively)"
+                )
+        for path in task.get("outputs", {}).values():
+            normalized = validate_relative_path(path, f"{tid}.outputs")
+            if normalized in {
+                validate_relative_path(p, f"{tid}.inputs")
+                for p in task.get("inputs", {}).values()
+            }:
+                raise JobError(f"{tid}: output must not overwrite one of its own inputs: {path}")
     topo_waves(tasks)
 
 
