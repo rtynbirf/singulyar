@@ -30,7 +30,7 @@ vm.runInNewContext(source, { window, document, Math });
 const engine = window.S32_PRODUCTION_ENGINE;
 
 assert.ok(engine, 'runtime publishes S32_PRODUCTION_ENGINE');
-assert.equal(engine.version, '1.8.0');
+assert.equal(engine.version, '1.8.1');
 assert.equal(typeof engine.update, 'function');
 assert.equal(typeof engine.ensure, 'function');
 assert.equal(typeof engine.assessParentArtifactFreshness, 'function');
@@ -184,6 +184,27 @@ mutableRevision.direction.palette = mutableRevision.direction.palette.slice().re
 const mutableContinuity = engine.compareWorldProfileContinuity(profile, mutableRevision);
 assert.equal(mutableContinuity.status, 'PASS', 'declared mutable visual changes preserve structural continuity');
 assert.ok(mutableContinuity.changedMutablePaths.includes('direction.palette'));
+const lineageBase = clone(profile);
+lineageBase.provenance.parentArtifacts = [
+  { artifactId: 'meaning-brief', version: '2', ref: 'sha256:meaning-brief-v2' },
+  { artifactId: 'beat-map', version: '4', ref: 'sha256:beat-map-v4' }
+];
+const lineageUnchanged = clone(lineageBase);
+assert.equal(engine.compareWorldProfileContinuity(lineageBase, lineageUnchanged).status, 'PASS',
+  'unchanged parent artifact lineage preserves continuity');
+const lineageChanged = clone(lineageBase);
+lineageChanged.provenance.parentArtifacts[0] = {
+  artifactId: 'meaning-brief', version: '3', ref: 'sha256:meaning-brief-v3'
+};
+const changedLineageContinuity = engine.compareWorldProfileContinuity(lineageBase, lineageChanged);
+assert.equal(changedLineageContinuity.status, 'PARTIAL',
+  'changed parent lineage cannot silently pass as continuous');
+assert.equal(changedLineageContinuity.reason, 'parent-artifact-lineage-changed');
+assert.equal(changedLineageContinuity.reviewRequired, true);
+const lineageDropped = clone(lineageBase);
+delete lineageDropped.provenance.parentArtifacts;
+assert.equal(engine.compareWorldProfileContinuity(lineageBase, lineageDropped).reason,
+  'parent-artifact-lineage-changed', 'dropping recorded parent lineage requires review');
 const essentialRevision = clone(profile);
 essentialRevision.direction.world.space += ' / changed';
 const provisionalContinuity = engine.compareWorldProfileContinuity(profile, essentialRevision);
