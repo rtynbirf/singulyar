@@ -21,6 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "planner"))
 
 from runtime.device import HumanCommunicatorDevice, DeviceRefusal
+from runtime import device as device_runtime
 from runtime.broker import PermissionBroker, PermissionDenied
 from adapters.reference import PlainTextAdapter, LossyASRAdapter, ASR_LOSSES
 
@@ -103,8 +104,16 @@ assert dev0.graph.edges == [], "отказ установки не должен 
 assert dev.broker.audit_ok() and dev.consent.audit_ok()
 
 # ---------- 3. Чистое сообщение: доставка с честным предупреждением ------------------------
-r1 = dev.send("vasya", {"audio_tokens": ["w_greet", "w_time18"]},
-              counterparty="masha", chosen_by_person=True, now=NOW)
+captured_contexts = []
+original_device_ctx = device_runtime._device_ctx
+def capture_device_ctx(*args, **kwargs):
+    context = original_device_ctx(*args, **kwargs)
+    captured_contexts.append(context)
+    return context
+with patch("runtime.device._device_ctx", side_effect=capture_device_ctx):
+    r1 = dev.send("vasya", {"audio_tokens": ["w_greet", "w_time18"]},
+                  counterparty="masha", chosen_by_person=True, now=NOW)
+assert captured_contexts[-1].owner == "vasya", captured_contexts[-1]
 assert r1.status == "delivered", (r1.status, r1.refusal)
 assert r1.warning and "порога предупреждения" in r1.warning
 assert r1.delivery["provenance_ok"] is True
