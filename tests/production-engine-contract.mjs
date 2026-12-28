@@ -544,6 +544,12 @@ const trustedIntake=await engine.assessEvidenceIntakeTrust(intakeScope,intakeLed
 assert.equal(trustedIntake.status,'ADAPTER_ATTESTATIONS_ACCEPTED','the gate accepts structurally consistent adapter attestations without claiming to authenticate adapter identity');
 assert.equal(trustedIntake.assurance,'ADAPTER_OUTPUTS_CONSISTENT_NOT_AUTHENTICATED_BY_ENGINE');
 assert.equal(trustedIntake.reviewRequired,true,'adapter outputs alone cannot close the production trust decision');
+const invalidCutoffScope={...intakeScope,cutoff:'not-a-timestamp'};
+assert.equal((await engine.assessEvidenceIntakeTrust(invalidCutoffScope,intakeLedger,intakeInventory,intakeSupplied,trustedAdapters)).reason,'invalid-audit-cutoff',
+ 'an invalid audit cutoff cannot bypass registrar authority validity checks');
+const invalidAuthorityDates={...trustedAdapters,verifyAuthority:async scope=>({...await trustedAdapters.verifyAuthority(scope),validFrom:'not-a-timestamp'})};
+assert.equal((await engine.assessEvidenceIntakeTrust(intakeScope,intakeLedger,intakeInventory,intakeSupplied,invalidAuthorityDates)).status,'UNKNOWN',
+ 'invalid authority validity dates must fail closed');
 assert.ok(trustedIntake.limitations.some(item=>item.includes('canonical implementations')),
   'the trust boundary must disclose that adapter identity and governance remain external prerequisites');
 assert.equal((await engine.assessEvidenceIntakeTrust(intakeScope,intakeLedger,intakeInventory,intakeSupplied,{})).status,'UNKNOWN',
