@@ -24,4 +24,4 @@ jobs:
       - name: Execute example DAG
         run: |
           python GENESIS/ENGINE/genesis_runtime.py GENESIS/ENGINE/examples/minimal-job.json
-          python -c "import json; r=json.load(open('/tmp/genesis-demo/genesis-run-report.json')); assert r['status']=='SUCCEEDED', r"
+          python -c "import json; r=json.load(open('GENESIS/ENGINE/examples/work/delivery-report.json')); assert r['status']=='SUCCEEDED', r"
