@@ -1,3 +1,23 @@
+## 2026-12-28 — S32 production engine 1.8.2: built-in skin registry initialization
+
+- The authored built-in S32 profile is now registered into the validated skin registry at startup. The real scene page therefore resolves and renders its declared `threshold-of-possibility` skin instead of returning `null`.
+- Engine URL is pinned to `v1.8.2` in the page and S15_CORE; cache generation advances together to `v281`.
+
+## 2026-12-28 — S32 production engine 1.8.1: parent-lineage continuity guard
+
+- `compareWorldProfileContinuity()` now detects changed or dropped `provenance.parentArtifacts` and returns `PARTIAL` with mandatory review instead of silently reporting structural continuity.
+- Added negative contract tests for changed parent version/reference and removed lineage; unchanged lineage retains the existing result.
+- This is a review signal, not proof of lost identity or artistic invalidity.
+- Page and service-worker now pin the same S32 engine URL (`v1.8.1`); `S15_CACHE` and the registry advance together (`v279 → v280`) so offline reload cannot resolve a different engine version.
+
+## 2026-12-27 — v11.84 «ПРЕЕМСТВЕННОСТЬ МИРА» (СЦЕНА ·32 v2.6.3 / production engine 1.8.0)
+
+- Устранена висячая ссылка на отсутствующий `assets/scene-world-01.js`; живая СЦЕНА ·32 подключает существующий `js/s32-production-engine.js`.
+- Движок подключён к текущему циклу воспроизведения: получает Song ID, сценическое время и нормализованную энергию спектра; монтирует мир в существующий `#canvas`, публикует выбранную кожу и использует существующую панель управления.
+- Добавлен пилотный контракт идентичности/границ/преемственности профиля. Текущий профиль не объявляется утверждённым: `identity=PROVISIONAL`, `provenance=PARTIAL`, автор и время исходного создания неизвестны.
+- Точный URL движка добавлен в S15_CORE; поколение кэша `v278 → v279`.
+- Добавлены Node- и Playwright online/offline-регрессии. Результат CI будет зафиксирован после выполнения; прохождение заранее не заявляется.
+
 ## 2026-12-26 — волна «СЦЕНА · ТАКТ В ТАКТ» (С32 v2.5.0 — 71 песня, буква=фонема, сплошной звук)
 
 - **Приказ владельца:** «разобраться со всеми песнями до единой — звук сплошным потоком, без глотания и микропауз; буква текста = звук-фонема в один такт». Волна закрывает обе раны на всех 71 осях СЦЕНЫ.

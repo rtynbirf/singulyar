@@ -304,7 +304,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radiu
         <div>
           <div class="brand-t">СИНГУЛЯР</div>
           <div class="brand-sub">32 · СЦЕНА</div>
-          <div class="brand-sub2">Сцена фонда дома · такт v2.6.2-оригинал</div>
+          <div class="brand-sub2">Сцена фонда дома · такт v2.6.3 · ПРЕЕМСТВЕННОСТЬ МИРА</div>
         </div>
       </div>
       <nav class="nav" aria-label="Разделы">
@@ -1016,6 +1016,13 @@ function кадрЭквалайзера(тс) {
   }
 }
 
+function энергияС32() {
+  if (!анализатор || !частоты || !играет || тихийРежим || ПОКОЙ) return 0;
+  var сумма = 0, количество = 0;
+  for (var i = 0; i < частоты.length; i += 4) { сумма += частоты[i]; количество++; }
+  return количество ? Math.max(0, Math.min(1, сумма / (количество * 255))) : 0;
+}
+
 /* ── главный цикл ─────────────────────────────────────────────────── */
 function цикл(тс) {
   var dt = последКадр ? Math.min(0.1, (тс - последКадр) / 1000) : 0;
@@ -1034,6 +1041,20 @@ function цикл(тс) {
   /* антифриз: эквалайзер — через кадр, буквы караоке всегда в такт */
   счётКадров++;
   if ((счётКадров & 1) === 0 && !ПОКОЙ) кадрЭквалайзера(тс);
+  if (window.S32_PRODUCTION_ENGINE) {
+    var трекС32 = ФОНД[индекс];
+    if (трекС32) {
+      try {
+        window.S32_PRODUCTION_ENGINE.update({
+          songId: трекС32.id,
+          time: симТ,
+          energy: энергияС32()
+        });
+      } catch (error) {
+        console.warn('[S32 production engine]', error);
+      }
+    }
+  }
   requestAnimationFrame(цикл);
 }
 requestAnimationFrame(цикл);
@@ -2413,6 +2434,6 @@ window.СЦЕНА50 = {
 })();
 </script>
 
-<script src="assets/scene-world-01.js" defer></script>
+<script src="js/s32-production-engine.js?v=1.8.2" defer></script>
 </body>
 </html>
