@@ -408,7 +408,7 @@ class HumanCommunicatorDevice:
         route, ops = usable[0]
 
         try:
-            authorize_v2(route, self.consent, self.name, counterparty, purpose, at,
+            authorize_v2(route, self.consent, sender, counterparty, purpose, at,
                          chosen_by_person=meta.get("chosen_by_person", True))
         except ConsentDenied as e:
             self.journal.append("queued_consent_denied", {"message_id": mid,
