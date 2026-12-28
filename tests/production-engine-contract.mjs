@@ -402,7 +402,7 @@ assert.ok(source.includes('@media(prefers-reduced-motion:reduce)'),
 assert.equal(head.children.filter(node => node.id === 's32ProductionEngineStyle').length, 1,
   'runtime injects its stylesheet once');
 const sceneSource = fs.readFileSync(path.join(process.cwd(), 'СИНГУЛЯР_32_СЦЕНА.html'), 'utf8');
-assert.ok(sceneSource.includes('<script src="js/s32-production-engine.js?v=1.8.0" defer></script>'));
+assert.ok(sceneSource.includes('<script src="js/s32-production-engine.js?v=1.8.1" defer></script>'));
 assert.ok(!sceneSource.includes('assets/scene-world-01.js'));
 assert.ok(sceneSource.includes('window.S32_PRODUCTION_ENGINE.update'));
 assert.ok(sceneSource.includes('songId: трекС32.id') && sceneSource.includes('time: симТ'));
