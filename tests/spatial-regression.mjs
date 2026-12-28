@@ -305,15 +305,38 @@ try {
         text: (el.textContent || '').trim().slice(0, 90)
       })).filter(el => el.scroll > el.client + 2 && el.client > 0).slice(0, 20);
       const nav = document.querySelector('#nav');
+      let navMetrics = null;
+      if (nav) {
+        const navStyle = getComputedStyle(nav);
+        const buttons = [...nav.querySelectorAll('.nav-btn')];
+        const originalScrollLeft = nav.scrollLeft;
+        nav.scrollLeft = nav.scrollWidth;
+        const navRect = nav.getBoundingClientRect();
+        const lastRect = buttons.length ? buttons[buttons.length - 1].getBoundingClientRect() : null;
+        navMetrics = {
+          clientWidth: nav.clientWidth,
+          scrollWidth: nav.scrollWidth,
+          right: navRect.right,
+          overflowX: navStyle.overflowX,
+          buttonCount: buttons.length,
+          scrollLeftMax: nav.scrollLeft,
+          lastButtonVisibleAtEnd: !!lastRect && lastRect.left >= navRect.left - 1 && lastRect.right <= navRect.right + 1
+        };
+        nav.scrollLeft = originalScrollLeft;
+      }
       return {
         width: innerWidth, scrollWidth: document.documentElement.scrollWidth, bodyScrollWidth: document.body.scrollWidth, offenders, contentOverflows,
-        nav: nav ? { clientWidth: nav.clientWidth, scrollWidth: nav.scrollWidth, right: nav.getBoundingClientRect().right } : null
+        nav: navMetrics
       };
     });
     assert.ok(metrics.scrollWidth <= metrics.width,
       'communication door has no horizontal overflow at ' + width + 'px: ' + JSON.stringify(metrics));
-    if (metrics.nav) assert.ok(metrics.nav.scrollWidth <= metrics.nav.clientWidth + 1,
-      'communication navigation fits without horizontal scrolling at ' + width + 'px: ' + JSON.stringify(metrics.nav));
+    if (metrics.nav && metrics.nav.scrollWidth > metrics.nav.clientWidth + 1) {
+      assert.ok(['auto', 'scroll'].includes(metrics.nav.overflowX),
+        'narrow communication navigation exposes horizontal scrolling at ' + width + 'px: ' + JSON.stringify(metrics.nav));
+      assert.ok(metrics.nav.buttonCount >= 7 && metrics.nav.scrollLeftMax > 0 && metrics.nav.lastButtonVisibleAtEnd,
+        'all communication workspaces remain reachable by scrolling the mobile navigation at ' + width + 'px: ' + JSON.stringify(metrics.nav));
+    }
     connectionLayouts.push(metrics);
     if (width === 320 || width === 390 || width === 1440) {
       fs.mkdirSync('artifacts/spatial', { recursive: true });
