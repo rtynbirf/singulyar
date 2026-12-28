@@ -30,7 +30,7 @@ try {
       selectorCount: document.querySelectorAll('#panelCtl #s32SkinSelect').length
     };
   });
-  assert.equal(initial.version, '1.8.1');
+  assert.equal(initial.version, '1.8.2');
   assert.equal(initial.identity.status, 'PASS');
   assert.equal(initial.provenance, 'PARTIAL', 'unknown original authorship remains explicit');
   assert.equal(initial.frame.worldIdentity.status, 'PROVISIONAL');
