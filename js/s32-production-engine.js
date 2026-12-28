@@ -395,6 +395,7 @@ async function assessEvidenceIntakeTrust(scope,intakeLedger,expectedInventory,su
   return unknown('required-existing-trust-adapter-unavailable');
  }
  const cutoff=Date.parse(scope.cutoff);
+ if(!Number.isFinite(cutoff))return unknown('invalid-audit-cutoff');
  try{
   const passport=await adapters.verifyPassport(scope,intakeLedger,expectedInventory);
   if(!passport||passport.status!=='VERIFIED')return unknown('node-passport-verification-not-verified',passport&&passport.reason);
