@@ -9,4 +9,4 @@ permissions:
 
 jobs:
   strazh:
-    uses: rtynbirf/assembly-protocol/.github/workflows/ledger-guard.yml@04354fcba1ad99ce9ac026922ddd5cf00fc4f923 # пин по SHA — канон М-28 (zizmor: unpinned-uses)
+    uses: rtynbirf/assembly-protocol/.github/workflows/ledger-guard.yml@6a8e51bcbe5162e72dab17cf1c69aadb4067e5f0 # пин по SHA — канон М-28 (zizmor: unpinned-uses)
