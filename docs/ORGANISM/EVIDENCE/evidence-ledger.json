@@ -1,0 +1,33 @@
+{
+  "schema": "organism-evidence-v1",
+  "candidate_sha": null,
+  "baseline_reference": {
+    "deploy_sha": "181f9a0ed095a9ea699529ae771022ea12710e28",
+    "source": "historический meta sng-deploy-sha из загруженного пакета",
+    "verified_current": false,
+    "main_sha": "cd3da1da39ce965bb41fd470c2e4ef89ed50394d",
+    "main_path": "index.html",
+    "observed_meta_cache": "v269",
+    "observed_footer_cache": "v271",
+    "footer_declared_room_count": 52,
+    "parsed_room_links": 53,
+    "deploy_sha_status": "unresolved: meta content is literal SHA",
+    "index_blob_sha": "e3b00e77d32716c88161031052a07900a184270c"
+  },
+  "entries": [
+    {
+      "ac_id": "AC-ORG-INV-001",
+      "stream": "S-0",
+      "invariants": [
+        8
+      ],
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "sha": "cd3da1da39ce965bb41fd470c2e4ef89ed50394d",
+      "test": "Parsed anchor elements with class door from main/index.html; counted 53; detected duplicate ·02; compared cache version markers. Source index.html blob SHA: e3b00e77d32716c88161031052a07900a184270c.",
+      "ci": null,
+      "artifact": "docs/ORGANISM/EVIDENCE/room-inventory.json",
+      "verifier": null,
+      "risk": "Index-only inventory; no room content, offline behavior, tests, or system assignment independently verified."
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "schema": "organism-baseline-observation-v1",
+  "repository": "rtynbirf/singulyar",
+  "ref": "main",
+  "source_path": "index.html",
+  "observations": {
+    "meta_sng_build": "v1.60.0 · согласовано с ГОТОВНОСТЬ.manifest.json · такт v11.82 · кэш v269 · 2026-12-10",
+    "footer_cache": "v271",
+    "footer_declared_doors": 52,
+    "parsed_door_anchors": 53,
+    "duplicate_numbers": [
+      "·02"
+    ],
+    "deploy_sha_meta": "SHA",
+    "deploy_sha_status": "unresolved_placeholder"
+  },
+  "method": "Read index.html from main at the immutable source SHA; extracted anchors whose class contains 'дверь'; compared build meta and footer markers.",
+  "limitations": [
+    "This is source inspection, not a deployed-site browser verification.",
+    "Room page contents, offline behavior, test coverage, system assignment, and actual user flows were not inspected.",
+    "The 53 anchor count may include a special/legacy entry; owner decision is required before renumbering."
+  ],
+  "status": "OBSERVED_NOT_INDEPENDENTLY_VERIFIED",
+  "main_commit_sha": "cd3da1da39ce965bb41fd470c2e4ef89ed50394d",
+  "source_blob_sha": "e3b00e77d32716c88161031052a07900a184270c"
+}
