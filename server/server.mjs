@@ -147,6 +147,10 @@ const INVITE_TTL_MS = 86400000; /* приглашение живёт сутки 
 const id = () => crypto.randomUUID();
 const now = () => Date.now();
 const pub = u => ({id: u.id, name: u.name, createdAt: u.createdAt});
+/* Fingerprint the mathematical public-key coordinates only; JWK metadata order is irrelevant. */
+const publicKeyFingerprint = jwk => crypto.createHash("sha256").update(JSON.stringify({
+  kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y
+})).digest("hex");
 
 function json(res, c, d) {
   res.writeHead(c, {
@@ -247,8 +251,25 @@ async function route(req, res) {
     let k;
     try { k = crypto.createPublicKey({key: b.publicKey, format: "jwk"}); } catch { return json(res, 400, {error: "bad_public_key"}); }
     if (k.asymmetricKeyType !== "ec") return json(res, 400, {error: "bad_public_key"});
+    const fingerprint = publicKeyFingerprint(b.publicKey);
+    const matches = Object.values(users).filter(u =>
+      u.publicKeyFingerprint === fingerprint ||
+      (u.publicKey && publicKeyFingerprint(u.publicKey) === fingerprint)
+    );
+    if (matches.length > 1) {
+      /* Do not silently choose between legacy duplicates: relations may belong to either UID. */
+      return json(res, 409, {error: "duplicate_public_key_requires_reconciliation"});
+    }
+    if (matches.length === 1) {
+      const existing = matches[0];
+      if (!existing.publicKeyFingerprint) {
+        existing.publicKeyFingerprint = fingerprint;
+        save("users.json", users);
+      }
+      return json(res, 200, {user: pub(existing)});
+    }
     const uid = id();
-    users[uid] = {id: uid, name, publicKey: b.publicKey, createdAt: now()};
+    users[uid] = {id: uid, name, publicKey: b.publicKey, publicKeyFingerprint: fingerprint, createdAt: now()};
     save("users.json", users);
     return json(res, 201, {user: pub(users[uid])});
   }

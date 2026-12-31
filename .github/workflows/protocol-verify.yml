@@ -7,3 +7,18 @@ permissions:
 jobs:
   protocol:
     uses: rtynbirf/assembly-protocol/.github/workflows/protocol.yml@2ff1255b801c188fc11f39da378516f6d50fbb73 # пин по SHA — канон М-28 (zizmor: unpinned-uses)
+
+  door19-server-identity:
+    name: Door 19 · server identity and relationship contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Run Door 19 identity, registration and relationship integration tests
+        working-directory: server
+        run: npm test
