@@ -353,13 +353,23 @@ const СЕРВЕР = (function () {
     return fetch(url + '/health', { signal: к.signal }).then(function (r) { clearTimeout(т); return r.json(); });
   }
   function вход(личность) {
-    return api('/api/auth/challenge', { method: 'POST', body: { userId: личность.id } })
+    /* USE-056 fix: сервер назначает свой user id в /api/register; для challenge/verify
+       используется именно он (личность.серверId), а не локальный UUID личности. */
+    const ид = личность.серверId || личность.id;
+    return api('/api/auth/challenge', { method: 'POST', body: { userId: ид } })
       .then(function (о) { return подписьВызова(личность, о.challenge); })
-      .then(function (подп) { return api('/api/auth/verify', { method: 'POST', body: { userId: личность.id, signature: подп } }); })
+      .then(function (подп) { return api('/api/auth/verify', { method: 'POST', body: { userId: ид, signature: подп } }); })
       .then(function (о) { токен = о.token; я = о.user; return о.user; });
   }
   function registered(личность) {
-    return api('/api/register', { method: 'POST', body: { name: личность.имя, publicKey: личность.публичныйJWK } });
+    return api('/api/register', { method: 'POST', body: { name: личность.имя, publicKey: личность.публичныйJWK } })
+      .then(function (о) {
+        if (о && о.user && о.user.id) {
+          личность.серверId = о.user.id;
+          return бдПоложи('личность', личность).then(function () { return о; });
+        }
+        return о;
+      });
   }
   function соединить(приём) {
     if (!url || !токен) return;
