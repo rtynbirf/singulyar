@@ -247,6 +247,14 @@ async function route(req, res) {
     let k;
     try { k = crypto.createPublicKey({key: b.publicKey, format: "jwk"}); } catch { return json(res, 400, {error: "bad_public_key"}); }
     if (k.asymmetricKeyType !== "ec") return json(res, 400, {error: "bad_public_key"});
+    /* Stable public-key identity: reconnects and concurrent duplicate registrations
+       must resolve to the original account rather than orphaning its relations. */
+    const fingerprint = jwk => crypto.createHash("sha256").update(JSON.stringify({
+      kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y
+    })).digest("hex");
+    const keyId = fingerprint(b.publicKey);
+    const existing = Object.values(users).find(u => u.publicKey && fingerprint(u.publicKey) === keyId);
+    if (existing) return json(res, 200, {user: pub(existing)});
     const uid = id();
     users[uid] = {id: uid, name, publicKey: b.publicKey, createdAt: now()};
     save("users.json", users);
