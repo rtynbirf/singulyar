@@ -2,6 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import os from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { WebSocketServer } from "ws";
 import { loadBridges } from "./bridges/index.mjs";
@@ -36,13 +37,42 @@ function acquireSUCPMailboxLock(storePath) {
     try {
       const metadata = JSON.parse(fs.readFileSync(lockPath, "utf8"));
       owner = `pid=${metadata.pid || "?"}, host=${metadata.hostname || "?"}, since=${metadata.startedAt || "?"}`;
-    } catch {}
-    throw new Error(`SUCP mailbox already has a writer lock (${owner}). Stop the other process; after a crash verify it is gone before removing ${lockPath}`);
+      // Reclaim only a lock whose owner is provably on this host and no longer
+      // exists. Unknown/remote owners fail closed: PID values are host-local.
+      const lockStat = fs.statSync(lockPath);
+      const sameHost = metadata.hostname === os.hostname();
+      const validPid = Number.isSafeInteger(metadata.pid) && metadata.pid > 0;
+      let ownerAlive = true;
+      if (sameHost && validPid) {
+        try { process.kill(metadata.pid, 0); }
+        catch (probeError) {
+          if (probeError.code === "ESRCH") ownerAlive = false;
+          else if (probeError.code === "EPERM") ownerAlive = true;
+          else throw probeError;
+        }
+      }
+      if (sameHost && validPid && !ownerAlive) {
+        // Recheck the inode before unlinking so a concurrent replacement lock
+        // is never removed by a process that observed the previous stale file.
+        const current = fs.statSync(lockPath);
+        if (current.dev === lockStat.dev && current.ino === lockStat.ino) {
+          fs.unlinkSync(lockPath);
+          const dirFd = fs.openSync(directory, "r");
+          try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
+          fd = fs.openSync(lockPath, "wx", 0o600);
+        }
+      }
+    } catch (recoveryError) {
+      if (recoveryError.code !== "ENOENT") throw recoveryError;
+    }
+    if (fd === undefined) {
+      throw new Error(`SUCP mailbox already has a live or unverifiable writer lock (${owner}). Refusing unsafe lock reclamation at ${lockPath}`);
+    }
   }
   try {
     fs.writeFileSync(fd, JSON.stringify({
       pid: process.pid,
-      hostname: process.env.HOSTNAME || "unknown",
+      hostname: os.hostname(),
       startedAt: new Date().toISOString(),
       token
     }));
@@ -93,10 +123,11 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const clients = new Map(); // ws -> client
   let sucp;
   let manifestReplicator = null;
+  let deviceRegistry = null;
   try {
     const trustedAccountRootKeys = env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS ? JSON.parse(env.SUCP_TRUSTED_ACCOUNT_ROOT_KEYS) : {};
     const deviceManifests = env.SUCP_ACCOUNT_DEVICE_MANIFESTS ? JSON.parse(env.SUCP_ACCOUNT_DEVICE_MANIFESTS) : [];
-    const deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests, historyFilePath: env.SUCP_DEVICE_MANIFEST_HISTORY_PATH || (env.NODE_ENV === "production" && sucpStorePath ? `${sucpStorePath}.device-manifests` : null), encryptionKey: env.SUCP_STORE_KEY || null, crashAt: env.SUCP_MANIFEST_CRASH_AT || null });
+    deviceRegistry = createDeviceManifestRegistry({ trustedAccountRootKeys, manifests: deviceManifests, historyFilePath: env.SUCP_DEVICE_MANIFEST_HISTORY_PATH || (env.NODE_ENV === "production" && sucpStorePath ? `${sucpStorePath}.device-manifests` : null), encryptionKey: env.SUCP_STORE_KEY || null, crashAt: env.SUCP_MANIFEST_CRASH_AT || null });
     const replicationPeers = env.SUCP_MANIFEST_REPLICATION_PEERS ? JSON.parse(env.SUCP_MANIFEST_REPLICATION_PEERS) : [];
     if (!Array.isArray(replicationPeers) || replicationPeers.some(peer => typeof peer !== "string")) {
       throw new Error("SUCP_MANIFEST_REPLICATION_PEERS must be a JSON array of URLs");
@@ -126,10 +157,11 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
   const getRoom = id => {
     let r = rooms.get(id);
     if (!r) {
-      r = { id, members: new Map(), history: [], evidence: [], touched: Date.now() };
+      r = { id, members: new Map(), history: [], evidence: [], messageAcks: [], touched: Date.now() };
       for (const event of evidenceLedger.replay(id)) {
         if (event.type === "chat") r.history.push(event.payload);
         else if (event.type === "channel-evidence" || event.type === "call-evidence") r.evidence.push(event.payload);
+        else if (event.type === "message-ack") r.messageAcks.push({ ...event.payload, eventId: event.eventId });
       }
       r.history = r.history.slice(-HISTORY);
       rooms.set(id, r);
@@ -157,13 +189,28 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
       broadcast(r, v);
     },
     // Сообщение в комнату (из браузера или из моста)
-    post(roomId, { id = null, from = null, name, text, kind = "text", via = null, externalId = null, suppressBridgeFanout = false }) {
+    post(roomId, { id = null, from = null, name, text, kind = "text", via = null, externalId = null, senderDevice = null, senderPublicKey = null, senderSignature = null, suppressBridgeFanout = false }) {
       const room = getRoom(roomId);
+      const logicalId = id || crypto.randomUUID();
+      const normalizedText = clean(text, 2000);
+      // A logical message ID is an idempotency key. Identical retries return the
+      // original durable record; reusing the key for different content fails closed.
+      const byLogicalId = evidenceLedger.replay(roomId)
+        .find(event => event.type === "chat" && event.payload?.id === logicalId)?.payload
+        || room.history.find(item => item.id === logicalId);
+      if (byLogicalId) {
+        const sameSender = senderDevice
+          ? byLogicalId.senderDevice === senderDevice
+          : byLogicalId.from === from;
+        const sameContent = byLogicalId.text === normalizedText && byLogicalId.kind === kind &&
+          byLogicalId.via === via && sameSender;
+        return sameContent ? byLogicalId : null;
+      }
       if (externalId && via) {
         const existing = room.history.find(item => item.via === via && item.externalId === String(externalId));
         if (existing) return existing;
       }
-      const msg = { id: id || crypto.randomUUID(), from, name: clean(name, 48) || "Гость", text: clean(text, 2000), kind, via, externalId: externalId == null ? null : String(externalId), at: Date.now() };
+      const msg = { id: logicalId, from, senderDevice, senderPublicKey, senderSignature, name: clean(name, 48) || "Гость", text: normalizedText, kind, via, externalId: externalId == null ? null : String(externalId), at: Date.now() };
       if (!msg.text) return null;
       evidenceLedger.append(roomId, "chat", msg);
       room.history.push(msg);
@@ -379,7 +426,7 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           c.room = id; c.name = clean(m.name, 48) || "Гость"; c.needs = normNeeds(m.needs);
           const peers = [...r.members.keys()].map(pid => peerInfo([...clients.values()].find(x => x.id === pid)));
           r.members.set(c.id, ws);
-          send(ws, { type: "joined", room: id, id: c.id, peers, history: r.history, evidence: r.evidence, bridges: bridges.map(b => b.type), calls: [...webRTCCalls.active(id), ...bridges.flatMap(b => b.activeCalls?.() || [])] });
+          send(ws, { type: "joined", room: id, id: c.id, peers, history: r.history, evidence: r.evidence, messageAcks: r.messageAcks, bridges: bridges.map(b => b.type), calls: [...webRTCCalls.active(id), ...bridges.flatMap(b => b.activeCalls?.() || [])] });
           broadcast(r, { type: "peer-joined", peer: peerInfo(c) }, c.id);
           membersChanged(id);
           return;
@@ -433,7 +480,111 @@ export function createApp({ publicDir = path.join(HERE, "../public"), env = proc
           if (!room) return;
           if (now - c.chatT0 > 10_000) { c.chatT0 = now; c.chatN = 0; }
           if (++c.chatN > 20) return send(ws, { type: "error", message: "Слишком часто" });
-          hub.post(c.room, { id: typeof m.logicalMessageId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(m.logicalMessageId) ? m.logicalMessageId : null, from: c.id, name: c.name, text: m.text, kind: m.kind === "speech" ? "speech" : "text" });
+          const hasLogicalMessageId = typeof m.logicalMessageId === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(m.logicalMessageId);
+          const signedDeviceMessagesRequired = env.NODE_ENV === "production" || env.REQUIRE_DEVICE_SIGNATURES === "true";
+          // Signed device messages must carry the client's logical id so the
+          // idempotency arbiter sees it. Legacy room clients (including the
+          // speech path of the built-in UI) may omit it: synthesize a stable
+          // server-side logical id instead of dropping the message.
+          if (signedDeviceMessagesRequired && !hasLogicalMessageId) {
+            return send(ws, { type: "message:rejected", reason: "invalid-logical-message-id" });
+          }
+          const logicalMessageId = hasLogicalMessageId ? m.logicalMessageId : "srv_" + crypto.randomUUID();
+          if (signedDeviceMessagesRequired && m.deviceMessage?.protocol !== "SINGULYAR-DEVICE-MESSAGE-1") {
+            return send(ws, { type: "message:rejected", logicalMessageId, reason: "device-signature-required" });
+          }
+          let deviceProof = null;
+          if (m.deviceMessage?.protocol === "SINGULYAR-DEVICE-MESSAGE-1") {
+            const proof = m.deviceMessage;
+            try {
+              if (proof.logicalMessageId !== logicalMessageId || proof.text !== m.text || proof.text !== clean(proof.text, 2000) ||
+                  proof.kind !== (m.kind === "speech" ? "speech" : "text") ||
+                  typeof proof.deviceId !== "string" || typeof proof.publicKey !== "string" ||
+                  typeof proof.signature !== "string") throw new Error("device proof fields mismatch");
+              const publicKeyBytes = Buffer.from(proof.publicKey, "base64url");
+              const deviceId = "dev_" + crypto.createHash("sha256").update(publicKeyBytes).digest("base64url");
+              if (deviceId !== proof.deviceId) throw new Error("device key fingerprint mismatch");
+              const key = crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: proof.publicKey }, format: "jwk" });
+              const unsigned = { protocol: proof.protocol, logicalMessageId: proof.logicalMessageId, deviceId: proof.deviceId, publicKey: proof.publicKey, text: proof.text, kind: proof.kind };
+              const valid = crypto.verify(null, Buffer.from(JSON.stringify(unsigned)), key, Buffer.from(proof.signature, "base64url"));
+              if (!valid) throw new Error("device message signature invalid");
+              if (env.NODE_ENV === "production") {
+                const registered = deviceRegistry.getAccountIds().some(accountId => {
+                  const trusted = deviceRegistry.resolveTrustedDevice(accountId, deviceId);
+                  return trusted?.status === "active" && trusted.signingPublicKey?.x === proof.publicKey;
+                });
+                if (!registered) throw new Error("device is not registered or has been revoked");
+              }
+              deviceProof = { senderDevice: deviceId, senderPublicKey: proof.publicKey, senderSignature: proof.signature };
+            } catch (error) {
+              return send(ws, { type: "message:rejected", logicalMessageId, reason: "invalid-device-signature", detail: error.message });
+            }
+          }
+          const payload = { id: logicalMessageId, from: c.id, name: c.name, text: m.text, kind: m.kind === "speech" ? "speech" : "text", ...(deviceProof || {}) };
+          const prior = room.history.find(item => item.id === logicalMessageId);
+          const msg = hub.post(c.room, payload);
+          if (!msg) return send(ws, { type: "message:rejected", logicalMessageId, reason: prior ? "logical-id-content-conflict" : "empty-message" });
+          // append() completed synchronously before hub.post returns: this receipt
+          // acknowledges durable Relay journal acceptance, never human delivery.
+          send(ws, { type: "message:relay-stored", logicalMessageId, durable: true, duplicate: !!prior, storedAt: msg.at });
+          return;
+        }
+        case "message:human-ack": {
+          if (!room) return;
+          const logicalMessageId = typeof m.logicalMessageId === "string" ? m.logicalMessageId : "";
+          const stage = m.stage;
+          const proof = m.deviceAcknowledgement;
+          const signedAcksRequired = env.NODE_ENV === "production" || env.REQUIRE_SIGNED_HUMAN_ACKS === "true";
+          if (!logicalMessageId || !["acknowledged", "understood"].includes(stage) || (signedAcksRequired && !proof)) {
+            return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "signed-acknowledgement-required" });
+          }
+          if (proof) {
+            if (proof.protocol !== "SINGULYAR-HUMAN-ACK-1" || proof.logicalMessageId !== logicalMessageId ||
+                proof.stage !== stage || typeof proof.eventId !== "string" || typeof proof.deviceId !== "string" ||
+                typeof proof.publicKey !== "string" || typeof proof.signature !== "string" ||
+                !Number.isSafeInteger(proof.createdAt) || proof.createdAt > Date.now() + 5 * 60_000) {
+              return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "invalid-signed-acknowledgement" });
+            }
+            try {
+              const publicKeyBytes = Buffer.from(proof.publicKey, "base64url");
+              const deviceId = "dev_" + crypto.createHash("sha256").update(publicKeyBytes).digest("base64url");
+              if (deviceId !== proof.deviceId) throw new Error("device key fingerprint mismatch");
+              const key = crypto.createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: proof.publicKey }, format: "jwk" });
+              const unsigned = { protocol: proof.protocol, eventId: proof.eventId, logicalMessageId: proof.logicalMessageId, stage: proof.stage, deviceId: proof.deviceId, publicKey: proof.publicKey, createdAt: proof.createdAt };
+              if (!crypto.verify(null, Buffer.from(JSON.stringify(unsigned)), key, Buffer.from(proof.signature, "base64url"))) throw new Error("ack signature invalid");
+              if (env.NODE_ENV === "production") {
+                const registered = deviceRegistry.getAccountIds().some(accountId => {
+                  const trusted = deviceRegistry.resolveTrustedDevice(accountId, deviceId);
+                  return trusted?.status === "active" && trusted.signingPublicKey?.x === proof.publicKey;
+                });
+                if (!registered) throw new Error("acknowledging device is not registered or has been revoked");
+              }
+            } catch {
+              return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "invalid-acknowledgement-signature" });
+            }
+          }
+          const target = room.history.find(item => item.id === logicalMessageId);
+          if (!target || target.from === c.id) {
+            return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "message-not-acknowledgeable" });
+          }
+          // Signed device identity survives reconnects and Relay restarts; a
+          // transient WebSocket session ID does not. Bind UNDERSTOOD to the
+          // same verified device when a signed proof is present.
+          const sameAcknowledgingActor = item => proof?.deviceId
+            ? item.actorDevice === proof.deviceId
+            : item.actorSessionId === c.id;
+          if (stage === "understood" && !room.messageAcks.some(item =>
+            item.logicalMessageId === logicalMessageId && sameAcknowledgingActor(item) && item.stage === "acknowledged")) {
+            return send(ws, { type: "message:ack-rejected", logicalMessageId, reason: "acknowledgement-required-first" });
+          }
+          const prior = room.messageAcks.find(item =>
+            item.logicalMessageId === logicalMessageId && item.actorDevice === (proof?.deviceId || c.id) && item.stage === stage);
+          if (prior) return send(ws, { type: "message:human-ack-recorded", ...prior, deviceEventId: proof?.eventId || prior.deviceEventId, duplicate: true });
+          const payload = { logicalMessageId, stage, actorSessionId: c.id, actorName: c.name, ...(proof ? { actorDevice: proof.deviceId, devicePublicKey: proof.publicKey, deviceSignature: proof.signature, deviceEventId: proof.eventId } : {}) };
+          const event = evidenceLedger.append(c.room, "message-ack", payload);
+          const recorded = { ...payload, eventId: event.eventId };
+          room.messageAcks.push(recorded);
+          broadcast(room, { type: "message:human-ack-recorded", ...recorded, duplicate: false });
           return;
         }
         case "caption":

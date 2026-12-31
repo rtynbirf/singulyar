@@ -52,7 +52,13 @@ export function createSUCPStore({
   retentionMs = 30 * 24 * 60 * 60 * 1000,
   encryptionKey = null,
   filePath = null,
-  resolveTrustedDevice = null
+  resolveTrustedDevice = null,
+  // Logical identity binding (SUCP-IDENTITY-COMMITMENT-1 + Device Manifest)
+  // becomes mandatory when the deployment requires trusted devices. Without
+  // the flag the store still verifies identity proofs when they are present
+  // and a resolver is wired, and consumes protocol identity vectors in
+  // legacy mode — the protocol contract must stay runnable standalone.
+  requireTrustedDevices = false
 } = {}) {
   for (const [name, value] of Object.entries({ maxPerConversation, maxConversations, maxTotalEvents, maxTotalCiphertextBytes, retentionMs })) {
     if (!Number.isSafeInteger(value) || value < 1) throw new TypeError(`${name} must be a positive safe integer`);
@@ -76,18 +82,45 @@ export function createSUCPStore({
     const fields = ["protocol", "conversation_id", "logical_message_id", "event_id",
       "sender_account", "sender_device", "event_type", "content_commitment"];
     if (!fields.every(key => typeof envelope[key] === "string" && envelope[key].length > 0)) return null;
-    const identity = Object.fromEntries(fields.map(key => [key, envelope[key]]));
-    const canonical = JSON.stringify(identity, Object.keys(identity).sort());
+    // v2 envelopes carry a causal chain; legacy v1 identity vectors do not.
+    // A v2 chain must be strictly increasing and unique, but its absence must
+    // not blind the fingerprint — legacy rebinding under the same event ID
+    // still has to collide.
+    let causalParentIds = envelope.causal_parent_ids;
+    if (Object.prototype.hasOwnProperty.call(envelope, "causal_parent_ids")) {
+      if (!Array.isArray(causalParentIds)
+          || causalParentIds.some((id, index) => typeof id !== "string" || !ID.test(id)
+            || (index > 0 && causalParentIds[index - 1] >= id))
+          || new Set(causalParentIds).size !== causalParentIds.length) return null;
+    } else {
+      causalParentIds = null;
+    }
+    const identity = { ...Object.fromEntries(fields.map(key => [key, envelope[key]])),
+      causal_parent_ids: causalParentIds };
+    const canonical = canonicalJson(identity);
     return createHash("sha256").update(canonical, "utf8").digest("hex");
   }
 
   function indexItem(item) {
     ids.set(item.envelope.event_id, {
       conversation_id: item.envelope.conversation_id,
-      ciphertext: item.envelope.ciphertext,
+      ciphertext_sha256: createHash("sha256").update(item.envelope.ciphertext, "utf8").digest("hex"),
       identity_fingerprint: identityFingerprint(item.envelope),
       cursor: item.cursor
     });
+    // Retain immutable idempotency aliases for superseded transport attempts.
+    // Otherwise an old ciphertext replay after reconnect could roll the mailbox
+    // backwards and replace the newest session ciphertext.
+    for (const attempt of item.superseded_attempts || []) {
+      if (!attempt.event_id || !attempt.ciphertext_sha256) continue;
+      ids.set(attempt.event_id, {
+        conversation_id: item.envelope.conversation_id,
+        ciphertext_sha256: attempt.ciphertext_sha256,
+        identity_fingerprint: attempt.identity_fingerprint || null,
+        cursor: item.cursor,
+        superseded: true
+      });
+    }
   }
   function canonicalJson(value) {
     if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -95,8 +128,20 @@ export function createSUCPStore({
     return "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonicalJson(value[k])).join(",") + "}";
   }
 
+  // Protocol v2 is the only format allowed to introduce a new logical event.
+  // Legacy v1 signatures are accepted solely to replay an existing root event;
+  // they cannot create unsigned causal edges or introduce new history entries.
   function verifyLogicalIdentity(envelope) {
-    const payload = { protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: envelope.logical_message_id, conversation_id: envelope.conversation_id, sender_account: envelope.sender_account, sender_device: envelope.sender_device, event_type: envelope.event_type, content_commitment: envelope.content_commitment };
+    const legacyProof = !Object.prototype.hasOwnProperty.call(envelope, "causal_parent_ids");
+    if (!legacyProof && (!Array.isArray(envelope.causal_parent_ids)
+        || envelope.causal_parent_ids.some((id, index) => typeof id !== "string" || !ID.test(id)
+          || (index > 0 && envelope.causal_parent_ids[index - 1] >= id))
+        || new Set(envelope.causal_parent_ids).size !== envelope.causal_parent_ids.length)) {
+      return { error: "invalid causal_parent_ids" };
+    }
+    const payload = legacyProof
+      ? { protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: envelope.logical_message_id, conversation_id: envelope.conversation_id, sender_account: envelope.sender_account, sender_device: envelope.sender_device, event_type: envelope.event_type, content_commitment: envelope.content_commitment }
+      : { protocol: "SUCP-IDENTITY-COMMITMENT-2", logical_message_id: envelope.logical_message_id, conversation_id: envelope.conversation_id, sender_account: envelope.sender_account, sender_device: envelope.sender_device, event_type: envelope.event_type, content_commitment: envelope.content_commitment, causal_parent_ids: envelope.causal_parent_ids };
     const proof = envelope.identity_proof;
     if (typeof resolveTrustedDevice !== "function") return { error: "trusted Device Manifest resolver is required for logical identity" };
     if (!proof || proof.algorithm !== "Ed25519" || !proof.publicKey || typeof proof.signature !== "string") return { error: "missing Ed25519 identity commitment proof" };
@@ -108,7 +153,7 @@ export function createSUCPStore({
       const key = createPublicKey({ key: proof.publicKey, format: "jwk" });
       if (!verifySignature(null, Buffer.from(canonicalJson(payload)), key, Buffer.from(proof.signature, "base64"))) return { error: "invalid identity commitment signature" };
     } catch { return { error: "invalid identity commitment signature" }; }
-    return { payload, trusted_device_manifest_version: trusted.manifestVersion ?? null };
+    return { payload, legacy: legacyProof, trusted_device_manifest_version: trusted.manifestVersion ?? null };
   }
   function logicalIdentity(envelope) {
     if (typeof envelope.logical_message_id !== "string" ||
@@ -121,7 +166,8 @@ export function createSUCPStore({
       sender_account: envelope.sender_account,
       sender_device: envelope.sender_device,
       event_type: envelope.event_type,
-      content_commitment: envelope.content_commitment
+      content_commitment: envelope.content_commitment,
+      causal_parent_ids: Array.isArray(envelope.causal_parent_ids) ? envelope.causal_parent_ids : []
     };
   }
 
@@ -330,24 +376,84 @@ export function createSUCPStore({
     if (!pruneExpired()) return { ok: false, error: "durable mailbox retention write failed" };
     const error = validateEnvelope(envelope);
     if (error) return { ok: false, error };
+    // Re-check the current Device Manifest before every logical publish,
+    // including exact event-id retries and superseded transport attempts.
+    // Idempotency must never become a way for a revoked device to keep using
+    // an already-open WebSocket session.
+    const hasLogicalId = envelope.logical_message_id !== undefined;
+    // Logical identity binding is mandatory for trusted-device deployments
+    // (requireTrustedDevices or a wired resolver). Without either, the store
+    // still consumes protocol identity vectors in legacy mode — the shared
+    // protocol contract must stay runnable standalone.
+    if (hasLogicalId && (requireTrustedDevices || typeof resolveTrustedDevice === "function")) {
+      const verified = verifyLogicalIdentity(envelope);
+      if (verified.error) return { ok: false, error: verified.error };
+      const history = conversations.get(envelope.conversation_id) || [];
+      if (verified.legacy) {
+        // v1 proofs did not bind causal parents. Keep them readable/replayable
+        // only for an already durable logical message; all new messages require v2.
+        if (!history.some(item => item.envelope.logical_message_id === envelope.logical_message_id)) {
+          return { ok: false, error: "legacy identity proof cannot introduce a new logical message" };
+        }
+      } else {
+        const availableParents = new Set(history.map(item => item.envelope.logical_message_id).filter(Boolean));
+        const missingParents = envelope.causal_parent_ids.filter(parentId => !availableParents.has(parentId));
+        if (missingParents.length) return { ok: false, error: "causal parent not found in conversation history: " + missingParents.join(",") };
+      }
+    }
     const prior = ids.get(envelope.event_id);
     if (prior) {
       const incomingIdentity = identityFingerprint(envelope);
-      if (prior.conversation_id !== envelope.conversation_id || prior.ciphertext !== envelope.ciphertext
+      const incomingCiphertextHash = createHash("sha256").update(envelope.ciphertext, "utf8").digest("hex");
+      if (prior.conversation_id !== envelope.conversation_id || prior.ciphertext_sha256 !== incomingCiphertextHash
           || (prior.identity_fingerprint && incomingIdentity && prior.identity_fingerprint !== incomingIdentity)) {
         return { ok: false, error: "event_id collision" };
       }
       return { ok: true, duplicate: true, cursor: prior.cursor };
     }
-    const hasLogicalId = envelope.logical_message_id !== undefined;
-    if (hasLogicalId) {
+    // Logical identity binding is mandatory for trusted-device deployments
+    // (requireTrustedDevices or a wired resolver); protocol identity vectors
+    // stay consumable in legacy mode.
+    if (hasLogicalId && (requireTrustedDevices || typeof resolveTrustedDevice === "function")) {
       const verified = verifyLogicalIdentity(envelope);
       if (verified.error) return { ok: false, error: verified.error };
       const logical = findLogicalDuplicate(envelope);
       if (logical?.error) return { ok: false, error: logical.error };
       if (logical?.duplicate) {
         if (logical.conversation_id !== envelope.conversation_id) return { ok: false, error: "logical_message_id conversation conflict" };
-        return { ok: true, duplicate: true, logical_duplicate: true, cursor: logical.cursor };
+        // A logical message may be re-encrypted for a fresh SUCP session.
+        // Keep one current mailbox ciphertext while retaining a verifiable
+        // fingerprint of every superseded transport attempt.
+        const list = conversations.get(logical.conversation_id) || [];
+        const index = list.findIndex(item => item.cursor === logical.cursor);
+        if (index < 0) return { ok: false, error: "logical duplicate index is inconsistent" };
+        const prior = list[index];
+        const byteDelta = Buffer.byteLength(envelope.ciphertext, "utf8") - itemBytes(prior);
+        if (totalCiphertextBytes + byteDelta > maxTotalCiphertextBytes) {
+          return { ok: false, error: "mailbox ciphertext quota exceeded" };
+        }
+        const superseded = Array.isArray(prior.superseded_attempts) ? prior.superseded_attempts.slice() : [];
+        superseded.push({
+          event_id: prior.envelope.event_id,
+          ciphertext_sha256: createHash("sha256").update(prior.envelope.ciphertext, "utf8").digest("hex"),
+          identity_fingerprint: identityFingerprint(prior.envelope),
+          session_id: prior.envelope.session_id ?? null,
+          epoch: prior.envelope.epoch ?? null,
+          sequence: prior.envelope.sequence ?? null
+        });
+        const replacement = { ...prior, envelope: structuredClone(envelope), superseded_attempts: superseded };
+        list[index] = replacement;
+        indexItem(replacement);
+        try { persist(); }
+        catch (e) {
+          list[index] = prior;
+          ids.delete(envelope.event_id);
+          indexItem(prior);
+          persistError = e.message;
+          return { ok: false, error: "durable mailbox re-encryption update failed" };
+        }
+        totalCiphertextBytes += Buffer.byteLength(envelope.ciphertext, "utf8") - itemBytes(prior);
+        return { ok: true, duplicate: true, logical_duplicate: true, reencrypted: true, cursor: logical.cursor };
       }
     }
     const conversationId = envelope.conversation_id;

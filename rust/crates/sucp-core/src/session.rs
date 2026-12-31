@@ -91,6 +91,47 @@ fn static_identity_ecdh(identity_seed: &[u8;32]) -> Result<SecretKey, SessionErr
     Err(SessionError::KeyDerivation)
 }
 
+/// Sign the stable logical identity commitment used by the Relay mailbox.
+/// SUCP identity commitment v2 signs causal parents with the logical ID,
+/// sender identity and plaintext digest. The same canonical parent set must
+/// survive re-encryption, retry, Relay recovery and history reconciliation.
+/// Parent references are sorted and unique before canonical serialization.
+/// The Relay independently verifies the same v2 payload before mailbox commit.
+/// Device revocation is resolved separately at every Relay publish boundary.
+/// The release gate must consume Rust, browser, Relay and recovery results from one HEAD.
+/// Its CI summary is explicit and fails closed if any required matrix is missing.
+pub fn create_identity_commitment_proof(
+    identity_seed: &[u8;32], logical_message_id: &str, conversation_id: &str,
+    sender_account: &str, sender_device: &str, event_type: &str, content_commitment: &str,
+    causal_parent_ids: &[String]
+) -> Result<Value, SessionError> {
+    let Some(digest) = content_commitment.strip_prefix("sha256:") else {
+        return Err(SessionError::InvalidMessage);
+    };
+    if logical_message_id.is_empty() || conversation_id.is_empty() || sender_account.is_empty()
+        || sender_device.is_empty() || event_type.is_empty()
+        || digest.len() != 64
+        || !digest.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        || causal_parent_ids.iter().any(|id| id.is_empty() || id.len() < 16 || id.len() > 128
+            || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'))
+        || causal_parent_ids.iter().collect::<std::collections::HashSet<_>>().len() != causal_parent_ids.len()
+        || causal_parent_ids.windows(2).any(|pair| pair[0] >= pair[1]) {
+        return Err(SessionError::InvalidMessage);
+    }
+    let payload = json!({
+        "protocol":"SUCP-IDENTITY-COMMITMENT-2",
+        "logical_message_id":logical_message_id,
+        "conversation_id":conversation_id,
+        "sender_account":sender_account,
+        "sender_device":sender_device,
+        "event_type":event_type,
+        "content_commitment":content_commitment,
+        "causal_parent_ids":causal_parent_ids
+    });
+    let signature = sign_seed(identity_seed, &canonical(&payload)?);
+    Ok(json!({"algorithm":"Ed25519","publicKey":identity_jwk(identity_seed),"signature":signature}))
+}
+
 /// Build the same public identity package published by the JavaScript LINK client.
 /// The identity fingerprint is stable for the lifetime of identity_seed, including restarts.
 pub fn create_identity_key_package(
@@ -697,4 +738,82 @@ mod tests {
         assert_eq!(a2.verify_finish_ack("AA=="), Err(SessionError::State));
         assert!(!a2.active());
     }
+
+    #[test]
+    fn identity_commitment_proof_requires_a_full_canonical_sha256_digest() {
+        let seed = [0x33u8; 32];
+        let valid = create_identity_commitment_proof(
+            &seed, "logical_message_proof_0001", "conversation_proof_0001",
+            "account_proof_0001", "device_proof_0001", "message",
+            &format!("sha256:{}", "a".repeat(64)), &[]
+        ).unwrap();
+        assert_eq!(valid["algorithm"], "Ed25519");
+        let public: Ed25519Jwk = serde_json::from_value(valid["publicKey"].clone()).unwrap();
+        let signature = valid["signature"].as_str().unwrap();
+        let payload = json!({
+            "protocol":"SUCP-IDENTITY-COMMITMENT-2",
+            "logical_message_id":"logical_message_proof_0001",
+            "conversation_id":"conversation_proof_0001",
+            "sender_account":"account_proof_0001",
+            "sender_device":"device_proof_0001",
+            "event_type":"message",
+            "content_commitment":format!("sha256:{}", "a".repeat(64)),
+            "causal_parent_ids":[]
+        });
+        verify_sig(&decode_url32(&public.x).unwrap(), &canonical(&payload).unwrap(), signature).unwrap();
+
+        for invalid in [
+            "sha256:abc".to_owned(),
+            format!("sha256:{}", "A".repeat(64)),
+            format!("sha256:{}", "g".repeat(64)),
+            "sha256:".to_owned(),
+            "sha1:".to_owned() + &"a".repeat(64),
+        ] {
+            assert_eq!(
+                create_identity_commitment_proof(
+                    &seed, "logical_message_proof_0001", "conversation_proof_0001",
+                    "account_proof_0001", "device_proof_0001", "message", &invalid, &[]
+                ),
+                Err(SessionError::InvalidMessage),
+                "accepted malformed commitment: {invalid}"
+            );
+        }
+    }
+
+    #[test]
+    fn identity_commitment_proof_binds_and_validates_causal_parents() {
+        let seed = [0x44u8; 32];
+        let parents = vec!["logical_parent_message_0001".to_owned()];
+        let commitment = format!("sha256:{}", "b".repeat(64));
+        let proof = create_identity_commitment_proof(
+            &seed, "logical_child_message_0001", "conversation_proof_0001",
+            "account_proof_0001", "device_proof_0001", "message", &commitment, &parents
+        ).unwrap();
+        let public: Ed25519Jwk = serde_json::from_value(proof["publicKey"].clone()).unwrap();
+        let payload = json!({
+            "protocol":"SUCP-IDENTITY-COMMITMENT-2",
+            "logical_message_id":"logical_child_message_0001",
+            "conversation_id":"conversation_proof_0001",
+            "sender_account":"account_proof_0001",
+            "sender_device":"device_proof_0001",
+            "event_type":"message",
+            "content_commitment":commitment,
+            "causal_parent_ids":parents
+        });
+        verify_sig(&decode_url32(&public.x).unwrap(), &canonical(&payload).unwrap(),
+            proof["signature"].as_str().unwrap()).unwrap();
+
+        let duplicate = vec!["logical_parent_message_0001".to_owned(),
+            "logical_parent_message_0001".to_owned()];
+        assert_eq!(create_identity_commitment_proof(
+            &seed, "logical_child_message_0001", "conversation_proof_0001",
+            "account_proof_0001", "device_proof_0001", "message", &commitment, &duplicate
+        ), Err(SessionError::InvalidMessage));
+        let malformed = vec!["bad".to_owned()];
+        assert_eq!(create_identity_commitment_proof(
+            &seed, "logical_child_message_0001", "conversation_proof_0001",
+            "account_proof_0001", "device_proof_0001", "message", &commitment, &malformed
+        ), Err(SessionError::InvalidMessage));
+    }
+
 }

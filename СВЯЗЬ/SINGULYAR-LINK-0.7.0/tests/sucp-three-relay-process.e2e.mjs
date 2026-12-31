@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalJson, manifestDigest, verifyAccountDeviceManifest } from "../server/sucp/device-manifest.mjs";
+import { createSUCPStore } from "../server/sucp/store.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = path.resolve(HERE, "..");
@@ -176,6 +177,109 @@ test("manifest persistence survives SIGKILL at all five atomic-write boundaries"
       await stopRelay(child).catch(() => {});
       fs.rmSync(directory, { recursive: true, force: true });
     }
+  }
+});
+
+test("mailbox writer lock rejects a live second Relay and recovers after SIGKILL", {
+  timeout: 30000
+}, async () => {
+  const root = keyPair(), device = keyPair(), v1 = makeV1(root, device);
+  const rootPublicKey = jwk(root.publicKey);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sucp-mailbox-lock-recovery-"));
+  const firstPort = await freePort(), secondPort = await freePort(), recoveredPort = await freePort();
+  const mailboxPath = path.join(directory, "mailbox.json");
+  const conversationId = "conversation_lock_recovery_01";
+  const roomId = "LOCKREC01";
+  const seededEnvelope = {
+    protocol: "sucp", version: 1,
+    conversation_id: conversationId,
+    event_id: "event_lock_recovery_00000001",
+    sender_account: accountId,
+    sender_device: "device_three_process_01",
+    scope: { kind: "account", recipient_account: "account_recipient_0001" },
+    event_type: "message", created_at: 1700000000000,
+    content_type: "application/octet-stream",
+    crypto: { suite: "test-aead-v1", nonce: "nonce-lock-recovery-01" },
+    ciphertext: "OPAQUE_LOCK_RECOVERY_CIPHERTEXT"
+  };
+  const commitment = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-2",
+    logical_message_id: "logical_lock_recovery_00000001",
+    conversation_id: conversationId,
+    sender_account: accountId,
+    sender_device: "device_three_process_01",
+    event_type: "message",
+    content_commitment: "sha256:" + createHash("sha256").update(seededEnvelope.ciphertext).digest("hex"),
+    causal_parent_ids: []
+  };
+  Object.assign(seededEnvelope, Object.fromEntries(
+    Object.entries(commitment).filter(([key]) => key !== "protocol")
+  ));
+  seededEnvelope.identity_proof = {
+    algorithm: "Ed25519",
+    publicKey: jwk(device.publicKey),
+    signature: sign(null, Buffer.from(canonicalJson(commitment)), device.privateKey).toString("base64")
+  };
+  const seed = createSUCPStore({ filePath: mailboxPath, encryptionKey,
+    resolveTrustedDevice: (account, deviceId) => account === accountId && deviceId === "device_three_process_01"
+      ? { status: "active", signingPublicKey: jwk(device.publicKey), manifestVersion: 1 } : null
+  });
+  assert.equal(seed.bindRoom(conversationId, roomId), true);
+  assert.equal(seed.publish(seededEnvelope).ok, true, "seed one real SUCP event before starting Relay");
+  const seededHistory = seed.sync(conversationId);
+  const historyDigest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const expectedHistoryDigest = historyDigest(seededHistory);
+  let first, second, recovered;
+  try {
+    first = launchRelay({
+      id: "lock-owner", port: firstPort, directory, rootPublicKey, initialManifest: v1, peers: []
+    });
+    await waitForHealth(first);
+
+    second = launchRelay({
+      id: "lock-contender", port: secondPort, directory, rootPublicKey, initialManifest: v1, peers: []
+    });
+    const [secondCode, secondSignal] = await once(second, "exit");
+    assert.equal(secondSignal, null, "live-lock contender must exit normally");
+    assert.notEqual(secondCode, 0, "live-lock contender must be rejected");
+    assert.match(second.outputText(), /live or unverifiable writer lock/,
+      "second Relay must fail closed while the first writer is alive");
+
+    const firstExit = once(first, "exit");
+    first.kill("SIGKILL");
+    const [, firstSignal] = await firstExit;
+    assert.equal(firstSignal, "SIGKILL", "lock owner must be killed, not gracefully closed");
+
+    recovered = launchRelay({
+      id: "lock-recovered", port: recoveredPort, directory, rootPublicKey, initialManifest: v1, peers: []
+    });
+    await waitForHealth(recovered);
+    assert.deepEqual(await getHistory(recovered), [v1],
+      "recovered Relay must open the same durable manifest history after stale-lock reclamation");
+
+    const encryptedSnapshot = fs.readFileSync(mailboxPath, "utf8");
+    assert.equal(encryptedSnapshot.includes(seededEnvelope.event_id), false,
+      "SUCP mailbox snapshot must not expose Event ID in plaintext");
+    const reopenedMailbox = createSUCPStore({ filePath: mailboxPath, encryptionKey });
+    assert.equal(reopenedMailbox.getRoom(conversationId), roomId,
+      "recovered mailbox must retain its durable conversation-to-room binding");
+    const recoveredEvents = reopenedMailbox.sync(conversationId, 0, 100);
+    assert.equal(recoveredEvents.length, 1, "SIGKILL recovery must retain exactly one SUCP event");
+    assert.equal(recoveredEvents[0].envelope.event_id, seededEnvelope.event_id);
+    assert.equal(recoveredEvents[0].envelope.ciphertext, seededEnvelope.ciphertext);
+    assert.equal(recoveredEvents[0].cursor, seededHistory[0].cursor);
+    assert.equal(historyDigest(recoveredEvents), expectedHistoryDigest,
+      "canonical recovered SUCP history must have the same SHA-256 digest");
+    const replay = reopenedMailbox.publish(seededEnvelope);
+    assert.equal(replay.ok, true);
+    assert.equal(replay.duplicate, true, "replay after process recovery must preserve Event ID idempotency");
+    assert.equal(reopenedMailbox.sync(conversationId).length, 1,
+      "replay after recovery must not append a second logical event");
+  } finally {
+    await stopRelay(first).catch(() => {});
+    await stopRelay(second).catch(() => {});
+    await stopRelay(recovered).catch(() => {});
+    fs.rmSync(directory, { recursive: true, force: true });
   }
 });
 

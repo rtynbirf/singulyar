@@ -1121,6 +1121,27 @@ mod tests {
         let _ = std::fs::remove_file(path.with_extension("sqlite-shm"));
     }
 
+    // A spawned test binary is the libtest harness, which writes its own
+    // preamble ("\nrunning 1 test\n") and trailing status lines to worker
+    // stdout around the worker's markers. Reading exactly one line therefore
+    // races the harness preamble instead of the marker: the SIGKILL recovery
+    // test used to read the lone preamble newline, fall into a failure branch
+    // that wait()s a worker looping forever, and hang until the CI job
+    // timeout. Read until a line carrying the expected marker prefix.
+    fn read_worker_marker(reader:&mut BufReader<std::process::ChildStdout>,prefix:&str)->String {
+        let mut line=String::new();
+        loop {
+            line.clear();
+            let read=reader.read_line(&mut line).unwrap();
+            if read==0 {
+                panic!("worker closed stdout before emitting a line starting with {prefix:?}");
+            }
+            if line.trim_start().starts_with(prefix) {
+                return line;
+            }
+        }
+    }
+
     // Child-process endpoint for the two-database ACK recovery integration test.
     // stdin/stdout stand in for a newly established authenticated transport.
     #[test]
@@ -1202,12 +1223,7 @@ mod tests {
         // Receiver commits inbox+transport event, then is killed before ACK.
         let mut receiver=spawn_worker("receiver_commit",&receiver_db);
         let mut receiver_out=BufReader::new(receiver.stdout.take().unwrap());
-        let mut line=String::new();
-        receiver_out.read_line(&mut line).unwrap();
-        if line.trim()!="INBOX_COMMITTED" {
-            let status=receiver.wait().unwrap();
-            panic!("receiver_commit worker exited before inbox commit marker: stdout={line:?}, status={status}");
-        }
+        let _line=read_worker_marker(&mut receiver_out,"INBOX_COMMITTED");
         receiver.kill().unwrap(); // Child::kill is SIGKILL on Unix.
         let killed=receiver.wait().unwrap();
         assert!(!killed.success(),"receiver must be forcibly terminated after durable inbox commit");
@@ -1215,8 +1231,7 @@ mod tests {
         // A new receiver process opens its own SQLite DB and replays the ACK.
         let mut receiver=spawn_worker("receiver_replay",&receiver_db);
         let mut receiver_out=BufReader::new(receiver.stdout.take().unwrap());
-        line.clear();
-        receiver_out.read_line(&mut line).unwrap();
+        let line=read_worker_marker(&mut receiver_out,&format!("ACK:{transport_id}:"));
         assert_eq!(line.trim(),format!("ACK:{transport_id}:evt_two_process_recovery"));
 
         // Independent sender process opens a different SQLite DB and commits
@@ -1225,16 +1240,14 @@ mod tests {
         sender.stdin.as_mut().unwrap().write_all(line.as_bytes()).unwrap();
         sender.stdin.as_mut().unwrap().flush().unwrap();
         let mut sender_out=BufReader::new(sender.stdout.take().unwrap());
-        let mut confirm=String::new();
-        sender_out.read_line(&mut confirm).unwrap();
+        let confirm=read_worker_marker(&mut sender_out,"ACK-CONFIRM:");
         assert_eq!(confirm.trim(),format!("ACK-CONFIRM:{transport_id}:evt_two_process_recovery"));
         assert!(sender.wait().unwrap().success());
 
         // The receiver durably records ACK-CONFIRM and stops replaying.
         receiver.stdin.as_mut().unwrap().write_all(confirm.as_bytes()).unwrap();
         receiver.stdin.as_mut().unwrap().flush().unwrap();
-        line.clear();
-        receiver_out.read_line(&mut line).unwrap();
+        let line=read_worker_marker(&mut receiver_out,"ACK_CONFIRMED");
         assert_eq!(line.trim(),"ACK_CONFIRMED");
         assert!(receiver.wait().unwrap().success());
 

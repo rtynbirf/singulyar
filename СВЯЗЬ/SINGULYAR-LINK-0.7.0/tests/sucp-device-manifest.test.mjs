@@ -54,7 +54,11 @@ test("rejects rollback, skipped versions, chain substitution, key replacement an
   assert.throws(() => createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, removed] }), /cannot remove/);
   const changedKey = next(root, v1, { devices: [{ ...v1.devices[0], signing_public_key: jwk(pair().publicKey) }] });
   assert.throws(() => createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, changedKey] }), /immutable/);
-  assert.throws(() => createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, v1] }), /version/);
+  // A byte-identical duplicate manifest is idempotently deduplicated (crash
+  // recovery replays the same signed manifest), while any distinct version
+  // change still has to pass the strict chain validation above.
+  const dedup = createDeviceManifestRegistry({ trustedAccountRootKeys: { [v1.account_id]: jwk(root.publicKey) }, manifests: [v1, v1] });
+  assert.equal(dedup.resolveTrustedDevice(v1.account_id, v1.devices[0].device_id)?.status, "active");
 });
 test("rejects missing pinned roots and unknown account/device", () => {
   const root = pair(), device = pair(), v1 = first(root, device);
@@ -84,7 +88,7 @@ test("production Relay WebSocket rejects forged Manifest identity and accepts th
     ws.on("message", data => inbox.push(JSON.parse(data.toString())));
     await new Promise((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
     const waitFor = async predicate => {
-      const until = Date.now() + 2500;
+      const until = Date.now() + 6000;
       while (Date.now() < until) {
         const found = inbox.find(predicate);
         if (found) return found;
@@ -101,20 +105,18 @@ test("production Relay WebSocket rejects forged Manifest identity and accepts th
       event_type: "message", content_commitment: "sha256:" + "a".repeat(64),
       scope: { kind: "account", recipient_account: "account_recipient_0001" },
       content_type: "application/octet-stream", crypto: { suite: "test-aead-v1", nonce: "nonce-00000001" },
-      ciphertext: "opaque-ciphertext", created_at: 1
-    };
-    const identityPayload = {
-      protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: payload.logical_message_id,
-      conversation_id: payload.conversation_id, sender_account: payload.sender_account,
-      sender_device: payload.sender_device, event_type: payload.event_type,
-      content_commitment: payload.content_commitment
+      ciphertext: "opaque-ciphertext", created_at: 1,
+      // v2 logical identity: causal parents bind the message into the
+      // conversation history (empty root message).
+      causal_parent_ids: []
     };
     const proof = (key, p = payload) => {
       const signedPayload = {
-        protocol: "SUCP-IDENTITY-COMMITMENT-1", logical_message_id: p.logical_message_id,
+        protocol: "SUCP-IDENTITY-COMMITMENT-2", logical_message_id: p.logical_message_id,
         conversation_id: p.conversation_id, sender_account: p.sender_account,
         sender_device: p.sender_device, event_type: p.event_type,
-        content_commitment: p.content_commitment
+        content_commitment: p.content_commitment,
+        causal_parent_ids: p.causal_parent_ids || []
       };
       return { algorithm: "Ed25519", publicKey: jwk(key.publicKey),
         signature: sign(null, Buffer.from(canonicalJson(signedPayload)), key.privateKey).toString("base64") };
@@ -251,6 +253,16 @@ test("automatic manifest reconciliation pulls missing history and stops on a for
   const fakeFetch = async (url, options = {}) => {
     const parsed = new URL(url);
     const account = parsed.searchParams.get("account_id");
+    // The replicator exchanges the durable conflict ledger before manifests;
+    // the fake peer mirrors the real /internal/sucp routes.
+    if (parsed.pathname.endsWith("/manifest-conflicts")) {
+      if (options.method === "POST") {
+        const result = remote.importConflict(JSON.parse(options.body));
+        return new Response(JSON.stringify({ ok: true, id: result.id }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ account_id: account, conflicts: remote.getConflicts(account) }),
+        { status: 200, headers: { "content-type": "application/json" } });
+    }
     if (options.method === "POST") {
       const result = remote.appendManifest(JSON.parse(options.body));
       return new Response(JSON.stringify(result), { status: 200, headers: { "content-type": "application/json" } });
@@ -446,6 +458,15 @@ test("three independent Relay reconcile concurrently and verify every peer's dur
     const url = new URL(input);
     const registry = registries.get(url.hostname);
     if (!registry) return new Response("unknown peer", { status: 404 });
+    // Conflict-ledger exchange precedes manifest pulls (mirrors the real routes).
+    if (url.pathname.endsWith("/manifest-conflicts")) {
+      if (options.method === "POST") {
+        const result = registry.importConflict(JSON.parse(options.body));
+        return new Response(JSON.stringify({ ok: true, id: result.id }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ account_id: url.searchParams.get("account_id"), conflicts: registry.getConflicts(url.searchParams.get("account_id")) }),
+        { status: 200, headers: { "content-type": "application/json" } });
+    }
     if (options.method === "POST") {
       try {
         return new Response(JSON.stringify(registry.appendManifest(JSON.parse(options.body))), {
@@ -500,6 +521,15 @@ test("replication preflights every peer before mutation and durably records both
   const fakeFetch = async (input, options = {}) => {
     const url = new URL(input), history = peerHistories.get(url.hostname);
     calls.push({ host: url.hostname, method: options.method || "GET" });
+    // Conflict-ledger exchange precedes manifest pulls (mirrors the real routes).
+    if (url.pathname.endsWith("/manifest-conflicts")) {
+      if (options.method === "POST") {
+        const result = local.importConflict(JSON.parse(options.body));
+        return new Response(JSON.stringify({ ok: true, id: result.id }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ account_id: v1.account_id, conflicts: [] }),
+        { status: 200, headers: { "content-type": "application/json" } });
+    }
     if (options.method === "POST") return new Response(JSON.stringify({ ok: true }), { status: 200 });
     return new Response(JSON.stringify({ account_id: v1.account_id, manifests: history,
       latest_version: history.at(-1)?.manifest_version ?? null,

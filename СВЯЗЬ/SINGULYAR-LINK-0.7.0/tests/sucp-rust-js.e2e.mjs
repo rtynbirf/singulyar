@@ -5,9 +5,10 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createApp } from "../server/index.mjs";
+import { signTestManifest, appendTestManifest } from "./helpers/sucp-test-manifest.mjs";
 const require=createRequire(import.meta.url);
 const pw=require(process.env.PLAYWRIGHT_PATH || "playwright");
 const browserName=process.env.SG_ENGINE || "chromium";
@@ -16,8 +17,76 @@ if(!browserType || typeof browserType.launch!=="function")throw new Error("Unsup
 const binary=process.env.SUCP_RUST_BIN || fileURLToPath(new URL("../../../rust/target/debug/sucp-link-peer",import.meta.url));
 console.log("SUCP Rust ↔ JS lab browser:",browserName);
 const browser=await browserType.launch({headless:true});
-const app=createApp({bridgesConfig:[],env:{STUN_URL:"stun:127.0.0.1:9"}});
+const stateDir=mkdtempSync(join(tmpdir(),"sucp-rust-crash-"));
+const stableEnv={
+  ...process.env,
+  SUCP_DELIVERY_DB:join(stateDir,"peer.sqlite"),
+  SUCP_IDENTITY_SEED:randomBytes(32).toString("hex"),
+  SUCP_JOURNAL_KEY:randomBytes(32).toString("hex")
+};
+// Register the native peer's stable Ed25519 identity in a signed account
+// Device Manifest. The same seed is reused after SIGKILL, so trust is checked
+// against the long-term key, not the ephemeral LINK session or ciphertext.
+const canonicalJson=value=>{
+  if(value===null||typeof value!=="object")return JSON.stringify(value);
+  if(Array.isArray(value))return "["+value.map(canonicalJson).join(",")+"]";
+  return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+canonicalJson(value[key])).join(",")+"}";
+};
+const seed=Buffer.from(stableEnv.SUCP_IDENTITY_SEED,"hex");
+const rustPrivateKey=createPrivateKey({key:Buffer.concat([Buffer.from("302e020100300506032b657004220420","hex"),seed]),format:"der",type:"pkcs8"});
+const exportedRustPublicKey=createPublicKey(rustPrivateKey).export({format:"jwk"});
+// Match the exact public JWK shape emitted by Rust identity_jwk(). Node's
+// export omits the Rust key_ops=["verify"] member, causing a false trust-key
+// mismatch even though both runtimes derive the same Ed25519 public bytes.
+const rustPublicKey={kty:"OKP",crv:"Ed25519",x:exportedRustPublicKey.x,key_ops:["verify"],ext:true};
+const rootPrivateKey=createPrivateKey({key:Buffer.concat([Buffer.from("302e020100300506032b657004220420","hex"),randomBytes(32)]),format:"der",type:"pkcs8"});
+const rootPublicKey=createPublicKey(rootPrivateKey).export({format:"jwk"});
+const accountId="acct_"+createHash("sha256").update(seed).digest().subarray(0,15).toString("base64url");
+const issuedAt=Date.now();
+const manifestToken=randomBytes(32).toString("base64url");
+const unsignedManifest={schema:"sucp-account-device-manifest",version:1,account_id:accountId,
+  manifest_version:1,issued_at:issuedAt,previous_manifest_hash:null,
+  devices:[{device_id:"------------------------",created_at:issuedAt,revoked_at:null,signing_public_key:rustPublicKey}]};
+const signedManifest={...unsignedManifest,signature:sign(null,Buffer.from(canonicalJson(unsignedManifest)),rootPrivateKey).toString("base64")};
+const app=createApp({bridgesConfig:[],env:{...process.env,STUN_URL:"stun:127.0.0.1:9",
+  SUCP_TRUSTED_ACCOUNT_ROOT_KEYS:JSON.stringify({[accountId]:rootPublicKey}),
+  SUCP_ACCOUNT_DEVICE_MANIFESTS:JSON.stringify([signedManifest]),
+  SUCP_MANIFEST_REPLICATION_TOKEN:manifestToken}});
 const check=(ok,message)=>{if(!ok)throw new Error("FAIL: "+message);console.log("PASS: "+message);};
+
+// Playwright waitForFunction (1.57, проверено экспериментом: async () => false
+// резолвится за ~20 мс со значением false) разрешается при ПЕРВОМ settle
+// async-предиката, не проверяя истинность. Контракт «ждать до truthy» держится
+// только для sync-предикатов. Приёмка двух устройств обязана ждать
+// ДОЛГОВРЕМЕННОЕ durable-состояние — async-условия опрашиваются явно.
+const pollUntil = async (page, pageFunction, arg = null, timeout = 15000, step = 100) => {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const value = await page.evaluate(pageFunction, arg);
+    if (value) return value;
+    if (Date.now() >= deadline) {
+      const probe = await page.evaluate(async () => {
+        const c = window.__singulyarSUCP;
+        if (!c) return { client: "null" };
+        let outbox = null; try { outbox = (await c.vault.getAll("outbox:")).map(i => ({ kind: i.kind, ack: !!i.relayAcceptedSessionId, id: (i.outboxId || "").slice(0, 12) })); } catch (e) { outbox = "ERR:" + e.message; }
+        let tombstones = null; try { tombstones = (await c.vault.getAll("ack-confirmed:")).map(t => t.eventId?.slice(0, 10) + "/" + t.transportEventId?.slice(0, 10)); } catch (e) { tombstones = "ERR:" + e.message; }
+        return {
+          status: document.querySelector("#sucpStatus")?.textContent || null,
+          sentIds: (c.__e2eSent || []).map(id => id.slice(0, 10)),
+          verified: [...c.peers.values()].filter(p => p.verified).length,
+          peers: c.peers.size, sessions: c.sessions.size, ws: c.ws?.readyState,
+          pending: [...(c.pending || new Map()).keys()].map(k => k.slice(0, 10)),
+          messages: (await c.vault.getAll("message:")).map(m => ({ id: m.id?.slice(0, 10), state: m.state || m.type || "?", from: m.from, to: m.toDevice })),
+          inbox: (await c.vault.getAll("inbox:")).length,
+          tombstones, outbox
+        };
+      }).catch(e => ({ probe: "ERR:" + e.message }));
+      throw new Error("pollUntil: условие не выполнилось за " + timeout + " мс; probe=" + JSON.stringify(probe));
+    }
+    await page.waitForTimeout(step);
+  }
+};
+
 const waitPage=async(page,predicate,message,timeout=20000)=>{await page.waitForFunction(predicate,null,{timeout});console.log("PASS: "+message);};
 const contexts=[];
 let port, rust;
@@ -36,13 +105,6 @@ const startRust=(env,local)=>{
   child.stderr.setEncoding("utf8");
   child.stderr.on("data",chunk=>console.error("RUST STDERR",chunk.trim()));
   return child;
-};
-const stateDir=mkdtempSync(join(tmpdir(),"sucp-rust-crash-"));
-const stableEnv={
-  ...process.env,
-  SUCP_DELIVERY_DB:join(stateDir,"peer.sqlite"),
-  SUCP_IDENTITY_SEED:randomBytes(32).toString("hex"),
-  SUCP_JOURNAL_KEY:randomBytes(32).toString("hex")
 };
 const waitRust=(type,timeout=20000)=>new Promise((resolve,reject)=>{
   const found=rustEvents.find(x=>x.type===type);
@@ -63,6 +125,7 @@ try{
   const base=`http://127.0.0.1:${port}`;
   const context=await browser.newContext();contexts.push(context);
   const js=await context.newPage();
+  js.waitForFunctionAsync = (pageFunction, arg, options = {}) => pollUntil(js, pageFunction, arg, options.timeout ?? 15000);
   // Keep the browser and native peer on the same ICE policy; otherwise
   // this test can accidentally validate two different candidate topologies.
   const turnOnly=process.env.SUCP_ICE_POLICY==="relay";
@@ -78,6 +141,10 @@ try{
     iceServers,iceTransportPolicy:turnOnly?"relay":"all"
   })}));
   js.on("pageerror",e=>console.error("JS PAGE ERROR",e.message));
+  await js.addInitScript(({accountId,deviceId})=>{
+    localStorage.setItem("sg:sucp:account",accountId);
+    localStorage.setItem("sg:sucp:device",deviceId);
+  },{accountId,deviceId:"device_js_rust_e2e"});
   await js.addInitScript(()=>{
     window.__sucpIceTrace=[];
     const NativePeer=window.RTCPeerConnection;
@@ -108,10 +175,28 @@ try{
   const local=await js.evaluate(()=>({
     room:new URL(location.href).searchParams.get("r"),
     conversationId:window.__singulyarSUCP.conversationId,
+    account:window.__singulyarSUCP.account,
     device:window.__singulyarSUCP.device,
-    fingerprint:window.__singulyarSUCP.fingerprint
+    fingerprint:window.__singulyarSUCP.fingerprint,
+    signingPublicKey:window.__singulyarSUCP.identity.signingPublicKey
   }));
   check(!!local.room&&!!local.conversationId,"real LINK room and SUCP conversation are established");
+  check(local.account===accountId,"JavaScript device is bound to the same account as the native Rust device");
+  const browserIssuedAt=Date.now();
+  const browserDeviceManifest=signTestManifest({
+    accountId,
+    rootPrivateKey,
+    manifestVersion:2,
+    issuedAt:browserIssuedAt,
+    previousManifest:signedManifest,
+    devices:[
+      ...signedManifest.devices,
+      {device_id:local.device,created_at:browserIssuedAt,revoked_at:null,signing_public_key:local.signingPublicKey}
+    ]
+  });
+  const browserRegistration=await appendTestManifest({baseUrl:base,token:manifestToken,manifest:browserDeviceManifest});
+  check(browserRegistration.ok&&browserRegistration.manifestVersion===2,
+    "root-signed Device Manifest v2 registers the JavaScript device without replacing Rust identity");
 
   const crashPoint=process.env.SUCP_CRASH_POINT||"after_receive_before_ack";
   const crashBeforeSend=crashPoint==="before_send";
@@ -283,6 +368,15 @@ try{
       // the test itself has made impossible, before P2P transmission can begin.
       await js.evaluate(()=>window.__singulyarSUCP.sendText("Browser P2P reply").then(()=>true));
       const browserEventId=await js.evaluate(()=>window.__singulyarSUCP.__e2eSent.at(-1));
+      const browserStored=app.sucp.sync(local.conversationId,0,100)
+        .map(item=>item.envelope).find(envelope=>envelope?.logical_message_id===browserEventId);
+      check(browserStored?.identity_proof?.algorithm==="Ed25519"
+        && typeof browserStored.identity_proof.signature==="string",
+        "JavaScript Ed25519 commitment proof reached Relay and passed Device Manifest verification");
+      check(/^sha256:[a-f0-9]{64}$/.test(browserStored?.content_commitment||""),
+        "JavaScript plaintext SHA-256 commitment reached Relay unchanged");
+      check(Array.isArray(browserStored?.causal_parent_ids)&&browserStored.causal_parent_ids.length===0,
+        "JavaScript root message signs and persists an explicit empty causal-parent list");
       // The receiver may first observe a control/receipt frame on the same
       // DataChannel. Match the exact message event rather than the first
       // generic received_p2p notification.
@@ -290,18 +384,30 @@ try{
         event=>event.type==="received"&&event.event_id===browserEventId,
         "browser reply logical event decrypted by Rust"
       );
-      const p2pFrame=rustEvents.find(event=>event.type==="received_p2p"&&event.event_id!==browserEventId);
+      const p2pFrame=await waitRustMatch(event=>
+        (event.type==="received_p2p"||event.type==="duplicate_suppressed_p2p")&&
+        event.event_id===browserEventId&&
+        typeof event.transport_event_id==="string"&&event.transport_event_id.length>0,
+        "Rust P2P transport frame for the exact browser logical event_id"
+      );
       check(inbound.event_id===browserEventId,
         "Rust decrypted the exact browser logical event_id carried inside the P2P frame");
-      check(!!p2pFrame&&p2pFrame.bytes>0,
-        "Rust independently recorded the P2P transport frame with its own transport event_id");
+      check(p2pFrame.transport_event_id!==browserEventId&&
+        (p2pFrame.type==="duplicate_suppressed_p2p"||p2pFrame.bytes>0),
+        "Rust independently recorded the P2P transport frame with a distinct transport_event_id");
+      const transportAck=await waitRustMatch(
+        event=>event.type==="transport_ack_sent"&&event.event_id===browserEventId,
+        "Rust durable transport ACK journal entry"
+      );
+      check(transportAck.transport_event_id===p2pFrame.transport_event_id&&transportAck.journaled===true,
+        "Rust durably journaled the ACK against the exact transport_event_id before reporting success");
       // Rust emits transport_ack_sent after its DataChannel write. That is not
       // synchronous with the browser's async onmessage handler: the browser
       // still has to verify the exact transport_event_id and commit the
       // IndexedDB deletion. Wait for that durable effect instead of sampling
       // the outbox in the same event-loop turn as the peer's send.
       try {
-        await js.waitForFunction(async id=>
+        await js.waitForFunctionAsync(async id=>
           !(await window.__singulyarSUCP.vault.get("outbox:"+id)),browserEventId,{timeout:10000});
       } catch(error) {
         const diagnostics=await js.evaluate(async id=>{
@@ -350,6 +456,24 @@ try{
   check(replay.session_id!==queued.session_id,"restart completed a fresh cryptographic session before replay");
   const rustText="Rust client over real LINK";
   await js.waitForFunction(value=>document.querySelector("#sucpMessages")?.textContent.includes(value),rustText,{timeout:20000});
+  // The Relay accepts this record only after verifying the Rust Ed25519
+  // commitment proof against the active Device Manifest. Assert the exact
+  // proof and content commitment survived the Rust -> Relay wire boundary.
+  const storedBeforeAck=app.sucp.sync(local.conversationId,0,100);
+  const rustEnvelope=storedBeforeAck.map(item=>item.envelope).find(item=>item?.logical_message_id===queued.event_id);
+  check(!!rustEnvelope,"Relay stored the Rust logical message under its stable Logical Message ID");
+  check(rustEnvelope?.identity_proof?.algorithm==="Ed25519" &&
+    typeof rustEnvelope.identity_proof.signature==="string" &&
+    rustEnvelope.identity_proof.signature.length>0,
+    "Rust Ed25519 commitment proof reached Relay and passed its trusted-device verification");
+  check(/^sha256:[a-f0-9]{64}$/.test(rustEnvelope?.content_commitment||""),
+    "Rust plaintext SHA-256 commitment reached Relay unchanged");
+  check(Array.isArray(rustEnvelope?.causal_parent_ids)&&rustEnvelope.causal_parent_ids.length===0,
+    "Rust root message signs and persists an explicit empty causal-parent list");
+  await js.waitForFunction(id=>{
+    const row=[...document.querySelectorAll("#messages [data-logical-message-id]")].find(node=>node.dataset.logicalMessageId===id);
+    return row?.dataset.deliveryState==="RECEIVED";
+  },queued.event_id,{timeout:20000});
   const applied=await js.evaluate(()=>window.__singulyarSUCP.__e2eApplied.slice());
   check(applied.filter(id=>id===queued.event_id).length===1,
     "JavaScript committed and applied the logical event exactly once across P2P/Relay duplicate delivery");
@@ -371,8 +495,33 @@ try{
   const stored=app.sucp.sync(local.conversationId,0,100);
   const messages=stored.filter(x=>x.envelope?.event_type==="message");
   const recoveredLogical=messages.filter(x=>x.envelope?.logical_message_id===queued.event_id);
-  check(recoveredLogical.length===1&&recoveredLogical[0].envelope.event_id!==queued.event_id,
-    "Relay retains exactly one re-encrypted ciphertext for the recovered logical event (other participants' messages are independent)");
+  if(recoveredLogical.length!==1||recoveredLogical[0].envelope.event_id===queued.event_id){
+    const relayEvidence=stored.map((item,index)=>({
+      index,
+      event_id:item.envelope?.event_id??null,
+      logical_message_id:item.envelope?.logical_message_id??null,
+      event_type:item.envelope?.event_type??null,
+      session_id:item.envelope?.session_id??null,
+      sender_device:item.envelope?.sender_device??item.envelope?.from_device??null,
+      recipient_device:item.envelope?.recipient_device??item.envelope?.to_device??null,
+      ciphertext_bytes:typeof item.envelope?.ciphertext==="string"?Buffer.byteLength(item.envelope.ciphertext):null,
+      has_ciphertext:typeof item.envelope?.ciphertext==="string"&&item.envelope.ciphertext.length>0,
+      cursor:item.cursor??null
+    }));
+    console.error("RELAY RE-ENCRYPTION FORENSICS",JSON.stringify({
+      conversation_id:local.conversationId,
+      recovered_logical_event_id:queued.event_id,
+      original_ciphertext_bytes:Buffer.byteLength(queued.ciphertext),
+      relay_message_count:messages.length,
+      matching_logical_count:recoveredLogical.length,
+      relayEvidence
+    },null,2));
+  }
+  check(recoveredLogical.length===1
+      && recoveredLogical[0].envelope.event_id===queued.event_id
+      && recoveredLogical[0].envelope.logical_message_id===queued.event_id
+      && recoveredLogical[0].envelope.ciphertext!==queued.ciphertext,
+    "Relay retains exactly one fresh ciphertext under the unchanged Logical Message ID");
   await new Promise((resolve,reject)=>{
     if(rust.exitCode!==null)return rust.exitCode===0?resolve():reject(new Error("Rust peer exit "+rust.exitCode));
     rust.once("exit",(code)=>code===0?resolve():reject(new Error("Rust peer exit "+code)));

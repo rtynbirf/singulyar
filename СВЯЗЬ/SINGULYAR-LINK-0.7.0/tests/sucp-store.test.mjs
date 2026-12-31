@@ -7,6 +7,10 @@ import { generateKeyPairSync, sign as signBytes } from "node:crypto";
 import { createSUCPStore } from "../server/sucp/store.mjs";
 import { backupSUCPMailbox, restoreSUCPMailbox, rotateSUCPBackups, rotateSUCPStoreKey } from "../server/sucp/snapshot-tools.mjs";
 
+const proofFields = payload => Object.fromEntries(
+  Object.entries(payload).filter(([key]) => key !== "protocol")
+);
+
 const envelope = {
   protocol: "sucp", version: 1,
   conversation_id: "conversation_persist_001",
@@ -338,13 +342,14 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const signingPublicKey = publicKey.export({ format: "jwk" });
   const commitment = {
-    protocol: "SUCP-IDENTITY-COMMITMENT-1",
+    protocol: "SUCP-IDENTITY-COMMITMENT-2",
     logical_message_id: "logical_message_0000000001",
     conversation_id: envelope.conversation_id,
     sender_account: envelope.sender_account,
     sender_device: envelope.sender_device,
     event_type: envelope.event_type,
-    content_commitment: "sha256:" + "a".repeat(64)
+    content_commitment: "sha256:" + "a".repeat(64),
+    causal_parent_ids: []
   };
   const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
     : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
@@ -356,7 +361,9 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
     ? { status: "active", signingPublicKey, manifestVersion: 4 } : null;
   const store = createSUCPStore({ filePath, resolveTrustedDevice: trusted });
-  const logical = { ...envelope, ...commitment, identity_proof: proofFor(commitment) };
+  // proofFields() excludes the commitment's protocol field so the logical
+  // message stays a sucp v1 envelope carrying SUCP-IDENTITY-COMMITMENT-1 proof fields.
+  const logical = { ...envelope, ...proofFields(commitment), identity_proof: proofFor(commitment) };
   assert.equal(store.publish({ ...logical, identity_proof: undefined }).ok, false);
   const first = store.publish(logical);
   assert.equal(first.ok, true);
@@ -369,12 +376,26 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   });
   assert.equal(reencrypted.ok, true);
   assert.equal(reencrypted.logical_duplicate, true);
+  assert.equal(reencrypted.reencrypted, true);
   assert.equal(reencrypted.cursor, first.cursor);
   assert.equal(store.sync(envelope.conversation_id).length, 1);
+  const afterReencrypt = store.sync(envelope.conversation_id)[0];
+  assert.equal(afterReencrypt.envelope.event_id, "event_persist_000000000002");
+  assert.equal(afterReencrypt.envelope.ciphertext, "NEW_CIPHERTEXT");
+  assert.equal(afterReencrypt.superseded_attempts.length, 1);
+  assert.equal(afterReencrypt.superseded_attempts[0].event_id, logical.event_id);
+  assert.match(afterReencrypt.superseded_attempts[0].ciphertext_sha256, /^[a-f0-9]{64}$/);
+  // A delayed replay of the superseded attempt is an idempotent duplicate,
+  // never a command to roll the mailbox back to stale ciphertext.
+  const staleReplay = store.publish(logical);
+  assert.equal(staleReplay.ok, true);
+  assert.equal(staleReplay.duplicate, true);
+  assert.equal(staleReplay.cursor, first.cursor);
+  assert.equal(store.sync(envelope.conversation_id)[0].envelope.ciphertext, "NEW_CIPHERTEXT");
 
   const reboundPayload = { ...commitment, content_commitment: "sha256:" + "b".repeat(64) };
   const rebound = store.publish({
-    ...logical, ...reboundPayload, event_id: "event_persist_000000000003",
+    ...logical, ...proofFields(reboundPayload), event_id: "event_persist_000000000003",
     identity_proof: proofFor(reboundPayload)
   });
   assert.equal(rebound.ok, false);
@@ -392,4 +413,277 @@ test("SUCP logical identity requires a trusted device key and deduplicates re-en
   assert.equal(replay.ok, true);
   assert.equal(replay.logical_duplicate, true);
   assert.equal(restarted.sync(envelope.conversation_id).length, 1);
+  const staleReplayAfterRestart = restarted.publish(logical);
+  assert.equal(staleReplayAfterRestart.ok, true);
+  assert.equal(staleReplayAfterRestart.duplicate, true);
+  assert.equal(restarted.sync(envelope.conversation_id)[0].envelope.ciphertext, "AFTER_RESTART_CIPHERTEXT");
+});
+
+
+test("SUCP logical identity proof rejects tampering of every signed binding and malformed SHA-256 commitments", t => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const signingPublicKey = publicKey.export({ format: "jwk" });
+  const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
+    : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+    : "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
+  const proofFor = payload => ({
+    algorithm: "Ed25519", publicKey: signingPublicKey,
+    signature: signBytes(null, Buffer.from(canonical(payload)), privateKey).toString("base64")
+  });
+  const payload = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-2",
+    logical_message_id: "logical_message_proof_0001",
+    conversation_id: envelope.conversation_id,
+    sender_account: envelope.sender_account,
+    sender_device: envelope.sender_device,
+    event_type: "message",
+    content_commitment: "sha256:" + "c".repeat(64),
+    causal_parent_ids: []
+  };
+  const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
+    ? { status: "active", signingPublicKey, manifestVersion: 7 } : null;
+  const store = createSUCPStore({ resolveTrustedDevice: trusted });
+  const valid = { ...envelope, ...proofFields(payload), identity_proof: proofFor(payload) };
+  assert.equal(store.publish(valid).ok, true);
+
+  const mutations = [
+    ["logical_message_id", "logical_message_proof_0002"],
+    ["conversation_id", "conversation_proof_other_001"],
+    ["sender_account", "account_identifier_9999"],
+    ["sender_device", "device_identifier_99"],
+    ["event_type", "attachment"],
+    ["content_commitment", "sha256:" + "d".repeat(64)],
+    ["causal_parent_ids", ["logical_message_proof_9999"]]
+  ];
+  for (const [field, value] of mutations) {
+    const changed = { ...valid, event_id: "event_proof_tamper_" + String(mutations.indexOf(mutations.find(x => x[0] === field))).padStart(3, "0"), [field]: value };
+    const result = store.publish(changed);
+    assert.equal(result.ok, false, field + " must remain bound to the Ed25519 proof");
+    if (field === "sender_account" || field === "sender_device") {
+      assert.match(result.error, /sender device is not trusted or has been revoked/);
+    } else {
+      assert.match(result.error, /invalid identity commitment signature/);
+    }
+  }
+
+  const strippedCausalParents = { ...valid, event_id: "event_proof_stripped_parents_01" };
+  delete strippedCausalParents.causal_parent_ids;
+  const strippedResult = store.publish(strippedCausalParents);
+  assert.equal(strippedResult.ok, false,
+    "removing the v2 causal list must not downgrade its signature to a valid v1 proof");
+  assert.match(strippedResult.error, /invalid identity commitment signature/);
+
+  const duplicateParentsPayload = {
+    ...payload,
+    logical_message_id: "logical_message_proof_0004",
+    causal_parent_ids: ["logical_parent_message_0001", "logical_parent_message_0001"]
+  };
+  const duplicateParents = {
+    ...envelope,
+    event_id: "event_proof_duplicate_parents_01",
+    ...proofFields(duplicateParentsPayload),
+    identity_proof: proofFor(duplicateParentsPayload)
+  };
+  const duplicateParentsResult = store.publish(duplicateParents);
+  assert.equal(duplicateParentsResult.ok, false);
+  assert.match(duplicateParentsResult.error, /invalid causal_parent_ids/);
+
+  const badSignature = { ...valid, event_id: "event_proof_bad_signature_01",
+    identity_proof: { ...valid.identity_proof, signature: Buffer.alloc(64).toString("base64") } };
+  assert.equal(store.publish(badSignature).ok, false);
+  assert.match(store.publish(badSignature).error, /invalid identity commitment signature/);
+
+  const malformedPayload = { ...payload, logical_message_id: "logical_message_proof_0003", content_commitment: "sha256:not-a-digest" };
+  const malformed = { ...envelope, event_id: "event_proof_bad_digest_01", ...proofFields(malformedPayload),
+    identity_proof: proofFor(malformedPayload) };
+  const malformedResult = store.publish(malformed);
+  assert.equal(malformedResult.ok, false);
+  assert.match(malformedResult.error, /invalid logical identity commitment/);
+  assert.equal(store.sync(envelope.conversation_id).length, 1,
+    "only the original verified logical message may enter the mailbox");
+});
+
+
+test("SUCP v1 proofs remain replayable only for existing root messages; new messages require v2", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const signingPublicKey = publicKey.export({ format: "jwk" });
+  const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
+    : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+    : "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
+  const proofFor = payload => ({
+    algorithm: "Ed25519", publicKey: signingPublicKey,
+    signature: signBytes(null, Buffer.from(canonical(payload)), privateKey).toString("base64")
+  });
+  const trusted = (account, device) => account === envelope.sender_account && device === envelope.sender_device
+    ? { status: "active", signingPublicKey, manifestVersion: 8 } : null;
+  const store = createSUCPStore({ resolveTrustedDevice: trusted });
+  const logicalId = "logical_legacy_root_0001";
+  const contentCommitment = "sha256:" + "f".repeat(64);
+  const v2Payload = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-2",
+    logical_message_id: logicalId,
+    conversation_id: envelope.conversation_id,
+    sender_account: envelope.sender_account,
+    sender_device: envelope.sender_device,
+    event_type: "message",
+    content_commitment: contentCommitment,
+    causal_parent_ids: []
+  };
+  const v2Envelope = { ...envelope, ...proofFields(v2Payload), identity_proof: proofFor(v2Payload) };
+  assert.equal(store.publish(v2Envelope).ok, true);
+
+  const v1Payload = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-1",
+    logical_message_id: logicalId,
+    conversation_id: envelope.conversation_id,
+    sender_account: envelope.sender_account,
+    sender_device: envelope.sender_device,
+    event_type: "message",
+    content_commitment: contentCommitment
+  };
+  const legacyReplay = { ...v2Envelope, event_id: "event_legacy_replay_00000001",
+    identity_proof: proofFor(v1Payload) };
+  delete legacyReplay.causal_parent_ids;
+  assert.equal(store.publish(legacyReplay).ok, true,
+    "a legacy v1 proof may replay/re-encrypt an already durable root logical message");
+
+  const newV1Payload = { ...v1Payload, logical_message_id: "logical_legacy_new_000001" };
+  const legacyNewMessage = { ...envelope, event_id: "event_legacy_new_00000001",
+    ...proofFields(newV1Payload), identity_proof: proofFor(newV1Payload) };
+  assert.equal(store.publish(legacyNewMessage).ok, false,
+    "a v1 proof without signed causal parents cannot introduce a new logical message");
+  assert.match(store.publish(legacyNewMessage).error, /legacy identity proof cannot introduce/);
+});
+
+test("SUCP revalidates revocation before exact replay and re-encryption on an existing session", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-revoked-replay-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const signingPublicKey = publicKey.export({ format: "jwk" });
+  let active = true;
+  const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
+    : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+    : "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
+  const payload = {
+    protocol: "SUCP-IDENTITY-COMMITMENT-2",
+    logical_message_id: "logical_revocation_replay_001",
+    conversation_id: envelope.conversation_id,
+    sender_account: envelope.sender_account,
+    sender_device: envelope.sender_device,
+    event_type: "message",
+    content_commitment: "sha256:" + "e".repeat(64),
+    causal_parent_ids: []
+  };
+  const signed = {
+    ...envelope,
+    ...proofFields(payload),
+    identity_proof: {
+      algorithm: "Ed25519",
+      publicKey: signingPublicKey,
+      signature: signBytes(null, Buffer.from(canonical(payload)), privateKey).toString("base64")
+    }
+  };
+  const resolver = () => active
+    ? { status: "active", signingPublicKey, manifestVersion: 1 }
+    : { status: "revoked", signingPublicKey, manifestVersion: 2 };
+  const store = createSUCPStore({ filePath, resolveTrustedDevice: resolver });
+
+  assert.equal(store.publish(signed).ok, true, "active device may publish before revocation");
+  active = false;
+
+  const restoredStore = createSUCPStore({ filePath, resolveTrustedDevice: resolver });
+  const replayAfterRecovery = restoredStore.publish(signed);
+  assert.equal(replayAfterRecovery.ok, false, "a recovered Relay must apply the current revoked manifest to old durable events");
+  assert.match(replayAfterRecovery.error, /not trusted or has been revoked/);
+
+  const exactReplay = store.publish(signed);
+  assert.equal(exactReplay.ok, false, "an exact event-id retry must not bypass current revocation");
+  assert.match(exactReplay.error, /not trusted or has been revoked/);
+
+  const reencryptedReplay = store.publish({
+    ...signed,
+    event_id: "event_revoked_reencrypt_0001",
+    ciphertext: "NEW_CIPHERTEXT_AFTER_REVOCATION",
+    crypto: { suite: "test-aead-v1", nonce: "nonce-revoked-0001" }
+  });
+  assert.equal(reencryptedReplay.ok, false, "a fresh transport attempt on the same logical message must be rejected");
+  assert.match(reencryptedReplay.error, /not trusted or has been revoked/);
+  assert.equal(store.sync(envelope.conversation_id).length, 1, "revoked retries must not append or replace history");
+  assert.equal(store.sync(envelope.conversation_id)[0].envelope.event_id, signed.event_id);
+});
+
+
+test("SUCP mailbox preserves two concurrent message-history branches from one causal parent", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "singulyar-sucp-message-branches-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "mailbox.json");
+  const identities = new Map();
+  for (const device of ["device_branch_a", "device_branch_b"]) {
+    const pair = generateKeyPairSync("ed25519");
+    identities.set(device, { publicKey: pair.publicKey.export({ format: "jwk" }), privateKey: pair.privateKey });
+  }
+  const canonical = value => value === null || typeof value !== "object" ? JSON.stringify(value)
+    : Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
+    : "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
+  const resolver = (account, device) => {
+    const identity = identities.get(device);
+    return account === envelope.sender_account && identity
+      ? { status: "active", signingPublicKey: identity.publicKey, manifestVersion: 1 }
+      : null;
+  };
+  const makeBranch = (device, logicalId, eventId, parentIds, digestChar) => {
+    const identity = identities.get(device);
+    const payload = {
+      protocol: "SUCP-IDENTITY-COMMITMENT-2",
+      logical_message_id: logicalId,
+      conversation_id: envelope.conversation_id,
+      sender_account: envelope.sender_account,
+      sender_device: device,
+      event_type: "message",
+      content_commitment: "sha256:" + digestChar.repeat(64),
+      causal_parent_ids: parentIds
+    };
+    return {
+      ...envelope,
+      ...proofFields(payload),
+      event_id: eventId,
+      sender_device: device,
+      causal_parent_ids: parentIds,
+      identity_proof: {
+        algorithm: "Ed25519",
+        publicKey: identity.publicKey,
+        signature: signBytes(null, Buffer.from(canonical(payload)), identity.privateKey).toString("base64")
+      }
+    };
+  };
+  const parent = makeBranch("device_branch_a", "logical_parent_000001", "event_parent_000000000001", [], "a");
+  const branchA = makeBranch("device_branch_a", "logical_branch_a_0001", "event_branch_a_0000000001", [parent.logical_message_id], "b");
+  const branchB = makeBranch("device_branch_b", "logical_branch_b_0001", "event_branch_b_0000000001", [parent.logical_message_id], "c");
+  const store = createSUCPStore({ filePath, resolveTrustedDevice: resolver });
+
+  const orphan = store.publish(branchA);
+  assert.equal(orphan.ok, false, "Relay must reject a signed causal parent that is not in this conversation history");
+  assert.match(orphan.error, /causal parent not found/);
+
+  assert.equal(store.publish(parent).ok, true);
+  assert.equal(store.publish(branchA).ok, true);
+  assert.equal(store.publish(branchB).ok, true);
+
+  const history = store.sync(envelope.conversation_id);
+  assert.deepEqual(history.map(item => item.envelope.logical_message_id), [
+    parent.logical_message_id, branchA.logical_message_id, branchB.logical_message_id
+  ]);
+  assert.deepEqual(history[1].envelope.causal_parent_ids, [parent.logical_message_id]);
+  assert.deepEqual(history[2].envelope.causal_parent_ids, [parent.logical_message_id]);
+  assert.notEqual(history[1].envelope.content_commitment, history[2].envelope.content_commitment,
+    "divergent branch contents must remain distinct rather than overwrite each other");
+
+  const restored = createSUCPStore({ filePath, resolveTrustedDevice: resolver });
+  const recovered = restored.sync(envelope.conversation_id);
+  assert.deepEqual(recovered.map(item => item.envelope.logical_message_id), [
+    parent.logical_message_id, branchA.logical_message_id, branchB.logical_message_id
+  ], "both concurrent branches must survive Relay mailbox recovery");
+  assert.deepEqual(recovered[1].envelope.causal_parent_ids, [parent.logical_message_id]);
+  assert.deepEqual(recovered[2].envelope.causal_parent_ids, [parent.logical_message_id]);
 });

@@ -4,44 +4,262 @@
   "title": "SUCP v1 logical envelope",
   "type": "object",
   "additionalProperties": false,
-  "required": ["protocol", "version", "conversation_id", "event_id", "sender_account", "sender_device", "scope", "event_type", "content_type", "crypto", "ciphertext"],
+  "required": [
+    "protocol",
+    "version",
+    "conversation_id",
+    "event_id",
+    "sender_account",
+    "sender_device",
+    "scope",
+    "event_type",
+    "content_type",
+    "crypto",
+    "ciphertext"
+  ],
   "properties": {
-    "protocol": { "const": "sucp" },
-    "version": { "const": 1 },
-    "conversation_id": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[A-Za-z0-9_-]+$" },
-    "event_id": { "type": "string", "minLength": 22, "maxLength": 128, "pattern": "^[A-Za-z0-9_-]+$" },
-    "sender_account": { "type": "string", "minLength": 16, "maxLength": 128 },
-    "sender_device": { "type": "string", "minLength": 8, "maxLength": 128 },
+    "protocol": {
+      "const": "sucp"
+    },
+    "version": {
+      "const": 1
+    },
+    "conversation_id": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 22,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "sender_account": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128
+    },
+    "sender_device": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128
+    },
     "scope": {
       "oneOf": [
-        { "type": "object", "additionalProperties": false, "required": ["kind", "recipient_device"], "properties": { "kind": { "const": "device" }, "recipient_device": { "type": "string", "minLength": 8, "maxLength": 128 } } },
-        { "type": "object", "additionalProperties": false, "required": ["kind", "recipient_account"], "properties": { "kind": { "const": "account" }, "recipient_account": { "type": "string", "minLength": 16, "maxLength": 128 } } },
-        { "type": "object", "additionalProperties": false, "required": ["kind", "group_id", "epoch"], "properties": { "kind": { "const": "group" }, "group_id": { "type": "string", "minLength": 16, "maxLength": 128 }, "epoch": { "type": "integer", "minimum": 0 } } }
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "recipient_device"
+          ],
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "recipient_device": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "recipient_account"
+          ],
+          "properties": {
+            "kind": {
+              "const": "account"
+            },
+            "recipient_account": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "group_id",
+            "epoch"
+          ],
+          "properties": {
+            "kind": {
+              "const": "group"
+            },
+            "group_id": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            },
+            "epoch": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
       ]
     },
-    "event_type": { "enum": ["message", "attachment", "receipt", "key-package", "device-manifest", "call-control", "system"] },
-    "created_at": { "type": "integer", "minimum": 0 },
-    "expires_at": { "type": "integer", "minimum": 0 },
-    "content_type": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "event_type": {
+      "enum": [
+        "message",
+        "attachment",
+        "receipt",
+        "key-package",
+        "device-manifest",
+        "call-control",
+        "system"
+      ]
+    },
+    "created_at": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "expires_at": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "content_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
     "crypto": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["suite", "nonce"],
+      "required": [
+        "suite",
+        "nonce"
+      ],
       "properties": {
-        "suite": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "nonce": { "type": "string", "minLength": 8, "maxLength": 256 },
-        "session_ref": { "type": "string", "maxLength": 256 },
-        "signature": { "type": "string", "maxLength": 2048 }
+        "suite": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "nonce": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 256
+        },
+        "session_ref": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "signature": {
+          "type": "string",
+          "maxLength": 2048
+        }
       }
     },
-    "ciphertext": { "type": "string", "minLength": 1, "maxLength": 10485760 },
+    "ciphertext": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10485760
+    },
     "delivery": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "client_sequence": { "type": "integer", "minimum": 0 },
-        "ack_stage": { "enum": ["queued", "relay_accepted", "device_delivered", "read"] }
+        "client_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ack_stage": {
+          "enum": [
+            "queued",
+            "relay_accepted",
+            "device_delivered",
+            "read"
+          ]
+        }
+      }
+    },
+    "logical_message_id": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "content_commitment": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "causal_parent_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 16,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "identity_proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "publicKey",
+        "signature"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "publicKey": {
+          "type": "object",
+          "required": [
+            "kty",
+            "crv",
+            "x"
+          ],
+          "properties": {
+            "kty": {
+              "const": "OKP"
+            },
+            "crv": {
+              "const": "Ed25519"
+            },
+            "x": {
+              "type": "string",
+              "minLength": 43,
+              "maxLength": 43
+            }
+          },
+          "additionalProperties": true
+        },
+        "signature": {
+          "type": "string",
+          "minLength": 80,
+          "maxLength": 100
+        }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "logical_message_id"
+        ]
+      },
+      "then": {
+        "required": [
+          "content_commitment",
+          "causal_parent_ids",
+          "identity_proof"
+        ]
+      }
+    }
+  ]
 }
