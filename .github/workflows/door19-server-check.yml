@@ -1,0 +1,39 @@
+name: Door 19 server identity and relationship contract
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "СИНГУЛЯР_19_ЧЕЛОВЕК.html"
+      - "server/**"
+      - "ИНСТРУМЕНТЫ/test_s19_human.js"
+      - ".github/workflows/door19-server-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "СИНГУЛЯР_19_ЧЕЛОВЕК.html"
+      - "server/**"
+      - "ИНСТРУМЕНТЫ/test_s19_human.js"
+      - ".github/workflows/door19-server-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: door19-server-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  identity-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Run Door 19 identity, registration and relationship integration tests
+        working-directory: server
+        run: npm test
