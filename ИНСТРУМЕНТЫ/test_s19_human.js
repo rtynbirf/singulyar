@@ -156,6 +156,36 @@ test('личность: регистрация, подпись, отказ по�
   assert.ok(dd.user.name.length <= 80);
 });
 
+test('регистрация: повторный и конкурентный запросы одного ключа сохраняют один UID', {timeout: 30000}, async () => {
+  await waitBase();
+  const person = await jwkOf('Один аккаунт');
+  const request = () => fetch(BASE + '/api/register', {
+    method: 'POST',
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify({name: person.имя, publicKey: person.jwk})
+  });
+  const first = await request();
+  assert.equal(first.status, 201);
+  const original = (await first.json()).user;
+  const repeated = await request();
+  assert.equal(repeated.status, 200);
+  assert.deepEqual((await repeated.json()).user, original, 'повторная регистрация возвращает исходную запись');
+  const concurrent = await Promise.all([request(), request(), request(), request()]);
+  for (const response of concurrent) {
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).user, original, 'конкурентная регистрация не создаёт дубликат');
+  }
+  const different = await jwkOf('Другой аккаунт');
+  const distinct = await request.call(null).catch(() => null);
+  const otherResponse = await fetch(BASE + '/api/register', {
+    method: 'POST',
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify({name: different.имя, publicKey: different.jwk})
+  });
+  assert.equal(otherResponse.status, 201);
+  assert.notEqual((await otherResponse.json()).user.id, original.id, 'другой ключ получает отдельную личность');
+});
+
 test('мои люди: запрос → принятие; kick ≠ разрыв дружбы; повторный запрос после remove; блок', {timeout: 30000}, async () => {
   await waitBase();
   const б = await reg(await jwkOf('Бабушка2'));
