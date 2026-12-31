@@ -362,13 +362,14 @@ const СЕРВЕР = (function () {
       .then(function (о) { токен = о.token; я = о.user; return о.user; });
   }
   function registered(личность) {
+    if (личность.серверId) return Promise.resolve({user: {id: личность.серверId}});
     return api('/api/register', { method: 'POST', body: { name: личность.имя, publicKey: личность.публичныйJWK } })
       .then(function (о) {
         if (о && о.user && о.user.id) {
           личность.серверId = о.user.id;
           return бдПоложи('личность', личность).then(function () { return о; });
         }
-        return о;
+        throw new Error('server_registration_missing_user_id');
       });
   }
   function соединить(приём) {
@@ -718,7 +719,7 @@ function серверВход() {
   if (!СЕРВЕР.есть() || !С.личность) { отрисоватьСервер(); return; }
   отрисоватьСервер();
   СЕРВЕР.здоров().then(function () {
-    return СЕРВЕР.registered(С.личность).catch(function () { /* уже зарегистрирован — нормально */ });
+    return СЕРВЕР.registered(С.личность);
   }).then(function () {
     return СЕРВЕР.вход(С.личность);
   }).then(function () {
