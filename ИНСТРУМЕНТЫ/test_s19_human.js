@@ -176,7 +176,6 @@ test('регистрация: повторный и конкурентный з�
     assert.deepEqual((await response.json()).user, original, 'конкурентная регистрация не создаёт дубликат');
   }
   const different = await jwkOf('Другой аккаунт');
-  const distinct = await request.call(null).catch(() => null);
   const otherResponse = await fetch(BASE + '/api/register', {
     method: 'POST',
     headers: {'content-type': 'application/json'},
