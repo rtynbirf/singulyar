@@ -556,6 +556,9 @@ class SUCPClient {
     if(m.type==="sucp:sync-result"){
       try{for(const item of m.events||[])await this.receive(item.envelope,item.cursor);}
       finally{if(this.relaySyncTimeout){clearTimeout(this.relaySyncTimeout);this.relaySyncTimeout=null;}this.relaySyncInFlight=false;}
+      // Events deferred because their session was not yet re-established after
+      // a process restart are retried here once the session map is populated.
+      this.retryDeferredSessionEvents().catch(error=>this.status("Повтор отложенных событий: "+error.message));
       this.status("SUCP готов · "+this.peers.size+" ключ(ей) обнаружено");return;
     }
     if(m.type==="sucp:accepted"){
@@ -737,7 +740,17 @@ class SUCPClient {
       let text;
       if(envelope.protocol==="sucp-session"){
         const session=this.sessions.get(peer.device);
-        if(!session||session.sessionId!==envelope.session_id)throw new Error("Нет активной сессии для record");
+        if(!session||session.sessionId!==envelope.session_id){
+          // A process restart empties the in-memory session map while the Relay
+          // still holds envelopes encrypted under the previous session. Dropping
+          // such an event here loses it forever: a later event in the same sync
+          // batch (for example the peer's re-published key package) advances the
+          // durable cursor past it, so no catch-up ever re-delivers it. Defer it
+          // durably and retry once the authenticated session is re-established.
+          await this.deferSessionEvent(envelope,cursor,peer.device);
+          this.status("Событие ожидает аутентифицированную сессию — повтор после подтверждения сессии");
+          return false;
+        }
         text=await decryptSessionRecord(session,envelope);
       }else{
         throw new Error("Статический ECDH envelope запрещён: требуется SUCP session");
@@ -759,6 +772,31 @@ class SUCPClient {
       await this.flushPendingReceipts(peer).catch(error=>this.status("Сообщение сохранено; квитанция ожидает соединения: "+error.message));
       return accepted==="accepted"||accepted==="duplicate";
     }catch(error){this.status("Не удалось расшифровать или сохранить: "+error.message);return false;}
+  }
+
+  async deferSessionEvent(envelope,cursor,peerDevice){
+    const key="deferred:event:"+envelope.event_id;
+    const prior=await this.vault.get(key);
+    await this.vault.put(key,{envelope,cursor:cursor||0,peerDevice,attempts:prior?.attempts||0,createdAt:prior?.createdAt||Date.now()});
+  }
+  async retryDeferredSessionEvents(peerDevice=null){
+    // peerDevice=null retries only records whose peer already has an active
+    // session, so periodic syncs cannot burn the bounded attempt budget while
+    // the peer is still handshaking. An explicit peerDevice (session just
+    // activated) retries that peer's records unconditionally.
+    const deferred=await this.vault.getAll("deferred:event:");
+    for(const record of deferred){
+      if(!record?.envelope?.event_id)continue;
+      if(peerDevice&&record.peerDevice!==peerDevice)continue;
+      if(!peerDevice&&!this.sessions.has(record.peerDevice))continue;
+      if((record.attempts||0)>=10){
+        await this.vault.delete("deferred:event:"+record.envelope.event_id);
+        continue;
+      }
+      await this.vault.put("deferred:event:"+record.envelope.event_id,{...record,attempts:(record.attempts||0)+1});
+      const processed=await this.receive(record.envelope,record.cursor).catch(()=>false);
+      if(processed)await this.vault.delete("deferred:event:"+record.envelope.event_id);
+    }
   }
 
   async withReceiptLock(messageId,callback){
@@ -1035,6 +1073,7 @@ class SUCPClient {
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
       this.signalPeer(peer,{kind:"finish-ack",acknowledgement});
       this.flushPendingReceipts(peer).catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
+      this.retryDeferredSessionEvents(peer.device).catch(error=>this.status("Повтор отложенных событий: "+error.message));
       const rtc=this.rtc.get(peer.device);
       if(rtc?.channel)this.flushPendingP2PAcks(rtc,rtc.channel).catch(error=>this.status("P2P ACK recovery: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
@@ -1045,6 +1084,7 @@ class SUCPClient {
       if(!(await verifySessionFinishAck(pending.session,payload.acknowledgement)))throw new Error("Неверный FINISH_ACK");
       this.sessions.set(peer.device,pending.session);this.sessionPending.delete(peer.device);
       this.flushPendingReceipts(peer).catch(error=>this.status("Восстановление исходящей очереди ожидает соединения: "+error.message));
+      this.retryDeferredSessionEvents(peer.device).catch(error=>this.status("Повтор отложенных событий: "+error.message));
       const rtc=this.rtc.get(peer.device);
       if(rtc?.channel)this.flushPendingP2PAcks(rtc,rtc.channel).catch(error=>this.status("P2P ACK recovery: "+error.message));
       this.status("SUCP: двустороннее подтверждение сессии завершено · "+peer.name);
