@@ -105,7 +105,7 @@ const jwkOf = async имя => {
 };
 const reg = async (ч) => {
   let r = await fetch(BASE + '/api/register', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: ч.имя, publicKey: ч.jwk})});
-  assert.equal(r.status, 201);
+  assert.ok([200, 201].includes(r.status), `unexpected registration status: ${r.status}`);
   const {user} = await r.json();
   r = await fetch(BASE + '/api/auth/challenge', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({userId: user.id})});
   const {challenge} = await r.json();
@@ -154,6 +154,49 @@ test('личность: регистрация, подпись, отказ по�
   let rr = await fetch(BASE + '/api/register', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: длинное.имя, publicKey: длинное.jwk})});
   const dd = await rr.json();
   assert.ok(dd.user.name.length <= 80);
+});
+
+test('registration is idempotent and preserves the existing relationship graph', {timeout: 30000}, async () => {
+  await waitBase();
+  const aIdentity = await jwkOf('Стабильная личность');
+  const bIdentity = await jwkOf('Друг');
+  const a1 = await reg(aIdentity);
+  const b = await reg(bIdentity);
+  let r = await api(a1.token, 'POST', '/api/friends/request', {userId: b.user.id});
+  assert.equal(r.status, 200);
+  r = await api(b.token, 'POST', '/api/friends/accept', {userId: a1.user.id});
+  assert.equal(r.status, 200);
+  const before = await api(a1.token, 'GET', '/api/me');
+  assert.equal(before.data.friends.length, 1);
+  const usersBefore = (await (await fetch(BASE + '/health')).json()).users;
+
+  const a2 = await reg(aIdentity);
+  assert.equal(a2.user.id, a1.user.id, 'same public key must resolve to the same server UID');
+  const after = await api(a2.token, 'GET', '/api/me');
+  assert.equal(after.data.friends.length, 1, 're-registration must not orphan existing relations');
+  assert.equal(after.data.friends[0].id, b.user.id);
+  const usersAfter = (await (await fetch(BASE + '/health')).json()).users;
+  assert.equal(usersAfter, usersBefore, 'idempotent registration must not create another user');
+
+  const duplicateRequests = await Promise.all([1, 2, 3].map(() =>
+    fetch(BASE + '/api/register', {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify({name: aIdentity.имя, publicKey: aIdentity.jwk})
+    })
+  ));
+  const duplicateUsers = await Promise.all(duplicateRequests.map(async response => {
+    assert.equal(response.status, 200);
+    return (await response.json()).user;
+  }));
+  assert.ok(duplicateUsers.every(user => user.id === a1.user.id), 'concurrent retries must keep one UID');
+  assert.equal((await (await fetch(BASE + '/health')).json()).users, usersBefore);
+});
+
+test('Door 19 skips registration after server UID has been persisted', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'СИНГУЛЯР_19_ЧЕЛОВЕК.html'), 'utf8');
+  assert.match(html, /function registered\(личность\)\s*\{\s*if\s*\(личность\.серверId\)\s*return Promise\.resolve/);
+  assert.doesNotMatch(html, /СЕРВЕР\.registered\(С\.личность\)\.catch/);
 });
 
 test('мои люди: запрос → принятие; kick ≠ разрыв дружбы; повторный запрос после remove; блок', {timeout: 30000}, async () => {
