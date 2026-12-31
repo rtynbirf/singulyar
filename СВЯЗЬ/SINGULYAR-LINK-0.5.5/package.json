@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "werift": "^0.27.0",
-    "ws": "^8.23.0"
+    "ws": "^8.23.4"
   },
   "engines": {
     "node": ">=20"
