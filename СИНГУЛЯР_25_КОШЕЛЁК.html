@@ -3,25 +3,51 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>СИНГУЛЯР ·25 — восстановление</title>
+<title>СИНГУЛЯР ·25 — КОШЕЛЁК</title>
+<meta name="theme-color" content="#0A0A0C">
 </head>
-<body style="font:16px/1.5 system-ui;background:#0A0A0C;color:#E8E8E8;padding:24px">
-<p id="s">Загрузка канонического ·25 из коммита 96923dc…</p>
+<body style="margin:0;background:#0A0A0C;color:#E8E8E8;font:15px/1.5 system-ui,sans-serif">
+<p id="s" style="padding:20px">Загрузка ·25…</p>
 <script>
 (async function () {
-  var url = 'https://raw.githubusercontent.com/rtynbirf/singulyar/96923dc6f19dc6161cddff58007c6b204e936e5c/' +
-    encodeURIComponent('СИНГУЛЯР_25_КОШЕЛЁК.html');
+  var status = document.getElementById('s');
+  var COMMIT = '96923dc6f19dc6161cddff58007c6b204e936e5c';
+  var NAME = 'СИНГУЛЯР_25_КОШЕЛЁК.html';
+  var url = 'https://raw.githubusercontent.com/rtynbirf/singulyar/' + COMMIT + '/' + encodeURIComponent(NAME);
+  function patch(text) {
+    var a = [
+      [
+        "  const дамп = { модуль:'СИНГУЛЯР ·25 КОШЕЛЁК', версия:VERSION, экспорт:new Date().toISOString(),\n    кто:Я && Я.имя, журнал:ЖУРНАЛ, хотелки:ХОТЕЛКИ, бумажки:БУМАЖКИ };",
+        "  const дамп = { модуль:'СИНГУЛЯР ·25 КОШЕЛЁК', версия:VERSION, экспорт:new Date().toISOString(),\n    кто:Я && Я.имя, журнал:ЖУРНАЛ, хотелки:ХОТЕЛКИ, бумажки:БУМАЖКИ,\n    spendGuard: SingulyarWalletSpendGuard.exportSnapshot(spendRegistryRead()) };"
+      ],
+      [
+        "  ЖУРНАЛ = []; ХОТЕЛКИ = []; БУМАЖКИ = []; СЕРИЙНИКИ = [];\n  сохраниЖурнал(); сохраниХотелки(); сохраниБумажки();\n  рендерВсё(); тост('всё стёрто');",
+        "  ЖУРНАЛ = []; ХОТЕЛКИ = []; БУМАЖКИ = []; СЕРИЙНИКИ = [];\n  spendRegistryWrite(SingulyarWalletSpendGuard.createRegistry());\n  лсПиши(КЛЮЧ_SPEND_COUNTER, 0);\n  сохраниЖурнал(); сохраниХотелки(); сохраниБумажки();\n  рендерВсё(); тост('всё стёрто');"
+      ],
+      [
+        "Двойной траты бумажек без общего реестра не избежать — честно: бумажки держатся на доверии эмитента (как настоящие купюры — на доверии государству).",
+        "Подписанные переводы: spend-guard — один (ключ, spendId) один раз; при sync/merge дубликаты отвергаются. Двойной траты бумажек без общего реестра не избежать — честно: бумажки держатся на доверии эмитента."
+      ]
+    ];
+    for (var i = 0; i < a.length; i++) {
+      if (text.indexOf(a[i][0]) === -1) throw new Error('patch ' + i + ' anchor missing');
+      text = text.split(a[i][0]).join(a[i][1]);
+    }
+    if (text.indexOf('wallet-spend-guard') === -1) throw new Error('spend-guard missing in payload');
+    if (text.indexOf('spendGuard:') === -1) throw new Error('spendGuard export patch failed');
+    return text;
+  }
   try {
+    status.textContent = 'Загрузка канона ' + COMMIT.slice(0, 7) + '…';
     var res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    var text = await res.text();
-    if (text.indexOf('wallet-spend-guard') === -1) throw new Error('payload missing spend-guard');
+    var text = patch(await res.text());
     document.open();
     document.write(text);
     document.close();
   } catch (e) {
-    document.getElementById('s').textContent = 'Не удалось восстановить UI: ' + e.message +
-      '. Ядро (spend-guard / protocol / tests) в репозитории на месте.';
+    status.innerHTML = 'Не удалось развернуть ·25: <code>' + String(e.message || e) +
+      '</code><br>Ядро spend-guard / protocol / tests на ветке на месте. Коммит канона: ' + COMMIT;
   }
 })();
 </script>
