@@ -42,6 +42,18 @@ test('tampered amount and acknowledgement are rejected',async()=>{
  const wrongAck={...x.ack,payload:{...x.ack.payload,amountMinor:1999}};
  await assert.rejects(()=>T.finalizeOffer(x.offer,wrongAck,sender,2100,sender.privateKey,sender.publicJwk,registry),/untrusted|mismatch/);
 });
+test('trusted key cannot sign an offer on behalf of another device ID',async()=>{
+ const payload={...input,fromDeviceId:'claimed-device'};
+ const unsigned={protocol:'singulyar.wallet-transaction/1',kind:'offer',payload,signerDeviceId:sender.deviceId};
+ const canonical=value=>{
+   if(value===null||typeof value!=='object') return JSON.stringify(value);
+   if(Array.isArray(value)) return '['+value.map(canonical).join(',')+']';
+   return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
+ };
+ const signature=await webcrypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},sender.privateKey,new TextEncoder().encode(canonical(unsigned)));
+ const envelope={...unsigned,publicJwk:sender.publicJwk,signature:Buffer.from(signature).toString('base64')};
+ await assert.rejects(()=>T.acceptOffer(envelope,receiver,2000,receiver.privateKey,receiver.publicJwk,registry),/signer does not match/);
+});
 test('fractional amount and non-ISO currency are rejected',async()=>{
  await assert.rejects(()=>T.createOffer({...input,amountMinor:2.5},sender,sender.privateKey,sender.publicJwk),/amountMinor/);
  await assert.rejects(()=>T.createOffer({...input,currency:'eur'},sender,sender.privateKey,sender.publicJwk),/currency/);
