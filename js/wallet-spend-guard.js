@@ -56,9 +56,21 @@
   }
   function importSnapshot(local,snap) {
     if(!snap||snap.protocol!=='singulyar.spend-guard/1'||!Array.isArray(snap.slots))return {ok:false,reason:'invalid_spend_snapshot'};
-    var used={};
-    snap.slots.forEach(function(e){if(!e||!text(e.keyFingerprint)||!text(e.spendId))throw new Error('invalid_spend_slot');used[keyOf(e.keyFingerprint,e.spendId)]=Object.freeze({keyFingerprint:norm(e.keyFingerprint),spendId:String(e.spendId).trim(),recordedAt:Number.isSafeInteger(e.recordedAt)?e.recordedAt:0,offerId:text(e.offerId)?e.offerId.trim():'',amountMinor:Number.isSafeInteger(e.amountMinor)?e.amountMinor:0,currency:text(e.currency)?e.currency.trim():''});});
-    var remote={protocol:'singulyar.spend-guard/1',used:used,conflicts:Array.isArray(snap.conflicts)?snap.conflicts:[],quarantined:{}};
+    var used={}, duplicateConflicts=[];
+    snap.slots.forEach(function(e){
+      if(!e||!text(e.keyFingerprint)||!text(e.spendId))throw new Error('invalid_spend_slot');
+      var k=keyOf(e.keyFingerprint,e.spendId), normalized={keyFingerprint:norm(e.keyFingerprint),spendId:String(e.spendId).trim(),recordedAt:Number.isSafeInteger(e.recordedAt)?e.recordedAt:0,offerId:text(e.offerId)?e.offerId.trim():'',amountMinor:Number.isSafeInteger(e.amountMinor)?e.amountMinor:0,currency:text(e.currency)?e.currency.trim():''};
+      if(used[k]){
+        if(used[k].offerId!==normalized.offerId){
+          var conflict={reason:'double_spend',keyFingerprint:normalized.keyFingerprint,spendId:normalized.spendId,localOfferId:used[k].offerId,remoteOfferId:normalized.offerId};
+          duplicateConflicts.push(conflict);
+        }
+        return;
+      }
+      used[k]=Object.freeze(normalized);
+    });
+    var remote={protocol:'singulyar.spend-guard/1',used:used,conflicts:(Array.isArray(snap.conflicts)?snap.conflicts:[]).concat(duplicateConflicts),quarantined:{}};
+    duplicateConflicts.forEach(function(c){remote.quarantined[c.keyFingerprint]=(remote.quarantined[c.keyFingerprint]||[]).concat([c]);});
     (snap.quarantined||[]).forEach(function(fp){remote.quarantined[norm(fp)]=[{reason:'imported_quarantine'}];});
     return merge(local||createRegistry(),remote);
   }
