@@ -54,6 +54,14 @@ test('trusted key cannot sign an offer on behalf of another device ID',async()=>
  const envelope={...unsigned,publicJwk:sender.publicJwk,signature:Buffer.from(signature).toString('base64')};
  await assert.rejects(()=>T.acceptOffer(envelope,receiver,2000,receiver.privateKey,receiver.publicJwk,registry),/signer does not match/);
 });
+test('ledger fact routing is bound to deviceId, never a display name',()=>{
+ const fact={от:{имя:'Grandma',deviceId:'sender-01'},кому:{имя:'Child',deviceId:'receiver-02'}};
+ assert.equal(T.factMatchesDevice(fact,'receiver-02','recipient'),true);
+ assert.equal(T.factMatchesDevice(fact,'sender-01','sender'),true);
+ assert.equal(T.factMatchesDevice(fact,'receiver-99','recipient'),false);
+ assert.equal(T.factMatchesDevice(fact,'receiver-02','sender'),false);
+ assert.equal(T.factMatchesDevice(fact,'','recipient'),false);
+});
 test('fractional amount and non-ISO currency are rejected',async()=>{
  await assert.rejects(()=>T.createOffer({...input,amountMinor:2.5},sender,sender.privateKey,sender.publicJwk),/amountMinor/);
  await assert.rejects(()=>T.createOffer({...input,currency:'eur'},sender,sender.privateKey,sender.publicJwk),/currency/);
