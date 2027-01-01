@@ -58,6 +58,8 @@ jobs:
         run: node --test ИНСТРУМЕНТЫ/test_trusted_device_keys.mjs
       - name: Run SINGULYAR signed wallet transaction protocol tests
         run: node --test ИНСТРУМЕНТЫ/test_wallet_transaction_protocol.mjs
+      - name: Run SINGULYAR wallet spend-guard (offline double-spend) tests
+        run: node --test ИНСТРУМЕНТЫ/test_wallet_spend_guard.mjs
       - name: Parse SINGULYAR wallet inline scripts
         run: node --test ИНСТРУМЕНТЫ/test_wallet_html_syntax.mjs
 
