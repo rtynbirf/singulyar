@@ -546,7 +546,8 @@ function фактПодписан(ф){
       proof.offer.fromDeviceId === ф.от.deviceId && proof.offer.toDeviceId === ф.кому.deviceId &&
       proof.offer.amountMinor === Math.round(ф.сумма * 100) &&
       proof.offer.currency === (ф.currency || 'RUB') &&
-      proof.committer === undefined;
+      proof.offer.fromName === ф.от.имя && proof.offer.toName === ф.кому.имя &&
+      proof.offer.note === (ф.записка || '') && proof.committedAt === ф.ts;
   });
 }
 
@@ -1250,6 +1251,10 @@ function сетьЗапусти(){
     комната.onPeerJoin = function(){
       статусСвязи('P2P жива: факты и хотелки расходятся между устройствами напрямую', 'ok');
       сетьРазошли('hist-req', null);
+      Object.keys(ОФФЕРЫ_ОТПРАВЛЕНЫ).forEach(function(id){
+        const record = ОФФЕРЫ_ОТПРАВЛЕНЫ[id], envelope = record.envelope || record;
+        if (envelope && envelope.kind === 'offer') почта.offer.send(конв('offer', { envelope:envelope })).catch(function(){});
+      });
     };
     статусСвязи('сеть P2P готова · мост вкладок активен', 'ok');
   }).catch(function(){
