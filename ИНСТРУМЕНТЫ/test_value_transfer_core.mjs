@@ -68,3 +68,23 @@ test('device identity never falls back to a matching display label', () => {
   assert.equal(P.samePartyDevice({ label: 'Grandma' }, target), false);
   assert.equal(P.samePartyDevice({ deviceId: 'attacker-99', label: 'Grandma' }, { label: 'Grandma' }), true);
 });
+
+
+test('merged offline forks expose overspend and quarantine all competing debits', () => {
+  const conflicts = P.detectOverspendConflicts([
+    { id:'fund-1', type:'funding', toDeviceId:'grandma-phone', amountMinor:2000 },
+    { id:'fork-a', type:'transfer', fromDeviceId:'grandma-phone', toDeviceId:'child-a', amountMinor:1500 },
+    { id:'fork-b', type:'transfer', fromDeviceId:'grandma-phone', toDeviceId:'child-b', amountMinor:1500 }
+  ]);
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].deviceId, 'grandma-phone');
+  assert.equal(conflicts[0].deficitMinor, 1000);
+  assert.deepEqual(conflicts[0].quarantinedDebitIds, ['fork-a', 'fork-b']);
+});
+
+test('no conflict when merged debits do not exceed confirmed credits', () => {
+  assert.deepEqual(P.detectOverspendConflicts([
+    { id:'fund-1', type:'funding', toDeviceId:'grandma-phone', amountMinor:2000 },
+    { id:'fork-a', type:'transfer', fromDeviceId:'grandma-phone', toDeviceId:'child-a', amountMinor:1500 }
+  ]), []);
+});
