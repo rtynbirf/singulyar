@@ -15,7 +15,7 @@ const registry={
  'sender-01':{fingerprint:await SingulyarTrustedDeviceKeys.fingerprint(sender.publicJwk),publicJwk:sender.publicJwk},
  'receiver-02':{fingerprint:await SingulyarTrustedDeviceKeys.fingerprint(receiver.publicJwk),publicJwk:receiver.publicJwk}
 };
-const input={id:'offer-1',fromDeviceId:sender.deviceId,toDeviceId:receiver.deviceId,amountMinor:2000,currency:'EUR',createdAt:1000,expiresAt:9000,spendId:'sender-01-wallet-slot-0001'};
+const input={id:'offer-1',fromDeviceId:sender.deviceId,toDeviceId:receiver.deviceId,amountMinor:2000,currency:'EUR',createdAt:1000,expiresAt:9000,spendId:'spend-slot-1'};
 async function roundTrip(){
  const offer=await T.createOffer(input,sender,sender.privateKey,sender.publicJwk);
  const ack=await T.acceptOffer(offer,receiver,2000,receiver.privateKey,receiver.publicJwk,registry);
@@ -28,6 +28,7 @@ test('signed offer → recipient ACK → sender commit validates end-to-end',asy
  assert.equal(result.ok,true);
  assert.equal(result.offer.amountMinor,2000);
  assert.equal(result.offer.currency,'EUR');
+ assert.equal(result.spendId,'spend-slot-1');
 });
 test('untrusted sender, wrong recipient and expiry are rejected',async()=>{
  const x=await roundTrip();
@@ -65,4 +66,9 @@ test('ledger fact routing is bound to deviceId, never a display name',()=>{
 test('fractional amount and non-ISO currency are rejected',async()=>{
  await assert.rejects(()=>T.createOffer({...input,amountMinor:2.5},sender,sender.privateKey,sender.publicJwk),/amountMinor/);
  await assert.rejects(()=>T.createOffer({...input,currency:'eur'},sender,sender.privateKey,sender.publicJwk),/currency/);
+});
+
+test('offer without spendId is rejected',async()=>{
+  const bad={...input}; delete bad.spendId;
+  await assert.rejects(()=>T.createOffer(bad,sender,sender.privateKey,sender.publicJwk),/spendId/);
 });
