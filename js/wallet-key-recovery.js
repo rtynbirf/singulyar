@@ -34,7 +34,7 @@
     return c.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: 310000, hash: 'SHA-256' },
       material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
-  async function exportBundle(privateKey, publicJwk, password) {
+  async function exportBundle(privateKey, publicJwk, password, deviceId) {
     var c = subtle();
     if (!privateKey || privateKey.type !== 'private' || privateKey.extractable !== true)
       throw new TypeError('Закрытый ключ должен быть экспортируемым для создания резервной копии');
@@ -45,8 +45,10 @@
     var pkcs8 = await c.subtle.exportKey('pkcs8', privateKey);
     var key = await derive(password, salt);
     var cipher = await c.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, pkcs8);
+    if (typeof deviceId !== 'string' || !deviceId.trim()) throw new TypeError('deviceId обязателен для восстановления автономного устройства');
     return Object.freeze({
       protocol: 'singulyar.wallet-key-recovery/1',
+      deviceId: deviceId.trim(),
       kdf: 'PBKDF2-SHA-256', iterations: 310000, cipher: 'AES-256-GCM',
       salt: b64(salt), iv: b64(iv), ciphertext: b64(cipher), publicJwk: publicJwk
     });
@@ -55,7 +57,7 @@
     var c = subtle();
     if (!bundle || bundle.protocol !== 'singulyar.wallet-key-recovery/1' ||
         bundle.kdf !== 'PBKDF2-SHA-256' || bundle.iterations !== 310000 ||
-        bundle.cipher !== 'AES-256-GCM' || !bundle.publicJwk)
+        bundle.cipher !== 'AES-256-GCM' || !bundle.publicJwk || typeof bundle.deviceId !== 'string' || !bundle.deviceId.trim())
       throw new TypeError('Формат резервной копии не поддерживается');
     var salt = unb64(bundle.salt), iv = unb64(bundle.iv), ciphertext = unb64(bundle.ciphertext);
     if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 32)
@@ -75,7 +77,7 @@
     var signature = await c.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, challenge);
     var valid = await c.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, publicKey, signature, challenge);
     if (!valid) throw new Error('Пара ключей резервной копии не совпадает');
-    return Object.freeze({ privateKey: privateKey, publicJwk: bundle.publicJwk });
+    return Object.freeze({ privateKey: privateKey, publicJwk: bundle.publicJwk, deviceId: bundle.deviceId });
   }
   var api = Object.freeze({ exportBundle: exportBundle, importBundle: importBundle });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
