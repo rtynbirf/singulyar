@@ -247,8 +247,12 @@ footer{margin-top:34px;border-top:1px solid var(--line);padding:16px 0 12px;colo
   <div class="panel">
     <p class="note">Журнал хранится на устройстве (localStorage), записи подписаны твоим ключом ECDSA. Серверу не достаётся ни суммы, ни назначения, ни факта перевода. Баланс считается из журнала — не зашит. Двойной траты бумажек без общего реестра не избежать — честно: бумажки держатся на доверии эмитента (как настоящие купюры — на доверии государству).</p>
     <div class="ряд-кнопок">
+      <button class="кноп" id="btnЭкспортКлюча">⬇ резервная копия ключа</button>
+      <button class="кноп" id="btnИмпортКлюча">⬆ восстановить ключ</button>
+      <input type="file" id="файлКлюча" accept="application/json,.json" hidden>
       <button class="кноп опас" id="btnСтеретьВсё">✕ стереть журнал и хотелки</button>
     </div>
+    <p class="note" style="margin-top:8px">Ключ подписи хранится в защищённом хранилище браузера. Резервная копия шифруется отдельным паролем (не PIN); сохрани файл и пароль отдельно. Это восстанавливает ключ подписи, но не переносит автоматически журнал и автономный счёт.</p>
   </div>
 
   <h2 class="сек">Вся вселенная · модули</h2>
@@ -595,6 +599,7 @@ const S25 = {
 };
 /* S25:CORE-END */
 </script>
+<script src="./js/wallet-key-recovery.js"></script>
 <script>
 'use strict';
 /* ───────────────────── 6 · DOM-фабрика и утилиты ───────────────────── */
@@ -649,22 +654,74 @@ function добавьФакт(ф, гнать){
 
 /* ───────────────────── 9 · КРИПТО-ЛИЧНОСТЬ (ключ подписи) ───────────────────── */
 let МОЙ_КЛЮЧ = null; /* {приват, публ} */
+function ключХранилище(режим, запись){
+  return new Promise(function(resolve){
+    if (!('indexedDB' in globalThis)) return resolve(null);
+    let req;
+    try { req = indexedDB.open('singulyar-wallet-keys', 1); } catch (e) { return resolve(null); }
+    req.onupgradeneeded = function(){ if (!req.result.objectStoreNames.contains('keys')) req.result.createObjectStore('keys'); };
+    req.onerror = function(){ resolve(null); };
+    req.onsuccess = function(){
+      let db = req.result, tx;
+      try {
+        tx = db.transaction('keys', режим === 'put' ? 'readwrite' : 'readonly');
+        let store = tx.objectStore('keys');
+        let op = режим === 'put' ? store.put(запись, 'signing-key') : store.get('signing-key');
+        op.onsuccess = function(){ resolve(режим === 'put' ? true : (op.result || null)); };
+        op.onerror = function(){ resolve(null); };
+        tx.oncomplete = function(){ db.close(); };
+        tx.onerror = function(){ db.close(); resolve(null); };
+      } catch (e) { try { db.close(); } catch (_) {} resolve(null); }
+    };
+  });
+}
 function ключПолучить(){
   if (МОЙ_КЛЮЧ) return Promise.resolve(МОЙ_КЛЮЧ);
   if (!КР) return Promise.resolve(null);
-  const сохранён = лсЧитай('singular.wallet.v1.pub', null);
-  if (сохранён) {
-    /* приватный non-extractable между перезагрузками не живёт — пересоздаём пару;
-       честно: старые подписи проверяются по pub из факта, так что это безболезненно */
-  }
-  return КР.subtle.generateKey({ name:'ECDSA', namedCurve:'P-256' }, false, ['sign','verify']).then(function(пара){
-    return КР.subtle.exportKey('jwk', пара.publicKey).then(function(публ){
-      МОЙ_КЛЮЧ = { приват:пара.privateKey, публ:публ };
-      лсПиши('singular.wallet.v1.pub', публ);
+  return ключХранилище('get').then(function(сохранён){
+    if (сохранён && сохранён.приват && сохранён.публ) {
+      МОЙ_КЛЮЧ = { приват:сохранён.приват, публ:сохранён.публ };
+      лсПиши('singular.wallet.v1.pub', сохранён.публ);
       return МОЙ_КЛЮЧ;
+    }
+    return КР.subtle.generateKey({ name:'ECDSA', namedCurve:'P-256' }, true, ['sign','verify']).then(function(пара){
+      return КР.subtle.exportKey('jwk', пара.publicKey).then(function(публ){
+        МОЙ_КЛЮЧ = { приват:пара.privateKey, публ:публ };
+        лсПиши('singular.wallet.v1.pub', публ);
+        return ключХранилище('put', МОЙ_КЛЮЧ).then(function(){ return МОЙ_КЛЮЧ; });
+      });
     });
   });
 }
+
+/* ── Резервная копия и восстановление ключа подписи ── */
+$('btnЭкспортКлюча').addEventListener('click', function(){
+  ключПолучить().then(async function(ключ){
+    if (!ключ || !globalThis.SingulyarWalletKeyRecovery) throw new Error('криптография недоступна');
+    const пароль = prompt('Придумай пароль резервной копии (минимум 12 символов). Сохрани его отдельно:');
+    if (пароль === null) return;
+    const bundle = await SingulyarWalletKeyRecovery.exportBundle(ключ.приват, ключ.публ, пароль);
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type:'application/json' });
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'singulyar-wallet-key-backup.json'; a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    тост('резервная копия ключа создана');
+  }).catch(function(e){ тост('не удалось создать копию: ' + e.message); });
+});
+$('btnИмпортКлюча').addEventListener('click', function(){ $('файлКлюча').click(); });
+$('файлКлюча').addEventListener('change', function(){
+  const файл = this.files && this.files[0]; this.value = '';
+  if (!файл) return;
+  const пароль = prompt('Введи пароль резервной копии ключа:');
+  if (пароль === null) return;
+  файл.text().then(function(raw){ return SingulyarWalletKeyRecovery.importBundle(JSON.parse(raw), пароль); })
+    .then(function(ключ){
+      МОЙ_КЛЮЧ = { приват:ключ.privateKey, публ:ключ.publicJwk };
+      лсПиши('singular.wallet.v1.pub', ключ.publicJwk);
+      return ключХранилище('put', МОЙ_КЛЮЧ);
+    }).then(function(){ тост('ключ подписи восстановлен на этом устройстве'); })
+    .catch(function(e){ тост('восстановление не удалось: ' + e.message); });
+});
 
 /* ───────────────────── 10 · ВКЛАДКИ ───────────────────── */
 function откройВкладку(имя){
