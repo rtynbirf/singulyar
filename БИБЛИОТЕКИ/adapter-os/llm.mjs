@@ -606,7 +606,7 @@ export function создатьLlmАдаптер(opts) {
     status() {
       return { state: состояние, privacy: 'local', reason: причина, model: имяМодели, partCount: числоЧастей, totalBytes: общийРазмер };
     },
-    /* Загрузка: 6 частей → один Blob → wllama. onProgress({loaded,total,faza}) */
+    /* Загрузка: части из манифеста → один Blob → wllama. onProgress({loaded,total,faza}) */
     load(onProgress) {
       if (состояние === 'READY') return Promise.resolve('READY');
       if (загрузка) return загрузка;
