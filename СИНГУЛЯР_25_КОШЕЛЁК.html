@@ -1216,8 +1216,10 @@ function принялПакет(д){
       })).then(function(проверенные){
         const до = ЖУРНАЛ.length;
         ЖУРНАЛ = объединитьФакты(ЖУРНАЛ, проверенные.filter(Boolean));
+        const конфликты = SingulyarValueTransfer.detectOverspendConflicts(ЖУРНАЛ.map(function(ф){ return { id:ф.id, type:ф.тип === 'пополнение' ? 'funding' : ф.тип === 'перевод' ? 'transfer' : ф.тип === 'списание' ? 'debit' : null, fromDeviceId:ф.от && ф.от.deviceId, toDeviceId:ф.кому && ф.кому.deviceId, amountMinor:Math.round(ф.сумма * 100) }; }));
         ХОТЕЛКИ = объединитьХотелки(ХОТЕЛКИ, д.хотелки || []);
         if (ЖУРНАЛ.length !== до) { сохраниЖурнал(); рендерВсё(); }
+        if (конфликты.length) тост('обнаружен конфликт расходов: ' + конфликты.length + ' устройство(а) в карантине; спорные списания не подтверждены');
         сохраниХотелки(); рендерХотелки();
       });
       break;
