@@ -245,10 +245,16 @@ footer{margin-top:34px;border-top:1px solid var(--line);padding:16px 0 12px;colo
 
   <h2 class="сек">Данные и границы</h2>
   <div class="panel">
-    <p class="note">Журнал хранится на устройстве (localStorage), записи подписаны твоим ключом ECDSA. Серверу не достаётся ни суммы, ни назначения, ни факта перевода. Баланс считается из журнала — не зашит. Двойной траты бумажек без общего реестра не избежать — честно: бумажки держатся на доверии эмитента (как настоящие купюры — на доверии государству).</p>
+    <p class="note">Журнал хранится на устройстве (localStorage), записи подписаны твоим ключом ECDSA. Серверу не достаётся ни суммы, ни назначения, ни факта перевода. Баланс считается из журнала — не зашит. Подписанные переводы: spend-guard — один (ключ, spendId) один раз; при sync/merge дубликаты отвергаются. Двойной траты бумажек без общего реестра не избежать — честно: бумажки держатся на доверии эмитента.</p>
     <div class="ряд-кнопок">
+      <button class="кноп" id="btnЭкспортКлюча">⬇ резервная копия ключа</button>
+      <button class="кноп" id="btnИмпортКлюча">⬆ восстановить ключ</button>
+      <button class="кноп" id="btnЭкспортКартыУстройства">⇧ экспорт карточки устройства</button>
+      <button class="кноп" id="btnЗакрепитьУстройство">⌑ закрепить устройство отправителя</button>
+      <input type="file" id="файлКлюча" accept="application/json,.json" hidden>
       <button class="кноп опас" id="btnСтеретьВсё">✕ стереть журнал и хотелки</button>
     </div>
+    <p class="note" style="margin-top:8px">Ключ подписи хранится в IndexedDB. Для принятия переводов с другого устройства сначала закрепи его публичный ключ, сверив SHA-256 fingerprint с владельцем по независимому каналу. Резервная копия шифруется отдельным паролем; она восстанавливает ключ, но не переносит журнал.</p>
   </div>
 
   <h2 class="сек">Вся вселенная · модули</h2>
@@ -432,7 +438,7 @@ function балансИзФактов(факты, кто){
   const цель = typeof кто === 'string' ? { имя:кто } : кто;
   const совпадает = function(сторона){
     if (!сторона) return false;
-    if (цель.deviceId) return сторона.deviceId === цель.deviceId || норм(сторона.имя) === норм(цель.имя);
+    if (цель.deviceId) return SingulyarValueTransfer.samePartyDevice({ deviceId:сторона.deviceId, label:сторона.имя }, { deviceId:цель.deviceId, label:цель.имя });
     return норм(сторона.имя) === норм(цель.имя);
   };
   let баланс = 0;
@@ -454,6 +460,8 @@ function тихийПеревод(факты, отКто, комуКто, сум
   if (!Number.isFinite(с) || с <= 0 || Math.round(с) !== с) return { ok:false, причина:'сумма: целое больше нуля' };
   if (!отКто || !комуКто) return { ok:false, причина:'нужны двое' };
   if (норм(отКто.имя) === норм(комуКто.имя) && отКто.deviceId === комуКто.deviceId) return { ok:false, причина:'себе переводить незачем' };
+  const конфликты = SingulyarValueTransfer.detectOverspendConflicts((факты || []).map(function(ф){ return { id:ф.id, type:ф.тип === 'пополнение' ? 'funding' : ф.тип === 'перевод' ? 'transfer' : ф.тип === 'списание' ? 'debit' : null, fromDeviceId:ф.от && ф.от.deviceId, toDeviceId:ф.кому && ф.кому.deviceId, amountMinor:Math.round(ф.сумма * 100) }; }));
+  if (конфликты.some(function(x){ return x.deviceId === отКто.deviceId; })) return { ok:false, причина:'расходы устройства конфликтуют после объединения журналов; кошелёк помещён в карантин' };
   const мойБаланс = балансИзФактов(факты, отКто);
   if (мойБаланс < с) return { ok:false, причина:'не хватает: баланс ' + мойБаланс + ' ₽' };
   const ф = { id:ид, тип:'перевод', от:{ имя:отКто.имя, deviceId:отКто.deviceId },
@@ -506,7 +514,45 @@ function криптоПроверка(публJwk, строка, sig64){
     .catch(function(){ return false; });
 }
 function строкаПодписиФакта(ф){
-  return JSON.stringify({ id:ф.id, тип:ф.тип, от:ф.от, кому:ф.кому || null, сумма:ф.сумма, записка:ф.записка || null, серийник:ф.серийник || null, ts:ф.ts });
+  return JSON.stringify({ id:ф.id, тип:ф.тип, от:ф.от, кому:ф.кому || null, сумма:ф.сумма, записка:ф.записка || null, серийник:ф.серийник || null, ts:ф.ts, подписантDeviceId:ф.подписантDeviceId || null, transactionProof:ф.transactionProof || null, currency:ф.currency || 'RUB' });
+}
+const КЛЮЧИ_ДОВЕРИЯ = 'singular.wallet.v1.trustedDeviceKeys';
+const КЛЮЧ_КОНТАКТОВ = 'singular.wallet.v1.peerDirectory';
+function доверенныеКлючиЧитать(){ return лсЧитай(КЛЮЧИ_ДОВЕРИЯ, {}); }
+function закрепитьСвойКлюч(ключ){
+  if (!Я || !Я.deviceId || !globalThis.SingulyarTrustedDeviceKeys) return Promise.resolve(false);
+  return SingulyarTrustedDeviceKeys.fingerprint(ключ.публ).then(function(fp){
+    const registry = доверенныеКлючиЧитать();
+    if (registry[Я.deviceId] && registry[Я.deviceId].fingerprint !== fp) {
+      throw new Error('локальный ключ не совпадает с ранее закреплённым; требуется восстановить исходный ключ или отдельная процедура смены');
+    }
+    registry[Я.deviceId] = { fingerprint:fp, publicJwk:{ kty:ключ.публ.kty, crv:ключ.публ.crv, x:ключ.публ.x, y:ключ.публ.y } };
+    лсПиши(КЛЮЧИ_ДОВЕРИЯ, registry);
+    return true;
+  });
+}
+function подписатьФакт(ф, ключ){
+  if (!Я || !Я.deviceId || !ключ || !ключ.приват || !ключ.публ) return Promise.reject(new Error('нет локального ключа подписи или deviceId'));
+  ф.подписантDeviceId = Я.deviceId;
+  return криптоПодпись(ключ.приват, строкаПодписиФакта(ф)).then(function(sig){
+    ф.sig = sig; ф.pub = ключ.публ; return ф;
+  });
+}
+function фактПодписан(ф){
+  if (!ф || typeof ф.sig !== 'string' || !ф.pub || typeof ф.подписантDeviceId !== 'string') return Promise.resolve(false);
+  const registry = доверенныеКлючиЧитать();
+  return SingulyarTrustedDeviceKeys.verifySignature(registry, ф.подписантDeviceId, ф.pub, строкаПодписиФакта(ф), ф.sig).then(async function(valid){
+    if (!valid) return false;
+    if (ф.тип !== 'перевод') return true;
+    const proof = await SingulyarWalletTransaction.verifyCommit(ф.transactionProof, registry);
+    return proof.ok && ф.подписантDeviceId === proof.offer.fromDeviceId &&
+      ф.transactionProof.signerDeviceId === proof.offer.fromDeviceId && proof.offer.id === ф.id &&
+      proof.offer.fromDeviceId === ф.от.deviceId && proof.offer.toDeviceId === ф.кому.deviceId &&
+      proof.offer.amountMinor === Math.round(ф.сумма * 100) &&
+      proof.offer.currency === (ф.currency || 'RUB') &&
+      proof.offer.fromName === ф.от.имя && proof.offer.toName === ф.кому.имя &&
+      proof.offer.note === (ф.записка || '') && proof.committedAt === ф.ts;
+  });
 }
 
 /* ── 4 · ХОТЕЛКИ ── */
@@ -595,6 +641,10 @@ const S25 = {
 };
 /* S25:CORE-END */
 </script>
+<script src="./js/wallet-key-recovery.js"></script>
+<script src="./js/trusted-device-keys.js"></script>
+<script src="./js/wallet-transaction-protocol.js"></script>
+<script src="./js/wallet-spend-guard.js"></script>
 <script>
 'use strict';
 /* ───────────────────── 6 · DOM-фабрика и утилиты ───────────────────── */
@@ -630,6 +680,11 @@ function deviceIdМой(){
   if (!ид) { ид = 'wal-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); лсПиши('singular.wallet.v1.deviceId', ид); }
   return ид;
 }
+/* Восстановленный deviceId кошелька имеет приоритет над внешним read-only профилем. */
+if (Я) {
+  const восстановленныйDeviceId = лсЧитай('singular.wallet.v1.deviceId', null);
+  if (восстановленныйDeviceId) Я = Object.assign({}, Я, { deviceId:восстановленныйDeviceId });
+}
 
 /* ───────────────────── 8 · ХРАН (localStorage) ───────────────────── */
 const КЛЮЧ = { журнал:'singular.wallet.v1.ledger', хотелки:'singular.wallet.v1.wishes', бумажки:'singular.wallet.v1.notes', серийники:'singular.wallet.v1.serials', пин:'singular.wallet.v1.pin' };
@@ -637,7 +692,64 @@ let ЖУРНАЛ = лсЧитай(КЛЮЧ.журнал, []);
 let ХОТЕЛКИ = лсЧитай(КЛЮЧ.хотелки, []);
 let БУМАЖКИ = лсЧитай(КЛЮЧ.бумажки, []);       /* мои бумажки на руках */
 let СЕРИЙНИКИ = лсЧитай(КЛЮЧ.серийники, []);   /* принятые на устройстве */
+const КЛЮЧ_ОФФЕРОВ = 'singular.wallet.v1.pendingOffers';
+const КЛЮЧ_ACK = 'singular.wallet.v1.receivedAcks';
+let ОФФЕРЫ_ОТПРАВЛЕНЫ = лсЧитай(КЛЮЧ_ОФФЕРОВ, {});
+let ПРИНЯТЫЕ_ACK = лсЧитай(КЛЮЧ_ACK, {});
+let ОЧЕРЕДЬ_ACK = Promise.resolve();
+function сохраниОфферы(){ лсПиши(КЛЮЧ_ОФФЕРОВ, ОФФЕРЫ_ОТПРАВЛЕНЫ); }
+function сохраниACK(){ лсПиши(КЛЮЧ_ACK, ПРИНЯТЫЕ_ACK); }
+function резервОфферов(кроме){
+  const now=Date.now(); let total=0;
+  Object.keys(ОФФЕРЫ_ОТПРАВЛЕНЫ).forEach(function(id){
+    const record=ОФФЕРЫ_ОТПРАВЛЕНЫ[id], env=record && (record.envelope || record);
+    if(id!==кроме && env && env.payload && env.payload.expiresAt>=now) total+=env.payload.amountMinor/100;
+    else if(env && env.payload && env.payload.expiresAt<now) delete ОФФЕРЫ_ОТПРАВЛЕНЫ[id];
+  });
+  сохраниОфферы(); return total;
+}
 function сохраниЖурнал(){ лсПиши(КЛЮЧ.журнал, ЖУРНАЛ); }
+
+/* Локальный реестр расходных слотов. Запись выполняется до отправки offer;
+   слот при отмене не переиспользуется. Это локальная защита, не глобальный консенсус. */
+const КЛЮЧ_SPEND_GUARD = 'singulyar.wallet.v1.spendGuard';
+const КЛЮЧ_SPEND_COUNTER = 'singulyar.wallet.v1.spendCounter';
+function spendRegistryRead(){
+  const value = лсЧитай(КЛЮЧ_SPEND_GUARD, null);
+  return value && value.protocol === 'singulyar.spend-guard/1' ? value : SingulyarWalletSpendGuard.createRegistry();
+}
+function spendRegistryWrite(registry){ лсПиши(КЛЮЧ_SPEND_GUARD, registry); }
+function spendIdNext(){
+  const n = Number(лсЧитай(КЛЮЧ_SPEND_COUNTER, 0));
+  const next = Number.isSafeInteger(n) && n >= 0 ? n + 1 : 1;
+  лсПиши(КЛЮЧ_SPEND_COUNTER, next);
+  return Я.deviceId + ':slot:' + String(next);
+}
+async function reserveSpendSlot(spendId, offerId, amountMinor, currency, publicJwk){
+  const fingerprint = await SingulyarTrustedDeviceKeys.fingerprint(publicJwk);
+  const result = SingulyarWalletSpendGuard.record(spendRegistryRead(), fingerprint, spendId, {
+    offerId:offerId, amountMinor:amountMinor, currency:currency, recordedAt:Date.now()
+  });
+  if (!result.ok) throw new Error('расходный слот уже использован: ' + result.reason);
+  spendRegistryWrite(result.registry);
+  return fingerprint;
+}
+async function consumeIncomingSpendSlot(verifiedCommit, senderDeviceId){
+  const trusted = доверенныеКлючиЧитать();
+  const sender = trusted && trusted[senderDeviceId];
+  if (!sender || !sender.fingerprint) throw new Error('нет закреплённого fingerprint отправителя для расходного слота');
+  const current = spendRegistryRead();
+  const prior = Object.values(current.used || {}).find(function(entry){
+    return entry && entry.keyFingerprint === sender.fingerprint && entry.spendId === verifiedCommit.spendId;
+  });
+  if (prior) {
+    if (prior.offerId === verifiedCommit.offer.id) return; // тот же commit после локального reserve — идемпотентен
+    throw new Error('повторное расходование отклонено: double_spend');
+  }
+  const result = SingulyarWalletSpendGuard.recordFromCommit(current, verifiedCommit, sender.fingerprint);
+  if (!result.ok) throw new Error('повторное расходование отклонено: ' + result.reason);
+  spendRegistryWrite(result.registry);
+}
 function сохраниХотелки(){ лсПиши(КЛЮЧ.хотелки, ХОТЕЛКИ); }
 function сохраниБумажки(){ лсПиши(КЛЮЧ.бумажки, БУМАЖКИ); лсПиши(КЛЮЧ.серийники, СЕРИЙНИКИ); }
 function добавьФакт(ф, гнать){
@@ -649,22 +761,109 @@ function добавьФакт(ф, гнать){
 
 /* ───────────────────── 9 · КРИПТО-ЛИЧНОСТЬ (ключ подписи) ───────────────────── */
 let МОЙ_КЛЮЧ = null; /* {приват, публ} */
+function ключХранилище(режим, запись){
+  return new Promise(function(resolve){
+    if (!('indexedDB' in globalThis)) return resolve(null);
+    let req;
+    try { req = indexedDB.open('singulyar-wallet-keys', 1); } catch (e) { return resolve(null); }
+    req.onupgradeneeded = function(){ if (!req.result.objectStoreNames.contains('keys')) req.result.createObjectStore('keys'); };
+    req.onerror = function(){ resolve(null); };
+    req.onsuccess = function(){
+      let db = req.result, tx;
+      try {
+        tx = db.transaction('keys', режим === 'put' ? 'readwrite' : 'readonly');
+        let store = tx.objectStore('keys');
+        let op = режим === 'put' ? store.put(запись, 'signing-key') : store.get('signing-key');
+        op.onsuccess = function(){ resolve(режим === 'put' ? true : (op.result || null)); };
+        op.onerror = function(){ resolve(null); };
+        tx.oncomplete = function(){ db.close(); };
+        tx.onerror = function(){ db.close(); resolve(null); };
+      } catch (e) { try { db.close(); } catch (_) {} resolve(null); }
+    };
+  });
+}
 function ключПолучить(){
   if (МОЙ_КЛЮЧ) return Promise.resolve(МОЙ_КЛЮЧ);
   if (!КР) return Promise.resolve(null);
-  const сохранён = лсЧитай('singular.wallet.v1.pub', null);
-  if (сохранён) {
-    /* приватный non-extractable между перезагрузками не живёт — пересоздаём пару;
-       честно: старые подписи проверяются по pub из факта, так что это безболезненно */
-  }
-  return КР.subtle.generateKey({ name:'ECDSA', namedCurve:'P-256' }, false, ['sign','verify']).then(function(пара){
-    return КР.subtle.exportKey('jwk', пара.publicKey).then(function(публ){
-      МОЙ_КЛЮЧ = { приват:пара.privateKey, публ:публ };
-      лсПиши('singular.wallet.v1.pub', публ);
-      return МОЙ_КЛЮЧ;
+  return ключХранилище('get').then(function(сохранён){
+    if (сохранён && сохранён.приват && сохранён.публ) {
+      МОЙ_КЛЮЧ = { приват:сохранён.приват, публ:сохранён.публ };
+      лсПиши('singular.wallet.v1.pub', сохранён.публ);
+      return закрепитьСвойКлюч(МОЙ_КЛЮЧ).then(function(){ return МОЙ_КЛЮЧ; });
+    }
+    return КР.subtle.generateKey({ name:'ECDSA', namedCurve:'P-256' }, true, ['sign','verify']).then(function(пара){
+      return КР.subtle.exportKey('jwk', пара.publicKey).then(function(публ){
+        МОЙ_КЛЮЧ = { приват:пара.privateKey, публ:публ };
+        лсПиши('singular.wallet.v1.pub', публ);
+        return Promise.all([ключХранилище('put', МОЙ_КЛЮЧ), закрепитьСвойКлюч(МОЙ_КЛЮЧ)]).then(function(){ return МОЙ_КЛЮЧ; });
+      });
     });
   });
 }
+
+/* ── Резервная копия и восстановление ключа подписи ── */
+$('btnЭкспортКлюча').addEventListener('click', function(){
+  ключПолучить().then(async function(ключ){
+    if (!ключ || !globalThis.SingulyarWalletKeyRecovery) throw new Error('криптография недоступна');
+    const пароль = prompt('Придумай пароль резервной копии (минимум 12 символов). Сохрани его отдельно:');
+    if (пароль === null) return;
+    const bundle = await SingulyarWalletKeyRecovery.exportBundle(ключ.приват, ключ.публ, пароль, Я && Я.deviceId);
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type:'application/json' });
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'singulyar-wallet-key-backup.json'; a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    тост('резервная копия ключа создана');
+  }).catch(function(e){ тост('не удалось создать копию: ' + e.message); });
+});
+$('btnИмпортКлюча').addEventListener('click', function(){ $('файлКлюча').click(); });
+$('btnЭкспортКартыУстройства').addEventListener('click', async function(){
+  try {
+    const ключ = await ключПолучить();
+    const card = await SingulyarTrustedDeviceKeys.createCard(Я.deviceId, ключ.публ, Я.имя);
+    const blob = new Blob([JSON.stringify(card, null, 2)], { type:'application/json' });
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'singulyar-device-key-card.json'; a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    тост('публичная карточка устройства экспортирована; закрытого ключа в ней нет');
+  } catch(e) { тост('экспорт карточки не удался: ' + e.message); }
+});
+$('btnЗакрепитьУстройство').addEventListener('click', async function(){
+  try {
+    const raw = prompt('Вставь содержимое singulyar-device-key-card.json от отправителя:');
+    if (!raw) return;
+    const card = JSON.parse(raw);
+    const deviceId = card.deviceId || prompt('Device ID отправителя:');
+    if (!deviceId) return;
+    const jwk = card.publicJwk || card;
+    const fp = await SingulyarTrustedDeviceKeys.fingerprint(jwk);
+    if (card.fingerprint && card.fingerprint !== fp) throw new Error('карточка повреждена: fingerprint внутри файла не совпадает');
+    alert('SHA-256 fingerprint устройства: ' + fp + '\nСверь его с владельцем по независимому каналу.');
+    const entered = prompt('Введи fingerprint, который независимо сообщил владелец устройства:');
+    if (!entered) return;
+    const registry = await SingulyarTrustedDeviceKeys.pin(доверенныеКлючиЧитать(), deviceId, jwk, entered);
+    лсПиши(КЛЮЧИ_ДОВЕРИЯ, registry);
+    const peers = лсЧитай(КЛЮЧ_КОНТАКТОВ, {});
+    peers[deviceId] = { deviceId:deviceId, имя:card.displayName || deviceId, fingerprint:fp, publicJwk:{kty:jwk.kty,crv:jwk.crv,x:jwk.x,y:jwk.y} };
+    лсПиши(КЛЮЧ_КОНТАКТОВ, peers);
+    рендерЛюди();
+    тост('устройство закреплено и добавлено в список переводов');
+  } catch(e) { тост('закрепление отклонено: ' + e.message); }
+});
+$('файлКлюча').addEventListener('change', function(){
+  const файл = this.files && this.files[0]; this.value = '';
+  if (!файл) return;
+  const пароль = prompt('Введи пароль резервной копии ключа:');
+  if (пароль === null) return;
+  файл.text().then(function(raw){ return SingulyarWalletKeyRecovery.importBundle(JSON.parse(raw), пароль); })
+    .then(function(ключ){
+      МОЙ_КЛЮЧ = { приват:ключ.privateKey, публ:ключ.publicJwk };
+      лсПиши('singular.wallet.v1.pub', ключ.publicJwk);
+      лсПиши('singular.wallet.v1.deviceId', ключ.deviceId);
+      if (Я) { Я = Object.assign({}, Я, { deviceId:ключ.deviceId }); лсПиши(КЛЮЧ_ЛИЧН, Я); }
+      return Promise.all([ключХранилище('put', МОЙ_КЛЮЧ), закрепитьСвойКлюч(МОЙ_КЛЮЧ)]);
+    }).then(function(){ тост('ключ подписи восстановлен на этом устройстве'); })
+    .catch(function(e){ тост('восстановление не удалось: ' + e.message); });
+});
 
 /* ───────────────────── 10 · ВКЛАДКИ ───────────────────── */
 function откройВкладку(имя){
@@ -703,11 +902,18 @@ function рендерЯЧип(){
 function рендерЛюди(){
   const холд = $('людскаяСетка'); холд.textContent = '';
   if (!Я) { холд.appendChild(эл('p', { class:'note', text:'сначала скажи, кто ты' })); return; }
-  РЕЕСТР.filter(function(ч){ return ч.имя !== Я.имя; }).forEach(function(ч){
-    холд.appendChild(эл('button', { class:'person', onclick:function(){ открытьПеревод({ имя:ч.имя, deviceId:'k-' + ч.id }, ч.эмодзи); } }, [
-      эл('span', { class:'ав', text:ч.эмодзи }),
-      эл('b', { text:ч.имя }),
-      эл('small', { class:'note', text:'перечислить' })
+  const peers = лсЧитай(КЛЮЧ_КОНТАКТОВ, {});
+  const список = Object.keys(peers).map(function(id){ return peers[id]; })
+    .filter(function(peer){ return peer && peer.deviceId && peer.deviceId !== Я.deviceId; });
+  if (!список.length) {
+    холд.appendChild(эл('p', { class:'note', text:'пока нет сопряжённых устройств. Попроси получателя экспортировать публичную карточку устройства и закрепи её в разделе «Данные и границы».' }));
+    return;
+  }
+  список.forEach(function(peer){
+    холд.appendChild(эл('button', { class:'person', onclick:function(){ открытьПеревод({ имя:peer.имя, deviceId:peer.deviceId }, '⬡'); } }, [
+      эл('span', { class:'ав', text:'⬡' }),
+      эл('b', { text:peer.имя }),
+      эл('small', { class:'note', text:'подтверждённое устройство · перечислить' })
     ]));
   });
 }
@@ -830,22 +1036,12 @@ function открытьПеревод(комуКто, эмодзи){
 $('переводОтмена').addEventListener('click', function(){ $('переводОвер').classList.remove('on'); });
 $('переводГотово').addEventListener('click', function(){
   if (!адресатПеревода) return;
-  const сумма = Number($('переводСумма').value);
-  const записка = $('переводЗаписка').value.trim();
-  const рез = тихийПеревод(ЖУРНАЛ, Я, адресатПеревода, сумма, записка, идМ(), Date.now());
-  if (!рез.ok) { тост('не вышло: ' + рез.причина); return; }
-  ключПолучить().then(function(ключ){
-    if (ключ) {
-      return криптоПодпись(ключ.приват, строкаПодписиФакта(рез.факт)).then(function(sig){
-        рез.факт.sig = sig; рез.факт.pub = ключ.публ;
-      });
-    }
-  }).catch(function(){}).then(function(){
-    добавьФакт(рез.факт);
+  const сумма = Number($('переводСумма').value), записка = $('переводЗаписка').value.trim();
+  отправитьПредложениеПеревода(адресатПеревода, сумма, записка, null).then(function(){
     $('переводОвер').classList.remove('on');
-    тост('перечислено ' + рез.факт.сумма + ' ₽ → ' + адресатПеревода.имя + ' · молча');
+    тост('подписанное предложение отправлено; ожидается автоматический ACK устройства получателя');
     адресатПеревода = null;
-  });
+  }).catch(function(e){ тост('предложение не отправлено: ' + e.message); });
 });
 
 /* ───────────────────── 13 · ХОТЕЛКИ: действия ───────────────────── */
@@ -864,21 +1060,10 @@ $('btnДобавитьХотелку').addEventListener('click', function(){
 });
 function закрытьМолча(хотелка){
   if (!Я) { открытьИдентОвер(); return; }
-  const рез = закрытьХотелкуМолча(ЖУРНАЛ, хотелка, Я, идМ(), Date.now());
-  if (!рез.ok) { тост('не вышло: ' + рез.причина); return; }
-  ключПолучить().then(function(ключ){
-    if (ключ) {
-      return криптоПодпись(ключ.приват, строкаПодписиФакта(рез.факт)).then(function(sig){ рез.факт.sig = sig; рез.факт.pub = ключ.публ; });
-    }
-  }).catch(function(){}).then(function(){
-    добавьФакт(рез.факт);
-    ХОТЕЛКИ = объединитьХотелки(ХОТЕЛКИ, [рез.хотелка]);
-    сохраниХотелки();
-    сетьРазошли('хотел', { х:рез.хотелка });
-    рендерХотелки(); рендерВсё();
-    /* бабушкин сценарий: перевела — и никто ни о чём не спрашивал */
-    тост('закрыто молча: ' + рез.факт.сумма + ' ₽ → ' + хотелка.хозяин.имя);
-  });
+  if (!валиднаяХотелка(хотелка).ok || хотелка.статус === 'закрыта') { тост('хотелка недоступна для закрытия'); return; }
+  отправитьПредложениеПеревода(хотелка.хозяин, хотелка.сколько, 'хотелка: ' + хотелка.что, хотелка.id)
+    .then(function(){ тост('предложение по хотелке отправлено; она закроется после ACK и записи перевода'); })
+    .catch(function(e){ тост('предложение не отправлено: ' + e.message); });
 }
 
 /* ───────────────────── 14 · ПОПОЛНЕНИЕ / СПИСАНИЕ ───────────────────── */
@@ -889,11 +1074,12 @@ $('btnПополнить').addEventListener('click', function(){
   const рез = фактПополнение(Я, Number(ввод), идМ(), Date.now());
   if (!рез.ok) { тост(рез.причина); return; }
   ключПолучить().then(function(ключ){
-    if (ключ) return криптоПодпись(ключ.приват, строкаПодписиФакта(рез.факт)).then(function(sig){ рез.факт.sig = sig; рез.факт.pub = ключ.публ; });
-  }).catch(function(){}).then(function(){
+    if (!ключ) throw new Error('ключ подписи недоступен');
+    return подписатьФакт(рез.факт, ключ);
+  }).then(function(){
     добавьФакт(рез.факт);
     тост('+' + рез.факт.сумма + ' ₽ — касса пополнилась');
-  });
+  }).catch(function(e){ тост('пополнение не записано: ' + e.message); });
 });
 
 /* ───────────────────── 15 · БУМАЖКИ ───────────────────── */
@@ -907,8 +1093,7 @@ $('btnВыпуститьБумажки').addEventListener('click', function(){
   if (!резСпис.ok) { тост('не вышло: ' + резСпис.причина); return; }
   ключПолучить().then(function(ключ){
     if (!ключ) { тост('ключ недоступен'); return; }
-    return криптоПодпись(ключ.приват, строкаПодписиФакта(резСпис.факт)).then(function(sig){
-      резСпис.факт.sig = sig; резСпис.факт.pub = ключ.публ;
+    return подписатьФакт(резСпис.факт, ключ).then(function(){
       /* разбиваем на бумажки по 50/20/10/5/1 */
       const номиналы = [50, 20, 10, 5, 1];
       let остаток = всего; const выпущенные = [];
@@ -990,15 +1175,77 @@ function trysteroМодуль(){
 function принялПакет(д){
   if (!д || д.шина !== ШИНА || д.v !== 1) return;
   switch (д.вид) {
+    case 'offer': {
+      const env = д.envelope;
+      if (!Я || !env || env.kind !== 'offer' || !env.payload || env.payload.toDeviceId !== Я.deviceId) return;
+      const cachedAck = ПРИНЯТЫЕ_ACK[env.payload.id];
+      if (cachedAck) { сетьРазошли('ack', { envelope:cachedAck }).catch(function(){}); return; }
+      ключПолучить().then(function(ключ){
+        if (!ключ) throw new Error('локальный ключ недоступен');
+        return SingulyarWalletTransaction.acceptOffer(env, Я, Date.now(), ключ.приват, ключ.публ, доверенныеКлючиЧитать());
+      }).then(function(ack){
+        ПРИНЯТЫЕ_ACK[env.payload.id] = ack; сохраниACK();
+        сетьРазошли('ack', { envelope:ack }).catch(function(e){ тост('ACK сохранён локально; доставка повторится при следующем P2P-соединении'); });
+      }).catch(function(e){ тост('предложение отклонено: ' + e.message); });
+      break;
+    }
+    case 'ack': {
+      const ack = д.envelope;
+      const offerId = ack && ack.payload && ack.payload.offerId;
+      const pendingRecord = offerId && ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId];
+      if (!pendingRecord) return;
+      const pending = pendingRecord.envelope || pendingRecord;
+      ОЧЕРЕДЬ_ACK = ОЧЕРЕДЬ_ACK.then(function(){
+        if (!navigator.locks || !navigator.locks.request) throw new Error('браузер не предоставляет атомарную блокировку кошелька');
+        return navigator.locks.request('singulyar-wallet:' + Я.deviceId, { mode:'exclusive' }, async function(){
+        const ключ = await ключПолучить();
+        if (!ключ) throw new Error('ключ подписи недоступен');
+        const now = Date.now();
+        const commit = await SingulyarWalletTransaction.finalizeOffer(pending, ack, Я, now, ключ.приват, ключ.публ, доверенныеКлючиЧитать());
+        const verifiedCommit = await SingulyarWalletTransaction.verifyCommit(commit, доверенныеКлючиЧитать(), now);
+        if (!verifiedCommit.ok) throw new Error('commit не прошёл проверку: ' + verifiedCommit.reason);
+        const p = pending.payload;
+        await consumeIncomingSpendSlot(verifiedCommit, p.fromDeviceId);
+        const otherReserved = резервОфферов(offerId);
+        if (балансИзФактов(ЖУРНАЛ, Я) - otherReserved < p.amountMinor/100) throw new Error('недостаточно доступного остатка после учёта других предложений');
+        const факт = { id:p.id, тип:'перевод', от:{имя:p.fromName || Я.имя,deviceId:p.fromDeviceId},
+          кому:{имя:p.toName || 'получатель',deviceId:p.toDeviceId}, сумма:p.amountMinor/100,
+          записка:p.note || undefined, ts:now, currency:p.currency, transactionProof:commit };
+        const valid = валидныйФакт(факт);
+        if (!valid.ok) throw new Error(valid.причина);
+        await подписатьФакт(факт, ключ);
+        добавьФакт(факт);
+        delete ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId]; сохраниОфферы();
+        if (pendingRecord.wishId) {
+          const wish = ХОТЕЛКИ.find(function(x){ return x.id === pendingRecord.wishId; });
+          if (wish && wish.статус !== 'закрыта') {
+            const closed = Object.assign({}, wish, { статус:'закрыта', закрыл:{имя:Я.имя,deviceId:Я.deviceId}, закрытоКак:'перевод', закрыто_ts:now });
+            ХОТЕЛКИ = объединитьХотелки(ХОТЕЛКИ, [closed]); сохраниХотелки();
+            сетьРазошли('хотел', { х:closed }); рендерХотелки();
+          }
+        }
+        тост('получено подписанное подтверждение; перевод записан: ' + факт.сумма + ' ₽');
+        });
+      }).catch(function(e){ тост('подтверждение перевода не принято: ' + e.message); });
+      break;
+    }
     case 'fact': {
       const ф = д.ф;
       if (!валидныйФакт(ф).ok) return;
-      if (Я && ф.кому && норм(ф.кому.имя) === норм(Я.имя)) {
-        /* мой приход — молча добавить: никаких уведомлений никому */
-        if (добавьФакт(ф, false)) { тост('+' + ф.сумма + ' ₽ · факт добавлен молча'); }
-      } else if (Я && ф.от && норм(ф.от.имя) === норм(Я.имя)) {
-        добавьФакт(ф, false); /* синхронизация моих устройств */
-      }
+      /* Сетевой факт не меняет баланс без криптографической подписи содержимого. */
+      фактПодписан(ф).then(async function(верен){
+        if (!верен) return;
+        if (Я && SingulyarWalletTransaction.factMatchesDevice(ф, Я.deviceId, 'recipient')) {
+          const proof = ф.transactionProof;
+          if (!proof) return;
+          const verified = await SingulyarWalletTransaction.verifyCommit(proof, доверенныеКлючиЧитать(), Date.now());
+          if (!verified.ok) return;
+          await consumeIncomingSpendSlot(verified, ф.от.deviceId);
+          if (добавьФакт(ф, false)) { тост('+' + ф.сумма + ' ₽ · подписанный факт получен'); }
+        } else if (Я && SingulyarWalletTransaction.factMatchesDevice(ф, Я.deviceId, 'sender')) {
+          добавьФакт(ф, false);
+        }
+      }).catch(function(e){ тост('повторное расходование отклонено: ' + e.message); });
       break;
     }
     case 'хотел': {
@@ -1013,11 +1260,18 @@ function принялПакет(д){
     }
     case 'hist-req': сетьРазошли('hist', { факты:ЖУРНАЛ.slice(-200), хотелки:ХОТЕЛКИ }); break;
     case 'hist': {
-      const до = ЖУРНАЛ.length;
-      ЖУРНАЛ = объединитьФакты(ЖУРНАЛ, д.факты || []);
-      ХОТЕЛКИ = объединитьХотелки(ХОТЕЛКИ, д.хотелки || []);
-      if (ЖУРНАЛ.length !== до) { сохраниЖурнал(); рендерВсё(); }
-      сохраниХотелки(); рендерХотелки();
+      const входящие = Array.isArray(д.факты) ? д.факты : [];
+      Promise.all(входящие.map(function(ф){
+        return валидныйФакт(ф).ok ? фактПодписан(ф).then(function(верен){ return верен ? ф : null; }) : null;
+      })).then(function(проверенные){
+        const до = ЖУРНАЛ.length;
+        ЖУРНАЛ = объединитьФакты(ЖУРНАЛ, проверенные.filter(Boolean));
+        const конфликты = SingulyarValueTransfer.detectOverspendConflicts(ЖУРНАЛ.map(function(ф){ return { id:ф.id, type:ф.тип === 'пополнение' ? 'funding' : ф.тип === 'перевод' ? 'transfer' : ф.тип === 'списание' ? 'debit' : null, fromDeviceId:ф.от && ф.от.deviceId, toDeviceId:ф.кому && ф.кому.deviceId, amountMinor:Math.round(ф.сумма * 100) }; }));
+        ХОТЕЛКИ = объединитьХотелки(ХОТЕЛКИ, д.хотелки || []);
+        if (ЖУРНАЛ.length !== до) { сохраниЖурнал(); рендерВсё(); }
+        if (конфликты.length) тост('обнаружен конфликт расходов: ' + конфликты.length + ' устройство(а) в карантине; спорные списания не подтверждены');
+        сохраниХотелки(); рендерХотелки();
+      });
       break;
     }
   }
@@ -1027,8 +1281,30 @@ function конв(вид, поля){
 }
 function сетьРазошли(вид, поля){
   const п = конв(вид, поля);
-  локШина && локШина.postMessage(п);
-  if (почта[вид]) почта[вид].send(п).catch(function(){});
+  if (локШина) локШина.postMessage(п);
+  if (почта[вид]) return почта[вид].send(п).then(function(){ return { состояние:'sent' }; }, function(e){ return { состояние:'refused', причина:e && e.message || String(e) }; });
+  return Promise.resolve({ состояние:'local_only' });
+}
+async function отправитьПредложениеПеревода(кому, сумма, записка, wishId){
+  if (!Я || !Я.deviceId || !кому || !кому.deviceId) throw new Error('у отправителя и получателя должны быть deviceId');
+  if (!Number.isSafeInteger(сумма) || сумма<=0) throw new Error('сумма должна быть целым числом рублей');
+  if (!почта.offer) throw new Error('P2P-канал ещё не подключён');
+  if (!navigator.locks || !navigator.locks.request) throw new Error('браузер не предоставляет атомарную блокировку кошелька');
+  return navigator.locks.request('singulyar-wallet:' + Я.deviceId, { mode:'exclusive' }, async function(){
+    const now=Date.now(), id=идМ(), reserve=резервОфферов(null);
+    if (балансИзФактов(ЖУРНАЛ,Я)-reserve<сумма) throw new Error('свободного остатка недостаточно с учётом ожидающих подтверждений');
+    const ключ=await ключПолучить();
+    if (!ключ) throw new Error('ключ подписи недоступен');
+    const spendId = spendIdNext();
+    await reserveSpendSlot(spendId, id, сумма*100, 'RUB', ключ.публ);
+    const envelope=await SingulyarWalletTransaction.createOffer({id:id,fromDeviceId:Я.deviceId,toDeviceId:кому.deviceId,
+      fromName:Я.имя,toName:кому.имя,amountMinor:сумма*100,currency:'RUB',note:записка||'',spendId:spendId,
+      createdAt:now,expiresAt:now+120000},Я,ключ.приват,ключ.публ);
+    ОФФЕРЫ_ОТПРАВЛЕНЫ[id]={envelope:envelope,wishId:wishId||null}; сохраниОфферы();
+    const delivery = await сетьРазошли('offer',{envelope:envelope});
+    if (delivery.состояние !== 'sent') { delete ОФФЕРЫ_ОТПРАВЛЕНЫ[id]; сохраниОфферы(); throw new Error(delivery.причина || 'P2P-отправка не подтверждена'); }
+    return id;
+  });
 }
 function статусСвязи(текст, класс){
   const с = $('статусСвязи');
@@ -1044,7 +1320,7 @@ function сетьЗапусти(){
       relayConfig: { urls: ['wss://nostr.oxtr.dev', 'wss://nos.lol', 'wss://relay.damus.io', 'wss://nostr.sathoarder.com', 'wss://nostr.islandarea.net'], redundancy: 2 },
       rtcConfig: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }
     }, 'led');
-    ['fact','хотел','hist-req','hist'].forEach(function(канал){
+    ['fact','offer','ack','хотел','hist-req','hist'].forEach(function(канал){
       const п = комната.makeAction(канал);
       п.onMessage = function(д){ принялПакет(д); };
       почта[канал] = п;
@@ -1052,6 +1328,10 @@ function сетьЗапусти(){
     комната.onPeerJoin = function(){
       статусСвязи('P2P жива: факты и хотелки расходятся между устройствами напрямую', 'ok');
       сетьРазошли('hist-req', null);
+      Object.keys(ОФФЕРЫ_ОТПРАВЛЕНЫ).forEach(function(id){
+        const record = ОФФЕРЫ_ОТПРАВЛЕНЫ[id], envelope = record.envelope || record;
+        if (envelope && envelope.kind === 'offer') сетьРазошли('offer', { envelope:envelope }).catch(function(){});
+      });
     };
     статусСвязи('сеть P2P готова · мост вкладок активен', 'ok');
   }).catch(function(){
@@ -1119,7 +1399,8 @@ function проверитьПинПриСтарте(){
 }
 $('btnЭкспортJSON').addEventListener('click', function(){
   const дамп = { модуль:'СИНГУЛЯР ·25 КОШЕЛЁК', версия:VERSION, экспорт:new Date().toISOString(),
-    кто:Я && Я.имя, журнал:ЖУРНАЛ, хотелки:ХОТЕЛКИ, бумажки:БУМАЖКИ };
+    кто:Я && Я.имя, журнал:ЖУРНАЛ, хотелки:ХОТЕЛКИ, бумажки:БУМАЖКИ,
+    spendGuard: SingulyarWalletSpendGuard.exportSnapshot(spendRegistryRead()) };
   const блоб = new Blob([JSON.stringify(дамп, null, 1)], { type:'application/json' });
   const урл = URL.createObjectURL(блоб);
   const а = эл('a', { href:урл, download:'сингуляр-кошелёк-' + Date.now() + '.json' });
@@ -1129,6 +1410,8 @@ $('btnЭкспортJSON').addEventListener('click', function(){
 $('btnСтеретьВсё').addEventListener('click', function(){
   if (!confirm('Стереть журнал, хотелки и бумажки на этом устройстве? Отменить нельзя.')) return;
   ЖУРНАЛ = []; ХОТЕЛКИ = []; БУМАЖКИ = []; СЕРИЙНИКИ = [];
+  spendRegistryWrite(SingulyarWalletSpendGuard.createRegistry());
+  лсПиши(КЛЮЧ_SPEND_COUNTER, 0);
   сохраниЖурнал(); сохраниХотелки(); сохраниБумажки();
   рендерВсё(); тост('всё стёрто');
 });
@@ -1324,7 +1607,7 @@ document.addEventListener('DOMContentLoaded', function(){
   $('btnКрдтЭкспорт').addEventListener('click', function(){
     if(!жив()) return скажи('ядро crdt-core не поднялось — честно жду');
     var н=набор();
-    var пакет={ канон:'crdt-ядро/0.1', дверь:'·25 КОШЕЛЁК', уз:узел(), часы:часы(), дифф:н.дифф() };
+    var пакет={ канон:'crdt-ядро/0.1', дверь:'·25 КОШЕЛЁК', уз:узел(), часы:часы(), дифф:н.дифф(), spendGuard:window.SingulyarWalletSpendGuard.exportSnapshot(spendRegistryRead()) };
     var б=new Blob([JSON.stringify(пакет,null,1)],{type:'application/json'});
     var а=document.createElement('a'); а.href=URL.createObjectURL(б); а.download='крдт-25-дифф.json';
     document.body.appendChild(а); а.click(); а.remove();
@@ -1339,6 +1622,11 @@ document.addEventListener('DOMContentLoaded', function(){
         var пакет=JSON.parse(чтец.result);
         if(!пакет||typeof пакет!=='object'||typeof пакет.дифф!=='object') throw new Error('в файле нет диффа crdt-ядро/0.1');
         var до=Object.keys(пакет.дифф).length;
+        if (пакет.spendGuard) {
+          var spendMerge=window.SingulyarWalletSpendGuard.importSnapshot(spendRegistryRead(), пакет.spendGuard);
+          if (spendMerge.registry) spendRegistryWrite(spendMerge.registry);
+          if (!spendMerge.ok) throw new Error('SPEND_QUARANTINE: обнаружен конфликт расходного слота; журнал CRDT не объединён, расходы запрещены');
+        }
         var н=набор(); н.изДиффа(пакет.дифф);
         if(Number.isInteger(пакет.часы)&&пакет.часы>часы()) часыПиши(пакет.часы);
         пиши(н);

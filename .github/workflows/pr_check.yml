@@ -50,6 +50,19 @@ jobs:
       - name: Run Agent Message protocol and receipt-builder tests
         run: node --test "ИНСТРУМЕНТЫ/test_agent_message.mjs" "ИНСТРУМЕНТЫ/test_agent_message_action.mjs"
 
+      - name: Run SINGULYAR wallet bilateral value-intent protocol tests
+        run: node --test ИНСТРУМЕНТЫ/test_value_transfer_core.mjs
+      - name: Run SINGULYAR encrypted wallet key recovery tests
+        run: node --test ИНСТРУМЕНТЫ/test_wallet_key_recovery.mjs
+      - name: Run SINGULYAR trusted device key pinning tests
+        run: node --test ИНСТРУМЕНТЫ/test_trusted_device_keys.mjs
+      - name: Run SINGULYAR signed wallet transaction protocol tests
+        run: node --test ИНСТРУМЕНТЫ/test_wallet_transaction_protocol.mjs
+      - name: Run SINGULYAR wallet spend-guard (offline double-spend) tests
+        run: node --test ИНСТРУМЕНТЫ/test_wallet_spend_guard.mjs
+      - name: Parse SINGULYAR wallet inline scripts
+        run: node --test ИНСТРУМЕНТЫ/test_wallet_html_syntax.mjs
+
       - name: Run contour E2EE regression tests (ECDH/HKDF/SAS/AES-GCM)
         run: node --test ИНСТРУМЕНТЫ/test_contour_e2ee.mjs
 
