@@ -661,6 +661,11 @@ function deviceIdМой(){
   if (!ид) { ид = 'wal-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); лсПиши('singular.wallet.v1.deviceId', ид); }
   return ид;
 }
+/* Восстановленный deviceId кошелька имеет приоритет над внешним read-only профилем. */
+if (Я) {
+  const восстановленныйDeviceId = лсЧитай('singular.wallet.v1.deviceId', null);
+  if (восстановленныйDeviceId) Я = Object.assign({}, Я, { deviceId:восстановленныйDeviceId });
+}
 
 /* ───────────────────── 8 · ХРАН (localStorage) ───────────────────── */
 const КЛЮЧ = { журнал:'singular.wallet.v1.ledger', хотелки:'singular.wallet.v1.wishes', бумажки:'singular.wallet.v1.notes', серийники:'singular.wallet.v1.serials', пин:'singular.wallet.v1.pin' };
