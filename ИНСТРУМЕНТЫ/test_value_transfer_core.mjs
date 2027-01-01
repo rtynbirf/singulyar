@@ -59,3 +59,12 @@ test('JPY minor-unit exponent is zero', () => {
   const offer = P.createOffer({ ...offerInput, currency: 'JPY', amountMinor: 20 });
   assert.equal(offer.currencyExponent, 0);
 });
+
+
+test('device identity never falls back to a matching display label', () => {
+  const target = { deviceId: 'receiver-01', label: 'Grandma' };
+  assert.equal(P.samePartyDevice({ deviceId: 'receiver-01', label: 'Other name' }, target), true);
+  assert.equal(P.samePartyDevice({ deviceId: 'attacker-99', label: 'Grandma' }, target), false);
+  assert.equal(P.samePartyDevice({ label: 'Grandma' }, target), false);
+  assert.equal(P.samePartyDevice({ deviceId: 'attacker-99', label: 'Grandma' }, { label: 'Grandma' }), true);
+});
