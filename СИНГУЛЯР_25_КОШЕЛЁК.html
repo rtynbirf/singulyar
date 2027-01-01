@@ -644,6 +644,7 @@ const S25 = {
 <script src="./js/wallet-key-recovery.js"></script>
 <script src="./js/trusted-device-keys.js"></script>
 <script src="./js/wallet-transaction-protocol.js"></script>
+<script src="./js/wallet-spend-guard.js"></script>
 <script>
 'use strict';
 /* ───────────────────── 6 · DOM-фабрика и утилиты ───────────────────── */
@@ -708,6 +709,39 @@ function резервОфферов(кроме){
   сохраниОфферы(); return total;
 }
 function сохраниЖурнал(){ лсПиши(КЛЮЧ.журнал, ЖУРНАЛ); }
+
+/* Локальный реестр расходных слотов. Запись выполняется до отправки offer;
+   слот при отмене не переиспользуется. Это локальная защита, не глобальный консенсус. */
+const КЛЮЧ_SPEND_GUARD = 'singulyar.wallet.v1.spendGuard';
+const КЛЮЧ_SPEND_COUNTER = 'singulyar.wallet.v1.spendCounter';
+function spendRegistryRead(){
+  const value = лсЧитай(КЛЮЧ_SPEND_GUARD, null);
+  return value && value.protocol === 'singulyar.spend-guard/1' ? value : SingulyarWalletSpendGuard.createRegistry();
+}
+function spendRegistryWrite(registry){ лсПиши(КЛЮЧ_SPEND_GUARD, registry); }
+function spendIdNext(){
+  const n = Number(лсЧитай(КЛЮЧ_SPEND_COUNTER, 0));
+  const next = Number.isSafeInteger(n) && n >= 0 ? n + 1 : 1;
+  лсПиши(КЛЮЧ_SPEND_COUNTER, next);
+  return Я.deviceId + ':slot:' + String(next);
+}
+async function reserveSpendSlot(spendId, offerId, amountMinor, currency, publicJwk){
+  const fingerprint = await SingulyarTrustedDeviceKeys.fingerprint(publicJwk);
+  const result = SingulyarWalletSpendGuard.record(spendRegistryRead(), fingerprint, spendId, {
+    offerId:offerId, amountMinor:amountMinor, currency:currency, recordedAt:Date.now()
+  });
+  if (!result.ok) throw new Error('расходный слот уже использован: ' + result.reason);
+  spendRegistryWrite(result.registry);
+  return fingerprint;
+}
+async function consumeIncomingSpendSlot(verifiedCommit, senderDeviceId){
+  const trusted = доверенныеКлючиЧитать();
+  const sender = trusted && trusted[senderDeviceId];
+  if (!sender || !sender.fingerprint) throw new Error('нет закреплённого fingerprint отправителя для расходного слота');
+  const result = SingulyarWalletSpendGuard.recordFromCommit(spendRegistryRead(), verifiedCommit, sender.fingerprint);
+  if (!result.ok) throw new Error('повторное расходование отклонено: ' + result.reason);
+  spendRegistryWrite(result.registry);
+}
 function сохраниХотелки(){ лсПиши(КЛЮЧ.хотелки, ХОТЕЛКИ); }
 function сохраниБумажки(){ лсПиши(КЛЮЧ.бумажки, БУМАЖКИ); лсПиши(КЛЮЧ.серийники, СЕРИЙНИКИ); }
 function добавьФакт(ф, гнать){
@@ -1160,7 +1194,10 @@ function принялПакет(д){
         if (!ключ) throw new Error('ключ подписи недоступен');
         const now = Date.now();
         const commit = await SingulyarWalletTransaction.finalizeOffer(pending, ack, Я, now, ключ.приват, ключ.публ, доверенныеКлючиЧитать());
+        const verifiedCommit = await SingulyarWalletTransaction.verifyCommit(commit, доверенныеКлючиЧитать(), now);
+        if (!verifiedCommit.ok) throw new Error('commit не прошёл проверку: ' + verifiedCommit.reason);
         const p = pending.payload;
+        await consumeIncomingSpendSlot(verifiedCommit, p.fromDeviceId);
         const otherReserved = резервОфферов(offerId);
         if (балансИзФактов(ЖУРНАЛ, Я) - otherReserved < p.amountMinor/100) throw new Error('недостаточно доступного остатка после учёта других предложений');
         const факт = { id:p.id, тип:'перевод', от:{имя:p.fromName || Я.имя,deviceId:p.fromDeviceId},
@@ -1245,8 +1282,10 @@ async function отправитьПредложениеПеревода(кому
     if (балансИзФактов(ЖУРНАЛ,Я)-reserve<сумма) throw new Error('свободного остатка недостаточно с учётом ожидающих подтверждений');
     const ключ=await ключПолучить();
     if (!ключ) throw new Error('ключ подписи недоступен');
+    const spendId = spendIdNext();
+    await reserveSpendSlot(spendId, id, сумма*100, 'RUB', ключ.публ);
     const envelope=await SingulyarWalletTransaction.createOffer({id:id,fromDeviceId:Я.deviceId,toDeviceId:кому.deviceId,
-      fromName:Я.имя,toName:кому.имя,amountMinor:сумма*100,currency:'RUB',note:записка||'',
+      fromName:Я.имя,toName:кому.имя,amountMinor:сумма*100,currency:'RUB',note:записка||'',spendId:spendId,
       createdAt:now,expiresAt:now+120000},Я,ключ.приват,ключ.публ);
     ОФФЕРЫ_ОТПРАВЛЕНЫ[id]={envelope:envelope,wishId:wishId||null}; сохраниОфферы();
     const delivery = await сетьРазошли('offer',{envelope:envelope});
