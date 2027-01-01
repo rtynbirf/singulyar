@@ -44,6 +44,7 @@
     if(!await verify(offer,registry)||offer.kind!=='offer') throw new Error('untrusted or invalid offer');
     var p=offer.payload;
     validateOffer(p);
+    if(offer.signerDeviceId!==p.fromDeviceId) throw new Error('offer signer does not match sender device');
     if(!Number.isSafeInteger(now)||now<p.createdAt||now>p.expiresAt) throw new Error('offer expired or not yet valid');
     if(!receiver||receiver.deviceId!==p.toDeviceId) throw new Error('wrong recipient device');
     var ack=Object.freeze({offerId:p.id,fromDeviceId:receiver.deviceId,toDeviceId:p.fromDeviceId,amountMinor:p.amountMinor,currency:p.currency,acknowledgedAt:now});
@@ -65,7 +66,7 @@
     if(!await verify(offer,registry)||offer.kind!=='offer'||!await verify(ack,registry)||ack.kind!=='ack') return {ok:false,reason:'invalid_nested_signature'};
     var o=offer.payload,a=ack.payload;
     try { validateOffer(o); } catch(_) { return {ok:false,reason:'invalid_offer_payload'}; }
-    if(commit.signerDeviceId!==o.fromDeviceId||ack.signerDeviceId!==o.toDeviceId||
+    if(offer.signerDeviceId!==o.fromDeviceId||commit.signerDeviceId!==o.fromDeviceId||ack.signerDeviceId!==o.toDeviceId||
       a.offerId!==o.id||a.fromDeviceId!==o.toDeviceId||a.toDeviceId!==o.fromDeviceId||
       a.amountMinor!==o.amountMinor||a.currency!==o.currency) return {ok:false,reason:'transaction_mismatch'};
     if(!Number.isSafeInteger(p.committedAt)||a.acknowledgedAt<o.createdAt||a.acknowledgedAt>o.expiresAt||p.committedAt<a.acknowledgedAt||p.committedAt>o.expiresAt||
