@@ -537,9 +537,7 @@ function подписатьФакт(ф, ключ){
 }
 function фактПодписан(ф){
   if (!ф || typeof ф.sig !== 'string' || !ф.pub || typeof ф.подписантDeviceId !== 'string') return Promise.resolve(false);
-  return SingulyarTrustedDeviceKeys.verify(доверенныеКлючиЧитать(), ф.подписантDeviceId, ф.pub).then(function(закреплён){
-    return закреплён ? криптоПроверка(ф.pub, строкаПодписиФакта(ф), ф.sig) : false;
-  });
+  return SingulyarTrustedDeviceKeys.verifySignature(доверенныеКлючиЧитать(), ф.подписантDeviceId, ф.pub, строкаПодписиФакта(ф), ф.sig);
 }
 
 /* ── 4 · ХОТЕЛКИ ── */
