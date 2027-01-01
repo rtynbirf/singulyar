@@ -58,6 +58,8 @@ jobs:
         run: node --test ИНСТРУМЕНТЫ/test_trusted_device_keys.mjs
       - name: Run SINGULYAR signed wallet transaction protocol tests
         run: node --test ИНСТРУМЕНТЫ/test_wallet_transaction_protocol.mjs
+      - name: Parse SINGULYAR wallet inline scripts
+        run: node --test ИНСТРУМЕНТЫ/test_wallet_html_syntax.mjs
 
       - name: Run contour E2EE regression tests (ECDH/HKDF/SAS/AES-GCM)
         run: node --test ИНСТРУМЕНТЫ/test_contour_e2ee.mjs
