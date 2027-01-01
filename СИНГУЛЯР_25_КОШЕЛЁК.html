@@ -1188,9 +1188,9 @@ function принялПакет(д){
       /* Сетевой факт не меняет баланс без криптографической подписи содержимого. */
       фактПодписан(ф).then(function(верен){
         if (!верен) return;
-        if (Я && ф.кому && норм(ф.кому.имя) === норм(Я.имя)) {
+        if (Я && SingulyarWalletTransaction.factMatchesDevice(ф, Я.deviceId, 'recipient')) {
           if (добавьФакт(ф, false)) { тост('+' + ф.сумма + ' ₽ · подписанный факт получен'); }
-        } else if (Я && ф.от && норм(ф.от.имя) === норм(Я.имя)) {
+        } else if (Я && SingulyarWalletTransaction.factMatchesDevice(ф, Я.deviceId, 'sender')) {
           добавьФакт(ф, false);
         }
       });
