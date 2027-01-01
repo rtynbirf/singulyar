@@ -54,6 +54,12 @@
   function createOffer(input) {
     return snapshotOffer(input);
   }
+  // A known device ID is authoritative. Never fall back to a mutable display label.
+  function samePartyDevice(side, target) {
+    if (!side || !target || typeof side !== 'object' || typeof target !== 'object') return false;
+    if (text(target.deviceId)) return text(side.deviceId) && side.deviceId === target.deviceId;
+    return text(target.label) && text(side.label) && side.label.trim().toLocaleLowerCase() === target.label.trim().toLocaleLowerCase();
+  }
   function acknowledgeOffer(offer, receiver, acknowledgementId, now) {
     var checked = snapshotOffer(offer);
     if (!text(acknowledgementId)) throw new TypeError('acknowledgementId is required');
@@ -92,6 +98,7 @@
   return Object.freeze({
     protocol: 'singulyar.value-intent/1',
     createOffer: createOffer,
+    samePartyDevice: samePartyDevice,
     acknowledgeOffer: acknowledgeOffer,
     recordAcknowledgement: recordAcknowledgement
   });
