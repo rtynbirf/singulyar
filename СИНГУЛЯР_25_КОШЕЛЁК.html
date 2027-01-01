@@ -438,7 +438,7 @@ function балансИзФактов(факты, кто){
   const цель = typeof кто === 'string' ? { имя:кто } : кто;
   const совпадает = function(сторона){
     if (!сторона) return false;
-    if (цель.deviceId) return сторона.deviceId === цель.deviceId || норм(сторона.имя) === норм(цель.имя);
+    if (цель.deviceId) return SingulyarValueTransfer.samePartyDevice({ deviceId:сторона.deviceId, label:сторона.имя }, { deviceId:цель.deviceId, label:цель.имя });
     return норм(сторона.имя) === норм(цель.имя);
   };
   let баланс = 0;
