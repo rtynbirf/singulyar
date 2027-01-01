@@ -16,9 +16,9 @@
   async function fingerprint(jwk){
     return hex(await cryptoApi().subtle.digest('SHA-256',new TextEncoder().encode(canonical(jwk))));
   }
-  async function createCard(deviceId,jwk){
+  async function createCard(deviceId,jwk,displayName){
     if(typeof deviceId!=='string' || !deviceId.trim()) throw new TypeError('deviceId обязателен');
-    return Object.freeze({protocol:'singulyar.device-key-card/1',deviceId:deviceId.trim(),publicJwk:Object.freeze({kty:jwk.kty,crv:jwk.crv,x:jwk.x,y:jwk.y}),fingerprint:await fingerprint(jwk)});
+    return Object.freeze({protocol:'singulyar.device-key-card/1',deviceId:deviceId.trim(),displayName:typeof displayName==='string'?displayName.trim():'',publicJwk:Object.freeze({kty:jwk.kty,crv:jwk.crv,x:jwk.x,y:jwk.y}),fingerprint:await fingerprint(jwk)});
   }
   async function pin(registry,deviceId,jwk,confirmed){
     if(typeof deviceId!=='string' || !deviceId.trim()) throw new TypeError('deviceId обязателен');
