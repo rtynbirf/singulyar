@@ -697,7 +697,7 @@ function сохраниACK(){ лсПиши(КЛЮЧ_ACK, ПРИНЯТЫЕ_ACK); 
 function резервОфферов(кроме){
   const now=Date.now(); let total=0;
   Object.keys(ОФФЕРЫ_ОТПРАВЛЕНЫ).forEach(function(id){
-    const env=ОФФЕРЫ_ОТПРАВЛЕНЫ[id];
+    const record=ОФФЕРЫ_ОТПРАВЛЕНЫ[id], env=record && (record.envelope || record);
     if(id!==кроме && env && env.payload && env.payload.expiresAt>=now) total+=env.payload.amountMinor/100;
     else if(env && env.payload && env.payload.expiresAt<now) delete ОФФЕРЫ_ОТПРАВЛЕНЫ[id];
   });
@@ -979,27 +979,12 @@ function открытьПеревод(комуКто, эмодзи){
 $('переводОтмена').addEventListener('click', function(){ $('переводОвер').classList.remove('on'); });
 $('переводГотово').addEventListener('click', function(){
   if (!адресатПеревода) return;
-  const сумма = Number($('переводСумма').value);
-  const записка = $('переводЗаписка').value.trim();
-  if (!Я || !Я.deviceId || !адресатПеревода.deviceId) { тост('у отправителя и получателя должны быть deviceId'); return; }
-  if (!Number.isSafeInteger(сумма) || сумма <= 0) { тост('сумма должна быть целым числом рублей'); return; }
-  if (!почта.offer) { тост('P2P-канал ещё не подключён: предложение не отправлено'); return; }
-  const now = Date.now(), offerId = идМ();
-  const reserve = резервОфферов(null);
-  if (балансИзФактов(ЖУРНАЛ, Я) - reserve < сумма) { тост('свободного остатка недостаточно с учётом ожидающих подтверждений'); return; }
-  ключПолучить().then(function(ключ){
-    if (!ключ) throw new Error('ключ подписи недоступен');
-    return SingulyarWalletTransaction.createOffer({ id:offerId, fromDeviceId:Я.deviceId, toDeviceId:адресатПеревода.deviceId,
-      fromName:Я.имя, toName:адресатПеревода.имя, amountMinor:сумма*100, currency:'RUB', note:записка,
-      createdAt:now, expiresAt:now+120000 }, Я, ключ.приват, ключ.публ);
-  }).then(function(envelope){
-    ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId] = envelope; сохраниОфферы();
-    return почта.offer.send(конв('offer', { envelope:envelope }));
-  }).then(function(){
+  const сумма = Number($('переводСумма').value), записка = $('переводЗаписка').value.trim();
+  отправитьПредложениеПеревода(адресатПеревода, сумма, записка, null).then(function(){
     $('переводОвер').classList.remove('on');
     тост('подписанное предложение отправлено; ожидается автоматический ACK устройства получателя');
     адресатПеревода = null;
-  }).catch(function(e){ delete ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId]; сохраниОфферы(); тост('предложение не отправлено: ' + e.message); });
+  }).catch(function(e){ тост('предложение не отправлено: ' + e.message); });
 });
 
 /* ───────────────────── 13 · ХОТЕЛКИ: действия ───────────────────── */
@@ -1018,19 +1003,10 @@ $('btnДобавитьХотелку').addEventListener('click', function(){
 });
 function закрытьМолча(хотелка){
   if (!Я) { открытьИдентОвер(); return; }
-  const рез = закрытьХотелкуМолча(ЖУРНАЛ, хотелка, Я, идМ(), Date.now());
-  if (!рез.ok) { тост('не вышло: ' + рез.причина); return; }
-  ключПолучить().then(function(ключ){
-    if (!ключ) throw new Error('ключ подписи недоступен');
-    return подписатьФакт(рез.факт, ключ);
-  }).then(function(){
-    добавьФакт(рез.факт);
-    ХОТЕЛКИ = объединитьХотелки(ХОТЕЛКИ, [рез.хотелка]);
-    сохраниХотелки();
-    сетьРазошли('хотел', { х:рез.хотелка });
-    рендерХотелки(); рендерВсё();
-    тост('запись закрытия подписана: ' + рез.факт.сумма + ' ₽ → ' + хотелка.хозяин.имя);
-  }).catch(function(e){ тост('закрытие не записано: ' + e.message); });
+  if (!валиднаяХотелка(хотелка).ok || хотелка.статус === 'закрыта') { тост('хотелка недоступна для закрытия'); return; }
+  отправитьПредложениеПеревода(хотелка.хозяин, хотелка.сколько, 'хотелка: ' + хотелка.что, хотелка.id)
+    .then(function(){ тост('предложение по хотелке отправлено; она закроется после ACK и записи перевода'); })
+    .catch(function(e){ тост('предложение не отправлено: ' + e.message); });
 }
 
 /* ───────────────────── 14 · ПОПОЛНЕНИЕ / СПИСАНИЕ ───────────────────── */
@@ -1159,8 +1135,9 @@ function принялПакет(д){
     case 'ack': {
       const ack = д.envelope;
       const offerId = ack && ack.payload && ack.payload.offerId;
-      const pending = offerId && ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId];
-      if (!pending) return;
+      const pendingRecord = offerId && ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId];
+      if (!pendingRecord) return;
+      const pending = pendingRecord.envelope || pendingRecord;
       ОЧЕРЕДЬ_ACK = ОЧЕРЕДЬ_ACK.then(async function(){
         const ключ = await ключПолучить();
         if (!ключ) throw new Error('ключ подписи недоступен');
@@ -1177,6 +1154,14 @@ function принялПакет(д){
         await подписатьФакт(факт, ключ);
         delete ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId]; сохраниОфферы();
         добавьФакт(факт);
+        if (pendingRecord.wishId) {
+          const wish = ХОТЕЛКИ.find(function(x){ return x.id === pendingRecord.wishId; });
+          if (wish && wish.статус !== 'закрыта') {
+            const closed = Object.assign({}, wish, { статус:'закрыта', закрыл:{имя:Я.имя,deviceId:Я.deviceId}, закрытоКак:'перевод', закрыто_ts:now });
+            ХОТЕЛКИ = объединитьХотелки(ХОТЕЛКИ, [closed]); сохраниХотелки();
+            сетьРазошли('хотел', { х:closed }); рендерХотелки();
+          }
+        }
         тост('получено подписанное подтверждение; перевод записан: ' + факт.сумма + ' ₽');
       }).catch(function(e){ тост('подтверждение перевода не принято: ' + e.message); });
       break;
@@ -1228,6 +1213,22 @@ function сетьРазошли(вид, поля){
   const п = конв(вид, поля);
   локШина && локШина.postMessage(п);
   if (почта[вид]) почта[вид].send(п).catch(function(){});
+}
+async function отправитьПредложениеПеревода(кому, сумма, записка, wishId){
+  if (!Я || !Я.deviceId || !кому || !кому.deviceId) throw new Error('у отправителя и получателя должны быть deviceId');
+  if (!Number.isSafeInteger(сумма) || сумма<=0) throw new Error('сумма должна быть целым числом рублей');
+  if (!почта.offer) throw new Error('P2P-канал ещё не подключён');
+  const now=Date.now(), id=идМ(), reserve=резервОфферов(null);
+  if (балансИзФактов(ЖУРНАЛ,Я)-reserve<сумма) throw new Error('свободного остатка недостаточно с учётом ожидающих подтверждений');
+  const ключ=await ключПолучить();
+  if (!ключ) throw new Error('ключ подписи недоступен');
+  const envelope=await SingulyarWalletTransaction.createOffer({id:id,fromDeviceId:Я.deviceId,toDeviceId:кому.deviceId,
+    fromName:Я.имя,toName:кому.имя,amountMinor:сумма*100,currency:'RUB',note:записка||'',
+    createdAt:now,expiresAt:now+120000},Я,ключ.приват,ключ.публ);
+  ОФФЕРЫ_ОТПРАВЛЕНЫ[id]={envelope:envelope,wishId:wishId||null}; сохраниОфферы();
+  try { await почта.offer.send(конв('offer',{envelope:envelope})); }
+  catch(e){ delete ОФФЕРЫ_ОТПРАВЛЕНЫ[id]; сохраниОфферы(); throw e; }
+  return id;
 }
 function статусСвязи(текст, класс){
   const с = $('статусСвязи');
