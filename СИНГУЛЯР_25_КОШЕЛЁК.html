@@ -512,7 +512,7 @@ function криптоПроверка(публJwk, строка, sig64){
     .catch(function(){ return false; });
 }
 function строкаПодписиФакта(ф){
-  return JSON.stringify({ id:ф.id, тип:ф.тип, от:ф.от, кому:ф.кому || null, сумма:ф.сумма, записка:ф.записка || null, серийник:ф.серийник || null, ts:ф.ts, подписантDeviceId:ф.подписантDeviceId || null });
+  return JSON.stringify({ id:ф.id, тип:ф.тип, от:ф.от, кому:ф.кому || null, сумма:ф.сумма, записка:ф.записка || null, серийник:ф.серийник || null, ts:ф.ts, подписантDeviceId:ф.подписантDeviceId || null, transactionProof:ф.transactionProof || null, currency:ф.currency || 'RUB' });
 }
 const КЛЮЧИ_ДОВЕРИЯ = 'singular.wallet.v1.trustedDeviceKeys';
 function доверенныеКлючиЧитать(){ return лсЧитай(КЛЮЧИ_ДОВЕРИЯ, {}); }
@@ -537,7 +537,17 @@ function подписатьФакт(ф, ключ){
 }
 function фактПодписан(ф){
   if (!ф || typeof ф.sig !== 'string' || !ф.pub || typeof ф.подписантDeviceId !== 'string') return Promise.resolve(false);
-  return SingulyarTrustedDeviceKeys.verifySignature(доверенныеКлючиЧитать(), ф.подписантDeviceId, ф.pub, строкаПодписиФакта(ф), ф.sig);
+  const registry = доверенныеКлючиЧитать();
+  return SingulyarTrustedDeviceKeys.verifySignature(registry, ф.подписантDeviceId, ф.pub, строкаПодписиФакта(ф), ф.sig).then(async function(valid){
+    if (!valid) return false;
+    if (ф.тип !== 'перевод') return true;
+    const proof = await SingulyarWalletTransaction.verifyCommit(ф.transactionProof, registry);
+    return proof.ok && proof.offer.id === ф.id &&
+      proof.offer.fromDeviceId === ф.от.deviceId && proof.offer.toDeviceId === ф.кому.deviceId &&
+      proof.offer.amountMinor === Math.round(ф.сумма * 100) &&
+      proof.offer.currency === (ф.currency || 'RUB') &&
+      proof.committer === undefined;
+  });
 }
 
 /* ── 4 · ХОТЕЛКИ ── */
@@ -628,6 +638,7 @@ const S25 = {
 </script>
 <script src="./js/wallet-key-recovery.js"></script>
 <script src="./js/trusted-device-keys.js"></script>
+<script src="./js/wallet-transaction-protocol.js"></script>
 <script>
 'use strict';
 /* ───────────────────── 6 · DOM-фабрика и утилиты ───────────────────── */
@@ -675,6 +686,22 @@ let ЖУРНАЛ = лсЧитай(КЛЮЧ.журнал, []);
 let ХОТЕЛКИ = лсЧитай(КЛЮЧ.хотелки, []);
 let БУМАЖКИ = лсЧитай(КЛЮЧ.бумажки, []);       /* мои бумажки на руках */
 let СЕРИЙНИКИ = лсЧитай(КЛЮЧ.серийники, []);   /* принятые на устройстве */
+const КЛЮЧ_ОФФЕРОВ = 'singular.wallet.v1.pendingOffers';
+const КЛЮЧ_ACK = 'singular.wallet.v1.receivedAcks';
+let ОФФЕРЫ_ОТПРАВЛЕНЫ = лсЧитай(КЛЮЧ_ОФФЕРОВ, {});
+let ПРИНЯТЫЕ_ACK = лсЧитай(КЛЮЧ_ACK, {});
+let ОЧЕРЕДЬ_ACK = Promise.resolve();
+function сохраниОфферы(){ лсПиши(КЛЮЧ_ОФФЕРОВ, ОФФЕРЫ_ОТПРАВЛЕНЫ); }
+function сохраниACK(){ лсПиши(КЛЮЧ_ACK, ПРИНЯТЫЕ_ACK); }
+function резервОфферов(кроме){
+  const now=Date.now(); let total=0;
+  Object.keys(ОФФЕРЫ_ОТПРАВЛЕНЫ).forEach(function(id){
+    const env=ОФФЕРЫ_ОТПРАВЛЕНЫ[id];
+    if(id!==кроме && env && env.payload && env.payload.expiresAt>=now) total+=env.payload.amountMinor/100;
+    else if(env && env.payload && env.payload.expiresAt<now) delete ОФФЕРЫ_ОТПРАВЛЕНЫ[id];
+  });
+  сохраниОфферы(); return total;
+}
 function сохраниЖурнал(){ лсПиши(КЛЮЧ.журнал, ЖУРНАЛ); }
 function сохраниХотелки(){ лсПиши(КЛЮЧ.хотелки, ХОТЕЛКИ); }
 function сохраниБумажки(){ лсПиши(КЛЮЧ.бумажки, БУМАЖКИ); лсПиши(КЛЮЧ.серийники, СЕРИЙНИКИ); }
@@ -953,17 +980,25 @@ $('переводГотово').addEventListener('click', function(){
   if (!адресатПеревода) return;
   const сумма = Number($('переводСумма').value);
   const записка = $('переводЗаписка').value.trim();
-  const рез = тихийПеревод(ЖУРНАЛ, Я, адресатПеревода, сумма, записка, идМ(), Date.now());
-  if (!рез.ok) { тост('не вышло: ' + рез.причина); return; }
+  if (!Я || !Я.deviceId || !адресатПеревода.deviceId) { тост('у отправителя и получателя должны быть deviceId'); return; }
+  if (!Number.isSafeInteger(сумма) || сумма <= 0) { тост('сумма должна быть целым числом рублей'); return; }
+  if (!почта.offer) { тост('P2P-канал ещё не подключён: предложение не отправлено'); return; }
+  const now = Date.now(), offerId = идМ();
+  const reserve = резервОфферов(null);
+  if (балансИзФактов(ЖУРНАЛ, Я) - reserve < сумма) { тост('свободного остатка недостаточно с учётом ожидающих подтверждений'); return; }
   ключПолучить().then(function(ключ){
     if (!ключ) throw new Error('ключ подписи недоступен');
-    return подписатьФакт(рез.факт, ключ);
+    return SingulyarWalletTransaction.createOffer({ id:offerId, fromDeviceId:Я.deviceId, toDeviceId:адресатПеревода.deviceId,
+      fromName:Я.имя, toName:адресатПеревода.имя, amountMinor:сумма*100, currency:'RUB', note:записка,
+      createdAt:now, expiresAt:now+120000 }, Я, ключ.приват, ключ.публ);
+  }).then(function(envelope){
+    ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId] = envelope; сохраниОфферы();
+    return почта.offer.send(конв('offer', { envelope:envelope }));
   }).then(function(){
-    добавьФакт(рез.факт);
     $('переводОвер').classList.remove('on');
-    тост('перевод записан локально: ' + рез.факт.сумма + ' ₽ → ' + адресатПеревода.имя);
+    тост('подписанное предложение отправлено; ожидается автоматический ACK устройства получателя');
     адресатПеревода = null;
-  }).catch(function(e){ тост('перевод не записан: ' + e.message); });
+  }).catch(function(e){ delete ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId]; сохраниОфферы(); тост('предложение не отправлено: ' + e.message); });
 });
 
 /* ───────────────────── 13 · ХОТЕЛКИ: действия ───────────────────── */
@@ -1106,6 +1141,45 @@ function trysteroМодуль(){
 function принялПакет(д){
   if (!д || д.шина !== ШИНА || д.v !== 1) return;
   switch (д.вид) {
+    case 'offer': {
+      const env = д.envelope;
+      if (!Я || !env || env.kind !== 'offer' || env.payload.toDeviceId !== Я.deviceId) return;
+      const cachedAck = ПРИНЯТЫЕ_ACK[env.payload.id];
+      if (cachedAck) { сетьРазошли('ack', { envelope:cachedAck }); return; }
+      ключПолучить().then(function(ключ){
+        if (!ключ) throw new Error('локальный ключ недоступен');
+        return SingulyarWalletTransaction.acceptOffer(env, Я, Date.now(), ключ.приват, ключ.публ, доверенныеКлючиЧитать());
+      }).then(function(ack){
+        ПРИНЯТЫЕ_ACK[env.payload.id] = ack; сохраниACK();
+        сетьРазошли('ack', { envelope:ack });
+      }).catch(function(e){ тост('предложение отклонено: ' + e.message); });
+      break;
+    }
+    case 'ack': {
+      const ack = д.envelope;
+      const offerId = ack && ack.payload && ack.payload.offerId;
+      const pending = offerId && ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId];
+      if (!pending) return;
+      ОЧЕРЕДЬ_ACK = ОЧЕРЕДЬ_ACK.then(async function(){
+        const ключ = await ключПолучить();
+        if (!ключ) throw new Error('ключ подписи недоступен');
+        const now = Date.now();
+        const commit = await SingulyarWalletTransaction.finalizeOffer(pending, ack, Я, now, ключ.приват, ключ.публ, доверенныеКлючиЧитать());
+        const p = pending.payload;
+        const otherReserved = резервОфферов(offerId);
+        if (балансИзФактов(ЖУРНАЛ, Я) - otherReserved < p.amountMinor/100) throw new Error('недостаточно доступного остатка после учёта других предложений');
+        const факт = { id:p.id, тип:'перевод', от:{имя:p.fromName || Я.имя,deviceId:p.fromDeviceId},
+          кому:{имя:p.toName || 'получатель',deviceId:p.toDeviceId}, сумма:p.amountMinor/100,
+          записка:p.note || undefined, ts:now, currency:p.currency, transactionProof:commit };
+        const valid = валидныйФакт(факт);
+        if (!valid.ok) throw new Error(valid.причина);
+        await подписатьФакт(факт, ключ);
+        delete ОФФЕРЫ_ОТПРАВЛЕНЫ[offerId]; сохраниОфферы();
+        добавьФакт(факт);
+        тост('получено подписанное подтверждение; перевод записан: ' + факт.сумма + ' ₽');
+      }).catch(function(e){ тост('подтверждение перевода не принято: ' + e.message); });
+      break;
+    }
     case 'fact': {
       const ф = д.ф;
       if (!валидныйФакт(ф).ok) return;
@@ -1168,7 +1242,7 @@ function сетьЗапусти(){
       relayConfig: { urls: ['wss://nostr.oxtr.dev', 'wss://nos.lol', 'wss://relay.damus.io', 'wss://nostr.sathoarder.com', 'wss://nostr.islandarea.net'], redundancy: 2 },
       rtcConfig: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] }
     }, 'led');
-    ['fact','хотел','hist-req','hist'].forEach(function(канал){
+    ['fact','offer','ack','хотел','hist-req','hist'].forEach(function(канал){
       const п = комната.makeAction(канал);
       п.onMessage = function(д){ принялПакет(д); };
       почта[канал] = п;
