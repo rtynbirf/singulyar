@@ -1246,7 +1246,7 @@ async function отправитьПредложениеПеревода(кому
       createdAt:now,expiresAt:now+120000},Я,ключ.приват,ключ.публ);
     ОФФЕРЫ_ОТПРАВЛЕНЫ[id]={envelope:envelope,wishId:wishId||null}; сохраниОфферы();
     const delivery = await сетьРазошли('offer',{envelope:envelope});
-    if (delivery.sостояние !== 'sent' && delivery.состояние !== 'sent') { delete ОФФЕРЫ_ОТПРАВЛЕНЫ[id]; сохраниОфферы(); throw new Error(delivery.причина || 'P2P-отправка не подтверждена'); }
+    if (delivery.состояние !== 'sent') { delete ОФФЕРЫ_ОТПРАВЛЕНЫ[id]; сохраниОфферы(); throw new Error(delivery.причина || 'P2P-отправка не подтверждена'); }
     return id;
   });
 }
