@@ -37,6 +37,12 @@ test('merge is deterministic and rejects conflicting spend on same key', () => {
   assert.equal(merged.rejected[0].reason, 'double_spend');
   assert.equal(merged.rejected[0].localOfferId, 'offer-A');
   assert.equal(merged.rejected[0].remoteOfferId, 'offer-B');
+  assert.equal(merged.registry.conflicts.length, 1);
+  assert.equal(G.check(merged.registry, 'fp-shared', 'slot-y').reason, 'device_quarantined');
+  const snap = G.exportSnapshot(merged.registry);
+  const restored = G.importSnapshot(G.createRegistry(), snap);
+  assert.equal(restored.ok, false);
+  assert.equal(G.check(restored.registry, 'fp-shared', 'slot-y').reason, 'device_quarantined');
 });
 
 test('merge is idempotent for the same offerId', () => {
