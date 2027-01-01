@@ -27,8 +27,8 @@
       var e=incoming[k]; if(!e||!text(e.keyFingerprint)||!text(e.spendId))return;
       var existing=(current.used||{})[keyOf(e.keyFingerprint,e.spendId)];
       if(existing){
-        if(existing.offerId && e.offerId && existing.offerId===e.offerId)return;
-        var conflict={reason:'double_spend',keyFingerprint:norm(e.keyFingerprint),spendId:e.spendId,localOfferId:existing.offerId||'',remoteOfferId:e.offerId||''};
+        if(existing.offerId && e.offerId && existing.offerId===e.offerId && existing.amountMinor===e.amountMinor && existing.currency===e.currency)return;
+        var conflict={reason:'double_spend',keyFingerprint:norm(e.keyFingerprint),spendId:e.spendId,localOfferId:existing.offerId||'',remoteOfferId:e.offerId||'',localAmountMinor:existing.amountMinor||0,remoteAmountMinor:e.amountMinor||0,localCurrency:existing.currency||'',remoteCurrency:e.currency||''};
         rejected.push(conflict); conflicts.push(conflict);
         quarantined[norm(e.keyFingerprint)]=(quarantined[norm(e.keyFingerprint)]||[]).concat([conflict]);
         return;
@@ -61,8 +61,8 @@
       if(!e||!text(e.keyFingerprint)||!text(e.spendId))throw new Error('invalid_spend_slot');
       var k=keyOf(e.keyFingerprint,e.spendId), normalized={keyFingerprint:norm(e.keyFingerprint),spendId:String(e.spendId).trim(),recordedAt:Number.isSafeInteger(e.recordedAt)?e.recordedAt:0,offerId:text(e.offerId)?e.offerId.trim():'',amountMinor:Number.isSafeInteger(e.amountMinor)?e.amountMinor:0,currency:text(e.currency)?e.currency.trim():''};
       if(used[k]){
-        if(used[k].offerId!==normalized.offerId){
-          var conflict={reason:'double_spend',keyFingerprint:normalized.keyFingerprint,spendId:normalized.spendId,localOfferId:used[k].offerId,remoteOfferId:normalized.offerId};
+        if(used[k].offerId!==normalized.offerId || used[k].amountMinor!==normalized.amountMinor || used[k].currency!==normalized.currency){
+          var conflict={reason:'double_spend',keyFingerprint:normalized.keyFingerprint,spendId:normalized.spendId,localOfferId:used[k].offerId,remoteOfferId:normalized.offerId,localAmountMinor:used[k].amountMinor,remoteAmountMinor:normalized.amountMinor,localCurrency:used[k].currency,remoteCurrency:normalized.currency};
           duplicateConflicts.push(conflict);
         }
         return;
