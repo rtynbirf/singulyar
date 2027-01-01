@@ -87,7 +87,8 @@ test('same offerId with changed amount or currency is a spend-slot conflict', ()
   assert.equal(imported.ok, false);
   assert.equal(G.check(imported.registry, 'fp-equiv', 'slot-next').reason, 'device_quarantined');
 });
-\ntest('export/import snapshot preserves slots and detects conflict', () => {
+
+test('export/import snapshot preserves slots and detects conflict', () => {
   let reg = G.record(G.createRegistry(), 'fp-z', 'sid-1', { offerId: 'o1', amountMinor: 10, currency: 'USD' }).registry;
   const snap = G.exportSnapshot(reg);
   assert.equal(snap.protocol, 'singulyar.spend-guard/1');
