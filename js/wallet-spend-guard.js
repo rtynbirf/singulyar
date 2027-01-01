@@ -1,151 +1,67 @@
-/* СИНГУЛЯР ·25 — guard против offline double-spend при shared restored key.
- * Чистое ядро: (keyFingerprint, spendId) используется ровно один раз.
- * Не двигает фиат, не заменяет settlement. Детерминированный reject на merge. */
+/* СИНГУЛЯР ·25 — spend guard. Conflict is sticky and quarantines the key fingerprint. */
 (function (root) {
   'use strict';
-
-  function text(v) {
-    return typeof v === 'string' && v.trim().length > 0;
-  }
-
-  function keyOf(fingerprint, spendId) {
-    return fingerprint.trim().toLowerCase() + '\0' + spendId.trim();
-  }
-
+  function text(v) { return typeof v === 'string' && v.trim().length > 0; }
+  function norm(v) { return String(v).trim().toLowerCase(); }
+  function keyOf(fp, id) { return norm(fp) + '\\0' + String(id).trim(); }
   function createRegistry() {
-    return Object.freeze({ protocol: 'singulyar.spend-guard/1', used: Object.freeze({}), conflicts: Object.freeze([]), quarantined: Object.freeze({}) });
+    return Object.freeze({ protocol:'singulyar.spend-guard/1', used:Object.freeze({}), conflicts:Object.freeze([]), quarantined:Object.freeze({}) });
   }
-
-  function check(registry, keyFingerprint, spendId) {
-    if (!text(keyFingerprint)) return { ok: false, reason: 'missing_key_fingerprint' };
-    if (!text(spendId)) return { ok: false, reason: 'missing_spend_id' };
-    var used = (registry && registry.used) || {};
-    var k = keyOf(keyFingerprint, spendId);
-    if (Object.prototype.hasOwnProperty.call(used, k)) {
-      return {
-        ok: false,
-        reason: 'double_spend',
-        keyFingerprint: keyFingerprint.trim().toLowerCase(),
-        spendId: spendId.trim()
-      };
-    }
-    return { ok: true };
+  function check(reg, fp, id) {
+    if (!text(fp)) return {ok:false,reason:'missing_key_fingerprint'};
+    if (!text(id)) return {ok:false,reason:'missing_spend_id'};
+    if (Object.prototype.hasOwnProperty.call((reg && reg.quarantined)||{}, norm(fp))) return {ok:false,reason:'device_quarantined',conflicts:reg.quarantined[norm(fp)]};
+    if (Object.prototype.hasOwnProperty.call((reg && reg.used)||{}, keyOf(fp,id))) return {ok:false,reason:'double_spend',keyFingerprint:norm(fp),spendId:String(id).trim()};
+    return {ok:true};
   }
-
-  function record(registry, keyFingerprint, spendId, meta) {
-    var chk = check(registry, keyFingerprint, spendId);
-    if (!chk.ok) return chk;
-    var prev = (registry && registry.used) || {};
-    var next = Object.assign({}, prev);
-    var k = keyOf(keyFingerprint, spendId);
-    next[k] = Object.freeze({
-      keyFingerprint: keyFingerprint.trim().toLowerCase(),
-      spendId: spendId.trim(),
-      recordedAt: meta && Number.isSafeInteger(meta.recordedAt) ? meta.recordedAt : 0,
-      offerId: meta && text(meta.offerId) ? meta.offerId.trim() : '',
-      amountMinor: meta && Number.isSafeInteger(meta.amountMinor) ? meta.amountMinor : 0,
-      currency: meta && text(meta.currency) ? meta.currency.trim() : ''
-    });
-    return {
-      ok: true,
-      registry: Object.freeze({
-        protocol: 'singulyar.spend-guard/1',
-        used: Object.freeze(next)
-      })
-    };
+  function record(reg, fp, id, meta) {
+    var c=check(reg,fp,id); if(!c.ok)return c;
+    var used=Object.assign({},(reg&&reg.used)||{}), k=keyOf(fp,id);
+    used[k]=Object.freeze({keyFingerprint:norm(fp),spendId:String(id).trim(),recordedAt:meta&&Number.isSafeInteger(meta.recordedAt)?meta.recordedAt:0,offerId:meta&&text(meta.offerId)?meta.offerId.trim():'',amountMinor:meta&&Number.isSafeInteger(meta.amountMinor)?meta.amountMinor:0,currency:meta&&text(meta.currency)?meta.currency.trim():''});
+    return {ok:true,registry:Object.freeze({protocol:'singulyar.spend-guard/1',used:Object.freeze(used),conflicts:Object.freeze(((reg&&reg.conflicts)||[]).slice()),quarantined:Object.freeze(Object.assign({},(reg&&reg.quarantined)||{}))})};
   }
-
   function merge(local, remote) {
-    var base = (local && local.used) ? local : createRegistry();
-    var incoming = (remote && remote.used) || {};
-    var keys = Object.keys(incoming).sort();
-    var current = base;
-    var rejected = [];\n    var conflicts = Array.isArray(base.conflicts) ? base.conflicts.slice() : [];\n    var quarantined = Object.assign({}, base.quarantined || {});
-    for (var i = 0; i < keys.length; i++) {
-      var entry = incoming[keys[i]];
-      if (!entry || !text(entry.keyFingerprint) || !text(entry.spendId)) continue;
-      var chk = check(current, entry.keyFingerprint, entry.spendId);
-      if (!chk.ok) {
-        var existing = current.used[keyOf(entry.keyFingerprint, entry.spendId)];
-        if (existing && existing.offerId && entry.offerId && existing.offerId === entry.offerId) {
-          continue;
-        }
-        rejected.push({
-          reason: 'double_spend',
-          keyFingerprint: entry.keyFingerprint,
-          spendId: entry.spendId,
-          localOfferId: existing ? existing.offerId : '',
-          remoteOfferId: entry.offerId || ''
-        });
-        continue;
+    var base=local&&local.used?local:createRegistry(), incoming=(remote&&remote.used)||{}, current=base;
+    var rejected=[], conflicts=((base.conflicts)||[]).slice(), quarantined=Object.assign({},base.quarantined||{});
+    Object.keys(incoming).sort().forEach(function(k){
+      var e=incoming[k]; if(!e||!text(e.keyFingerprint)||!text(e.spendId))return;
+      var existing=(current.used||{})[keyOf(e.keyFingerprint,e.spendId)];
+      if(existing){
+        if(existing.offerId && e.offerId && existing.offerId===e.offerId)return;
+        var conflict={reason:'double_spend',keyFingerprint:norm(e.keyFingerprint),spendId:e.spendId,localOfferId:existing.offerId||'',remoteOfferId:e.offerId||''};
+        rejected.push(conflict); conflicts.push(conflict);
+        quarantined[norm(e.keyFingerprint)]=(quarantined[norm(e.keyFingerprint)]||[]).concat([conflict]);
+        return;
       }
-      var res = record(current, entry.keyFingerprint, entry.spendId, entry);
-      if (res.ok) current = res.registry;
-    }
-    return Object.freeze({
-      ok: rejected.length === 0,
-      registry: current,
-      rejected: Object.freeze(rejected.slice())
+      var result=record(current,e.keyFingerprint,e.spendId,e);
+      if(result.ok)current=result.registry;
     });
-  }
-
-  function recordFromCommit(spendRegistry, commitVerifyResult, keyFingerprint) {
-    if (!commitVerifyResult || !commitVerifyResult.ok) {
-      return { ok: false, reason: 'invalid_commit' };
-    }
-    var spendId = commitVerifyResult.spendId || (commitVerifyResult.offer && commitVerifyResult.offer.spendId);
-    if (!text(spendId)) return { ok: false, reason: 'missing_spend_id' };
-    if (!text(keyFingerprint)) return { ok: false, reason: 'missing_key_fingerprint' };
-    return record(spendRegistry, keyFingerprint, spendId, {
-      recordedAt: commitVerifyResult.committedAt || 0,
-      offerId: commitVerifyResult.offer && commitVerifyResult.offer.id,
-      amountMinor: commitVerifyResult.offer && commitVerifyResult.offer.amountMinor,
-      currency: commitVerifyResult.offer && commitVerifyResult.offer.currency
+    /* Merge quarantine/conflict state from remote too; never let a later merge unquarantine. */
+    (remote&&remote.conflicts||[]).forEach(function(c){conflicts.push(c);});
+    Object.keys((remote&&remote.quarantined)||{}).forEach(function(fp){
+      quarantined[fp]=(quarantined[fp]||[]).concat(remote.quarantined[fp]||[]);
     });
+    var registry=Object.freeze({protocol:'singulyar.spend-guard/1',used:Object.freeze(Object.assign({},current.used||{})),conflicts:Object.freeze(conflicts),quarantined:Object.freeze(quarantined)});
+    return Object.freeze({ok:rejected.length===0 && Object.keys(quarantined).length===0,registry:registry,rejected:Object.freeze(rejected)});
   }
-
-  function exportSnapshot(registry) {
-    var used = (registry && registry.used) || {};
-    var list = Object.keys(used).sort().map(function (k) { return used[k]; });
-    return Object.freeze({
-      protocol: 'singulyar.spend-guard/1',
-      exportedAt: 0,
-      slots: Object.freeze(list),\n      conflicts: Object.freeze((registry && registry.conflicts || []).slice()),\n      quarantined: Object.freeze(Object.keys((registry && registry.quarantined) || {}).sort())
-    });
+  function recordFromCommit(reg, verified, fp) {
+    if(!verified||!verified.ok)return {ok:false,reason:'invalid_commit'};
+    var offer=verified.offer||{}, id=verified.spendId||offer.spendId;
+    if(!text(id))return {ok:false,reason:'missing_spend_id'};
+    return record(reg,fp,id,{recordedAt:verified.committedAt||0,offerId:offer.id,amountMinor:offer.amountMinor,currency:offer.currency});
   }
-
-  function importSnapshot(local, snapshot) {
-    if (!snapshot || snapshot.protocol !== 'singulyar.spend-guard/1') {
-      return { ok: false, reason: 'invalid_spend_snapshot' };
-    }
-    var remoteUsed = {};
-    var slots = Array.isArray(snapshot.slots) ? snapshot.slots : [];
-    for (var i = 0; i < slots.length; i++) {
-      var s = slots[i];
-      if (!s || !text(s.keyFingerprint) || !text(s.spendId)) continue;
-      remoteUsed[keyOf(s.keyFingerprint, s.spendId)] = Object.freeze({
-        keyFingerprint: s.keyFingerprint.trim().toLowerCase(),
-        spendId: s.spendId.trim(),
-        recordedAt: Number.isSafeInteger(s.recordedAt) ? s.recordedAt : 0,
-        offerId: text(s.offerId) ? s.offerId.trim() : '',
-        amountMinor: Number.isSafeInteger(s.amountMinor) ? s.amountMinor : 0,
-        currency: text(s.currency) ? s.currency.trim() : ''
-      });
-    }
-    return merge(local || createRegistry(), { protocol: 'singulyar.spend-guard/1', used: remoteUsed });
+  function exportSnapshot(reg) {
+    var used=(reg&&reg.used)||{};
+    return Object.freeze({protocol:'singulyar.spend-guard/1',exportedAt:0,slots:Object.freeze(Object.keys(used).sort().map(function(k){return used[k];})),conflicts:Object.freeze(((reg&&reg.conflicts)||[]).slice()),quarantined:Object.freeze(Object.keys((reg&&reg.quarantined)||{}).sort())});
   }
-
-  var api = Object.freeze({
-    protocol: 'singulyar.spend-guard/1',
-    createRegistry: createRegistry,
-    check: check,
-    record: record,
-    merge: merge,
-    recordFromCommit: recordFromCommit,
-    exportSnapshot: exportSnapshot,
-    importSnapshot: importSnapshot
-  });
-
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.SingulyarWalletSpendGuard = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this);
+  function importSnapshot(local,snap) {
+    if(!snap||snap.protocol!=='singulyar.spend-guard/1'||!Array.isArray(snap.slots))return {ok:false,reason:'invalid_spend_snapshot'};
+    var used={};
+    snap.slots.forEach(function(e){if(!e||!text(e.keyFingerprint)||!text(e.spendId))throw new Error('invalid_spend_slot');used[keyOf(e.keyFingerprint,e.spendId)]=Object.freeze({keyFingerprint:norm(e.keyFingerprint),spendId:String(e.spendId).trim(),recordedAt:Number.isSafeInteger(e.recordedAt)?e.recordedAt:0,offerId:text(e.offerId)?e.offerId.trim():'',amountMinor:Number.isSafeInteger(e.amountMinor)?e.amountMinor:0,currency:text(e.currency)?e.currency.trim():''});});
+    var remote={protocol:'singulyar.spend-guard/1',used:used,conflicts:Array.isArray(snap.conflicts)?snap.conflicts:[],quarantined:{}};
+    (snap.quarantined||[]).forEach(function(fp){remote.quarantined[norm(fp)]=[{reason:'imported_quarantine'}];});
+    return merge(local||createRegistry(),remote);
+  }
+  var api=Object.freeze({protocol:'singulyar.spend-guard/1',createRegistry:createRegistry,check:check,record:record,merge:merge,recordFromCommit:recordFromCommit,exportSnapshot:exportSnapshot,importSnapshot:importSnapshot});
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SingulyarWalletSpendGuard=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
