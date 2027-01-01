@@ -460,6 +460,8 @@ function тихийПеревод(факты, отКто, комуКто, сум
   if (!Number.isFinite(с) || с <= 0 || Math.round(с) !== с) return { ok:false, причина:'сумма: целое больше нуля' };
   if (!отКто || !комуКто) return { ok:false, причина:'нужны двое' };
   if (норм(отКто.имя) === норм(комуКто.имя) && отКто.deviceId === комуКто.deviceId) return { ok:false, причина:'себе переводить незачем' };
+  const конфликты = SingulyarValueTransfer.detectOverspendConflicts((факты || []).map(function(ф){ return { id:ф.id, type:ф.тип === 'пополнение' ? 'funding' : ф.тип === 'перевод' ? 'transfer' : ф.тип === 'списание' ? 'debit' : null, fromDeviceId:ф.от && ф.от.deviceId, toDeviceId:ф.кому && ф.кому.deviceId, amountMinor:Math.round(ф.сумма * 100) }; }));
+  if (конфликты.some(function(x){ return x.deviceId === отКто.deviceId; })) return { ok:false, причина:'расходы устройства конфликтуют после объединения журналов; кошелёк помещён в карантин' };
   const мойБаланс = балансИзФактов(факты, отКто);
   if (мойБаланс < с) return { ok:false, причина:'не хватает: баланс ' + мойБаланс + ' ₽' };
   const ф = { id:ид, тип:'перевод', от:{ имя:отКто.имя, deviceId:отКто.deviceId },
