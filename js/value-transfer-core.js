@@ -60,6 +60,35 @@
     if (text(target.deviceId)) return text(side.deviceId) && side.deviceId === target.deviceId;
     return text(target.label) && text(side.label) && side.label.trim().toLocaleLowerCase() === target.label.trim().toLocaleLowerCase();
   }
+  // Detect aggregate overspend after journals converge. This quarantines every
+  // debit by the affected device; it deliberately does not choose a winning fork.
+  function detectOverspendConflicts(facts) {
+    var accounts = Object.create(null);
+    function account(id) {
+      if (!text(id)) return null;
+      if (!accounts[id]) accounts[id] = { deviceId:id, credits:0, debits:0, debitIds:[] };
+      return accounts[id];
+    }
+    (Array.isArray(facts) ? facts : []).forEach(function (fact) {
+      if (!fact || !Number.isSafeInteger(fact.amountMinor) || fact.amountMinor <= 0) return;
+      if (fact.type === 'funding' || fact.type === 'credit') {
+        var recipient = account(fact.toDeviceId);
+        if (recipient) recipient.credits += fact.amountMinor;
+      } else if (fact.type === 'transfer') {
+        var from = account(fact.fromDeviceId), to = account(fact.toDeviceId);
+        if (from) { from.debits += fact.amountMinor; if (text(fact.id)) from.debitIds.push(fact.id); }
+        if (to) to.credits += fact.amountMinor;
+      } else if (fact.type === 'debit') {
+        var sender = account(fact.fromDeviceId);
+        if (sender) { sender.debits += fact.amountMinor; if (text(fact.id)) sender.debitIds.push(fact.id); }
+      }
+    });
+    return Object.keys(accounts).sort().reduce(function (result, id) {
+      var a = accounts[id], deficit = a.debits - a.credits;
+      if (deficit > 0) result.push(Object.freeze({ deviceId:id, deficitMinor:deficit, quarantinedDebitIds:Object.freeze(a.debitIds.slice().sort()) }));
+      return result;
+    }, []);
+  }
   function acknowledgeOffer(offer, receiver, acknowledgementId, now) {
     var checked = snapshotOffer(offer);
     if (!text(acknowledgementId)) throw new TypeError('acknowledgementId is required');
@@ -99,6 +128,7 @@
     protocol: 'singulyar.value-intent/1',
     createOffer: createOffer,
     samePartyDevice: samePartyDevice,
+    detectOverspendConflicts: detectOverspendConflicts,
     acknowledgeOffer: acknowledgeOffer,
     recordAcknowledgement: recordAcknowledgement
   });
