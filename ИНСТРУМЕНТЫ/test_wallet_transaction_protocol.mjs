@@ -15,7 +15,7 @@ const registry={
  'sender-01':{fingerprint:await SingulyarTrustedDeviceKeys.fingerprint(sender.publicJwk),publicJwk:sender.publicJwk},
  'receiver-02':{fingerprint:await SingulyarTrustedDeviceKeys.fingerprint(receiver.publicJwk),publicJwk:receiver.publicJwk}
 };
-const input={id:'offer-1',fromDeviceId:sender.deviceId,toDeviceId:receiver.deviceId,amountMinor:2000,currency:'EUR',createdAt:1000,expiresAt:9000};
+const input={id:'offer-1',fromDeviceId:sender.deviceId,toDeviceId:receiver.deviceId,amountMinor:2000,currency:'EUR',createdAt:1000,expiresAt:9000,spendId:'sender-01-wallet-slot-0001'};
 async function roundTrip(){
  const offer=await T.createOffer(input,sender,sender.privateKey,sender.publicJwk);
  const ack=await T.acceptOffer(offer,receiver,2000,receiver.privateKey,receiver.publicJwk,registry);
