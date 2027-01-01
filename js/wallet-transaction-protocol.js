@@ -73,6 +73,15 @@
       (Number.isSafeInteger(now)&&now>o.expiresAt)) return {ok:false,reason:'expired_or_invalid_commit'};
     return {ok:true,offer:o,ack:a,committedAt:p.committedAt};
   }
-  var api=Object.freeze({createOffer:createOffer,acceptOffer:acceptOffer,finalizeOffer:finalizeOffer,verifyCommit:verifyCommit,verifyEnvelope:verify});
+  function factMatchesDevice(fact,deviceId,role){
+    if(!fact || typeof deviceId!=='string' || !deviceId || (role!=='sender' && role!=='recipient')) return false;
+    var party=role==='sender'?fact.fromDeviceId:fact.toDeviceId;
+    if(!party && fact) {
+      var nested=role==='sender'?fact.от:fact.кому;
+      party=nested && nested.deviceId;
+    }
+    return typeof party==='string' && party===deviceId;
+  }
+  var api=Object.freeze({createOffer:createOffer,acceptOffer:acceptOffer,finalizeOffer:finalizeOffer,verifyCommit:verifyCommit,verifyEnvelope:verify,factMatchesDevice:factMatchesDevice});
   if(typeof module!=='undefined'&&module.exports) module.exports=api; else root.SingulyarWalletTransaction=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
