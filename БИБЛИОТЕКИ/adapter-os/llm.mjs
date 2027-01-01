@@ -515,6 +515,7 @@ export function создатьLlmАдаптер(opts) {
   const манифест = opts.manifest || (typeof globalThis !== 'undefined' && globalThis.SINGULAR_LLM_MANIFEST) || {};
   const база = opts.baseUrl || манифест.baseUrl || (typeof globalThis !== 'undefined' && globalThis.SINGULAR_LLM_BASE) || ('https://raw.githubusercontent.com/' + LLM_РЕПО + '/main/MODELS/');
   const размеры = opts.partSizes || манифест.partSizes || ЧАСТЬ_РАЗМЕРЫ;
+  const хэшиЧастей = opts.partSha256 || манифест.partSha256 || null;
   const шаблонФайла = opts.fileNameTemplate || манифест.fileNameTemplate || ИМЯ_ФАЙЛА;
   const ключКэша = opts.cacheKey || манифест.cacheKey || КЭШ_ЧАСТЕЙ;
   const имяМодели = opts.modelLabel || манифест.modelLabel || МОДЕЛЬ_ПО_УМОЛЧАНИЮ;
@@ -616,6 +617,12 @@ export function создатьLlmАдаптер(opts) {
         причина = 'манифест модели некорректен: partSizes должны быть положительными целыми';
         return Promise.reject(new Error(причина));
       }
+      if (хэшиЧастей && (!Array.isArray(хэшиЧастей) || хэшиЧастей.length !== числоЧастей ||
+          хэшиЧастей.some(function (h) { return !/^[a-f0-9]{64}$/i.test(String(h)); }))) {
+        состояние = 'UNAVAILABLE';
+        причина = 'манифест модели некорректен: partSha256 должен содержать SHA-256 каждой части';
+        return Promise.reject(new Error(причина));
+      }
       причина = 'загрузка весов… 0%';
       загрузка = (async function () {
         try {
@@ -627,6 +634,16 @@ export function создатьLlmАдаптер(opts) {
             const буфер = await ответ.arrayBuffer();
             if (буфер.byteLength !== размеры[i - 1]) {
               throw new Error('неверный размер части ' + i + ': ожидалось ' + размеры[i - 1] + ', получено ' + буфер.byteLength);
+            }
+            if (хэшиЧастей) {
+              const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : null;
+              if (!cryptoApi || !cryptoApi.subtle) throw new Error('Web Crypto SHA-256 недоступен: загрузка остановлена');
+              const hashBuffer = await cryptoApi.subtle.digest('SHA-256', буфер);
+              const actualHash = Array.from(new Uint8Array(hashBuffer))
+                .map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+              if (actualHash.toLowerCase() !== String(хэшиЧастей[i - 1]).toLowerCase()) {
+                throw new Error('SHA-256 не совпал для части ' + i);
+              }
             }
             куски.push(буфер);
             скачано += буфер.byteLength;
@@ -688,7 +705,7 @@ export function создатьLlmАдаптер(opts) {
     modelInfo() {
       return { model: имяМодели, baseUrl: база, fileNameTemplate: шаблонФайла,
         partCount: числоЧастей, totalBytes: общийРазмер, cacheKey: ключКэша,
-        nCtx: размерКонтекста };
+        nCtx: размерКонтекста, hasPartHashes: !!хэшиЧастей };
     }
   };
   return адаптер;
