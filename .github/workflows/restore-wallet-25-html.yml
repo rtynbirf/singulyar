@@ -1,0 +1,32 @@
+name: restore-wallet-25-html
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/wallet-bilateral-value-protocol-v1]
+    paths:
+      - '.github/workflows/restore-wallet-25-html.yml'
+      - 'ИНСТРУМЕНТЫ/restore_w25_html.py'
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/wallet-bilateral-value-protocol-v1
+          fetch-depth: 0
+      - name: Restore full ·25 HTML
+        run: python3 ИНСТРУМЕНТЫ/restore_w25_html.py
+      - name: Commit if changed
+        run: |
+          set -euo pipefail
+          git config user.name "singulyar-restore-bot"
+          git config user.email "119601232+rtynbirf@users.noreply.github.com"
+          git add "СИНГУЛЯР_25_КОШЕЛЁК.html"
+          if git diff --cached --quiet; then
+            echo "no change"
+          else
+            git commit -m "fix(wallet): restore full ·25 HTML from canon + spendGuard polish · REVE=РЕВО"
+            git push origin HEAD:feat/wallet-bilateral-value-protocol-v1
+          fi
