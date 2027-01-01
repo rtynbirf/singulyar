@@ -542,7 +542,8 @@ function фактПодписан(ф){
     if (!valid) return false;
     if (ф.тип !== 'перевод') return true;
     const proof = await SingulyarWalletTransaction.verifyCommit(ф.transactionProof, registry);
-    return proof.ok && proof.offer.id === ф.id &&
+    return proof.ok && ф.подписантDeviceId === proof.offer.fromDeviceId &&
+      ф.transactionProof.signerDeviceId === proof.offer.fromDeviceId && proof.offer.id === ф.id &&
       proof.offer.fromDeviceId === ф.от.deviceId && proof.offer.toDeviceId === ф.кому.deviceId &&
       proof.offer.amountMinor === Math.round(ф.сумма * 100) &&
       proof.offer.currency === (ф.currency || 'RUB') &&
