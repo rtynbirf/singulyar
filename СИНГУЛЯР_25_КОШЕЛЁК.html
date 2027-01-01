@@ -1228,7 +1228,7 @@ function конв(вид, поля){
 function сетьРазошли(вид, поля){
   const п = конв(вид, поля);
   if (локШина) локШина.postMessage(п);
-  if (почта[вид]) return почта[вид].send(п);
+  if (почта[вид]) return почта[вид].send(п).then(function(){ return { состояние:'sent' }; }, function(e){ return { состояние:'refused', причина:e && e.message || String(e) }; });
   return Promise.resolve({ состояние:'local_only' });
 }
 async function отправитьПредложениеПеревода(кому, сумма, записка, wishId){
@@ -1245,8 +1245,8 @@ async function отправитьПредложениеПеревода(кому
       fromName:Я.имя,toName:кому.имя,amountMinor:сумма*100,currency:'RUB',note:записка||'',
       createdAt:now,expiresAt:now+120000},Я,ключ.приват,ключ.публ);
     ОФФЕРЫ_ОТПРАВЛЕНЫ[id]={envelope:envelope,wishId:wishId||null}; сохраниОфферы();
-    try { await сетьРазошли('offer',{envelope:envelope}); }
-    catch(e){ delete ОФФЕРЫ_ОТПРАВЛЕНЫ[id]; сохраниОфферы(); throw e; }
+    const delivery = await сетьРазошли('offer',{envelope:envelope});
+    if (delivery.sостояние !== 'sent' && delivery.состояние !== 'sent') { delete ОФФЕРЫ_ОТПРАВЛЕНЫ[id]; сохраниОфферы(); throw new Error(delivery.причина || 'P2P-отправка не подтверждена'); }
     return id;
   });
 }
