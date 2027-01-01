@@ -35,7 +35,18 @@
     if(!registry || !registry[deviceId] || !jwk) return false;
     try{return registry[deviceId].fingerprint===await fingerprint(jwk);}catch(_){return false;}
   }
-  var api=Object.freeze({fingerprint:fingerprint,createCard:createCard,pin:pin,verify:verify});
+  async function verifySignature(registry,deviceId,jwk,message,signature64){
+    if(!await verify(registry,deviceId,jwk) || typeof signature64!=='string') return false;
+    try {
+      var c=cryptoApi();
+      var key=await c.subtle.importKey('jwk',jwk,{name:'ECDSA',namedCurve:'P-256'},true,['verify']);
+      var raw=typeof atob==='function' ? atob(signature64) : Buffer.from(signature64,'base64').toString('binary');
+      var sig=new Uint8Array(raw.length);
+      for(var i=0;i<raw.length;i++) sig[i]=raw.charCodeAt(i);
+      return await c.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,sig,new TextEncoder().encode(String(message)));
+    } catch(_) { return false; }
+  }
+  var api=Object.freeze({fingerprint:fingerprint,createCard:createCard,pin:pin,verify:verify,verifySignature:verifySignature});
   if(typeof module!=='undefined' && module.exports) module.exports=api;
   else root.SingulyarTrustedDeviceKeys=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
