@@ -16,7 +16,11 @@
   async function fingerprint(jwk){
     return hex(await cryptoApi().subtle.digest('SHA-256',new TextEncoder().encode(canonical(jwk))));
   }
-  async function createCard(deviceId,jwk){\n    if(typeof deviceId!=='string' || !deviceId.trim()) throw new TypeError('deviceId обязателен');\n    return Object.freeze({protocol:'singulyar.device-key-card/1',deviceId:deviceId.trim(),publicJwk:Object.freeze({kty:jwk.kty,crv:jwk.crv,x:jwk.x,y:jwk.y}),fingerprint:await fingerprint(jwk)});\n  }\n  async function pin(registry,deviceId,jwk,confirmed){
+  async function createCard(deviceId,jwk){
+    if(typeof deviceId!=='string' || !deviceId.trim()) throw new TypeError('deviceId обязателен');
+    return Object.freeze({protocol:'singulyar.device-key-card/1',deviceId:deviceId.trim(),publicJwk:Object.freeze({kty:jwk.kty,crv:jwk.crv,x:jwk.x,y:jwk.y}),fingerprint:await fingerprint(jwk)});
+  }
+  async function pin(registry,deviceId,jwk,confirmed){
     if(typeof deviceId!=='string' || !deviceId.trim()) throw new TypeError('deviceId обязателен');
     var fp=await fingerprint(jwk);
     if(typeof confirmed!=='string' || confirmed.trim().toLowerCase()!==fp)
