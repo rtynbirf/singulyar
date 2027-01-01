@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-globalThis.crypto = webcrypto;
 const R = require('../js/wallet-key-recovery.js');
 
 test('зашифрованная резервная копия восстанавливает ту же пару ECDSA', async () => {
