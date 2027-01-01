@@ -726,7 +726,7 @@ $('btnЭкспортКлюча').addEventListener('click', function(){
     if (!ключ || !globalThis.SingulyarWalletKeyRecovery) throw new Error('криптография недоступна');
     const пароль = prompt('Придумай пароль резервной копии (минимум 12 символов). Сохрани его отдельно:');
     if (пароль === null) return;
-    const bundle = await SingulyarWalletKeyRecovery.exportBundle(ключ.приват, ключ.публ, пароль);
+    const bundle = await SingulyarWalletKeyRecovery.exportBundle(ключ.приват, ключ.публ, пароль, Я && Я.deviceId);
     const blob = new Blob([JSON.stringify(bundle, null, 2)], { type:'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = 'singulyar-wallet-key-backup.json'; a.click();
@@ -773,6 +773,8 @@ $('файлКлюча').addEventListener('change', function(){
     .then(function(ключ){
       МОЙ_КЛЮЧ = { приват:ключ.privateKey, публ:ключ.publicJwk };
       лсПиши('singular.wallet.v1.pub', ключ.publicJwk);
+      лсПиши('singular.wallet.v1.deviceId', ключ.deviceId);
+      if (Я) { Я = Object.assign({}, Я, { deviceId:ключ.deviceId }); лсПиши(КЛЮЧ_ЛИЧН, Я); }
       return Promise.all([ключХранилище('put', МОЙ_КЛЮЧ), закрепитьСвойКлюч(МОЙ_КЛЮЧ)]);
     }).then(function(){ тост('ключ подписи восстановлен на этом устройстве'); })
     .catch(function(e){ тост('восстановление не удалось: ' + e.message); });
