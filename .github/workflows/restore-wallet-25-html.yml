@@ -12,17 +12,21 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 — канон С128 (SHA-пин)
         with:
           ref: feat/wallet-bilateral-value-protocol-v1
           fetch-depth: 0
+          persist-credentials: false
       - name: Restore full ·25 HTML
         run: python3 ИНСТРУМЕНТЫ/restore_w25_html.py
       - name: Commit if changed
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name "singulyar-restore-bot"
           git config user.email "119601232+rtynbirf@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git"
           git add "СИНГУЛЯР_25_КОШЕЛЁК.html"
           if git diff --cached --quiet; then
             echo "no change"
