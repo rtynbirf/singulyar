@@ -73,7 +73,7 @@ test('import preserves conflicting duplicate slots inside one snapshot', () => {
   assert.equal(roundTrip.ok, false);
   assert.equal(G.check(roundTrip.registry, 'fp-dup', 'slot-2').reason, 'device_quarantined');
 });
-test('export/import snapshot preserves slots and detects conflict', () => {
+test('same offerId with changed amount or currency is a spend-slot conflict', () => {\n  const local = G.record(G.createRegistry(), 'fp-equiv', 'slot-e', { offerId: 'offer-same', amountMinor: 100, currency: 'EUR' }).registry;\n  const amountConflict = G.merge(local, G.record(G.createRegistry(), 'fp-equiv', 'slot-e', { offerId: 'offer-same', amountMinor: 200, currency: 'EUR' }).registry);\n  assert.equal(amountConflict.ok, false);\n  assert.equal(amountConflict.registry.conflicts.length, 1);\n  assert.equal(G.check(amountConflict.registry, 'fp-equiv', 'slot-next').reason, 'device_quarantined');\n  const snapshot = { protocol: 'singulyar.spend-guard/1', slots: [\n    { keyFingerprint: 'fp-equiv', spendId: 'slot-e', offerId: 'offer-same', amountMinor: 100, currency: 'EUR' },\n    { keyFingerprint: 'fp-equiv', spendId: 'slot-e', offerId: 'offer-same', amountMinor: 100, currency: 'USD' }\n  ] };\n  const imported = G.importSnapshot(G.createRegistry(), snapshot);\n  assert.equal(imported.ok, false);\n  assert.equal(G.check(imported.registry, 'fp-equiv', 'slot-next').reason, 'device_quarantined');\n});\n\ntest('export/import snapshot preserves slots and detects conflict', () => {
   let reg = G.record(G.createRegistry(), 'fp-z', 'sid-1', { offerId: 'o1', amountMinor: 10, currency: 'USD' }).registry;
   const snap = G.exportSnapshot(reg);
   assert.equal(snap.protocol, 'singulyar.spend-guard/1');
