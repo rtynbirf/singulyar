@@ -756,7 +756,7 @@ $('btnЗакрепитьУстройство').addEventListener('click', async f
     const jwk = card.publicJwk || card;
     const fp = await SingulyarTrustedDeviceKeys.fingerprint(jwk);
     if (card.fingerprint && card.fingerprint !== fp) throw new Error('карточка повреждена: fingerprint внутри файла не совпадает');
-    alert('SHA-256 fingerprint устройства: ' + fp + '\\nСверь его с владельцем по независимому каналу.');
+    alert('SHA-256 fingerprint устройства: ' + fp + '\nСверь его с владельцем по независимому каналу.');
     const entered = prompt('Введи fingerprint, который независимо сообщил владелец устройства:');
     if (!entered) return;
     const registry = await SingulyarTrustedDeviceKeys.pin(доверенныеКлючиЧитать(), deviceId, jwk, entered);
