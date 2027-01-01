@@ -1,7 +1,9 @@
 /**
  * СИНГУЛЯР ·25 — bilateral value-intent protocol core
  * Pure state machine. It records an acknowledged transfer intent; it does NOT
- * move fiat, prevent offline double-spend, or establish legal settlement.
+ * move fiat or establish legal settlement.
+ * Offline double-spend of a shared restored key is handled by wallet-spend-guard
+ * (keyFingerprint + spendId) and detectOverspendConflicts on journal merge.
  */
 (function (root, factory) {
   'use strict';
