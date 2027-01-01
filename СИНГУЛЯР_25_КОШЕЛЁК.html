@@ -1135,13 +1135,13 @@ function принялПакет(д){
       const env = д.envelope;
       if (!Я || !env || env.kind !== 'offer' || !env.payload || env.payload.toDeviceId !== Я.deviceId) return;
       const cachedAck = ПРИНЯТЫЕ_ACK[env.payload.id];
-      if (cachedAck) { сетьРазошли('ack', { envelope:cachedAck }); return; }
+      if (cachedAck) { сетьРазошли('ack', { envelope:cachedAck }).catch(function(){}); return; }
       ключПолучить().then(function(ключ){
         if (!ключ) throw new Error('локальный ключ недоступен');
         return SingulyarWalletTransaction.acceptOffer(env, Я, Date.now(), ключ.приват, ключ.публ, доверенныеКлючиЧитать());
       }).then(function(ack){
         ПРИНЯТЫЕ_ACK[env.payload.id] = ack; сохраниACK();
-        сетьРазошли('ack', { envelope:ack });
+        сетьРазошли('ack', { envelope:ack }).catch(function(e){ тост('ACK сохранён локально; доставка повторится при следующем P2P-соединении'); });
       }).catch(function(e){ тост('предложение отклонено: ' + e.message); });
       break;
     }
@@ -1227,8 +1227,9 @@ function конв(вид, поля){
 }
 function сетьРазошли(вид, поля){
   const п = конв(вид, поля);
-  локШина && локШина.postMessage(п);
-  if (почта[вид]) почта[вид].send(п).catch(function(){});
+  if (локШина) локШина.postMessage(п);
+  if (почта[вид]) return почта[вид].send(п);
+  return Promise.resolve({ состояние:'local_only' });
 }
 async function отправитьПредложениеПеревода(кому, сумма, записка, wishId){
   if (!Я || !Я.deviceId || !кому || !кому.deviceId) throw new Error('у отправителя и получателя должны быть deviceId');
@@ -1244,7 +1245,7 @@ async function отправитьПредложениеПеревода(кому
       fromName:Я.имя,toName:кому.имя,amountMinor:сумма*100,currency:'RUB',note:записка||'',
       createdAt:now,expiresAt:now+120000},Я,ключ.приват,ключ.публ);
     ОФФЕРЫ_ОТПРАВЛЕНЫ[id]={envelope:envelope,wishId:wishId||null}; сохраниОфферы();
-    try { await почта.offer.send(конв('offer',{envelope:envelope})); }
+    try { await сетьРазошли('offer',{envelope:envelope}); }
     catch(e){ delete ОФФЕРЫ_ОТПРАВЛЕНЫ[id]; сохраниОфферы(); throw e; }
     return id;
   });
@@ -1273,7 +1274,7 @@ function сетьЗапусти(){
       сетьРазошли('hist-req', null);
       Object.keys(ОФФЕРЫ_ОТПРАВЛЕНЫ).forEach(function(id){
         const record = ОФФЕРЫ_ОТПРАВЛЕНЫ[id], envelope = record.envelope || record;
-        if (envelope && envelope.kind === 'offer') почта.offer.send(конв('offer', { envelope:envelope })).catch(function(){});
+        if (envelope && envelope.kind === 'offer') сетьРазошли('offer', { envelope:envelope }).catch(function(){});
       });
     };
     статусСвязи('сеть P2P готова · мост вкладок активен', 'ok');
