@@ -1,11 +1,6 @@
 name: restore-wallet-25-html
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/wallet-bilateral-value-protocol-v1]
-    paths:
-      - '.github/workflows/restore-wallet-25-html.yml'
-      - 'ИНСТРУМЕНТЫ/restore_w25_html.py'
 jobs:
   restore:
     runs-on: ubuntu-latest
@@ -31,6 +26,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "no change"
           else
-            git commit -m "fix(wallet): restore full ·25 HTML from canon + spendGuard polish · REVE=РЕВО"
+            git commit -m "fix(wallet): restore ·25 HTML from CRDT spendGuard tip · REVE=РЕВО"
             git push origin HEAD:feat/wallet-bilateral-value-protocol-v1
           fi
