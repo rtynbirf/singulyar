@@ -37,6 +37,14 @@
         "var spendReg=JSON.parse(localStorage.getItem('singulyar.wallet.v1.spendGuard')||'null')||SingulyarWalletSpendGuard.createRegistry();\\n    var пакет={ канон:'crdt-ядро/0.1', дверь:'·25 КОШЕЛЁК', уз:узел(), часы:часы(), дифф:н.дифф(), spendGuard:SingulyarWalletSpendGuard.exportSnapshot(spendReg) };"
       ],
       [
+        "function тихийПеревод(факты, отКто, комуКто, сумма, записка, ид, ts){\\n  const с = Number(сумма);",
+        "function тихийПеревод(факты, отКто, комуКто, сумма, записка, ид, ts){\\n  const spendState=JSON.parse(localStorage.getItem('singulyar.wallet.v1.spendGuard')||'null');\\n  if (spendState && Object.keys(spendState.quarantined||{}).length) return {ok:false,причина:'Spend Guard: кошелёк в карантине после конфликта журналов; расходы запрещены'};\\n  const с = Number(сумма);"
+      ],
+      [
+        "function фактСписание(кто, сумма, записка, ид, ts){\\n  const с = Number(сумма);",
+        "function фактСписание(кто, сумма, записка, ид, ts){\\n  const spendState=JSON.parse(localStorage.getItem('singulyar.wallet.v1.spendGuard')||'null');\\n  if (spendState && Object.keys(spendState.quarantined||{}).length) return {ok:false,причина:'Spend Guard: кошелёк в карантине после конфликта журналов; расходы запрещены'};\\n  const с = Number(сумма);"
+      ],
+      [
         "var до=Object.keys(пакет.дифф).length;\\n        var н=набор(); н.изДиффа(пакет.дифф);",
         "var до=Object.keys(пакет.дифф).length;\\n        if (пакет.spendGuard) {\\n          var локальныйSpend=JSON.parse(localStorage.getItem('singulyar.wallet.v1.spendGuard')||'null')||SingulyarWalletSpendGuard.createRegistry();\\n          var объединённыйSpend=SingulyarWalletSpendGuard.importSnapshot(локальныйSpend,пакет.spendGuard);\\n          if (объединённыйSpend.registry) localStorage.setItem('singulyar.wallet.v1.spendGuard',JSON.stringify(объединённыйSpend.registry));\\n          if (!объединённыйSpend.ok) throw new Error('SPEND_QUARANTINE: конфликт расходных слотов; дальнейшие расходы запрещены');\\n        }\\n        var н=набор(); н.изДиффа(пакет.дифф);"
       ],
