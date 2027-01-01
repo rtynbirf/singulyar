@@ -14,6 +14,11 @@ test('wallet inline JavaScript parses without syntax errors',()=>{
    })
    .map(match=>match[2]).filter(source=>source.trim().length>0);
  assert.ok(scripts.length>0,'inline JavaScript must be present');
+ assert.match(html,/src=["']\.\/js\/wallet-spend-guard\.js["']/,'wallet page must load Spend Guard');
+ assert.match(html,/spendGuard:\s*window\.SingulyarWalletSpendGuard\.exportSnapshot\(spendRegistryRead\(\)\)/,'CRDT export must include spend registry snapshot');
+ assert.match(html,/window\.SingulyarWalletSpendGuard\.importSnapshot\(spendRegistryRead\(\),\s*пакет\.spendGuard\)/,'CRDT import must merge spend registry snapshot');
+ assert.ok(html.indexOf('spendRegistryWrite(spendMerge.registry)') < html.indexOf('var н=набор(); н.изДиффа(пакет.дифф);'),'spend registry must be persisted before journal merge');
+ assert.match(html,/SPEND_QUARANTINE:/,'conflicting spend snapshots must stop journal import');
  scripts.forEach((source,index)=>{
    assert.doesNotThrow(()=>new Function(source),'inline JavaScript '+index+' must parse');
  });
