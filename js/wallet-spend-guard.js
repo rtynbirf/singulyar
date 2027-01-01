@@ -13,7 +13,7 @@
   }
 
   function createRegistry() {
-    return Object.freeze({ protocol: 'singulyar.spend-guard/1', used: Object.freeze({}) });
+    return Object.freeze({ protocol: 'singulyar.spend-guard/1', used: Object.freeze({}), conflicts: Object.freeze([]), quarantined: Object.freeze({}) });
   }
 
   function check(registry, keyFingerprint, spendId) {
@@ -60,7 +60,7 @@
     var incoming = (remote && remote.used) || {};
     var keys = Object.keys(incoming).sort();
     var current = base;
-    var rejected = [];
+    var rejected = [];\n    var conflicts = Array.isArray(base.conflicts) ? base.conflicts.slice() : [];\n    var quarantined = Object.assign({}, base.quarantined || {});
     for (var i = 0; i < keys.length; i++) {
       var entry = incoming[keys[i]];
       if (!entry || !text(entry.keyFingerprint) || !text(entry.spendId)) continue;
@@ -110,7 +110,7 @@
     return Object.freeze({
       protocol: 'singulyar.spend-guard/1',
       exportedAt: 0,
-      slots: Object.freeze(list)
+      slots: Object.freeze(list),\n      conflicts: Object.freeze((registry && registry.conflicts || []).slice()),\n      quarantined: Object.freeze(Object.keys((registry && registry.quarantined) || {}).sort())
     });
   }
 
