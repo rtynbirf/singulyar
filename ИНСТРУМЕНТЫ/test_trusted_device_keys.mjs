@@ -29,6 +29,19 @@ test('public pairing card contains device identity and no private key',async()=>
  assert.equal(card.fingerprint,await K.fingerprint(pub));
  assert.equal(card.publicJwk.d,undefined);
 });
+test('ledger signature is accepted only from the pinned device key',async()=>{
+ const fp=await K.fingerprint(pub);
+ const registry=await K.pin({},'device-02',pub,fp);
+ const message='signed wallet fact: transfer 2000 minor units';
+ const signature=await webcrypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(message));
+ const signature64=Buffer.from(signature).toString('base64');
+ assert.equal(await K.verifySignature(registry,'device-02',pub,message,signature64),true);
+ assert.equal(await K.verifySignature(registry,'device-03',pub,message,signature64),false);
+ const other=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+ const otherPub=await webcrypto.subtle.exportKey('jwk',other.publicKey);
+ assert.equal(await K.verifySignature(registry,'device-02',otherPub,message,signature64),false);
+ assert.equal(await K.verifySignature(registry,'device-02',pub,message+' changed',signature64),false);
+});
 test('private JWK material is never accepted for pinning',async()=>{
  const privateJwk=await webcrypto.subtle.exportKey('jwk',pair.privateKey);
  await assert.rejects(()=>K.fingerprint(privateJwk),/публичный/);
