@@ -37,7 +37,7 @@
   async function createOffer(input,signer,privateKey,publicJwk){
     validateOffer(input);
     if(!signer||signer.deviceId!==input.fromDeviceId) throw new Error('offer signer must be sender device');
-    var payload=Object.freeze({id:input.id,fromDeviceId:input.fromDeviceId,toDeviceId:input.toDeviceId,amountMinor:input.amountMinor,currency:input.currency,createdAt:input.createdAt,expiresAt:input.expiresAt});
+    var payload=Object.freeze({id:input.id,fromDeviceId:input.fromDeviceId,toDeviceId:input.toDeviceId,fromName:typeof input.fromName==='string'?input.fromName:'',toName:typeof input.toName==='string'?input.toName:'',note:typeof input.note==='string'?input.note.slice(0,200):'',amountMinor:input.amountMinor,currency:input.currency,createdAt:input.createdAt,expiresAt:input.expiresAt});
     return sign('offer',payload,signer.deviceId,privateKey,publicJwk);
   }
   async function acceptOffer(offer,receiver,now,privateKey,publicJwk,registry){
