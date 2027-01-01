@@ -57,7 +57,7 @@
     validateOffer(p);
     if(!sender||sender.deviceId!==p.fromDeviceId||offer.signerDeviceId!==p.fromDeviceId) throw new Error('wrong sender');
     if(a.offerId!==p.id||a.fromDeviceId!==p.toDeviceId||a.toDeviceId!==p.fromDeviceId||ack.signerDeviceId!==p.toDeviceId||a.amountMinor!==p.amountMinor||a.currency!==p.currency) throw new Error('acknowledgement mismatch');
-    if(!Number.isSafeInteger(now)||now<p.createdAt||now<a.acknowledgedAt||now>p.expiresAt||a.acknowledgedAt<p.createdAt||a.acknowledgedAt>p.expiresAt) throw new Error('invalid commit time');
+    if(!Number.isSafeInteger(now)||!Number.isSafeInteger(a.acknowledgedAt)||now<p.createdAt||now<a.acknowledgedAt||now>p.expiresAt||a.acknowledgedAt<p.createdAt||a.acknowledgedAt>p.expiresAt) throw new Error('invalid commit time');
     return sign('commit',Object.freeze({offer:offer,ack:ack,committedAt:now}),sender.deviceId,privateKey,publicJwk);
   }
   async function verifyCommit(commit,registry,now){
@@ -69,7 +69,7 @@
     if(offer.signerDeviceId!==o.fromDeviceId||commit.signerDeviceId!==o.fromDeviceId||ack.signerDeviceId!==o.toDeviceId||
       a.offerId!==o.id||a.fromDeviceId!==o.toDeviceId||a.toDeviceId!==o.fromDeviceId||
       a.amountMinor!==o.amountMinor||a.currency!==o.currency) return {ok:false,reason:'transaction_mismatch'};
-    if(!Number.isSafeInteger(p.committedAt)||a.acknowledgedAt<o.createdAt||a.acknowledgedAt>o.expiresAt||p.committedAt<a.acknowledgedAt||p.committedAt>o.expiresAt||
+    if(!Number.isSafeInteger(p.committedAt)||!Number.isSafeInteger(a.acknowledgedAt)||a.acknowledgedAt<o.createdAt||a.acknowledgedAt>o.expiresAt||p.committedAt<a.acknowledgedAt||p.committedAt>o.expiresAt||
       (Number.isSafeInteger(now)&&now>o.expiresAt)) return {ok:false,reason:'expired_or_invalid_commit'};
     return {ok:true,offer:o,ack:a,committedAt:p.committedAt};
   }
