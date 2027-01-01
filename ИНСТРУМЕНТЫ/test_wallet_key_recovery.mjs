@@ -29,5 +29,5 @@ test('слабый пароль и повреждённая копия откл�
   const pub = await crypto.subtle.exportKey('jwk', pair.publicKey);
   await assert.rejects(() => R.exportBundle(pair.privateKey, pub, 'short'), /минимум 12/);
   const bundle = await R.exportBundle(pair.privateKey, pub, 'correct horse battery staple');
-  await assert.rejects(() => R.importBundle({...bundle, iv:'AA=='}, 'correct horse battery staple'), /повреждённая/);
+  await assert.rejects(() => R.importBundle({...bundle, iv:'AA=='}, 'correct horse battery staple'), /повреждённая/i);
 });
