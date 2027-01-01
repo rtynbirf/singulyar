@@ -249,10 +249,11 @@ footer{margin-top:34px;border-top:1px solid var(--line);padding:16px 0 12px;colo
     <div class="ряд-кнопок">
       <button class="кноп" id="btnЭкспортКлюча">⬇ резервная копия ключа</button>
       <button class="кноп" id="btnИмпортКлюча">⬆ восстановить ключ</button>
+      <button class="кноп" id="btnЗакрепитьУстройство">⌑ закрепить устройство отправителя</button>
       <input type="file" id="файлКлюча" accept="application/json,.json" hidden>
       <button class="кноп опас" id="btnСтеретьВсё">✕ стереть журнал и хотелки</button>
     </div>
-    <p class="note" style="margin-top:8px">Ключ подписи хранится в защищённом хранилище браузера. Резервная копия шифруется отдельным паролем (не PIN); сохрани файл и пароль отдельно. Это восстанавливает ключ подписи, но не переносит автоматически журнал и автономный счёт.</p>
+    <p class="note" style="margin-top:8px">Ключ подписи хранится в IndexedDB. Для принятия переводов с другого устройства сначала закрепи его публичный ключ, сверив SHA-256 fingerprint с владельцем по независимому каналу. Резервная копия шифруется отдельным паролем; она восстанавливает ключ, но не переносит журнал.</p>
   </div>
 
   <h2 class="сек">Вся вселенная · модули</h2>
@@ -512,9 +513,28 @@ function криптоПроверка(публJwk, строка, sig64){
 function строкаПодписиФакта(ф){
   return JSON.stringify({ id:ф.id, тип:ф.тип, от:ф.от, кому:ф.кому || null, сумма:ф.сумма, записка:ф.записка || null, серийник:ф.серийник || null, ts:ф.ts });
 }
+const КЛЮЧИ_ДОВЕРИЯ = 'singular.wallet.v1.trustedDeviceKeys';
+function доверенныеКлючиЧитать(){ return лсЧитай(КЛЮЧИ_ДОВЕРИЯ, {}); }
+function закрепитьСвойКлюч(ключ){
+  if (!Я || !Я.deviceId || !globalThis.SingulyarTrustedDeviceKeys) return Promise.resolve(false);
+  return SingulyarTrustedDeviceKeys.fingerprint(ключ.публ).then(function(fp){
+    const registry = доверенныеКлючиЧитать();
+    if (registry[Я.deviceId] && registry[Я.deviceId].fingerprint !== fp) {
+      throw new Error('локальный ключ не совпадает с ранее закреплённым; требуется восстановить исходный ключ или отдельная процедура смены');
+    }
+    registry[Я.deviceId] = { fingerprint:fp, publicJwk:{ kty:ключ.публ.kty, crv:ключ.публ.crv, x:ключ.публ.x, y:ключ.публ.y } };
+    лсПиши(КЛЮЧИ_ДОВЕРИЯ, registry);
+    return true;
+  });
+}
 function фактПодписан(ф){
   if (!ф || typeof ф.sig !== 'string' || !ф.pub) return Promise.resolve(false);
-  return криптоПроверка(ф.pub, строкаПодписиФакта(ф), ф.sig);
+  const trust = ф.тип === 'перевод'
+    ? SingulyarTrustedDeviceKeys.verify(доверенныеКлючиЧитать(), ф.от && ф.от.deviceId, ф.pub)
+    : Promise.resolve(true);
+  return trust.then(function(закреплён){
+    return закреплён ? криптоПроверка(ф.pub, строкаПодписиФакта(ф), ф.sig) : false;
+  });
 }
 
 /* ── 4 · ХОТЕЛКИ ── */
@@ -604,6 +624,7 @@ const S25 = {
 /* S25:CORE-END */
 </script>
 <script src="./js/wallet-key-recovery.js"></script>
+<script src="./js/trusted-device-keys.js"></script>
 <script>
 'use strict';
 /* ───────────────────── 6 · DOM-фабрика и утилиты ───────────────────── */
@@ -686,13 +707,13 @@ function ключПолучить(){
     if (сохранён && сохранён.приват && сохранён.публ) {
       МОЙ_КЛЮЧ = { приват:сохранён.приват, публ:сохранён.публ };
       лсПиши('singular.wallet.v1.pub', сохранён.публ);
-      return МОЙ_КЛЮЧ;
+      return закрепитьСвойКлюч(МОЙ_КЛЮЧ).then(function(){ return МОЙ_КЛЮЧ; });
     }
     return КР.subtle.generateKey({ name:'ECDSA', namedCurve:'P-256' }, true, ['sign','verify']).then(function(пара){
       return КР.subtle.exportKey('jwk', пара.publicKey).then(function(публ){
         МОЙ_КЛЮЧ = { приват:пара.privateKey, публ:публ };
         лсПиши('singular.wallet.v1.pub', публ);
-        return ключХранилище('put', МОЙ_КЛЮЧ).then(function(){ return МОЙ_КЛЮЧ; });
+        return Promise.all([ключХранилище('put', МОЙ_КЛЮЧ), закрепитьСвойКлюч(МОЙ_КЛЮЧ)]).then(function(){ return МОЙ_КЛЮЧ; });
       });
     });
   });
@@ -713,6 +734,22 @@ $('btnЭкспортКлюча').addEventListener('click', function(){
   }).catch(function(e){ тост('не удалось создать копию: ' + e.message); });
 });
 $('btnИмпортКлюча').addEventListener('click', function(){ $('файлКлюча').click(); });
+$('btnЗакрепитьУстройство').addEventListener('click', async function(){
+  try {
+    const deviceId = prompt('Device ID отправителя (получи у него вместе с публичным ключом):');
+    if (!deviceId) return;
+    const raw = prompt('Вставь публичный ECDSA P-256 JWK отправителя (без закрытого ключа):');
+    if (!raw) return;
+    const jwk = JSON.parse(raw);
+    const fp = await SingulyarTrustedDeviceKeys.fingerprint(jwk);
+    alert('SHA-256 fingerprint устройства: ' + fp + '\\nСверь его с владельцем по независимому каналу.');
+    const entered = prompt('Введи fingerprint, который независимо сообщил владелец устройства:');
+    if (!entered) return;
+    const registry = await SingulyarTrustedDeviceKeys.pin(доверенныеКлючиЧитать(), deviceId, jwk, entered);
+    лсПиши(КЛЮЧИ_ДОВЕРИЯ, registry);
+    тост('ключ устройства закреплён; неподтверждённые ключи переводов отклоняются');
+  } catch(e) { тост('закрепление отклонено: ' + e.message); }
+});
 $('файлКлюча').addEventListener('change', function(){
   const файл = this.files && this.files[0]; this.value = '';
   if (!файл) return;
