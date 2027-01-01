@@ -511,7 +511,7 @@ export function создатьLlmАдаптер(opts) {
   /* Версионированный GGUF можно подключить через opts.manifest или
      globalThis.SINGULAR_LLM_MANIFEST, не меняя контракт llm.local.
      Формат: {baseUrl, fileNameTemplate, partSizes, cacheKey, modelLabel, nCtx}.
-     Старый конфиг остаётся обратносуместимым. */
+     Старый конфиг остаётся обратносовместимым. */
   const манифест = opts.manifest || (typeof globalThis !== 'undefined' && globalThis.SINGULAR_LLM_MANIFEST) || {};
   const база = opts.baseUrl || манифест.baseUrl || (typeof globalThis !== 'undefined' && globalThis.SINGULAR_LLM_BASE) || ('https://raw.githubusercontent.com/' + LLM_РЕПО + '/main/MODELS/');
   const размеры = opts.partSizes || манифест.partSizes || ЧАСТЬ_РАЗМЕРЫ;
@@ -519,8 +519,8 @@ export function создатьLlmАдаптер(opts) {
   const ключКэша = opts.cacheKey || манифест.cacheKey || КЭШ_ЧАСТЕЙ;
   const имяМодели = opts.modelLabel || манифест.modelLabel || МОДЕЛЬ_ПО_УМОЛЧАНИЮ;
   const размерКонтекста = opts.nCtx || манифест.nCtx || 2048;
-  const числоЧастей = размеры.length;
-  const общийРазмер = размеры.reduce(function (a, b) { return a + b; }, 0);
+  const числоЧастей = Array.isArray(размеры) ? размеры.length : 0;
+  const общийРазмер = Array.isArray(размеры) ? размеры.reduce(function (a, b) { return a + b; }, 0) : 0;
   function имяЧасти(i) {
     return шаблонФайла
       .replace(/\{index\}/g, String(i).padStart(2, '0'))
@@ -632,7 +632,7 @@ export function создатьLlmАдаптер(opts) {
             скачано += буфер.byteLength;
             const процент = Math.min(99, Math.round(скачано * 100 / общийРазмер));
             причина = 'загрузка весов… ' + процент + '%';
-            if (onProgress) { try { onProgress({ loaded: скачано, total: общий, faza: 'части ' + i + '/6', percent: процент }); } catch (e) {} }
+            if (onProgress) { try { onProgress({ loaded: скачано, total: общийРазмер, faza: 'части ' + i + '/' + числоЧастей, percent: процент }); } catch (e) {} }
           }
           if (скачано !== общийРазмер) throw new Error('суммарный размер модели не совпал с манифестом');
           if (onProgress) { try { onProgress({ loaded: скачано, total: общийРазмер, faza: 'склейка и запуск', percent: 100 }); } catch (e) {} }
