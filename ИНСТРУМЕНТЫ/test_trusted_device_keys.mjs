@@ -19,7 +19,8 @@ test('untrusted and different keys are rejected',async()=>{
  const pinned=await K.pin({},'device-02',pub,await K.fingerprint(pub));
  assert.equal(await K.verify(pinned,'device-03',pub),false);
  assert.equal(await K.verify(pinned,'device-02',otherPub),false);
- const otherFp=await K.fingerprint(otherPub);\n await assert.rejects(()=>K.pin(pinned,'device-02',otherPub,otherFp),/другой ключ/);
+ const otherFp=await K.fingerprint(otherPub);
+ await assert.rejects(()=>K.pin(pinned,'device-02',otherPub,otherFp),/другой ключ/);
 });
 test('private JWK material is never accepted for pinning',async()=>{
  const privateJwk=await webcrypto.subtle.exportKey('jwk',pair.privateKey);
