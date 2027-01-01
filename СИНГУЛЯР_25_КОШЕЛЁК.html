@@ -738,7 +738,15 @@ async function consumeIncomingSpendSlot(verifiedCommit, senderDeviceId){
   const trusted = доверенныеКлючиЧитать();
   const sender = trusted && trusted[senderDeviceId];
   if (!sender || !sender.fingerprint) throw new Error('нет закреплённого fingerprint отправителя для расходного слота');
-  const result = SingulyarWalletSpendGuard.recordFromCommit(spendRegistryRead(), verifiedCommit, sender.fingerprint);
+  const current = spendRegistryRead();
+  const prior = Object.values(current.used || {}).find(function(entry){
+    return entry && entry.keyFingerprint === sender.fingerprint && entry.spendId === verifiedCommit.spendId;
+  });
+  if (prior) {
+    if (prior.offerId === verifiedCommit.offer.id) return; // тот же commit после локального reserve — идемпотентен
+    throw new Error('повторное расходование отклонено: double_spend');
+  }
+  const result = SingulyarWalletSpendGuard.recordFromCommit(current, verifiedCommit, sender.fingerprint);
   if (!result.ok) throw new Error('повторное расходование отклонено: ' + result.reason);
   spendRegistryWrite(result.registry);
 }
@@ -1225,14 +1233,19 @@ function принялПакет(д){
       const ф = д.ф;
       if (!валидныйФакт(ф).ok) return;
       /* Сетевой факт не меняет баланс без криптографической подписи содержимого. */
-      фактПодписан(ф).then(function(верен){
+      фактПодписан(ф).then(async function(верен){
         if (!верен) return;
         if (Я && SingulyarWalletTransaction.factMatchesDevice(ф, Я.deviceId, 'recipient')) {
+          const proof = ф.transactionProof;
+          if (!proof) return;
+          const verified = await SingulyarWalletTransaction.verifyCommit(proof, доверенныеКлючиЧитать(), Date.now());
+          if (!verified.ok) return;
+          await consumeIncomingSpendSlot(verified, ф.от.deviceId);
           if (добавьФакт(ф, false)) { тост('+' + ф.сумма + ' ₽ · подписанный факт получен'); }
         } else if (Я && SingulyarWalletTransaction.factMatchesDevice(ф, Я.deviceId, 'sender')) {
           добавьФакт(ф, false);
         }
-      });
+      }).catch(function(e){ тост('повторное расходование отклонено: ' + e.message); });
       break;
     }
     case 'хотел': {
