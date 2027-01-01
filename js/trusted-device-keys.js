@@ -16,7 +16,7 @@
   async function fingerprint(jwk){
     return hex(await cryptoApi().subtle.digest('SHA-256',new TextEncoder().encode(canonical(jwk))));
   }
-  async function pin(registry,deviceId,jwk,confirmed){
+  async function createCard(deviceId,jwk){\n    if(typeof deviceId!=='string' || !deviceId.trim()) throw new TypeError('deviceId обязателен');\n    return Object.freeze({protocol:'singulyar.device-key-card/1',deviceId:deviceId.trim(),publicJwk:Object.freeze({kty:jwk.kty,crv:jwk.crv,x:jwk.x,y:jwk.y}),fingerprint:await fingerprint(jwk)});\n  }\n  async function pin(registry,deviceId,jwk,confirmed){
     if(typeof deviceId!=='string' || !deviceId.trim()) throw new TypeError('deviceId обязателен');
     var fp=await fingerprint(jwk);
     if(typeof confirmed!=='string' || confirmed.trim().toLowerCase()!==fp)
@@ -31,7 +31,7 @@
     if(!registry || !registry[deviceId] || !jwk) return false;
     try{return registry[deviceId].fingerprint===await fingerprint(jwk);}catch(_){return false;}
   }
-  var api=Object.freeze({fingerprint:fingerprint,pin:pin,verify:verify});
+  var api=Object.freeze({fingerprint:fingerprint,createCard:createCard,pin:pin,verify:verify});
   if(typeof module!=='undefined' && module.exports) module.exports=api;
   else root.SingulyarTrustedDeviceKeys=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
