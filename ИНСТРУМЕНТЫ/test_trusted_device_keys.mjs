@@ -23,9 +23,10 @@ test('untrusted and different keys are rejected',async()=>{
  await assert.rejects(()=>K.pin(pinned,'device-02',otherPub,otherFp),/другой ключ/);
 });
 test('public pairing card contains device identity and no private key',async()=>{
- const card=await K.createCard('device-02',pub);
+ const card=await K.createCard('device-02',pub,'Grandma');
  assert.equal(card.protocol,'singulyar.device-key-card/1');
  assert.equal(card.deviceId,'device-02');
+ assert.equal(card.displayName,'Grandma');
  assert.equal(card.fingerprint,await K.fingerprint(pub));
  assert.equal(card.publicJwk.d,undefined);
 });
