@@ -249,6 +249,7 @@ footer{margin-top:34px;border-top:1px solid var(--line);padding:16px 0 12px;colo
     <div class="ряд-кнопок">
       <button class="кноп" id="btnЭкспортКлюча">⬇ резервная копия ключа</button>
       <button class="кноп" id="btnИмпортКлюча">⬆ восстановить ключ</button>
+      <button class="кноп" id="btnЭкспортКартыУстройства">⇧ экспорт карточки устройства</button>
       <button class="кноп" id="btnЗакрепитьУстройство">⌑ закрепить устройство отправителя</button>
       <input type="file" id="файлКлюча" accept="application/json,.json" hidden>
       <button class="кноп опас" id="btnСтеретьВсё">✕ стереть журнал и хотелки</button>
@@ -734,6 +735,17 @@ $('btnЭкспортКлюча').addEventListener('click', function(){
   }).catch(function(e){ тост('не удалось создать копию: ' + e.message); });
 });
 $('btnИмпортКлюча').addEventListener('click', function(){ $('файлКлюча').click(); });
+$('btnЭкспортКартыУстройства').addEventListener('click', async function(){
+  try {
+    const ключ = await ключПолучить();
+    const card = await SingulyarTrustedDeviceKeys.createCard(Я.deviceId, ключ.публ);
+    const blob = new Blob([JSON.stringify(card, null, 2)], { type:'application/json' });
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'singulyar-device-key-card.json'; a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    тост('публичная карточка устройства экспортирована; закрытого ключа в ней нет');
+  } catch(e) { тост('экспорт карточки не удался: ' + e.message); }
+});
 $('btnЗакрепитьУстройство').addEventListener('click', async function(){
   try {
     const deviceId = prompt('Device ID отправителя (получи у него вместе с публичным ключом):');
