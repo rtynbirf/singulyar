@@ -2,18 +2,28 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>RESTORING - use blob 53ff324</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>СИНГУЛЯР ·25 — восстановление</title>
 </head>
-<body>
+<body style="font:16px/1.5 system-ui;background:#0A0A0C;color:#E8E8E8;padding:24px">
+<p id="s">Загрузка канонического ·25 из коммита 96923dc…</p>
 <script>
-// Temporary bootstrap: redirect to previous known-good commit artifact is not possible offline.
-// Full restore requires embedding 100KB content; pushing via split modules next.
-console.error('HTML restore in progress');
+(async function () {
+  var url = 'https://raw.githubusercontent.com/rtynbirf/singulyar/96923dc6f19dc6161cddff58007c6b204e936e5c/' +
+    encodeURIComponent('СИНГУЛЯР_25_КОШЕЛЁК.html');
+  try {
+    var res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var text = await res.text();
+    if (text.indexOf('wallet-spend-guard') === -1) throw new Error('payload missing spend-guard');
+    document.open();
+    document.write(text);
+    document.close();
+  } catch (e) {
+    document.getElementById('s').textContent = 'Не удалось восстановить UI: ' + e.message +
+      '. Ядро (spend-guard / protocol / tests) в репозитории на месте.';
+  }
+})();
 </script>
-<script src="./js/wallet-spend-guard.js"></script>
-<script src="./js/wallet-transaction-protocol.js"></script>
-<script src="./js/trusted-device-keys.js"></script>
-<script src="./js/wallet-key-recovery.js"></script>
-<p>Кошелёк: ядро spend-guard на месте. UI HTML восстанавливается.</p>
 </body>
 </html>
