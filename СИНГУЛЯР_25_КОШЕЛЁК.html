@@ -1607,7 +1607,7 @@ document.addEventListener('DOMContentLoaded', function(){
   $('btnКрдтЭкспорт').addEventListener('click', function(){
     if(!жив()) return скажи('ядро crdt-core не поднялось — честно жду');
     var н=набор();
-    var пакет={ канон:'crdt-ядро/0.1', дверь:'·25 КОШЕЛЁК', уз:узел(), часы:часы(), дифф:н.дифф(), spendGuard:window.SingulyarWalletSpendGuard.exportSnapshot(spendRegistryRead()) };
+    var пакет={ канон:'crdt-ядро/0.1', дверь:'·25 КОШЕЛЁК', уз:узел(), часы:часы(), дифф:н.дифф() };
     var б=new Blob([JSON.stringify(пакет,null,1)],{type:'application/json'});
     var а=document.createElement('a'); а.href=URL.createObjectURL(б); а.download='крдт-25-дифф.json';
     document.body.appendChild(а); а.click(); а.remove();
@@ -1622,11 +1622,6 @@ document.addEventListener('DOMContentLoaded', function(){
         var пакет=JSON.parse(чтец.result);
         if(!пакет||typeof пакет!=='object'||typeof пакет.дифф!=='object') throw new Error('в файле нет диффа crdt-ядро/0.1');
         var до=Object.keys(пакет.дифф).length;
-        if (пакет.spendGuard) {
-          var spendMerge=window.SingulyarWalletSpendGuard.importSnapshot(spendRegistryRead(), пакет.spendGuard);
-          if (spendMerge.registry) spendRegistryWrite(spendMerge.registry);
-          if (!spendMerge.ok) throw new Error('SPEND_QUARANTINE: обнаружен конфликт расходного слота; журнал CRDT не объединён, расходы запрещены');
-        }
         var н=набор(); н.изДиффа(пакет.дифф);
         if(Number.isInteger(пакет.часы)&&пакет.часы>часы()) часыПиши(пакет.часы);
         пиши(н);
