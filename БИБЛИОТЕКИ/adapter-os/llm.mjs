@@ -501,15 +501,32 @@ export function создатьПравилоСлой(исполнитель) {
 
 /* ── Адаптер llm.local: веса из репы singulyar-llm → wllama в браузере ── */
 const ЧАСТЬ_РАЗМЕРЫ = [81900005, 81900005, 81900005, 81900005, 81900005, 81900007];
-const ИМЯ_ФАЙЛА = 'qwen2.5-0.5b-instruct-q4_k_m.part-0N-of-06.bin';
+const ИМЯ_ФАЙЛА = 'qwen2.5-0.5b-instruct-q4_k_m.part-{index}-of-{count}.bin';
 const КЭШ_ЧАСТЕЙ = 'singular-llm-parts-v1';
 const КЭШ_ПРАВИЛ = 'singular-llm-rules-v1';
+const МОДЕЛЬ_ПО_УМОЛЧАНИЮ = 'Qwen2.5-0.5B-Instruct q4_k_m';
 
 export function создатьLlmАдаптер(opts) {
   opts = opts || {};
-  /* база весов: opts.baseUrl > SINGULAR_LLM_BASE (тест/дев) > репа singulyar-llm.
-     Аналогично правила: SINGULAR_LLM_RULES — локальная копия обучающего слоя. */
-  const база = opts.baseUrl || (typeof globalThis !== 'undefined' && globalThis.SINGULAR_LLM_BASE) || ('https://raw.githubusercontent.com/' + LLM_РЕПО + '/main/MODELS/');
+  /* Версионированный GGUF можно подключить через opts.manifest или
+     globalThis.SINGULAR_LLM_MANIFEST, не меняя контракт llm.local.
+     Формат: {baseUrl, fileNameTemplate, partSizes, cacheKey, modelLabel, nCtx}.
+     Старый конфиг остаётся обратносовместимым. */
+  const манифест = opts.manifest || (typeof globalThis !== 'undefined' && globalThis.SINGULAR_LLM_MANIFEST) || {};
+  const база = opts.baseUrl || манифест.baseUrl || (typeof globalThis !== 'undefined' && globalThis.SINGULAR_LLM_BASE) || ('https://raw.githubusercontent.com/' + LLM_РЕПО + '/main/MODELS/');
+  const размеры = opts.partSizes || манифест.partSizes || ЧАСТЬ_РАЗМЕРЫ;
+  const хэшиЧастей = opts.partSha256 || манифест.partSha256 || null;
+  const шаблонФайла = opts.fileNameTemplate || манифест.fileNameTemplate || ИМЯ_ФАЙЛА;
+  const ключКэша = opts.cacheKey || манифест.cacheKey || КЭШ_ЧАСТЕЙ;
+  const имяМодели = opts.modelLabel || манифест.modelLabel || МОДЕЛЬ_ПО_УМОЛЧАНИЮ;
+  const размерКонтекста = opts.nCtx || манифест.nCtx || 2048;
+  const числоЧастей = Array.isArray(размеры) ? размеры.length : 0;
+  const общийРазмер = Array.isArray(размеры) ? размеры.reduce(function (a, b) { return a + b; }, 0) : 0;
+  function имяЧасти(i) {
+    return шаблонФайла
+      .replace(/\{index\}/g, String(i).padStart(2, '0'))
+      .replace(/\{count\}/g, String(числоЧастей).padStart(2, '0'));
+  }
   const правилаUrl = opts.rulesUrl || (typeof globalThis !== 'undefined' && globalThis.SINGULAR_LLM_RULES) || ('https://raw.githubusercontent.com/' + LLM_РЕПО + '/main/' + encodeURIComponent('ОБУЧЕНИЕ/ПРАВИЛА_СИНГУЛЯРА.txt'));
   let состояние = 'UNAVAILABLE';           /* честно: весов нет */
   let причина = 'веса не загружены — скажи «загрузи модель» или нажми кнопку на панели МОЗГ';
@@ -547,7 +564,7 @@ export function создатьLlmАдаптер(opts) {
     /* кеш браузера (Cache API): первый запуск качает ~469 МБ, дальше — локально */
     try {
       if (typeof caches !== 'undefined') {
-        const кэш = await caches.open(КЭШ_ЧАСТЕЙ);
+        const кэш = await caches.open(ключКэша);
         const изКэша = await кэш.match(url);
         if (изКэша) return изКэша;
         const ответ = await fetch(url);
@@ -588,41 +605,65 @@ export function создатьLlmАдаптер(opts) {
     kind: 'llm',
     priority: 50,
     status() {
-      return { state: состояние, privacy: 'local', reason: причина };
+      return { state: состояние, privacy: 'local', reason: причина, model: имяМодели, partCount: числоЧастей, totalBytes: общийРазмер };
     },
-    /* Загрузка: 6 частей → один Blob → wllama. onProgress({loaded,total,faza}) */
+    /* Загрузка: части из манифеста → один Blob → wllama. onProgress({loaded,total,faza}) */
     load(onProgress) {
       if (состояние === 'READY') return Promise.resolve('READY');
       if (загрузка) return загрузка;
       прервано = false;
-      const общий = ЧАСТЬ_РАЗМЕРЫ.reduce(function (a, b) { return a + b; }, 0);
+      if (!Array.isArray(размеры) || !размеры.length || размеры.some(function (n) { return !Number.isSafeInteger(n) || n <= 0; })) {
+        состояние = 'UNAVAILABLE';
+        причина = 'манифест модели некорректен: partSizes должны быть положительными целыми';
+        return Promise.reject(new Error(причина));
+      }
+      if (хэшиЧастей && (!Array.isArray(хэшиЧастей) || хэшиЧастей.length !== числоЧастей ||
+          хэшиЧастей.some(function (h) { return !/^[a-f0-9]{64}$/i.test(String(h)); }))) {
+        состояние = 'UNAVAILABLE';
+        причина = 'манифест модели некорректен: partSha256 должен содержать SHA-256 каждой части';
+        return Promise.reject(new Error(причина));
+      }
       причина = 'загрузка весов… 0%';
       загрузка = (async function () {
         try {
           const куски = [];
           let скачано = 0;
-          for (let i = 1; i <= 6; i++) {
-            const url = база + ИМЯ_ФАЙЛА.replace('part-0N-of-06', 'part-0' + i + '-of-06');
+          for (let i = 1; i <= числоЧастей; i++) {
+            const url = база + имяЧасти(i);
             const ответ = await взять(url);
             const буфер = await ответ.arrayBuffer();
+            if (буфер.byteLength !== размеры[i - 1]) {
+              throw new Error('неверный размер части ' + i + ': ожидалось ' + размеры[i - 1] + ', получено ' + буфер.byteLength);
+            }
+            if (хэшиЧастей) {
+              const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : null;
+              if (!cryptoApi || !cryptoApi.subtle) throw new Error('Web Crypto SHA-256 недоступен: загрузка остановлена');
+              const hashBuffer = await cryptoApi.subtle.digest('SHA-256', буфер);
+              const actualHash = Array.from(new Uint8Array(hashBuffer))
+                .map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+              if (actualHash.toLowerCase() !== String(хэшиЧастей[i - 1]).toLowerCase()) {
+                throw new Error('SHA-256 не совпал для части ' + i);
+              }
+            }
             куски.push(буфер);
             скачано += буфер.byteLength;
-            const процент = Math.min(99, Math.round(скачано * 100 / общий));
+            const процент = Math.min(99, Math.round(скачано * 100 / общийРазмер));
             причина = 'загрузка весов… ' + процент + '%';
-            if (onProgress) { try { onProgress({ loaded: скачано, total: общий, faza: 'части ' + i + '/6', percent: процент }); } catch (e) {} }
+            if (onProgress) { try { onProgress({ loaded: скачано, total: общийРазмер, faza: 'части ' + i + '/' + числоЧастей, percent: процент }); } catch (e) {} }
           }
-          if (onProgress) { try { onProgress({ loaded: скачано, total: общий, faza: 'склейка и запуск', percent: 100 }); } catch (e) {} }
+          if (скачано !== общийРазмер) throw new Error('суммарный размер модели не совпал с манифестом');
+          if (onProgress) { try { onProgress({ loaded: скачано, total: общийРазмер, faza: 'склейка и запуск', percent: 100 }); } catch (e) {} }
           причина = 'склейка и запуск модели…';
           const блоб = new Blob(куски);
           const wllamaМодуль = await import(new URL('../wllama/index.js', import.meta.url).href);
           wllama = new wllamaМодуль.Wllama({ default: new URL('../wllama/wasm/wllama.wasm', import.meta.url).href });
-          await wllama.loadModel([блоб], { n_ctx: 2048, progressCallback: function (д) {
-            if (д && onProgress) { try { onProgress({ loaded: д.loaded || 0, total: д.total || общий, faza: 'модель в память', percent: (д.total ? Math.round((д.loaded || 0) * 100 / д.total) : 100) }); } catch (e) {} }
+          await wllama.loadModel([блоб], { n_ctx: размерКонтекста, progressCallback: function (д) {
+            if (д && onProgress) { try { onProgress({ loaded: д.loaded || 0, total: д.total || общийРазмер, faza: 'модель в память', percent: (д.total ? Math.round((д.loaded || 0) * 100 / д.total) : 100) }); } catch (e) {} }
           } });
           await освежитьПравила();          /* обучающий слой — свежий из репы llm */
           включитьПрисутствие();            /* v0.11: живой МОЗГ отвечает залу ·31 на шине */
           состояние = 'READY';
-          причина = 'готова: Qwen2.5-0.5B (q4_k_m), локально в браузере';
+          причина = 'готова: ' + имяМодели + ', локально в браузере';
           return 'READY';
         } catch (e) {
           состояние = 'UNAVAILABLE';
@@ -660,7 +701,12 @@ export function создатьLlmАдаптер(opts) {
       return String(содержимое || '').trim();
     },
     abort() { прервано = true; },
-    statusText() { return причина; }
+    statusText() { return причина; },
+    modelInfo() {
+      return { model: имяМодели, baseUrl: база, fileNameTemplate: шаблонФайла,
+        partCount: числоЧастей, totalBytes: общийРазмер, cacheKey: ключКэша,
+        nCtx: размерКонтекста, hasPartHashes: !!хэшиЧастей };
+    }
   };
   return адаптер;
 }

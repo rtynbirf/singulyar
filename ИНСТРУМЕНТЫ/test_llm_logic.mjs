@@ -181,6 +181,32 @@ check('llm.local: state UNAVAILABLE до загрузки', ст0.state === 'UNA
 check('llm.local: причина названа', !!(ст0.reason && ст0.reason.length > 4), JSON.stringify(ст0));
 check('llm.local: privacy local', ст0.privacy === 'local');
 check('llm.local: kind llm, есть id', llm.id === 'llm.local' && llm.kind === 'llm');
+const infoПоУмолчанию = llm.modelInfo();
+check('llm.local: старый GGUF манифест сохранён', infoПоУмолчанию.partCount === 6 && infoПоУмолчанию.totalBytes === 491400032);
+const llmНовая = создатьLlmАдаптер({ manifest: {
+  baseUrl: 'https://models.example.invalid/skills-v1/',
+  fileNameTemplate: 'skills-q4.part-{index}-of-{count}.bin',
+  partSizes: [100, 200, 300],
+  cacheKey: 'singular-llm-skills-v1',
+  modelLabel: 'SINGULYAR skills v1',
+  partSha256: ['a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64)],
+  nCtx: 4096
+} });
+const infoНовая = llmНовая.modelInfo();
+check('llm.local: новый GGUF манифест настраивается без смены контракта',
+  infoНовая.model === 'SINGULYAR skills v1' && infoНовая.partCount === 3 &&
+  infoНовая.totalBytes === 600 && infoНовая.nCtx === 4096 &&
+  infoНовая.hasPartHashes && infoНовая.fileNameTemplate.includes('{index}'));
+check('llm.local: статус сообщает модель', llmНовая.status().model === 'SINGULYAR skills v1');
+const llmПлохойМанифест = создатьLlmАдаптер({ manifest: {
+  partSizes: [10, 20], partSha256: ['a'.repeat(64)], modelLabel: 'invalid test'
+} });
+let ошибкаМанифеста = null;
+try { await llmПлохойМанифест.load(); } catch (e) { ошибкаМанифеста = e; }
+check('llm.local: отклоняет неполный SHA-256 манифест до сети',
+  !!ошибкаМанифеста && /partSha256/.test(ошибкаМанифеста.message));
+
+
 let генОшибка = null;
 try { await llm.generate('привет'); } catch (e) { генОшибка = e; }
 check('generate до загрузки бросает честную ошибку', генОшибка !== null);
