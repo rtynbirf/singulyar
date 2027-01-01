@@ -748,12 +748,14 @@ $('btnЭкспортКартыУстройства').addEventListener('click', a
 });
 $('btnЗакрепитьУстройство').addEventListener('click', async function(){
   try {
-    const deviceId = prompt('Device ID отправителя (получи у него вместе с публичным ключом):');
-    if (!deviceId) return;
-    const raw = prompt('Вставь публичный ECDSA P-256 JWK отправителя (без закрытого ключа):');
+    const raw = prompt('Вставь содержимое singulyar-device-key-card.json от отправителя:');
     if (!raw) return;
-    const jwk = JSON.parse(raw);
+    const card = JSON.parse(raw);
+    const deviceId = card.deviceId || prompt('Device ID отправителя:');
+    if (!deviceId) return;
+    const jwk = card.publicJwk || card;
     const fp = await SingulyarTrustedDeviceKeys.fingerprint(jwk);
+    if (card.fingerprint && card.fingerprint !== fp) throw new Error('карточка повреждена: fingerprint внутри файла не совпадает');
     alert('SHA-256 fingerprint устройства: ' + fp + '\\nСверь его с владельцем по независимому каналу.');
     const entered = prompt('Введи fingerprint, который независимо сообщил владелец устройства:');
     if (!entered) return;
