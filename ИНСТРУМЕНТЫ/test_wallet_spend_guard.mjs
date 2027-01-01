@@ -53,6 +53,26 @@ test('merge is idempotent for the same offerId', () => {
   assert.equal(merged.rejected.length, 0);
 });
 
+
+test('import preserves conflicting duplicate slots inside one snapshot', () => {
+  const snap = {
+    protocol: 'singulyar.spend-guard/1',
+    slots: [
+      { keyFingerprint: 'fp-dup', spendId: 'slot-1', offerId: 'offer-A' },
+      { keyFingerprint: 'fp-dup', spendId: 'slot-1', offerId: 'offer-B' }
+    ],
+    conflicts: [],
+    quarantined: []
+  };
+  const imported = G.importSnapshot(G.createRegistry(), snap);
+  assert.equal(imported.ok, false);
+  assert.equal(imported.rejected.length, 0);
+  assert.equal(imported.registry.conflicts.length, 1);
+  assert.equal(G.check(imported.registry, 'fp-dup', 'slot-2').reason, 'device_quarantined');
+  const roundTrip = G.importSnapshot(G.createRegistry(), G.exportSnapshot(imported.registry));
+  assert.equal(roundTrip.ok, false);
+  assert.equal(G.check(roundTrip.registry, 'fp-dup', 'slot-2').reason, 'device_quarantined');
+});
 test('export/import snapshot preserves slots and detects conflict', () => {
   let reg = G.record(G.createRegistry(), 'fp-z', 'sid-1', { offerId: 'o1', amountMinor: 10, currency: 'USD' }).registry;
   const snap = G.exportSnapshot(reg);
